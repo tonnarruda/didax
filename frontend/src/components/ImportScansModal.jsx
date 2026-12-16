@@ -121,8 +121,8 @@ export default function ImportScansModal({
               Continuar
             </button>
           )}
-          {/* Cobrança por bloco de folhas no mês: o total depende do bloco já aberto, então mostra a regra por folha. */}
-          {step === 2 && <AICost feature="correcao_scan" />}
+          {/* Cobrança por folha (v9): mostra o total das folhas escolhidas. */}
+          {step === 2 && <AICost feature="correcao_scan" quantity={rows.length} />}
           {step === 2 && (
             <button className="btn btn--primary" type="button" disabled={busy || !canSubmit} onClick={submit}>
               {busy ? <Spinner /> : null} Corrigir com IA

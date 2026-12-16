@@ -13,10 +13,12 @@ import (
 
 // WeightsVersion identifica a tabela de pesos em vigor. Mudou um peso, muda a
 // versão: cada débito grava a versão que usou (SPEC-018 princípio 1).
-const WeightsVersion = "2026-12-v8"
+const WeightsVersion = "2026-12-v9"
 
-// MicroUSDPerCredit é o custo de referência de 1 crédito: US$ 0,02.
-const MicroUSDPerCredit = 20_000
+// MicroUSDPerCredit é o custo de referência de 1 crédito: US$ 0,009 (decisão
+// de 16/12/2026). Acima dele, a calibração acusa peso baixo; abaixo da metade,
+// peso alto. A proposta estima o custo máximo de IA com ele.
+const MicroUSDPerCredit = 9_000
 
 // weights é o peso de cada funcionalidade em créditos (SPEC-018 CR-01, D3),
 // pela revisão de dez/2026 (prd/revisao-precos-ia.md): o peso cobre o custo
@@ -37,17 +39,21 @@ var weights = map[usage.Feature]int{
 	usage.FeatureQuiz:       2,
 	usage.FeatureQuizEdit:   2,
 	usage.FeatureFeedback:   1,
-	// Correção por foto e de discursivas: por bloco de BlockSize folhas ou
-	// entregas do professor no mês (Haiku 5.5, menos de US$ 0,002 cada).
-	usage.FeatureScanGrade: 1,
-	usage.FeatureOpenGrade: 1,
+	// Correção por foto e de discursivas no Sonnet 5.5 (QA IA-PROFESSOR,
+	// dez/2026): por folha e por entrega, sem bloco. A folha importada custa
+	// cerca de US$ 0,039 (leitura mais as discursivas, que já estão no peso da
+	// folha) e a entrega online cerca de US$ 0,0145. Pesos de transição de
+	// prd/calibracao-creditos-ia.md, até a redução de custo ser medida.
+	usage.FeatureScanGrade: 3,
+	usage.FeatureOpenGrade: 2,
 	usage.FeatureChat:      1, // por mensagem
 	// Letramento (SPEC-023), PROVISÓRIOS até medir o custo com o conjunto de
 	// referência (D4 do tasks.md): proposta e correção no Sonnet, transcrição
 	// no Haiku com imagem.
 	usage.FeatureLiteracyPrompt:     3,
 	usage.FeatureLiteracyTranscribe: 1, // por produção manuscrita
-	usage.FeatureLiteracyEvaluate:   4, // por versão corrigida
+	usage.FeatureLiteracyEvaluate:   8, // por versão corrigida (produção textual, Sonnet 5.5: ~US$ 0,03)
+	usage.FeatureLiteracyEnem:       4, // por versão corrigida (matriz ENEM, Haiku 5.5: ~US$ 0,002)
 }
 
 // codeTable é uma tabela que já foi o padrão do código, com a data em que
@@ -80,10 +86,17 @@ var pastCodeTables = []codeTable{
 		usage.FeatureQuestions: 5, usage.FeatureQuiz: 5, usage.FeatureQuizEdit: 3, usage.FeatureFeedback: 5,
 		usage.FeatureScanGrade: 2, usage.FeatureOpenGrade: 3, usage.FeatureChat: 5,
 	}},
+	{"2026-12-v8", time.Date(2026, 12, 9, 21, 12, 33, 0, time.UTC), map[usage.Feature]int{
+		usage.FeaturePlanClarify: 1, usage.FeaturePlanGenerate: 6, usage.FeaturePlanTransform: 1, usage.FeaturePlanAnnual: 7,
+		usage.FeaturePlanSequence: 5, usage.FeatureQuestions: 4, usage.FeatureAssessment: 4, usage.FeatureRecovery: 4,
+		usage.FeatureMaterial: 1, usage.FeatureQuiz: 2, usage.FeatureQuizEdit: 2, usage.FeatureFeedback: 1,
+		usage.FeatureScanGrade: 1, usage.FeatureOpenGrade: 1, usage.FeatureChat: 1,
+		usage.FeatureLiteracyPrompt: 3, usage.FeatureLiteracyTranscribe: 1, usage.FeatureLiteracyEvaluate: 4,
+	}},
 }
 
 // currentCodeSince é quando a tabela de hoje (WeightsVersion) passou a valer.
-var currentCodeSince = time.Date(2026, 12, 9, 21, 12, 33, 0, time.UTC)
+var currentCodeSince = time.Date(2026, 12, 16, 20, 0, 0, 0, time.UTC)
 
 // CodeWeight devolve o peso de f na tabela do código da versão version: a de
 // hoje (WeightsVersion) ou uma antiga. ok é falso para versão desconhecida.
@@ -132,10 +145,10 @@ func QuestionBatches(count int) int {
 // blockSizes: funcionalidades cobradas por bloco de usos do professor no mês.
 // O peso vale por bloco: o primeiro uso abre o bloco e paga; os seguintes, até
 // completar o bloco, não pagam.
-var blockSizes = map[usage.Feature]int{
-	usage.FeatureScanGrade: 4, // folhas
-	usage.FeatureOpenGrade: 5, // entregas
-}
+// Vazio desde a v9: a correção por foto e a de discursivas passaram a ser
+// cobradas por folha e por entrega (no Sonnet, o bloco cobrava menos que o
+// custo). O mecanismo fica para uma ação barata que precise dele.
+var blockSizes = map[usage.Feature]int{}
 
 // BlockSize devolve o tamanho do bloco da funcionalidade; 1 sem bloco.
 func BlockSize(f usage.Feature) int {

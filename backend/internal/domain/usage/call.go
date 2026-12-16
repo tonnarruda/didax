@@ -31,6 +31,9 @@ const (
 	FeatureLiteracyPrompt     Feature = "letramento_proposta"
 	FeatureLiteracyTranscribe Feature = "letramento_transcricao"
 	FeatureLiteracyEvaluate   Feature = "letramento_correcao"
+	// FeatureLiteracyEnem é a correção pela matriz ENEM, separada da produção
+	// textual: modelos e custos diferentes (calibração de dez/2026).
+	FeatureLiteracyEnem Feature = "letramento_enem"
 	// FeatureUnknown marca chamada feita fora de uma rota marcada (não deveria
 	// acontecer; aparece no painel para ser investigada).
 	FeatureUnknown Feature = "desconhecida"

@@ -363,6 +363,7 @@ export const AI_FEATURE_LABEL = {
   letramento_proposta: 'Letramento: gerar proposta',
   letramento_transcricao: 'Letramento: transcrever manuscrito',
   letramento_correcao: 'Letramento: corrigir produção',
+  letramento_enem: 'Letramento: corrigir redação ENEM',
   desconhecida: 'Origem desconhecida',
 }
 
@@ -604,7 +605,7 @@ export function vsReference(micro, reference) {
 
 // ----------------------------------------------------- calibração de pesos --
 // SPEC-018 CR-21. Margem = quanto o crédito cobrado sobra sobre o custo real,
-// tomando US$ 0,02 como o valor de 1 crédito: 1 − custo por crédito ÷ 0,02.
+// tomando a referência (US$ 0,009) como o valor de 1 crédito: 1 − custo por crédito ÷ referência.
 
 /** Peso válido: inteiro de 1 a max. */
 export function validWeight(value, max = 100) {

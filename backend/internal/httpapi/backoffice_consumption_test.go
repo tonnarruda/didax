@@ -92,10 +92,10 @@ func TestBackofficeCreditsConsumption(t *testing.T) {
 	if first := nov["schools"].([]any)[0].(map[string]any); first["school_id"] != "sch_a" {
 		t.Fatalf("ordem (maior custo primeiro) = %v", nov["schools"])
 	}
-	// A: US$ 0,48 ÷ 54 = US$ 0,0089 por crédito (folga); maior custo em planos.
+	// A: US$ 0,48 ÷ 54 = US$ 0,0089 por crédito (entre US$ 0,0045 e US$ 0,009: sem sinal); maior custo em planos.
 	a := school(nov, "sch_a")
 	if a["allowance"] != 100.0 || a["used"] != 54.0 || a["percent"] != 54.0 || a["available"] != 46+pkg || a["extra_credits"] != pkg || a["extra_remaining"] != pkg || a["credits"] != 54.0 || a["cost_micro_usd"] != 480_000.0 ||
-		a["micro_usd_per_credit"] != 8888.0 || a["flag"] != "folga" || a["top_feature"] != "plano_gerar" || a["top_cost_micro_usd"] != 450_000.0 || a["mode"] != "ativo" {
+		a["micro_usd_per_credit"] != 8888.0 || a["flag"] != "" || a["top_feature"] != "plano_gerar" || a["top_cost_micro_usd"] != 450_000.0 || a["mode"] != "ativo" {
 		t.Fatalf("escola A = %v", a)
 	}
 	// B: US$ 0,40 ÷ 6 = US$ 0,067 por crédito (prejuízo), tudo excedente.

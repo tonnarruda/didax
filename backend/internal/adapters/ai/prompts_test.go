@@ -299,7 +299,7 @@ func TestScanGradeSystemPrompt(t *testing.T) {
 
 	for _, want := range []string{
 		"provas escolares brasileiras",
-		"item_index inicia em 0",
+		"`item_index` começa em 0",
 		"emitir_correcao_scan",
 		userContentIsolationRule,
 	} {

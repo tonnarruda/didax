@@ -1,6 +1,8 @@
 # Calibração dos créditos de IA (sugestão, dez/2026)
 
-Status: **sugestão para decisão**. Nada foi alterado na tabela de pesos (`credits.go`, versão `2026-12-v8`).
+Status: **decisões 1, 2 e 3 aplicadas em 16/12/2026** (tabela de pesos `2026-12-v9`, branch
+`feat/calibracao-creditos-ia`). Decisão 4 aplicada no mesmo dia: referência de **US$ 0,009** (primeiro 0,005, depois trocada pelo Ton); 5 fica para o piloto.
+Ver a seção "Aplicado em 16/12/2026" no fim.
 Base: QA da IA do professor em 16/12/2026, ambiente local com a Anthropic real, 237 chamadas registradas pelo app
 (US$ 0,79) mais cerca de 315 chamadas de medição direta na API. Complementa `prd/cobranca-ia-v2.md`.
 
@@ -19,8 +21,10 @@ Base: QA da IA do professor em 16/12/2026, ambiente local com a Anthropic real, 
 - **Todo o resto está folgado.** Planos, questões, provas, materiais, quiz e propostas custam de 3 a 40 vezes menos
   que o limite. Não sugiro baixar: o crédito é um freio contra abuso, não um preço (v2).
 - **A tela de calibração do backoffice usa uma referência velha.** Ela considera 1 crédito = US$ 0,02 (v1).
-  A regra da v2 implica no máximo **US$ 0,00375 por crédito**. Com a referência velha, a tela não acusa o prejuízo
-  da correção.
+  A regra da v2 implica no máximo **US$ 0,00375 por crédito**. Com a referência de hoje, a tela acusa prejuízo na
+  correção por foto e nas discursivas (acima de US$ 0,02 por crédito), mas não na correção de redação
+  (US$ 0,008 por crédito), que fura o limite da v2. *(Corrigido: a versão anterior deste documento dizia que a
+  tela não acusava o prejuízo da correção por foto.)*
 
 ## A regra usada
 
@@ -128,7 +132,7 @@ fecha a conta. Ela reduz o prejuízo enquanto a medida 1 não é medida e evita 
    modelos diferentes, 13× de diferença.
 2. **Cobrar as discursivas da importação** (hoje a IA corrige e nada é debitado), ou incluí-las no peso da folha.
 3. **Atualizar a referência da tela de calibração** (`MicroUSDPerCredit`, US$ 0,02) para a da v2, cerca de
-   US$ 0,00375. Sem isso, a tela não acusa prejuízo na correção por foto.
+   US$ 0,00375. Com US$ 0,02, a tela não acusa o prejuízo da correção de redação.
 4. Mudança de peso muda a versão da tabela (`WeightsVersion`), como pede a SPEC-018.
 
 ## Decisões para o Ton
@@ -151,3 +155,54 @@ fecha a conta. Ela reduz o prejuízo enquanto a medida 1 não é medida e evita 
   ~US$ 0,25 a 0,35 nas medições (Sonnet devolvendo um critério só, antes da correção do A-42).
 - Conferência pendente no Console da Anthropic (TC-24): divisão por modelo (o Sonnet deve ficar perto de 85%) e
   consumo fora do horário da sessão, por exemplo da produção, se usar a mesma conta.
+
+## Aplicado em 16/12/2026
+
+Decisões do Ton: 1 (tabela de transição) aprovada; 2 (redução de custo) priorizada; 3 (separar ENEM) aprovada;
+4 (referência) **aplicada: US$ 0,009 por crédito** (`MicroUSDPerCredit = 9_000`). Fica acima do teto da regra de 15%
+(US$ 0,005 com assento de R$ 60): com 300 créditos, o teto de IA vira R$ 16,20 por professor. Efeito na tela: nenhuma
+ação aparece como prejuízo; todas abaixo de US$ 0,0045 por crédito aparecem como "folga" (peso alto), ou seja,
+todas menos revisar plano e correção por foto. A sugestão de peso cai: correção por foto 2 por folha, discursivas 1,
+redação 4. Os pesos v9 continuam em vigor. A franquia sugerida na proposta passou de 200
+para 300 créditos por professor. 5 fica para o piloto.
+
+### Pesos (tabela `2026-12-v9`)
+
+| Ação | v8 | v9 |
+|---|---|---|
+| Correção por foto | 1 por bloco de 4 folhas | **3 por folha** (inclui as discursivas da folha) |
+| Correção de discursivas | 1 por bloco de 5 entregas | **2 por entrega** |
+| Correção de redação (produção textual) | 4 | **8** |
+| Correção de redação ENEM | 4 (mesmo peso) | **4**, funcionalidade própria `letramento_enem` |
+
+- Cobrança por bloco desligada (o mecanismo fica no código). A `v8` foi guardada no histórico, para a calibração
+  contar as cobranças antigas com o peso da época.
+- A tarefa de correção do Letramento grava a funcionalidade ao entrar na fila (ENEM pela rubrica da atividade);
+  cobrança, devolução e nova tentativa usam a mesma.
+- Telas: "3 créditos por folha", "9 créditos (3 folhas)" na importação, "2 créditos por entrega"; a fila do
+  Letramento usa o custo da ENEM nas redações ENEM. Backoffice e extrato mostram "Letramento: corrigir redação ENEM".
+
+### Redução de custo (medida 1)
+
+| Medida | Feito |
+|---|---|
+| Cache de prompt | sim: `cache_control` no prompt de sistema de toda chamada (ferramentas + sistema) |
+| Leitura só lê | sim: prompt da leitura de 1.368 para 617 palavras; sem `open_points`; sem gabarito nem pesos no briefing; se a correção das discursivas falhar, a folha falha e o peso volta |
+| Imagem menor | não: a API já reduz imagens acima de ~1.568 px; ganho pequeno frente às outras medidas |
+| Discursivas da turma em lote | não: o cache já evita pagar o prompt cheio a cada aluno |
+
+**Medido pela tela** (prova 2, 3 folhas da turma 9º A, backoffice: correção por foto de R$ 2,04 para R$ 2,41):
+
+| Por folha | Antes | 1ª folha (grava o cache) | Folhas seguintes |
+|---|---|---|---|
+| Leitura (Sonnet) | US$ 0,024 | US$ 0,014 | **US$ 0,0085** |
+| Discursivas (Sonnet) | US$ 0,0137 | US$ 0,015 | **US$ 0,008** |
+| **Folha** | **US$ 0,039** | US$ 0,029 | **US$ 0,0165** (−58%) |
+
+Notas certas: 10, 10 e 5 (o aluno que errou as 4 questões de EF07MA01).
+
+Com US$ 0,0165 por folha, o peso de 3 dá US$ 0,0055 por crédito: acima do limite da v2 (US$ 0,00375), abaixo
+de US$ 0,02. Pela regra da v2, a folha pediria **5 créditos** (assento de R$ 45) ou 4 (assento de R$ 60). A
+discursiva online (~US$ 0,008 com cache) com peso 2 dá US$ 0,004 por crédito: dentro do limite com assento de R$ 60.
+
+Próximo passo sugerido: medir no piloto com folha real de celular e decidir entre 3 e 5 créditos por folha.

@@ -56,6 +56,10 @@ test('canAffordAI: saldo do professor e da escola contra o custo da correção',
   assert.equal(canAffordAI({ blocked: true, available: 100 }), false)
   assert.equal(canAffordAI({ mode: 'sombra', available: 0, my_remaining: 0, credits_per_action: per }), true, 'sombra não bloqueia (A-40)')
   assert.equal(canAffordAI({ mode: 'ativo', available: 0, credits_per_action: per }), false, 'ativo sem saldo bloqueia')
+  // ENEM tem peso próprio (calibração de dez/2026).
+  const both = { letramento_correcao: 8, letramento_enem: 4, letramento_transcricao: 1 }
+  assert.equal(canAffordAI({ mode: 'ativo', available: 5, credits_per_action: both }, { enem: true }), true, 'ENEM custa 4')
+  assert.equal(canAffordAI({ mode: 'ativo', available: 5, credits_per_action: both }), false, 'produção custa 8')
 })
 
 test('correctionRows por aba: ENEM na Redação ENEM, o resto na Produção Textual', () => {

@@ -25,7 +25,7 @@ export default function PendingPanel({ queue, scope = 'writing' }) {
   // A leitura das fotos só é cobrada se ainda não foi feita ("foto difícil de ler" já foi lida).
   const needsReading = (row) => row.submission.input_type === 'handwritten' && !row.submission.current_version_id && row.kind !== 'validate'
   // Sem crédito de IA para esta correção (escola ou professor): "Corrigir" abre direto a manual.
-  const affords = (row) => !credits.blocked && canAffordAI(credits.data, { needsReading: needsReading(row) })
+  const affords = (row) => !credits.blocked && canAffordAI(credits.data, { needsReading: needsReading(row), enem: row.enem })
   const [params, setParams] = useSearchParams()
   const activity = params.get('atividade') ?? ''
   const [choosing, setChoosing] = useState(null)
@@ -145,7 +145,7 @@ export default function PendingPanel({ queue, scope = 'writing' }) {
                 {(o.id === 'ai' || o.id === 'retry') && (
                   // Total da correção: a leitura das fotos entra na soma quando ainda falta.
                   <AICost
-                    feature="letramento_correcao"
+                    feature={choosing.enem ? 'letramento_enem' : 'letramento_correcao'}
                     next={needsReading(choosing) ? 'letramento_transcricao' : undefined}
                     title={needsReading(choosing) ? 'Leitura das fotos mais a correção: quanto desconta dos seus créditos de IA' : undefined}
                   />

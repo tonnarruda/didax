@@ -122,27 +122,29 @@ test('créditos digitados pela coordenação', () => {
 
 import { actionCostLabel, actionCosts, costLabel, creditShortfall, flowCost, flowCostLabel, quantityCostLabel, teacherBalance } from './aiCredits.js'
 
-test('flowCost: soma as etapas cobradas; questões por lote; correção por bloco fica com o servidor', () => {
-  const costs = { plano_perguntas: 1, plano_gerar: 6, prova: 4, correcao_scan: 1, correcao_aberta: 1 }
-  const per = { prova: 10, correcao_scan: 4, correcao_aberta: 5 }
+test('flowCost: soma as etapas cobradas; questões por lote; correção por folha', () => {
+  const costs = { plano_perguntas: 1, plano_gerar: 6, prova: 4, correcao_scan: 3, correcao_aberta: 2 }
+  const per = { prova: 10 }
   assert.equal(flowCost(costs, [{ feature: 'plano_perguntas' }, { feature: 'plano_gerar' }], per), 7)
   assert.equal(flowCost(costs, [{ feature: 'prova', units: 10 }], per), 4)
   assert.equal(flowCost(costs, [{ feature: 'prova', units: 11 }], per), 8)
   assert.equal(flowCost(costs, [{ feature: 'prova', units: 50 }], per), 20)
-  // Bloco pode já estar pago no mês: o front não recusa por suposição.
-  assert.ok(Number.isNaN(flowCost(costs, [{ feature: 'correcao_scan', units: 5 }], per)))
+  // v9: 3 créditos por folha.
+  assert.equal(flowCost(costs, [{ feature: 'correcao_scan', units: 5 }], per), 15)
   assert.ok(Number.isNaN(flowCost(costs, [{ feature: 'desconhecida' }], per)))
   assert.ok(Number.isNaN(flowCost(undefined, [{ feature: 'plano_gerar' }], per)))
 })
 
 test('custos na língua do professor: regra de quantidade e total da geração', () => {
-  const costs = { plano_gerar: 6, prova: 4, correcao_scan: 1, correcao_aberta: 1, chat: 1 }
-  const per = { prova: 10, correcao_scan: 4, correcao_aberta: 5 }
+  const costs = { plano_gerar: 6, prova: 4, correcao_scan: 3, correcao_aberta: 2, chat: 1, letramento_enem: 4 }
+  const per = { prova: 10 }
   assert.equal(costLabel(6), '6 créditos')
   assert.equal(costLabel(1), '1 crédito')
   assert.equal(actionCostLabel('prova', costs, per), '4 créditos a cada 10 questões')
-  assert.equal(actionCostLabel('correcao_scan', costs, per), '1 crédito a cada 4 folhas')
-  assert.equal(actionCostLabel('correcao_aberta', costs, per), '1 crédito a cada 5 entregas')
+  assert.equal(actionCostLabel('correcao_scan', costs, per), '3 créditos por folha')
+  assert.equal(actionCostLabel('correcao_aberta', costs, per), '2 créditos por entrega')
+  assert.equal(quantityCostLabel('correcao_scan', 4, costs, per), '12 créditos (4 folhas)')
+  assert.equal(actionCostLabel('letramento_enem', costs, per), '4 créditos')
   assert.equal(actionCostLabel('chat', costs, per), '1 crédito')
   assert.equal(actionCostLabel('plano_gerar', costs, {}), '6 créditos')
   assert.equal(quantityCostLabel('prova', 20, costs, per), '8 créditos (20 questões)')
@@ -150,7 +152,7 @@ test('custos na língua do professor: regra de quantidade e total da geração',
   assert.equal(quantityCostLabel('prova', 0, costs, per), '4 créditos a cada 10 questões')
   assert.equal(quantityCostLabel('desconhecida', 5, costs, per), '')
   const list = actionCosts(costs, per)
-  assert.equal(list.find((a) => a.feature === 'correcao_scan').costText, '1 crédito a cada 4 folhas')
+  assert.equal(list.find((a) => a.feature === 'correcao_scan').costText, '3 créditos por folha')
 })
 
 test('creditShortfall: fluxo que não cabe no saldo é recusado antes de cobrar', () => {
@@ -177,8 +179,8 @@ test('créditos do professor: custo das ações e saldo do mês', () => {
   assert.equal(costLabel(1), '1 crédito')
   assert.equal(costLabel(8), '8 créditos')
   assert.equal(costLabel(1, 4, 'folhas'), '1 crédito a cada 4 folhas')
-  const list = actionCosts({ plano_gerar: 6, correcao_scan: 1, desconhecida: 9 }, { correcao_scan: 4 })
-  assert.deepEqual(list.map((a) => [a.feature, a.credits, a.costText]), [['plano_gerar', 6, '6 créditos'], ['correcao_scan', 1, '1 crédito a cada 4 folhas']])
+  const list = actionCosts({ plano_gerar: 6, correcao_scan: 3, desconhecida: 9 }, {})
+  assert.deepEqual(list.map((a) => [a.feature, a.credits, a.costText]), [['plano_gerar', 6, '6 créditos'], ['correcao_scan', 3, '3 créditos por folha']])
   assert.deepEqual(actionCosts(undefined), [])
   assert.equal(teacherBalance({ blocked: false }), null)
   const b = teacherBalance({ my_base: 30, my_extra: 20, my_used: 10, my_remaining: 40, my_source: 'liberado' })

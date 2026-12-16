@@ -20,16 +20,20 @@ type fakeCredits struct {
 	Broke    bool
 	Charged  map[string]bool
 	Refunded map[string]bool
+	// Features guarda a funcionalidade cobrada por chave.
+	Features map[string]usage.Feature
 }
 
-func (f *fakeCredits) Charge(_ context.Context, _, _ string, _ usage.Feature, key string) error {
+func (f *fakeCredits) Charge(_ context.Context, _, _ string, feature usage.Feature, key string) error {
 	if f.Broke {
 		return &lessonplan.Error{Code: lessonplan.CodeAIQuotaExhausted, Message: "sem saldo"}
 	}
 	if f.Charged == nil {
 		f.Charged = map[string]bool{}
+		f.Features = map[string]usage.Feature{}
 	}
 	f.Charged[key] = true
+	f.Features[key] = feature
 	return nil
 }
 
