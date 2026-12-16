@@ -66,9 +66,11 @@ var (
 	scanGradeTask     = mustLoadTask("correcao-scan")
 	openGradeTask     = mustLoadTask("correcao-aberta")
 	materialsTask     = mustLoadTask("materiais")
+	answerKeyTask     = mustLoadTask("materiais-gabarito")
 	feedbackTask      = mustLoadTask("feedback")
 	quizTask          = mustLoadTask("quiz")
 	quizEditTask      = mustLoadTask("quiz-editar")
+	quizAnswersTask   = mustLoadTask("quiz-respostas")
 	// Letramento (SPEC-023).
 	literacyPromptTask     = mustLoadTask("letramento-proposta")
 	literacyTranscribeTask = mustLoadTask("letramento-transcricao")

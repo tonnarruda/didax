@@ -31,6 +31,11 @@ func (g Generated) Validate() error {
 		v.require(len(g.Content.Stages) > 0, "stages", "required")
 	}
 	requireFilledStages(&v, g.Content.Stages)
+	if g.Content.Annual != nil {
+		requireCompleteAnnual(&v, g.Title, g.Content)
+	} else {
+		requireCompleteLesson(&v, g.Title, g.Content)
+	}
 	if err := v.result("geração incompleta"); err != nil {
 		return err
 	}

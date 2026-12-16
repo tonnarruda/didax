@@ -50,6 +50,11 @@ type QuestionGeneration struct {
 	// as questões cobrem o que foi ensinado neles, ao menos uma por plano
 	// quando Count permite. Resumo, não o plano inteiro (PlanBriefOf).
 	Plans []PlanBrief `json:",omitempty"`
+	// Avoid são enunciados que a geração não pode repetir nem parafrasear: as
+	// questões que o professor já tem no banco (mesma disciplina e série) e,
+	// na troca de repetidas, as que já saíram nesta geração (QA
+	// IA-PROFESSOR A-20).
+	Avoid []string `json:",omitempty"`
 }
 
 // PlanBrief é o resumo de um plano de aula para a IA da prova: o que foi
@@ -67,18 +72,32 @@ type PlanBrief struct {
 type SkillOption struct {
 	Code        string `json:"code"`
 	Description string `json:"description"`
+	// Related marca a habilidade que cita o assunto pedido (ThemeStems).
+	// Com alguma relacionada, toda questão precisa de BNCC; sem nenhuma, a
+	// série não trata do assunto e a IA não é forçada a chutar um código
+	// (QA IA-PROFESSOR A-19).
+	Related bool `json:"related,omitempty"`
 }
 
 // MissingSkills devolve as posições (a partir de 1) das questões sem código
 // da lista exigida: os SkillCodes que o professor escolheu, quando houver (a
-// prova inteira fica presa a eles); senão, AllowedSkills. Sem lista nem código
-// pedido, a regra não vale e nada falta.
+// prova inteira fica presa a eles); senão, AllowedSkills, desde que alguma
+// delas cite o assunto (Related). Sem pedido do professor e sem habilidade
+// relacionada, a série não trata do assunto: a regra não vale, e a questão
+// só leva código se a IA achar um que avalie o conteúdo (A-19).
 func (in QuestionGeneration) MissingSkills(items []question.Input) []int {
 	allowed := map[string]bool{}
 	for _, code := range in.SkillCodes {
 		allowed[strings.ToUpper(strings.TrimSpace(code))] = true
 	}
 	if len(allowed) == 0 {
+		related := false
+		for _, s := range in.AllowedSkills {
+			related = related || s.Related
+		}
+		if !related {
+			return nil
+		}
 		for _, s := range in.AllowedSkills {
 			allowed[strings.ToUpper(strings.TrimSpace(s.Code))] = true
 		}

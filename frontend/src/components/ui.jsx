@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { IconChevronDown, IconClose } from './icons/Icons.jsx'
 import './ui.css'
 
@@ -289,6 +289,29 @@ export function Field({ label, hint, error, children, htmlFor }) {
 }
 
 /**
+ * Textarea de uma linha que cresce com o texto. Ajusta ao montar, a cada
+ * mudança de valor e no redimensionamento: texto vindo da IA com mais de uma
+ * linha abria cortado, porque a altura só mudava quando o professor digitava
+ * (QA IA-PROFESSOR A-12).
+ */
+function AutoGrowTextarea({ value, ...props }) {
+  const ref = useRef(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return undefined
+    const fit = () => {
+      el.style.height = 'auto'
+      // border-box: a altura inclui a borda, que o scrollHeight não conta.
+      const border = el.offsetHeight - el.clientHeight
+      el.style.height = `${el.scrollHeight + border}px`
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [value])
+  return <textarea ref={ref} rows={1} value={value} {...props} />
+}
+/**
  * Lista editável de textos (objetivos, recursos, critérios).
  *
  * Vira exatamente o array que o backend guarda — sem editor de texto rico, que
@@ -306,16 +329,11 @@ export function EditableList({ items, onChange, placeholder, addLabel = 'Adicion
     <div className="editable-list">
       {items.map((item, index) => (
         <div className="editable-list__row" key={index}>
-          <textarea
+          <AutoGrowTextarea
             className="editable-list__input"
-            rows={1}
             value={item}
             placeholder={placeholder}
             onChange={(e) => update(index, e.target.value)}
-            onInput={(e) => {
-              e.target.style.height = 'auto'
-              e.target.style.height = `${e.target.scrollHeight}px`
-            }}
           />
           <button
             type="button"

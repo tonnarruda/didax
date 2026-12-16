@@ -56,7 +56,7 @@ func TestSkillOptionsForIsEmptyWithoutBNCC(t *testing.T) {
 }
 
 func TestMissingSkills(t *testing.T) {
-	in := ports.QuestionGeneration{AllowedSkills: []ports.SkillOption{{Code: "EF05MA03"}, {Code: "EF05MA04"}}}
+	in := ports.QuestionGeneration{AllowedSkills: []ports.SkillOption{{Code: "EF05MA03", Related: true}, {Code: "EF05MA04"}}}
 	items := []question.Input{
 		{SkillCodes: []string{"ef05ma04"}},             // grafia diferente conta
 		{SkillCodes: nil},                              // sem código
@@ -65,6 +65,12 @@ func TestMissingSkills(t *testing.T) {
 	}
 	if got := in.MissingSkills(items); !reflect.DeepEqual(got, []int{2, 3}) {
 		t.Fatalf("faltando = %v, quer [2 3]", got)
+	}
+	// QA IA-PROFESSOR A-19: nenhuma habilidade da série cita o assunto: a
+	// regra não força código (a IA não chuta uma habilidade de outro conteúdo).
+	offTopic := ports.QuestionGeneration{AllowedSkills: []ports.SkillOption{{Code: "EF06CI01"}, {Code: "EF06CI02"}}}
+	if got := offTopic.MissingSkills(items); got != nil {
+		t.Fatalf("sem habilidade relacionada: %v, quer nada faltando", got)
 	}
 	// O código pedido pelo professor também vale.
 	asked := ports.QuestionGeneration{SkillCodes: []string{"EF06MA01"}}

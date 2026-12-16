@@ -7,6 +7,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 // Lista oficial de habilidades na geração de plano. Sem ela, o modelo escolhe
@@ -37,9 +38,16 @@ func (c *Claude) bnccScopeBlock(in lessonplan.WizardInput) (anthropic.ContentBlo
 	var related []string
 	seen := map[string]bool{}
 	if theme := strings.TrimSpace(in.Theme); theme != "" {
-		for _, s := range c.bncc.SearchSkills(theme, string(in.SchoolStage), in.Subject, in.Grade, scopeRelatedLimit) {
-			seen[s.Code] = true
-			related = append(related, fmt.Sprintf("- %s: %s", s.Code, s.Description))
+		// Mesma regra das questões (ports.RelatedSkills, A-08): só há
+		// "relacionadas" quando a série trata do assunto.
+		if rel, covered := ports.RelatedSkills(all, theme); covered {
+			for _, s := range rel {
+				if len(related) >= scopeRelatedLimit {
+					break
+				}
+				seen[s.Code] = true
+				related = append(related, fmt.Sprintf("- %s: %s", s.Code, s.Description))
+			}
 		}
 	}
 	var others []string

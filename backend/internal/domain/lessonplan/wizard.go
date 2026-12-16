@@ -50,6 +50,10 @@ type WizardInput struct {
 	PeriodNumber   int
 	LessonsPerWeek int
 	TermPeriods    []AnnualPeriod
+	// RequiredSkills são as habilidades da série que o plano do ano inteiro
+	// precisa cobrir (QA IA-PROFESSOR A-11). Preenchidas pelo serviço a partir
+	// do catálogo; não vêm do cliente nem são gravadas.
+	RequiredSkills []BNCCRef
 
 	// P2.3: material de referência do plano de aula (PDF ou imagem). Vai só
 	// para a IA; nunca é gravado, como o PDF do livro.

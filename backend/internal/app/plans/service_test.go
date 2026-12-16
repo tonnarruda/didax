@@ -328,6 +328,52 @@ func TestGenerateWithoutBNCCIsRejected(t *testing.T) {
 	}
 }
 
+// QA IA-PROFESSOR A-01: a saída inválida é intermitente; a geração tenta de
+// novo uma vez e cria o plano se a segunda vier boa.
+func TestGenerateRetriesOnceOnInvalidOutput(t *testing.T) {
+	h := newHarness(t)
+	h.ai.OmitBNCCFirst = 1
+
+	p, err := h.svc.Generate(h.ctx(), h.ana, wizard())
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	if p == nil || len(p.Content.Skills) == 0 {
+		t.Fatal("plano da segunda tentativa deveria ter BNCC")
+	}
+	if h.ai.GenerateCalls != 2 {
+		t.Errorf("chamadas à IA = %d, quer 2", h.ai.GenerateCalls)
+	}
+}
+
+// Três saídas inválidas seguidas: desiste, sem quarta chamada e sem plano.
+func TestGenerateGivesUpAfterThreeInvalidOutputs(t *testing.T) {
+	h := newHarness(t)
+	h.ai.OmitBNCCFirst = 5
+
+	_, err := h.svc.Generate(h.ctx(), h.ana, wizard())
+	wantCode(t, err, lessonplan.CodeAIInvalidOutput)
+	if h.ai.GenerateCalls != 3 {
+		t.Errorf("chamadas à IA = %d, quer 3", h.ai.GenerateCalls)
+	}
+	page, _ := h.svc.List(h.ctx(), h.ana, lessonplan.Query{})
+	if len(page.Items) != 0 {
+		t.Error("saída inválida da IA não deveria criar plano")
+	}
+}
+
+// A indisponibilidade não é repetida: volta na primeira chamada.
+func TestGenerateDoesNotRetryUnavailable(t *testing.T) {
+	h := newHarness(t)
+	h.ai.Err = ai.ErrUnavailable
+
+	_, err := h.svc.Generate(h.ctx(), h.ana, wizard())
+	wantCode(t, err, lessonplan.CodeAIUnavailable)
+	if h.ai.GenerateCalls != 1 {
+		t.Errorf("chamadas à IA = %d, quer 1", h.ai.GenerateCalls)
+	}
+}
+
 // ----------------------------------------------- AC-04, TC-F03, TC-F04 ------
 
 func TestUpdateIsPartialAndVersions(t *testing.T) {

@@ -5,6 +5,7 @@ import { useSkillDescriptions } from '../hooks/useSkillDescriptions.js'
 import { IconChevronDown, IconPencil, IconTrash } from './icons/Icons.jsx'
 import SkillChip from './SkillChip.jsx'
 import './QuestionCard.css'
+import { answerLabel } from '../lib/answerLabel.js'
 
 const DIFFICULTY_LABEL = {
   easy: 'Fácil',
@@ -65,12 +66,7 @@ function isStudentChoice(choice, studentAnswer, question, choiceIndex) {
 }
 
 function formatAnswer(question) {
-  if (question.type === 'true_false') {
-    const value = String(question.answer).trim().toLowerCase()
-    if (value === 'true' || value === 'verdadeiro' || value === 'v') return 'Verdadeiro'
-    if (value === 'false' || value === 'falso' || value === 'f') return 'Falso'
-  }
-  return question.answer
+  return answerLabel(question.answer, question.type)
 }
 
 /**

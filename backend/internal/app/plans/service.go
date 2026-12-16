@@ -7,6 +7,7 @@ import (
 	"errors"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
@@ -133,21 +134,14 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in lesso
 		wizard.PeriodKind, wizard.TermPeriods = s.termPeriods(ctx, actor.TenantID, now.Year(), wizard.PeriodKind, wizard.PeriodNumber)
 	}
 
-	gen, err := s.ai.Generate(ctx, wizard)
+	// Plano do ano inteiro: a IA recebe as habilidades da série que precisa
+	// cobrir (QA IA-PROFESSOR A-11).
+	wizard.RequiredSkills = s.yearSkills(wizard)
+
+	// A falha da IA não deixa rastro: nenhum plano é criado (FR-34, TC-N01).
+	gen, removed, err := s.generateValid(ctx, wizard)
 	if err != nil {
-		// A falha da IA não deixa rastro: nenhum plano é criado (FR-34, TC-N01).
-		return nil, wrapAIError(err)
-	}
-	if wizard.IsAnnual() != (gen.Content.Annual != nil) {
-		return nil, lessonplan.AIInvalidOutput("a IA devolveu outro tipo de plano", nil)
-	}
-	if wizard.IsAnnual() {
-		alignAnnual(gen.Content.Annual, wizard)
-	}
-	removed := s.checkBNCC(&gen.Content)
-	lessonplan.FitStageDurations(gen.Content.Stages, wizard.DurationMinutes)
-	if err := gen.Validate(); err != nil {
-		return nil, lessonplan.AIInvalidOutput(aiValidationMessage(err), err)
+		return nil, err
 	}
 
 	info := lessonplan.Info{
@@ -174,6 +168,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in lesso
 	stored.BookFile = nil
 	stored.RefFile = nil
 	stored.TermPeriods = nil
+	stored.RequiredSkills = nil
 	p.WizardInput = &stored
 	p.SearchTerms = lessonplan.SearchTerms(p.Info, p.Content, wizard.Theme)
 
@@ -192,6 +187,141 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in lesso
 		"base":        string(wizard.Base),
 	})
 	return p, nil
+}
+
+// maxGenerateAttempts limita as chamadas por geração. A saída inválida do
+// modelo é intermitente (QA IA-PROFESSOR A-01: etapa vazia, esqueleto de
+// "placeholder", campo vazio); uma nova chamada costuma vir boa. Três, como
+// na revisão (maxRevisionAttempts). O professor é cobrado
+// uma vez só, pela rota; a chamada extra é custo do Didax.
+const maxGenerateAttempts = 3
+
+// generateValid chama a IA e devolve uma geração que passou na validação do
+// domínio, repetindo uma vez quando a saída vem inválida. Outras falhas
+// (indisponibilidade, recusa) voltam na hora.
+func (s *Service) generateValid(ctx context.Context, wizard lessonplan.WizardInput) (lessonplan.Generated, []string, error) {
+	var last error
+	// best guarda o plano anual completo a que só faltou cobrir habilidades
+	// da série: se nenhuma tentativa cobrir tudo, o professor recebe o que
+	// mais cobriu, em vez de um erro (o plano em si está válido).
+	var best *coverageMiss
+	for attempt := 1; attempt <= maxGenerateAttempts; attempt++ {
+		gen, removed, err := s.generateOnce(ctx, wizard)
+		if err == nil {
+			return gen, removed, nil
+		}
+		var miss *coverageMiss
+		if errors.As(err, &miss) {
+			if best == nil || len(miss.missing) < len(best.missing) {
+				best = miss
+			}
+		} else if lessonplan.CodeOf(err) != lessonplan.CodeAIInvalidOutput {
+			return lessonplan.Generated{}, nil, err
+		}
+		s.log.WarnContext(ctx, "geração da IA recusada", "kind", string(wizard.Kind),
+			"attempt", attempt, "reason", aiValidationMessage(err))
+		last = err
+	}
+	if best != nil {
+		s.log.WarnContext(ctx, "plano anual entregue sem cobrir todas as habilidades da série",
+			"missing", strings.Join(best.missing, ","))
+		return best.gen, best.removed, nil
+	}
+	return lessonplan.Generated{}, nil, last
+}
+
+// coverageMiss é o plano anual válido a que faltaram habilidades da série.
+type coverageMiss struct {
+	gen     lessonplan.Generated
+	removed []string
+	missing []string
+}
+
+func (m *coverageMiss) Error() string {
+	return "faltam habilidades da série no plano anual: " + strings.Join(m.missing, ", ")
+}
+
+// yearSkills são as habilidades específicas da série (código com o ano, ex.:
+// EF06MA..) no componente, para o plano do ano inteiro. Vazio no plano de
+// aula, no de um período só, sem catálogo pesquisável ou sem série numérica.
+func (s *Service) yearSkills(w lessonplan.WizardInput) []lessonplan.BNCCRef {
+	if !w.IsAnnual() || w.IsSinglePeriod() {
+		return nil
+	}
+	search, ok := s.catalog.(ports.BNCCSearcher)
+	if !ok {
+		return nil
+	}
+	year := gradeYear(w.Grade)
+	if year == "" {
+		return nil
+	}
+	var out []lessonplan.BNCCRef
+	for _, sk := range search.SearchSkills("", string(w.SchoolStage), w.Subject, w.Grade, 300) {
+		if len(sk.Code) >= 4 && sk.Code[2:4] == year {
+			out = append(out, lessonplan.BNCCRef{Code: sk.Code, Description: sk.Description})
+		}
+	}
+	return out
+}
+
+// gradeYear devolve o ano com dois dígitos ("6º ano" → "06").
+func gradeYear(grade string) string {
+	var digits []rune
+	for _, r := range grade {
+		if r >= '0' && r <= '9' {
+			digits = append(digits, r)
+		} else if len(digits) > 0 {
+			break
+		}
+	}
+	if len(digits) != 1 {
+		return ""
+	}
+	return "0" + string(digits)
+}
+
+// missingYearSkills devolve os códigos obrigatórios que nenhuma unidade cita.
+func missingYearSkills(a *lessonplan.Annual, required []lessonplan.BNCCRef) []string {
+	have := map[string]bool{}
+	for _, sk := range a.Skills() {
+		have[strings.ToUpper(sk.Code)] = true
+	}
+	var out []string
+	for _, r := range required {
+		if !have[strings.ToUpper(r.Code)] {
+			out = append(out, r.Code)
+		}
+	}
+	return out
+}
+
+func (s *Service) generateOnce(ctx context.Context, wizard lessonplan.WizardInput) (lessonplan.Generated, []string, error) {
+	gen, err := s.ai.Generate(ctx, wizard)
+	if err != nil {
+		return lessonplan.Generated{}, nil, wrapAIError(err)
+	}
+	if wizard.IsAnnual() != (gen.Content.Annual != nil) {
+		return lessonplan.Generated{}, nil, lessonplan.AIInvalidOutput("a IA devolveu outro tipo de plano", nil)
+	}
+	if wizard.IsAnnual() {
+		alignAnnual(gen.Content.Annual, wizard)
+	}
+	removed := s.checkBNCC(&gen.Content)
+	lessonplan.FitStageDurations(gen.Content.Stages, wizard.DurationMinutes)
+	if wizard.IsAnnual() {
+		lessonplan.FitAnnualLessons(gen.Content.Annual)
+	}
+	if err := gen.Validate(); err != nil {
+		return lessonplan.Generated{}, nil, lessonplan.AIInvalidOutput(aiValidationMessage(err), err)
+	}
+	if wizard.IsAnnual() && len(wizard.RequiredSkills) > 0 {
+		if missing := missingYearSkills(gen.Content.Annual, wizard.RequiredSkills); len(missing) > 0 {
+			miss := &coverageMiss{gen: gen, removed: removed, missing: missing}
+			return lessonplan.Generated{}, nil, lessonplan.AIInvalidOutput(miss.Error(), miss)
+		}
+	}
+	return gen, removed, nil
 }
 
 // Duplicate copia um plano existente — FR-03, BR-05.

@@ -3,6 +3,7 @@ package plans_test
 import (
 	"context"
 	"errors"
+	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
 	"testing"
 
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
@@ -229,5 +230,73 @@ func TestGenerateSemesterDerivesDatesFromCalendar(t *testing.T) {
 	}
 	if got := p.Content.Annual.Periods; len(got) != 2 || got[1].Name != "2º semestre" || got[1].Start != "" {
 		t.Fatalf("semestre sem calendário = %+v", got)
+	}
+}
+
+// QA IA-PROFESSOR A-11: o plano do ano inteiro recebe as habilidades da série
+// e precisa cobrir todas. Se nenhuma tentativa cobrir, o professor recebe o
+// plano que mais cobriu (válido), não um erro.
+func yearCatalog() *bncc.Catalog {
+	sk := func(code string) bncc.Skill {
+		return bncc.Skill{Code: code, Stage: "EF", Description: "Habilidade " + code, Years: code[2:4],
+			YearsLabel: "7º ano", Component: "HI", ComponentName: "História"}
+	}
+	return bncc.New([]bncc.Skill{sk("EF07HI01"), sk("EF07HI02"), sk("EF07HI03"), {Code: "EF67HI01", Stage: "EF",
+		Description: "Compartilhada", Years: "67", YearsLabel: "6º e 7º ano", Component: "HI", ComponentName: "História"}})
+}
+
+func TestAnnualYearPlanCoversEverySkillOfTheGrade(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetCatalog(yearCatalog())
+	h.ai.AnnualSkillCodes = []string{"EF07HI01", "EF07HI02", "EF07HI03"}
+
+	p, err := h.svc.Generate(h.ctx(), h.ana, annualWizard(lessonplan.PeriodBimester))
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	got := map[string]bool{}
+	for _, c := range h.ai.LastGenerate.RequiredSkills {
+		got[c.Code] = true
+	}
+	if len(got) != 3 || !got["EF07HI01"] || !got["EF07HI03"] || got["EF67HI01"] {
+		t.Fatalf("habilidades obrigatórias = %v, quer só as EF07HI", h.ai.LastGenerate.RequiredSkills)
+	}
+	if h.ai.GenerateCalls != 1 {
+		t.Errorf("chamadas = %d, quer 1 (cobriu tudo)", h.ai.GenerateCalls)
+	}
+	if p.WizardInput != nil && len(p.WizardInput.RequiredSkills) != 0 {
+		t.Error("habilidades obrigatórias não devem ser gravadas no plano")
+	}
+}
+
+func TestAnnualYearPlanRetriesThenKeepsBestCoverage(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetCatalog(yearCatalog())
+	h.ai.AnnualSkillCodes = []string{"EF07HI01", "EF07HI02"} // nunca cobre EF07HI03
+
+	p, err := h.svc.Generate(h.ctx(), h.ana, annualWizard(lessonplan.PeriodBimester))
+	if err != nil {
+		t.Fatalf("plano válido sem cobertura total deveria ser entregue: %v", err)
+	}
+	if p == nil || p.Content.Annual == nil {
+		t.Fatal("sem plano anual")
+	}
+	if h.ai.GenerateCalls != 3 {
+		t.Errorf("chamadas = %d, quer 3 (tentou cobrir)", h.ai.GenerateCalls)
+	}
+}
+
+// Plano de um período só não exige a série inteira.
+func TestSinglePeriodPlanHasNoYearCoverage(t *testing.T) {
+	h := newHarness(t)
+	h.svc.SetCatalog(yearCatalog())
+	h.ai.AnnualSkillCodes = []string{"EF07HI01"}
+	w := annualWizard(lessonplan.PeriodBimester)
+	w.PeriodNumber = 2
+	if _, err := h.svc.Generate(h.ctx(), h.ana, w); err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	if len(h.ai.LastGenerate.RequiredSkills) != 0 || h.ai.GenerateCalls != 1 {
+		t.Fatalf("período só: obrigatórias=%v chamadas=%d", h.ai.LastGenerate.RequiredSkills, h.ai.GenerateCalls)
 	}
 }

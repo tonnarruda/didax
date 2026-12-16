@@ -340,6 +340,8 @@ export default function WizardModal() {
   const [answers, setAnswers] = useState({})
   const [genDone, setGenDone] = useState(0)
   const [genActive, setGenActive] = useState(false)
+  // A geração terminou em erro: a etapa 3 mostra a falha, não o progresso.
+  const [genFailed, setGenFailed] = useState(false)
   const bnccRef = useRef(null)
   const genAbort = useRef(null)
   // Turmas do professor. classesState: loading → selects travados; error →
@@ -655,6 +657,7 @@ export default function WizardModal() {
     if (!(await confirmCredits([{ feature: annual ? 'plano_anual' : 'plano_gerar' }]))) return
     setStep(2)
     setGenActive(true)
+    setGenFailed(false)
     setGenDone(0)
     setError(null)
 
@@ -681,6 +684,7 @@ export default function WizardModal() {
     } catch (err) {
       if (err?.name === 'AbortError') return
       setError(err)
+      setGenFailed(true)
       setGenActive(false)
       setGenDone(0)
     }
@@ -781,7 +785,9 @@ export default function WizardModal() {
 
         <div className="ac__body">
           {error && (
-            <Banner tone="error" onClose={() => setError(null)}>
+            // Fixo: fechando sozinho em 3 s, a etapa 3 ficava parecendo que
+            // ainda gerava (QA IA-PROFESSOR A-06).
+            <Banner tone="error" onClose={() => setError(null)} autoCloseMs={0}>
               {error.userMessage || error.message || 'Não foi possível gerar o plano.'}
               {error.retryable && ' Você pode tentar novamente.'}
             </Banner>
@@ -827,7 +833,7 @@ export default function WizardModal() {
           )}
 
           {step === 2 && (
-            <GenerateStep done={genDone} pct={progressPct} waiting={genActive} steps={genSteps} />
+            <GenerateStep done={genDone} pct={progressPct} waiting={genActive} failed={genFailed} steps={genSteps} />
           )}
         </div>
 
@@ -1553,7 +1559,23 @@ function RefineStep({ form, set, clarify, answers, setAnswer, chatInput, setChat
   )
 }
 
-function GenerateStep({ done, pct, waiting, steps = GEN_STEPS }) {
+function GenerateStep({ done, pct, waiting, failed = false, steps = GEN_STEPS }) {
+  if (failed) {
+    return (
+      <div className="ac-gen" data-testid="wizard-gen-failed">
+        <div className="ac-gen__main">
+          <h3 className="ac-gen__title">Não foi possível gerar o plano</h3>
+          <p className="ac-gen__sub">
+            O Tuco não conseguiu montar um plano completo desta vez. Nenhum crédito foi descontado. Use
+            Tentar novamente ou volte ao refinamento para ajustar o pedido.
+          </p>
+        </div>
+        <aside className="ac-gen__tip">
+          <Tuco className="ac-gen__mascot" />
+        </aside>
+      </div>
+    )
+  }
   return (
     <div className="ac-gen">
       <div className="ac-gen__main">

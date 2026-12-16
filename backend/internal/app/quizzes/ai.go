@@ -92,6 +92,10 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 	if s.ai == nil {
 		return nil, lessonplan.AIUnavailable(nil)
 	}
+	// BNCC como nas questões do banco (A-24): lista oficial da série; com a
+	// série tratando do assunto, o código da lista entra; sem, a pergunta fica
+	// sem (o quiz não guarda sugestão).
+	in.AllowedSkills = ports.SkillOptionsForBriefing(s.catalog, nil, in.Theme, in.Subject, in.Grade)
 	draft, err := s.ai.GenerateQuiz(ctx, in)
 	if err != nil {
 		return nil, lessonplan.PreserveAIError(err)
@@ -112,6 +116,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Gener
 		questions[i] = item
 	}
 	s.checkSkills(questions)
+	keepAccepted(questions, ports.AcceptedSkillCodes(nil, in.AllowedSkills))
 	q, err := quiz.New(s.ids.NewID("quz"), actor.TenantID, actor.UserID, quiz.Input{
 		Title: truncateRunes(title, quiz.MaxTitle), Subject: in.Subject, Grade: in.Grade, Questions: questions,
 	}, s.questionID, s.clock.Now())
@@ -153,8 +158,14 @@ func (s *Service) AIEdit(ctx context.Context, actor lessonplan.Actor, id, instru
 	if s.ai == nil {
 		return nil, lessonplan.AIUnavailable(nil)
 	}
+	var used []string
+	for _, item := range q.Questions {
+		used = append(used, item.SkillCodes...)
+	}
+	allowed := ports.PromotePlanSkills(s.catalog, ports.SkillOptionsForBriefing(s.catalog, nil, q.Title, q.Subject, q.Grade), used)
 	draft, err := s.ai.EditQuiz(ctx, ports.QuizEdit{
 		Title: q.Title, Subject: q.Subject, Grade: q.Grade, Questions: q.Questions, Instruction: instruction,
+		AllowedSkills: allowed,
 	})
 	if err != nil {
 		return nil, lessonplan.PreserveAIError(err)
@@ -183,6 +194,7 @@ func (s *Service) AIEdit(ctx context.Context, actor lessonplan.Actor, id, instru
 		questions[i] = item
 	}
 	s.checkSkills(questions)
+	keepAccepted(questions, ports.AcceptedSkillCodes(nil, allowed))
 	preview := *q
 	title := strings.TrimSpace(draft.Title)
 	if title == "" {
@@ -211,4 +223,23 @@ func truncateRunes(s string, n int) string {
 		return s
 	}
 	return strings.TrimSpace(string(r[:n]))
+}
+
+// keepAccepted deixa em cada pergunta só os códigos aceitos
+// (ports.AcceptedSkillCodes): da lista oficial quando a série trata do
+// assunto. O resto é palpite e sai: o quiz não tem campo de sugestão.
+func keepAccepted(questions []quiz.Question, accepted []string) {
+	ok := map[string]bool{}
+	for _, c := range accepted {
+		ok[strings.ToUpper(c)] = true
+	}
+	for i := range questions {
+		kept := questions[i].SkillCodes[:0:0]
+		for _, c := range questions[i].SkillCodes {
+			if ok[strings.ToUpper(c)] {
+				kept = append(kept, c)
+			}
+		}
+		questions[i].SkillCodes = kept
+	}
 }

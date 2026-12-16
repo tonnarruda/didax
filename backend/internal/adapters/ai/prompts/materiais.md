@@ -70,6 +70,7 @@ Escolha o `layout` de cada slide pelo conteúdo, variando ao longo da apresenta�
 - Instruções claras para o aluno no início de cada atividade.
 - Atividades em ordem crescente de dificuldade.
 - Espaço de resposta indicado quando necessário.
+- Termine o `body` com o gabarito: uma linha exatamente `GABARITO DO PROFESSOR` e, abaixo, a resposta de cada atividade, com a mesma numeração do enunciado e o cálculo curto quando houver conta.
 
 ### Outros (`other`)
 
@@ -88,6 +89,7 @@ Escolha o `layout` de cada slide pelo conteúdo, variando ao longo da apresenta�
 2. Para `slides`, a apresentação está em `slides`, começa com `cover`, varia os layouts, tem ao menos um `quiz` com `answer` correto, e cada título é uma afirmação? Para os outros tipos, o conteúdo está em `body` e `slides` está vazio?
 3. A linguagem está adequada ao ano escolar?
 4. Nenhum dado, fonte ou citação foi inventado? Cada `quote` é real e está atribuído corretamente?
+5. Cada resposta do gabarito (e cada `answer` de `quiz`) foi conferida contra o enunciado: os valores, as quantidades e os itens são exatamente os que a atividade pede? Resolva a atividade antes de escrever a resposta. O texto final nunca traz uma resposta errada seguida de correção ("Observação: use…", "aliás", "corrigindo"): escreva só a resposta certa.
 
 ## 7. Regra final de saída
 

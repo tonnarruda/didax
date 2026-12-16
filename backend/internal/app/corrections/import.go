@@ -10,6 +10,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/question"
 	"github.com/tonnarruda/didax/backend/internal/pkg/magic"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -189,9 +190,37 @@ func (s *Service) importOneScan(
 	// com uma casa decimal. Antes eram duas (7,25) e o campo de nota do
 	// professor (passo 0,1) recusava salvar.
 	keys := allKeysFromAssessmentItems(asm.Items)
-	_, summary := correction.ScoreWithOpen(keys, graded.Answers, graded.OpenPoints)
-	itemScores := correction.ScoreItems(keys, graded.Answers, graded.OpenPoints, nil, nil)
-	feedback := strings.TrimSpace(graded.Feedback)
+	// Verdadeiro ou falso fica gravado em português (a IA lê "true"/"false").
+	for i, a := range graded.Answers {
+		if a.ItemIndex >= 0 && a.ItemIndex < len(asm.Items) && asm.Items[a.ItemIndex].Type == question.TypeTrueFalse {
+			graded.Answers[i].Text = correction.TrueFalseLabel(a.Text)
+		}
+	}
+	// Discursivas: a foto só lê. A pontuação vem da correção por texto, a mesma
+	// da correção online: na mesma chamada da leitura, a IA deu notas diferentes
+	// para respostas idênticas (6,3 e 5,0); por texto, 4 de 4 iguais (QA
+	// IA-PROFESSOR A-30). Se a correção por texto falhar, valem os pontos da
+	// leitura.
+	open, comments := graded.OpenPoints, map[int]string(nil)
+	scanFeedback := strings.TrimSpace(graded.Feedback)
+	if sent := openItemsToGrade(asm.Items, graded.Answers); len(sent) > 0 {
+		res, err := s.ai.GradeOpenAnswers(ctx, ports.OpenGradeInput{Title: asm.Title, Subject: asm.Subject, Grade: asm.Grade, Items: sent})
+		if err == nil {
+			open = openPointsFor(asm.Items, sent, res.OpenPoints)
+			comments = commentsFor(sent, res.Comments)
+			// O comentário da leitura sobre as discursivas descrevia a pontuação
+			// antiga; fica só o que é da leitura (itens ilegíveis ou ambíguos).
+			scanFeedback = readingNotes(scanFeedback)
+		}
+	}
+	itemScores := correction.ScoreItems(keys, graded.Answers, open, comments, nil)
+	// Com discursiva, a nota da IA é sugestão: a submissão fica pendente até o
+	// professor revisar e salvar, como na correção online e na folha de
+	// respostas. A IA ainda varia entre respostas idênticas (QA IA-PROFESSOR
+	// A-30/A-32); nota final sem revisão humana chegava ao aluno.
+	final := isObjectiveOnly(asm.Items)
+	summary := correction.SummaryFromItems(itemScores, final)
+	feedback := scanFeedback
 	if feedback == "" {
 		feedback = summary
 	} else {
@@ -209,7 +238,7 @@ func (s *Service) importOneScan(
 	if err != nil {
 		return nil, err
 	}
-	if err := value.GradeItems(itemScores, feedback, true, s.clock.Now()); err != nil {
+	if err := value.GradeItems(itemScores, feedback, final, s.clock.Now()); err != nil {
 		return nil, err
 	}
 	if err := s.repo.InsertSubmission(ctx, value); err != nil {
@@ -289,4 +318,19 @@ func (s *Service) ClearAttachmentsByKeys(ctx context.Context, keys []string) (in
 		}
 	}
 	return n, nil
+}
+
+// readingNotes guarda do comentário da leitura só as frases sobre itens
+// ilegíveis ou ambíguos, que o professor precisa conferir na folha.
+func readingNotes(feedback string) string {
+	var kept []string
+	for _, sentence := range strings.SplitAfter(feedback, ".") {
+		low := strings.ToLower(sentence)
+		if strings.Contains(low, "ilegív") || strings.Contains(low, "ambígu") {
+			if t := strings.TrimSpace(sentence); t != "" {
+				kept = append(kept, t)
+			}
+		}
+	}
+	return strings.Join(kept, " ")
 }

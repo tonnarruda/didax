@@ -79,6 +79,13 @@ func generateUserPrompt(in lessonplan.WizardInput) string {
 		}
 	}
 
+	if len(in.RequiredSkills) > 0 {
+		fmt.Fprintf(&b, "- Habilidades obrigatórias do ano (%d). Todas entram em alguma unidade; nenhuma pode ficar de fora:\n", len(in.RequiredSkills))
+		for _, s := range in.RequiredSkills {
+			fmt.Fprintf(&b, "  - %s\n", s.Code)
+		}
+	}
+
 	// Os "anexos" do wizard são recursos que a escola tem (projetor, tablets),
 	// não arquivos: só o nome existe. Não há busca na web ligada à geração, então
 	// o prompt não menciona isso para a IA não fingir que pesquisou.

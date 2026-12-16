@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 	"net/http"
 	"strings"
 	"testing"
@@ -121,5 +122,56 @@ func TestGenerateInfantilSendsOnlyInfantilObjectives(t *testing.T) {
 	}
 	if !strings.Contains(block.Text, "- EI03EO01:") || !strings.Contains(block.Text, "- EI01CG01:") {
 		t.Fatalf("bloco sem os objetivos do Infantil")
+	}
+}
+
+// QA IA-PROFESSOR A-08: "Ciclo da água" no 6º ano de Ciências não tem
+// habilidade que trate do assunto; EF06CI01 (misturas, "água e sal") casava
+// só pela palavra "água" e era destacada como relacionada.
+func TestRelatedSkillsNeedEveryThemeWord(t *testing.T) {
+	if got := ports.ThemeStems("Ciclo da água"); strings.Join(got, ",") != "cicl,agua" {
+		t.Fatalf("radicais = %v", got)
+	}
+	misturas := "Classificar como homogênea ou heterogênea a mistura de dois ou mais materiais (água e sal, água e óleo, água e areia etc.)."
+	if ports.MentionsAll(misturas, ports.ThemeStems("Ciclo da água")) {
+		t.Error("EF06CI01 não trata do ciclo da água")
+	}
+	ciclo := "Aplicar os conhecimentos sobre as mudanças de estado físico da água para explicar o ciclo hidrológico."
+	if !ports.MentionsAll(ciclo, ports.ThemeStems("Ciclo da água")) {
+		t.Error("EF05CI02 trata do ciclo da água")
+	}
+	if !ports.MentionsAll("Identificar frações equivalentes.", ports.ThemeStems("Frações equivalentes")) {
+		t.Error("EF05MA04 trata de frações equivalentes")
+	}
+}
+
+// A-08/A-19: a série trata do assunto quando cada palavra dele aparece em
+// alguma habilidade do recorte, não necessariamente na mesma.
+func TestRelatedSkillsCoverage(t *testing.T) {
+	cat, err := bncc.Load("../../../data/bncc.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		subject, grade, theme string
+		covered               bool
+		first                 string
+	}{
+		{"Matemática", "7º ano", "Razão e proporção", true, ""},
+		{"Matemática", "6º ano", "Frações equivalentes", true, "EF06MA07"},
+		{"Ciências", "6º ano", "Ciclo da água", false, ""},
+	}
+	for _, tc := range cases {
+		all := cat.SearchSkills("", "", tc.subject, tc.grade, 150)
+		rel, covered := ports.RelatedSkills(all, tc.theme)
+		if covered != tc.covered {
+			t.Errorf("%s: coberto = %v, quer %v", tc.theme, covered, tc.covered)
+		}
+		if tc.first != "" && (len(rel) == 0 || rel[0].Code != tc.first) {
+			t.Errorf("%s: primeira relacionada = %v, quer %s", tc.theme, rel, tc.first)
+		}
+		if !covered && len(rel) != 0 {
+			t.Errorf("%s: sem cobertura não pode ter relacionadas: %v", tc.theme, rel)
+		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -182,7 +183,7 @@ func (c *Claude) Generate(ctx context.Context, in lessonplan.WizardInput) (lesso
 	}
 
 	payload, err := c.callToolBlocks(ctx, planGenerateTask, blocks, toolName,
-		"Emite o plano de aula estruturado. Use sempre esta ferramenta.", planInputSchema())
+		"Emite o plano de aula estruturado. Use sempre esta ferramenta.", planGenerateInputSchema())
 	if err != nil {
 		return lessonplan.Generated{}, err
 	}
@@ -206,7 +207,16 @@ func (c *Claude) Transform(ctx context.Context, in lessonplan.TransformInput) (l
 		return c.transformAnnual(ctx, in)
 	}
 
-	payload, err := c.call(ctx, planTransformTask, transformUserPrompt(in))
+	// Alvo numa seção: a IA devolve só ela, com esquema e limite de saída do
+	// tamanho dela; o resto do plano vai só como contexto (QA IA-PROFESSOR
+	// A-16). Plano inteiro: esquema completo e o limite do prompt.
+	task, schema := planTransformTask, planInputSchema()
+	if field, ok := sectionJSONField(in.Section); ok {
+		schema = sectionSchema(field)
+		task.maxTokens = sectionMaxTokens(in.Section)
+	}
+	payload, err := c.callTool(ctx, task, transformUserPrompt(in), toolName,
+		"Emite o plano de aula estruturado. Use sempre esta ferramenta.", schema)
 	if err != nil {
 		return lessonplan.Transformed{}, err
 	}
@@ -235,7 +245,7 @@ func (c *Claude) callToolBlocks(ctx context.Context, task taskPrompt, blocks []a
 		Name:        name,
 		Description: anthropic.String(description),
 		Strict:      anthropic.Bool(!task.loose),
-		InputSchema: schema,
+		InputSchema: orderedSchema(schema),
 	}
 	if name == questionsToolName || name == quizToolName {
 		// Sem isto a API segura o parâmetro "items" inteiro e manda todas as
@@ -399,7 +409,15 @@ func (c *Claude) streamTurn(ctx context.Context, t turn) (msg anthropic.Message,
 
 // planInputSchema é o esquema do plano. additionalProperties: false é exigido por
 // strict tool use e vai em ExtraFields, porque o tipo do SDK não tem esse campo.
-func planInputSchema() anthropic.ToolInputSchemaParam {
+func planInputSchema() anthropic.ToolInputSchemaParam { return planSchema(false) }
+
+// planGenerateInputSchema é o esquema da geração: exige ao menos um objetivo,
+// uma competência, uma habilidade e uma etapa. A transformação usa
+// planInputSchema, sem mínimo, porque um plano feito à mão pode não ter BNCC e
+// a IA não deve inventá-la para simplificar um texto.
+func planGenerateInputSchema() anthropic.ToolInputSchemaParam { return planSchema(true) }
+
+func planSchema(generation bool) anthropic.ToolInputSchemaParam {
 	refSchema := map[string]any{
 		"type": "array",
 		"items": map[string]any{
@@ -413,17 +431,31 @@ func planInputSchema() anthropic.ToolInputSchemaParam {
 		},
 	}
 	stringList := map[string]any{"type": "array", "items": map[string]any{"type": "string"}}
+	// O domínio recusa plano sem objetivo, competência, habilidade ou etapa
+	// (lessonplan.Generated.Validate): com minItems a gramática do strict já
+	// impede o esqueleto vazio (QA IA-PROFESSOR A-01).
+	atLeastOne := func(schema map[string]any) map[string]any {
+		if !generation {
+			return schema
+		}
+		cp := make(map[string]any, len(schema)+1)
+		for k, v := range schema {
+			cp[k] = v
+		}
+		cp["minItems"] = 1
+		return cp
+	}
 
 	return anthropic.ToolInputSchemaParam{
 		Properties: map[string]any{
 			"title":        map[string]any{"type": "string", "description": "Título do plano de aula"},
 			"summary":      map[string]any{"type": "string", "description": "Resumo em uma frase do que foi produzido ou alterado"},
-			"objectives":   stringList,
-			"competencies": refSchema,
-			"skills":       refSchema,
+			"objectives":   atLeastOne(stringList),
+			"competencies": atLeastOne(refSchema),
+			"skills":       atLeastOne(refSchema),
 			"syllabus":     map[string]any{"type": "string"},
 			"methodology":  map[string]any{"type": "string"},
-			"stages": map[string]any{
+			"stages": atLeastOne(map[string]any{
 				"type": "array",
 				"items": map[string]any{
 					"type": "object",
@@ -438,7 +470,7 @@ func planInputSchema() anthropic.ToolInputSchemaParam {
 					"required":             []string{"name", "duration_minutes", "description", "teacher_script", "student_action", "skills"},
 					"additionalProperties": false,
 				},
-			},
+			}),
 			"resources":  stringList,
 			"assessment": stringList,
 			"activities": map[string]any{
@@ -592,6 +624,9 @@ func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGenerat
 	if err != nil {
 		return nil, err
 	}
+	if items, err = c.replaceDuplicates(ctx, in, items); err != nil {
+		return nil, err
+	}
 	// A posição do gabarito é do servidor: a IA tende a pôr a correta em A.
 	question.BalanceAnswers(items, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
 	return items, nil
@@ -623,6 +658,86 @@ func (c *Claude) generateQuestionsAll(ctx context.Context, in ports.QuestionGene
 		out = append(out, items...)
 	}
 	return out, nil
+}
+
+// maxDuplicateRounds limita as chamadas de troca de questões repetidas.
+const maxDuplicateRounds = 2
+
+// replaceDuplicates troca as questões que repetem outra desta geração ou uma
+// do banco do professor (question.DuplicateIndexes): uma chamada pede só as
+// que faltam, com o mesmo tipo e dificuldade, e a lista do que não repetir.
+// Sem resolver em maxDuplicateRounds, devolve erro em vez de gravar questão
+// repetida (QA IA-PROFESSOR A-20).
+func (c *Claude) replaceDuplicates(ctx context.Context, in ports.QuestionGeneration, items []question.Input) ([]question.Input, error) {
+	// As trocas não mexem na barra de progresso: as questões já contaram.
+	quiet := lessonplan.WithItemProgress(lessonplan.WithProgress(ctx, nil), nil)
+	for round := 0; round < maxDuplicateRounds; round++ {
+		dups := question.DuplicateIndexes(items, in.Avoid)
+		if len(dups) == 0 {
+			return items, nil
+		}
+		if c.log != nil {
+			c.log.InfoContext(ctx, "ia: questões repetidas, pedindo troca", slog.Int("repetidas", len(dups)), slog.Int("rodada", round+1))
+		}
+		repl, err := c.generateQuestionsBatch(quiet, replacementRequest(in, items, dups), duplicateNote(len(dups)))
+		if err != nil {
+			return nil, err
+		}
+		if len(repl) != len(dups) {
+			return nil, lessonplan.AIInvalidOutput("troca de questões repetidas com quantidade divergente", nil)
+		}
+		for k, idx := range dups {
+			items[idx] = repl[k]
+		}
+	}
+	if len(question.DuplicateIndexes(items, in.Avoid)) > 0 {
+		return nil, lessonplan.AIInvalidOutput("a IA repetiu questões", nil)
+	}
+	return items, nil
+}
+
+// replacementRequest é o pedido das questões que substituem as repetidas:
+// mesmo briefing, só a quantidade, os tipos e as dificuldades delas, e Avoid
+// com o banco mais tudo o que fica desta geração.
+func replacementRequest(in ports.QuestionGeneration, items []question.Input, dups []int) ports.QuestionGeneration {
+	req := in
+	req.Count = len(dups)
+	req.Plans = nil
+	isDup := map[int]bool{}
+	types := map[question.Type]int{}
+	var order []question.Type
+	diffs := map[question.Difficulty]bool{}
+	req.Difficulties = nil
+	for _, i := range dups {
+		isDup[i] = true
+		if types[items[i].Type] == 0 {
+			order = append(order, items[i].Type)
+		}
+		types[items[i].Type]++
+		if d := items[i].Difficulty; d != "" && !diffs[d] {
+			diffs[d] = true
+			req.Difficulties = append(req.Difficulties, d)
+		}
+	}
+	req.Types = nil
+	for _, t := range order {
+		req.Types = append(req.Types, ports.QuestionTypeCount{Type: t, Count: types[t]})
+	}
+	if len(req.Difficulties) == 1 {
+		req.Difficulty, req.Difficulties = req.Difficulties[0], nil
+	}
+	req.Avoid = append([]string(nil), in.Avoid...)
+	for i, it := range items {
+		if !isDup[i] {
+			req.Avoid = append(req.Avoid, it.Prompt)
+		}
+	}
+	return req
+}
+
+func duplicateNote(n int) string {
+	return "\n\nEste pedido substitui " + itoa(n) + " questão(ões) que saíram repetidas. Escreva questões novas, " +
+		"com outro cenário, outros personagens e outra situação: nenhuma pode repetir nem parafrasear os enunciados de `Avoid`."
 }
 
 // batchNote orienta um lote a não repetir os outros, gerados em paralelo com
@@ -921,7 +1036,52 @@ func parseQuestionsPayload(payload json.RawMessage, in ports.QuestionGeneration)
 		}
 		items = append(items, question.SanitizeAI(raw, defaults))
 	}
-	return items, nil
+	return trimSurplus(items, in), nil
+}
+
+// trimSurplus aproveita a resposta que veio com questões a mais: com a lista
+// Avoid no contexto, a IA às vezes escreve uma a mais, e a resposta inteira
+// era recusada (QA IA-PROFESSOR A-20). Tira primeiro as repetidas (entre si
+// ou do Avoid), depois as que passam da quantidade pedida por tipo, por fim o
+// excesso do fim. Com menos questões que o pedido, nada muda: a validação
+// recusa e pede de novo.
+func trimSurplus(items []question.Input, in ports.QuestionGeneration) []question.Input {
+	if in.Count <= 0 || len(items) <= in.Count {
+		return items
+	}
+	drop := map[int]bool{}
+	surplus := len(items) - in.Count
+	dups := question.DuplicateIndexes(items, in.Avoid)
+	for k := len(dups) - 1; k >= 0 && surplus > 0; k-- {
+		drop[dups[k]] = true
+		surplus--
+	}
+	if surplus > 0 && len(in.Types) > 0 {
+		want := map[question.Type]int{}
+		for _, t := range in.Types {
+			want[t.Type] += t.Count
+		}
+		have := map[question.Type]int{}
+		for i, it := range items {
+			if !drop[i] {
+				have[it.Type]++
+			}
+		}
+		for i := len(items) - 1; i >= 0 && surplus > 0; i-- {
+			if !drop[i] && have[items[i].Type] > want[items[i].Type] {
+				drop[i] = true
+				have[items[i].Type]--
+				surplus--
+			}
+		}
+	}
+	out := make([]question.Input, 0, in.Count)
+	for i, it := range items {
+		if !drop[i] && len(out) < in.Count {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 func validateGeneratedQuestions(items []question.Input, count int) error {
@@ -1002,7 +1162,72 @@ func (c *Claude) GenerateMaterials(ctx context.Context, in ports.MaterialGenerat
 			return material.Input{}, lessonplan.AIInvalidOutput("material de slides sem slides", nil)
 		}
 	}
+	if body, ok := c.reviewAnswerKey(ctx, result.Body); ok {
+		result.Body = body
+	}
 	return result, nil
+}
+
+// answerKeyMarker abre o gabarito no body da folha de atividades (materiais.md).
+const answerKeyMarker = "GABARITO DO PROFESSOR"
+
+// answerKeyRe acha o marcador sem diferenciar maiúsculas; aceita "GABARITO"
+// sozinho em início de linha (a IA às vezes escreve "GABARITO (para o
+// professor)").
+var answerKeyRe = regexp.MustCompile(`(?im)^[\s\-–—=*#]*gabarito( do professor)?`)
+
+// reviewAnswerKey confere o gabarito da folha numa 2ª chamada: a IA resolve
+// cada atividade de novo, sem olhar o gabarito, e devolve o gabarito certo,
+// que substitui o original. A 1ª chamada deixou resposta errada com remendo no
+// texto e conclusão contraditória (QA IA-PROFESSOR A-23). Sem gabarito no
+// body, ou se a revisão falhar, o material segue como veio: a revisão melhora,
+// não bloqueia (o professor é cobrado uma vez, pela rota).
+func (c *Claude) reviewAnswerKey(ctx context.Context, body string) (string, bool) {
+	loc := answerKeyRe.FindStringIndex(body)
+	if loc == nil {
+		return "", false
+	}
+	activities := strings.TrimSpace(body[:loc[0]])
+	key := strings.TrimSpace(body[loc[1]:])
+	// Sobra da linha do marcador (ex.: " (não entregar aos alunos)") fica fora.
+	if nl := strings.IndexByte(key, '\n'); nl >= 0 && nl < 80 && !strings.ContainsAny(key[:nl], "0123456789") {
+		key = strings.TrimSpace(key[nl+1:])
+	}
+	if activities == "" || key == "" {
+		return "", false
+	}
+	user := quoteUser("atividades", activities) + "\n\n" + quoteUser("gabarito", key)
+	payload, err := c.callTool(ctx, answerKeyTask, user, "revisar_gabarito",
+		"Devolve o gabarito revisado. Use sempre esta ferramenta.", answerKeyInputSchema())
+	if err != nil {
+		if c.log != nil {
+			c.log.WarnContext(ctx, "ia: revisão do gabarito falhou; material segue como veio", slog.String("error", err.Error()))
+		}
+		return "", false
+	}
+	var out struct {
+		Gabarito  string   `json:"gabarito"`
+		Correcoes []string `json:"correcoes"`
+	}
+	if err := json.Unmarshal(payload, &out); err != nil || strings.TrimSpace(out.Gabarito) == "" {
+		return "", false
+	}
+	if c.log != nil {
+		c.log.InfoContext(ctx, "ia: gabarito revisado", slog.Int("correcoes", len(out.Correcoes)),
+			slog.String("itens", strings.Join(out.Correcoes, " | ")))
+	}
+	return activities + "\n\n" + answerKeyMarker + "\n" + strings.TrimSpace(out.Gabarito), true
+}
+
+func answerKeyInputSchema() anthropic.ToolInputSchemaParam {
+	return anthropic.ToolInputSchemaParam{
+		Properties: map[string]any{
+			"gabarito":  map[string]any{"type": "string", "description": "Gabarito completo e certo, uma linha por atividade"},
+			"correcoes": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Uma frase por item corrigido"},
+		},
+		Required:    []string{"gabarito", "correcoes"},
+		ExtraFields: map[string]any{"additionalProperties": false},
+	}
 }
 
 // SuggestFeedback produz uma sugestão estruturada de feedback.
@@ -1224,10 +1449,14 @@ func openGradeInputSchema() anthropic.ToolInputSchemaParam {
 					"type": "object",
 					"properties": map[string]any{
 						"item_index": map[string]any{"type": "integer"},
+						"pede":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "O que o ENUNCIADO pede, de 1 a 3 itens, tirados do enunciado (não do gabarito)"},
+						"analise":    map[string]any{"type": "string", "description": "Se a resposta atende a cada item de pede, antes de pontuar"},
 						"points":     map[string]any{"type": "number"},
 						"comment":    map[string]any{"type": "string"},
 					},
-					"required":             []string{"item_index", "points", "comment"},
+					// A ordem vale (orderedSchema): o que o enunciado pede e a
+					// análise vêm antes dos pontos (QA IA-PROFESSOR A-30).
+					"required":             []string{"item_index", "pede", "analise", "points", "comment"},
 					"additionalProperties": false,
 				},
 			},
@@ -1259,9 +1488,11 @@ func scanGradeInputSchema() anthropic.ToolInputSchemaParam {
 					"type": "object",
 					"properties": map[string]any{
 						"item_index": map[string]any{"type": "integer"},
+						"pede":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "O que o ENUNCIADO pede, de 1 a 3 itens, tirados do enunciado (não do gabarito)"},
+						"analise":    map[string]any{"type": "string", "description": "Se a resposta atende a cada item de pede, antes de pontuar"},
 						"points":     map[string]any{"type": "number"},
 					},
-					"required":             []string{"item_index", "points"},
+					"required":             []string{"item_index", "pede", "analise", "points"},
 					"additionalProperties": false,
 				},
 			},

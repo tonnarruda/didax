@@ -35,6 +35,13 @@ type Fake struct {
 	// OmitBNCC gera um plano sem competências nem habilidades, que deve ser
 	// rejeitado por BR-03.
 	OmitBNCC bool
+	// OmitBNCCFirst faz só as primeiras N gerações virem sem BNCC, para testar
+	// a nova tentativa da geração (QA IA-PROFESSOR A-01).
+	OmitBNCCFirst int
+
+	// AnnualSkillCodes troca as habilidades das unidades do plano anual por
+	// estes códigos (um por unidade, em ciclo), para testar a cobertura.
+	AnnualSkillCodes []string
 
 	// Delay espera antes de responder, respeitando o cancelamento do contexto.
 	Delay time.Duration
@@ -104,11 +111,15 @@ func (f *Fake) Generate(ctx context.Context, in lessonplan.WizardInput) (lessonp
 				Name:            "Desenvolvimento",
 				DurationMinutes: pct(in.DurationMinutes, 50),
 				Description:     fmt.Sprintf("Exposição dialogada de %s com exemplos.", in.Theme),
+				TeacherScript:   fmt.Sprintf("Explique %s com dois exemplos e pergunte: \"Onde vocês veem isso no dia a dia?\"", in.Theme),
+				StudentAction:   "Resolvem os exemplos em duplas e comparam as respostas.",
 			},
 			{
 				Name:            "Encerramento",
 				DurationMinutes: in.DurationMinutes - pct(in.DurationMinutes, 20) - pct(in.DurationMinutes, 50),
 				Description:     "Sistematização coletiva e verificação de aprendizagem.",
+				TeacherScript:   "Pergunte: \"O que aprendemos hoje?\" e registre as respostas no quadro.",
+				StudentAction:   "Respondem a uma pergunta de saída no caderno.",
 			},
 		},
 		Resources:  resourceList(in),
@@ -119,11 +130,12 @@ func (f *Fake) Generate(ctx context.Context, in lessonplan.WizardInput) (lessonp
 			DurationMinutes: pct(in.DurationMinutes, 20),
 		}},
 		Homework: fmt.Sprintf("Revisar %s e resolver os exercícios pendentes.", in.Theme),
+		Notes:    "Retome os pré-requisitos com quem tiver dificuldade.",
 	}
 
 	// BR-03 — a IA sempre considera a BNCC. OmitBNCC quebra isso de propósito,
 	// para o caso negativo TC-N03.
-	if !f.OmitBNCC {
+	if !f.OmitBNCC && f.GenerateCalls > f.OmitBNCCFirst {
 		if len(in.Skills) > 0 {
 			content.Skills = append([]lessonplan.BNCCRef(nil), in.Skills...)
 			content.Competencies = []lessonplan.BNCCRef{{
@@ -142,6 +154,13 @@ func (f *Fake) Generate(ctx context.Context, in lessonplan.WizardInput) (lessonp
 		}
 	}
 
+	// Cada etapa trabalha as habilidades do plano (a IA não devolve campo vazio).
+	for i := range content.Stages {
+		for _, sk := range content.Skills {
+			content.Stages[i].Skills = append(content.Stages[i].Skills, sk.Code)
+		}
+	}
+
 	if in.LearningObjectives != "" {
 		content.Objectives = []string{in.LearningObjectives}
 	}
@@ -153,7 +172,18 @@ func (f *Fake) Generate(ctx context.Context, in lessonplan.WizardInput) (lessonp
 		content.Resources = append(content.Resources, "Livro: "+in.BookTitle)
 	}
 	if in.IsAnnual() {
-		return fakeAnnual(in, content), nil
+		gen := fakeAnnual(in, content)
+		if len(f.AnnualSkillCodes) > 0 {
+			n := 0
+			for i := range gen.Content.Annual.Periods {
+				for j := range gen.Content.Annual.Periods[i].Units {
+					code := f.AnnualSkillCodes[n%len(f.AnnualSkillCodes)]
+					gen.Content.Annual.Periods[i].Units[j].Skills = []lessonplan.BNCCRef{{Code: code, Description: "Habilidade"}}
+					n++
+				}
+			}
+		}
+		return gen, nil
 	}
 	title := in.Theme
 	if title == "" {
@@ -179,10 +209,11 @@ func fakeAnnual(in lessonplan.WizardInput, base lessonplan.Content) lessonplan.G
 		ap := lessonplan.AnnualPeriod{Name: p.Name, Assessment: []string{"Avaliação escrita do período"}}
 		for j := 1; j <= 2; j++ {
 			ap.Units = append(ap.Units, lessonplan.AnnualUnit{
-				Title:    fmt.Sprintf("Unidade %d.%d de %s", i+1, j, in.Subject),
-				Contents: []string{fmt.Sprintf("Conteúdo %d.%d", i+1, j)},
-				Skills:   []lessonplan.BNCCRef{{Code: fmt.Sprintf("EF00XX%02d", i*2+j), Description: "Habilidade do período"}},
-				Lessons:  in.LessonsPerWeek * 4,
+				Title:       fmt.Sprintf("Unidade %d.%d de %s", i+1, j, in.Subject),
+				Contents:    []string{fmt.Sprintf("Conteúdo %d.%d", i+1, j)},
+				Skills:      []lessonplan.BNCCRef{{Code: fmt.Sprintf("EF00XX%02d", i*2+j), Description: "Habilidade do período"}},
+				Lessons:     max(in.LessonsPerWeek, 1) * 4,
+				Methodology: "Aulas dialogadas com exercícios em duplas.",
 			})
 		}
 		a.Periods = append(a.Periods, ap)
@@ -191,6 +222,7 @@ func fakeAnnual(in lessonplan.WizardInput, base lessonplan.Content) lessonplan.G
 		Objectives:   base.Objectives,
 		Competencies: base.Competencies,
 		Resources:    base.Resources,
+		Notes:        "Ajuste o ritmo das unidades ao calendário da turma.",
 		Annual:       a,
 	}
 	return lessonplan.Generated{Title: in.SuggestedTitle(), Content: c}

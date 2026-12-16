@@ -652,7 +652,7 @@ func TestClaudeHTTP_GenerateQuestionsRetriesMissingSkills(t *testing.T) {
 	c := testClaude(t, srv.URL, 0)
 	got, err := c.GenerateQuestions(context.Background(), ports.QuestionGeneration{
 		Theme: "Frações", Subject: "Matemática", Grade: "5º ano", Count: 3,
-		AllowedSkills: []ports.SkillOption{{Code: "EF05MA03", Description: "a"}, {Code: "EF05MA04", Description: "b"}},
+		AllowedSkills: []ports.SkillOption{{Code: "EF05MA03", Description: "a", Related: true}, {Code: "EF05MA04", Description: "b"}},
 	})
 	if err != nil {
 		t.Fatalf("GenerateQuestions: %v", err)

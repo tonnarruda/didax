@@ -322,6 +322,27 @@ func (a AIAction) TargetSections() []Section {
 	return nil
 }
 
+// OutputSection é a seção que a ação altera quando o professor pede "Todo o
+// plano": as ações que só acrescentam mexem numa parte e a IA devolve só ela,
+// em vez de reescrever o plano inteiro (QA IA-PROFESSOR A-16: a rubrica
+// truncava em 8.192 tokens porque a IA reescrevia ~7.500 tokens de plano para
+// acrescentar a avaliação). As que reescrevem o plano devolvem SectionAll.
+func (a AIAction) OutputSection() Section {
+	switch a {
+	case ActionGenerateRubric:
+		return SectionAssessment
+	case ActionGenerateHomework:
+		return SectionHomework
+	case ActionGenerateMaterialsList:
+		return SectionResources
+	case ActionGenerateExercises:
+		return SectionActivities
+	case ActionInsertDynamic, ActionInsertPracticalActivity, ActionInsertGroupActivity:
+		return SectionStages
+	}
+	return SectionAll
+}
+
 // ResizesDuration diz se a ação muda a carga horária da aula: encurtar e
 // ampliar. As demais redistribuem o tempo dentro da carga atual.
 func (a AIAction) ResizesDuration() bool { return a == ActionShorten || a == ActionLengthen }

@@ -30,7 +30,7 @@ func autoGradeBlock(items []assessment.AssessmentItem, status correction.Status)
 	}
 	objective := len(objectiveKeysFromAssessmentItems(items))
 	if objective < len(items) && status == correction.StatusGraded {
-		return lessonplan.Conflict("correção já concluída e a prova tem questões discursivas: ajuste a nota manualmente")
+		return lessonplan.Conflict("Esta prova já foi corrigida. Para mudar a nota, ajuste os pontos das questões discursivas abaixo e salve a correção.")
 	}
 	return nil
 }
@@ -136,7 +136,7 @@ func commentsFor(sent []ports.OpenGradeItem, fromAI map[int]string) map[int]stri
 func allKeysFromAssessmentItems(items []assessment.AssessmentItem) []correction.ItemKey {
 	keys := make([]correction.ItemKey, 0, len(items))
 	for i, item := range items {
-		keys = append(keys, correction.ItemKey{ItemIndex: i, Points: item.Points, Answer: item.Answer, Type: string(item.Type),
+		keys = append(keys, correction.ItemKey{ItemIndex: i, Points: item.Points, Answer: item.Answer, Type: string(item.Type), Choices: item.Choices,
 			QuestionID: item.QuestionID, SkillCodes: item.SkillCodes})
 	}
 	return keys
@@ -153,6 +153,7 @@ func objectiveKeysFromAssessmentItems(items []assessment.AssessmentItem) []corre
 			Points:    item.Points,
 			Answer:    item.Answer,
 			Type:      string(item.Type),
+			Choices:   item.Choices,
 		})
 	}
 	return keys

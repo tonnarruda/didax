@@ -107,6 +107,10 @@ button.chip:hover {
   background: #fdeaea;
   color: #9b1c1c;
 }
+.banner--warning {
+  background: var(--status-warn-bg);
+  color: var(--status-warn-fg);
+}
 .banner__text {
   flex: 1 1 auto;
 }

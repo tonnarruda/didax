@@ -114,6 +114,73 @@ type SkillCodeFinding struct {
 	Changed  bool
 }
 
+// AcceptedSkillCodes são os códigos que, vindos da IA, entram confirmados na
+// questão: os que o professor pediu e os da lista oficial da disciplina e da
+// série que a IA recebeu. A questão que pode ter BNCC sai com BNCC; só código
+// de fora dessa lista (outra série, outro componente) fica como sugestão
+// (QA IA-PROFESSOR A-19).
+func AcceptedSkillCodes(requested []string, allowed []SkillOption) []string {
+	out := append([]string(nil), requested...)
+	covered := false
+	for _, o := range allowed {
+		covered = covered || o.Related
+	}
+	// A série não trata do assunto: o código que a IA achou é palpite, fica
+	// como sugestão para o professor revisar (o aviso da tela explica).
+	if !covered {
+		return out
+	}
+	for _, o := range allowed {
+		out = append(out, o.Code)
+	}
+	return out
+}
+
+// PromotePlanSkills põe no topo da lista, marcadas como relacionadas, as
+// habilidades dos planos de aula que o professor escolheu como base da prova:
+// são a BNCC do que foi ensinado e já passaram pelo professor. Sem isso, o
+// "assunto" da prova feita de planos é a junção dos títulos, a regra de
+// cobertura não fecha e toda habilidade vira sugestão (QA IA-PROFESSOR A-21).
+// Código do plano que não está na lista entra com a descrição do catálogo.
+func PromotePlanSkills(cat SkillCatalog, allowed []SkillOption, planCodes []string) []SkillOption {
+	if len(planCodes) == 0 {
+		return allowed
+	}
+	byCode := map[string]SkillOption{}
+	for _, o := range allowed {
+		byCode[strings.ToUpper(o.Code)] = o
+	}
+	seen := map[string]bool{}
+	var top []SkillOption
+	for _, c := range planCodes {
+		code := strings.ToUpper(strings.TrimSpace(c))
+		if code == "" || seen[code] {
+			continue
+		}
+		o, ok := byCode[code]
+		if !ok {
+			if cat == nil {
+				continue
+			}
+			official, desc, found := cat.SkillDescription(code)
+			if !found {
+				continue
+			}
+			o = SkillOption{Code: official, Description: desc}
+		}
+		o.Related = true
+		top = append(top, o)
+		seen[strings.ToUpper(o.Code)] = true
+	}
+	out := top
+	for _, o := range allowed {
+		if !seen[strings.ToUpper(o.Code)] {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
 // maxSkillOptions limita a lista que vai à IA: o bastante para cobrir o
 // recorte de uma série (Matemática do 5º ano tem 38) sem encher o prompt.
 const maxSkillOptions = 60
@@ -159,9 +226,15 @@ func SkillOptionsForBriefing(cat SkillCatalog, chosen []string, theme, subject, 
 			out = append(out, SkillOption{Code: s.Code, Description: s.Description})
 		}
 	}
+	all := search.SearchSkills("", "", subject, grade, maxSkillOptions)
 	if strings.TrimSpace(theme) != "" {
-		add(search.SearchSkills(theme, "", subject, grade, maxSkillOptions))
+		if related, covered := RelatedSkills(all, theme); covered {
+			add(related)
+			for i := range out {
+				out[i].Related = true
+			}
+		}
 	}
-	add(search.SearchSkills("", "", subject, grade, maxSkillOptions))
+	add(all)
 	return out
 }

@@ -416,7 +416,7 @@ func ValidHandoffModule(module string) bool {
 func (a AIAction) Instruction() string {
 	switch a {
 	case ActionRewrite:
-		return "Reescreva o conteúdo mantendo o mesmo nível de exigência e a mesma duração total."
+		return "Reescreva com nova redação todos os textos do plano: objetivos, conteúdo, metodologia, a descrição, a fala do professor e a ação dos alunos de cada etapa, as atividades, a avaliação, a tarefa e as observações. Não copie frases da versão atual. Mantenha o mesmo conteúdo, as mesmas habilidades, o mesmo nível de exigência e a mesma duração total."
 	case ActionSimplify:
 		return "Simplifique a linguagem e reduza a carga cognitiva, sem remover conteúdo essencial."
 	case ActionHarden:
@@ -440,7 +440,7 @@ func (a AIAction) Instruction() string {
 	case ActionGenerateExercises:
 		return "Gere exercícios sobre o conteúdo e acrescente-os às atividades, em ordem crescente de dificuldade."
 	case ActionGenerateRubric:
-		return "Gere uma rubrica de avaliação com critérios observáveis e níveis de desempenho, substituindo os critérios atuais."
+		return "Gere uma rubrica de avaliação com critérios observáveis e níveis de desempenho, substituindo os critérios atuais. Escreva-a em `assessment`, um item por critério (de 3 a 5 critérios), no formato \"Critério: Insuficiente — …; Básico — …; Adequado — …; Avançado — …\", cada item com no máximo 600 caracteres."
 	case ActionGenerateMaterialsList:
 		return "Gere a lista completa de materiais necessários para executar o plano, substituindo a lista de recursos."
 	case ActionGenerateHomework:

@@ -20,7 +20,7 @@ O plano anual não descreve aulas individuais. Ele responde: o que será trabalh
 
 - Use **exatamente** os períodos informados no briefing, na mesma ordem e com os mesmos nomes. Não crie nem remova períodos.
 - Cada período tem de 2 a 6 unidades temáticas, em ordem de progressão: do pré-requisito para o que depende dele.
-- A soma das aulas previstas de um período deve caber no período: use as aulas por semana informadas e a duração do período (quando houver datas) ou cerca de 9 semanas por bimestre, 12 por trimestre e 18 por semestre. Reserve algumas aulas por período para avaliação e retomada.
+- A soma das aulas previstas de um período deve caber no período e ocupá-lo: use as aulas por semana informadas e a duração do período (quando houver datas) ou cerca de 9 semanas por bimestre, 12 por trimestre e 18 por semestre. A soma das aulas das unidades fica **entre 80% e 100%** das aulas disponíveis no período; o que sobrar é para avaliação e retomada. Ex.: 4 aulas por semana num bimestre de 9 semanas são 36 aulas; as unidades somam de 29 a 36.
 - Distribua o ano de forma equilibrada: não concentre tudo no primeiro período.
 
 ### 2.1 Plano de um período só
@@ -33,7 +33,8 @@ O plano anual não descreve aulas individuais. Ele responde: o que será trabalh
 
 - Inclua as competências gerais ou específicas da área que o plano mobiliza, com código e descrição.
 - Toda unidade traz pelo menos uma habilidade da BNCC que desenvolve, com código oficial compatível com a etapa, o ano e o componente. Um plano sem nenhuma habilidade é recusado e o professor não recebe nada.
-- O professor pode não indicar habilidades: aí a escolha é sua. Priorize as indicadas, quando houver. Ao longo do ano, cubra as habilidades essenciais da série no componente.
+- O professor pode não indicar habilidades: aí a escolha é sua. Priorize as indicadas, quando houver.
+- **No plano do ano inteiro, toda habilidade específica da série entra em alguma unidade**: as da lista do recorte cujo código traz o ano da série (ex.: EF06MA.. no 6º ano). As compartilhadas entre anos (ex.: EF67.., EF69..) entram quando a unidade as trabalhar. Nenhuma habilidade da série pode ficar de fora do ano. No plano de um período só, vale a regra do item 2.1.
 - Não invente, adapte nem crie códigos BNCC. Na dúvida sobre um código, troque-o por outro de que tenha certeza (da lista do recorte, quando vier), em vez de deixar a unidade sem habilidade.
 - Quando a mensagem trouxer `<habilidades_bncc_do_recorte>`, escolha as habilidades de cada unidade somente dessa lista, ligando cada habilidade à unidade cujo conteúdo ela trata. A lista não traz competências: escreva-as com o código curto (ex.: CG02, CE-MAT-3).
 
@@ -54,7 +55,7 @@ Para cada período, proponha de 2 a 4 instrumentos de avaliação coerentes com 
 
 - Escreva no idioma pedido no briefing.
 - Títulos de unidade curtos e claros (até 8 palavras). Conteúdos em itens objetivos, um tópico por item.
-- Em "metodologia" da unidade, uma ou duas frases sobre como trabalhar a unidade (ex.: resolução de problemas com material concreto). Deixe vazio se não agregar.
+- Em "metodologia" da unidade, uma ou duas frases sobre como trabalhar a unidade (ex.: resolução de problemas com material concreto). Sempre preenchida.
 
 ## 7. Saída
 
@@ -66,4 +67,6 @@ Responda **apenas** chamando a ferramenta `emitir_plano_anual`, com:
 - `competencies`: competências da BNCC mobilizadas.
 - `periods`: um item por período informado, com `name`, `units` e `assessment`.
 - `resources`: recursos usados ao longo do ano.
-- `notes`: observações para o professor (pode ficar vazio).
+- `notes`: observações para o professor, sempre preenchidas.
+
+**Nenhum campo da resposta pode ficar vazio**, nem com marcadores como "placeholder", "[]" ou "...": toda unidade traz conteúdos, habilidades, aulas previstas e metodologia; todo período traz avaliação. Uma resposta com campo vazio é descartada.

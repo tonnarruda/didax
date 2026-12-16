@@ -59,6 +59,9 @@ func (s *Service) ApplyAI(ctx context.Context, actor lessonplan.Actor, id string
 	if section == "" {
 		section = lessonplan.SectionAll
 	}
+	if section == lessonplan.SectionAll {
+		section = in.Action.OutputSection()
+	}
 	if p.Kind.OrLesson() == lessonplan.KindAnnual {
 		// FR-47: no plano anual valem as ações de reescrita e adaptação, sobre
 		// o ano inteiro (as seções são da aula: etapas, tarefa de casa...).
@@ -163,6 +166,10 @@ func (s *Service) checkRevision(req lessonplan.TransformInput, kind lessonplan.K
 	}
 	out.Content = lessonplan.MergeSection(req.Content, out.Content, req.Section)
 	out.Content = lessonplan.KeepTeacherFields(req.Content, out.Content, req.Action)
+	if req.Action == lessonplan.ActionRewrite && req.Section == lessonplan.SectionAll &&
+		!lessonplan.RewriteChangedEnough(req.Content, out.Content) {
+		return revision{}, lessonplan.AIInvalidOutput("a IA não reescreveu o plano: a maior parte do texto ficou igual", nil)
+	}
 	removed := s.checkBNCC(&out.Content)
 	// O filtro não pode deixar sem BNCC um plano que tinha: melhor recusar a
 	// ação do que gravar o plano sem habilidades.

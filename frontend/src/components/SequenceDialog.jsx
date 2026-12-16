@@ -32,7 +32,14 @@ export default function SequenceDialog({ annualId, info, period, periodIndex, un
   const today = isoDay(new Date())
   const [classId, setClassId] = useState(options[0]?.id ?? '')
   const [count, setCount] = useState(Math.min(Math.max(unit.lessons || 1, 1), MAX_LESSONS))
-  const [from, setFrom] = useState(period.start && period.start > today ? period.start : today)
+  // Começa em hoje se hoje cai no período; antes dele, no início; depois do
+  // fim, também no início: "hoje" depois do fim não deixava data nenhuma
+  // (QA IA-PROFESSOR A-13).
+  const [from, setFrom] = useState(() => {
+    if (period.start && period.start > today) return period.start
+    if (period.end && today > period.end) return period.start || today
+    return today
+  })
   const [removed, setRemoved] = useState([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -161,10 +168,19 @@ export default function SequenceDialog({ annualId, info, period, periodIndex, un
           </div>
 
           {weekdays.length === 0 ? (
-            <p className="seq-warn">
-              A turma {klass?.name} não tem dias de aula. Defina em{' '}
-              <Link to={href(`/turmas/${classId}`)}>Turmas → Editar turma</Link>.
-            </p>
+            klass?.permissions?.edit ? (
+              <p className="seq-warn">
+                A turma {klass?.name} não tem dias de aula. Defina em{' '}
+                <Link to={href(`/turmas/${classId}`)}>Turmas → Editar turma</Link>.
+              </p>
+            ) : (
+              // O professor não edita a turma: quem define os dias é a
+              // administração (QA IA-PROFESSOR A-13).
+              <p className="seq-warn">
+                A turma {klass?.name} não tem dias de aula. Peça à administração da escola para cadastrá-los
+                em Turmas → Editar turma.
+              </p>
+            )
           ) : (
             <div className="seq-dates">
               <span className="seq-dates__head">

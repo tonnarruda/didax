@@ -59,16 +59,19 @@ func generateWith(t *testing.T, input assessments.GenerateInput) (*ports.Questio
 	return &got, confirmed, suggested
 }
 
-func TestGeneratedAssessmentSuggestsOfficialSkillForEveryQuestion(t *testing.T) {
+// QA IA-PROFESSOR A-19 (decisão do Ton, 2026-12-16): a questão que pode ter
+// BNCC sai com BNCC. Código que a IA tirou da lista oficial da série entra
+// confirmado; antes nascia só sugestão (F1-17) e a prova saía sem BNCC.
+func TestGeneratedAssessmentConfirmsOfficialSkillForEveryQuestion(t *testing.T) {
 	got, confirmed, suggested := generateWithCatalog(t, "Matemática", "5º ano")
 	if len(got.AllowedSkills) == 0 || got.AllowedSkills[0].Code != "EF05MA04" {
 		t.Fatalf("lista oferecida à IA: %+v, quer o recorte com EF05MA04 primeiro", got.AllowedSkills)
 	}
-	if len(suggested) != 2 || suggested[0] != "EF05MA04" {
-		t.Fatalf("sugestões = %v, quer uma por questão", suggested)
+	if len(confirmed) != 2 || confirmed[0] != "EF05MA04" {
+		t.Fatalf("confirmadas = %v, quer uma por questão", confirmed)
 	}
-	if len(confirmed) != 0 {
-		t.Fatalf("confirmadas = %v: o código da IA tem de nascer sugestão (F1-17)", confirmed)
+	if len(suggested) != 0 {
+		t.Fatalf("sugestões = %v: código da lista oficial entra confirmado", suggested)
 	}
 }
 
