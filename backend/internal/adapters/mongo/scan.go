@@ -24,9 +24,10 @@ const (
 )
 
 type sheetItemDoc struct {
-	ItemIndex int    `bson:"item_index"`
-	Type      string `bson:"type"`
-	Choices   int    `bson:"choices"`
+	ItemIndex int     `bson:"item_index"`
+	Type      string  `bson:"type"`
+	Choices   int     `bson:"choices"`
+	Points    float64 `bson:"points,omitempty"`
 }
 
 type answerSheetDoc struct {
@@ -61,6 +62,9 @@ type scanAnswerDoc struct {
 	Fills      []float64 `bson:"fills"`
 	Confidence float64   `bson:"confidence"`
 	Reviewed   bool      `bson:"reviewed"`
+	Half       bool      `bson:"half,omitempty"`
+	Points     float64   `bson:"points,omitempty"`
+	Max        float64   `bson:"max,omitempty"`
 }
 
 type scanPageDoc struct {
@@ -96,7 +100,7 @@ type scanPageDoc struct {
 func toAnswerSheetDoc(s *answersheet.Sheet) answerSheetDoc {
 	items := make([]sheetItemDoc, len(s.Items))
 	for i, it := range s.Items {
-		items[i] = sheetItemDoc{ItemIndex: it.ItemIndex, Type: string(it.Type), Choices: it.Choices}
+		items[i] = sheetItemDoc{ItemIndex: it.ItemIndex, Type: string(it.Type), Choices: it.Choices, Points: it.Points}
 	}
 	return answerSheetDoc{
 		ID: s.ID, TenantID: s.TenantID, OwnerID: s.OwnerID, AssessmentID: s.AssessmentID,
@@ -108,7 +112,7 @@ func toAnswerSheetDoc(s *answersheet.Sheet) answerSheetDoc {
 func fromAnswerSheetDoc(d answerSheetDoc) *answersheet.Sheet {
 	items := make([]answersheet.Item, len(d.Items))
 	for i, it := range d.Items {
-		items[i] = answersheet.Item{ItemIndex: it.ItemIndex, Type: question.Type(it.Type), Choices: it.Choices}
+		items[i] = answersheet.Item{ItemIndex: it.ItemIndex, Type: question.Type(it.Type), Choices: it.Choices, Points: it.Points}
 	}
 	return &answersheet.Sheet{
 		ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID, AssessmentID: d.AssessmentID,
@@ -121,7 +125,7 @@ func toScanPageDoc(p *scan.Page) scanPageDoc {
 	answers := make([]scanAnswerDoc, len(p.Answers))
 	for i, a := range p.Answers {
 		answers[i] = scanAnswerDoc{ItemIndex: a.ItemIndex, Type: string(a.Type), State: a.State, Choice: a.Choice,
-			Fills: emptyIfNilFloat(a.Fills), Confidence: a.Confidence, Reviewed: a.Reviewed}
+			Fills: emptyIfNilFloat(a.Fills), Confidence: a.Confidence, Reviewed: a.Reviewed, Half: a.Half, Points: a.Points, Max: a.Max}
 	}
 	return scanPageDoc{
 		ID: p.ID, TenantID: p.TenantID, OwnerID: p.OwnerID, BatchID: p.BatchID, AssessmentID: p.AssessmentID,
@@ -138,7 +142,7 @@ func fromScanPageDoc(d scanPageDoc) *scan.Page {
 	answers := make([]scan.Answer, len(d.Answers))
 	for i, a := range d.Answers {
 		answers[i] = scan.Answer{ItemIndex: a.ItemIndex, Type: question.Type(a.Type), State: a.State, Choice: a.Choice,
-			Fills: a.Fills, Confidence: a.Confidence, Reviewed: a.Reviewed}
+			Fills: a.Fills, Confidence: a.Confidence, Reviewed: a.Reviewed, Half: a.Half, Points: a.Points, Max: a.Max}
 	}
 	return &scan.Page{
 		ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID, BatchID: d.BatchID, AssessmentID: d.AssessmentID,

@@ -17,6 +17,13 @@ type SheetInput struct {
 	Answers                                       []correction.Answer
 	// Attachment é a imagem da folha, já gravada no armazenamento de scans.
 	Attachment correction.Attachment
+	// OpenPoints é a nota que o professor marcou na folha para cada
+	// discursiva com linha de nota (layout v3), por índice da questão.
+	OpenPoints map[int]float64
+	// FinalWithGrades fecha a correção quando a folha traz a nota de todas
+	// as discursivas da prova (RN-P2-06). Desligado, a correção fica pendente
+	// com as notas pré-preenchidas até o professor salvar.
+	FinalWithGrades bool
 }
 
 // ErrAlreadySubmitted: o aluno já tem submissão nesta avaliação (SC-22).
@@ -33,7 +40,8 @@ func (s *Service) HasSubmission(ctx context.Context, tenantID, assessmentID, stu
 
 // CreateFromSheet lança a folha lida como submissão corrigida pelo gabarito,
 // pelo mesmo caminho do "Corrigir pelo gabarito": prova só objetiva fica
-// concluída; com discursiva fica pendente para o professor dar os pontos delas.
+// concluída; com discursiva fica pendente para o professor dar os pontos delas,
+// já pré-preenchidos com a nota marcada na folha (layout v3), quando houver.
 // actor é o dono da avaliação (o worker age em nome dele).
 func (s *Service) CreateFromSheet(ctx context.Context, actor lessonplan.Actor, in SheetInput) (*correction.Submission, error) {
 	if err := actor.Validate(); err != nil {
@@ -73,8 +81,21 @@ func (s *Service) CreateFromSheet(ctx context.Context, actor lessonplan.Actor, i
 	}
 	before := stateOf(value)
 	keys := allKeysFromAssessmentItems(asm.Items)
-	items := correction.ScoreItems(keys, value.Answers, nil, nil, nil)
-	final := isObjectiveOnly(asm.Items)
+	// Folha não chama IA: a discursiva com nota pintada vem da folha; a sem
+	// linha de nota (ou de folha v2) fica com o professor, que ainda vai dar
+	// a nota. Antes ela saía como "ai" com 0 ponto.
+	sources := make(map[int]correction.ScoreSource, len(keys))
+	for _, k := range keys {
+		if k.Type != "open" {
+			continue
+		}
+		sources[k.ItemIndex] = correction.SourceTeacher
+		if _, ok := in.OpenPoints[k.ItemIndex]; ok {
+			sources[k.ItemIndex] = correction.SourceSheet
+		}
+	}
+	items := correction.ScoreItems(keys, value.Answers, in.OpenPoints, nil, sources)
+	final := isObjectiveOnly(asm.Items) || (in.FinalWithGrades && allOpenGraded(keys, in.OpenPoints))
 	detail := correction.SummaryFromItems(items, final)
 	if err := value.GradeItems(items, mergeGradeFeedback("", detail), final, now); err != nil {
 		return nil, err
@@ -84,4 +105,17 @@ func (s *Service) CreateFromSheet(ctx context.Context, actor lessonplan.Actor, i
 	}
 	s.recordGrade(ctx, actor, value, before, asm.Title, audit.OriginSheet)
 	return value, nil
+}
+
+// allOpenGraded diz se toda discursiva da prova tem nota marcada na folha.
+func allOpenGraded(keys []correction.ItemKey, open map[int]float64) bool {
+	for _, k := range keys {
+		if k.Type != "open" {
+			continue
+		}
+		if _, ok := open[k.ItemIndex]; !ok {
+			return false
+		}
+	}
+	return true
 }

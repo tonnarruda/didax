@@ -231,3 +231,43 @@
     line-height: 32px;
   }
 }
+
+/* Entradas da prova impressa (PRD correcao-impressa-sem-ia, RN-P1-06): a
+   folha com QR é o botão principal; a foto com IA, um link ao lado. No
+   celular, o principal fica em cima. */
+.co-create {
+  flex-direction: column;
+}
+
+@media (min-width: 640px) {
+  .co-create {
+    flex-direction: row-reverse;
+    gap: 14px;
+  }
+}
+
+.co-create__alt {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-muted, #64748b);
+}
+
+.co-create__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary, #2563eb);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.co-create__link:disabled {
+  color: var(--text-muted, #64748b);
+  cursor: not-allowed;
+  text-decoration: none;
+}

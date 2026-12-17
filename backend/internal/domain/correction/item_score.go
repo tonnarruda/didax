@@ -20,6 +20,9 @@ const (
 	SourceAI ScoreSource = "ai"
 	// SourceTeacher: discursiva pontuada ou ajustada pelo professor.
 	SourceTeacher ScoreSource = "teacher"
+	// SourceSheet: discursiva com a nota que o professor marcou na folha de
+	// respostas, lida pelo OMR (PRD correcao-impressa-sem-ia, RN-P2-07).
+	SourceSheet ScoreSource = "sheet"
 )
 
 // ItemScore é a nota de uma questão da prova. É o que o aluno vê questão a
@@ -101,6 +104,7 @@ func SummaryFromItems(items []ItemScore, final bool) string {
 	var objCount, objRight int
 	var openEarned, openTotal float64
 	var wrong, comments []string
+	fromSheet, fromAI := false, false
 	for _, it := range items {
 		label := strconv.Itoa(it.ItemIndex + 1)
 		if it.Source == SourceAnswerKey {
@@ -114,6 +118,8 @@ func SummaryFromItems(items []ItemScore, final bool) string {
 		}
 		openEarned += it.Points
 		openTotal += it.Max
+		fromSheet = fromSheet || it.Source == SourceSheet
+		fromAI = fromAI || it.Source == SourceAI
 		if c := strings.TrimSpace(it.Comment); c != "" {
 			comments = append(comments, fmt.Sprintf("Questão %s: %s", label, c))
 		}
@@ -128,8 +134,13 @@ func SummaryFromItems(items []ItemScore, final bool) string {
 	}
 	if openTotal > 0 {
 		how := "pontos dados pelo professor"
-		if !final {
+		switch {
+		case !final && fromSheet:
+			how = "pontos marcados pelo professor na folha, a confirmar"
+		case !final && fromAI:
 			how = "pontos sugeridos pela IA"
+		case !final:
+			how = "pontos a dar pelo professor"
 		}
 		parts = append(parts, fmt.Sprintf("discursivas %s/%s %s", formatPoints(round2(openEarned)), formatPoints(round2(openTotal)), how))
 	}

@@ -2,17 +2,18 @@ import { useRef, useState } from 'react'
 
 import * as scans from '../api/scans.js'
 import { ACCEPT } from '../lib/scanSheets.js'
+import { sheetSupport } from '../lib/answerSheet.js'
 import { Field, Modal, Spinner } from './ui.jsx'
 import './ScanSheets.css'
-
-const objective = (item) => item.type === 'mcq' || item.type === 'true_false'
 
 /**
  * Envia fotos e PDFs das folhas com QR (SPEC-021 SC-10): abre o lote e manda
  * um arquivo por requisição, mostrando o progresso. Ao terminar, abre o lote.
  */
 export default function ScanSheetsModal({ assessments = [], initialAssessmentId = '', onClose, onDone }) {
-  const eligible = assessments.filter((a) => (a.items ?? []).some(objective))
+  // Avaliações que têm folha de respostas: objetivas ou discursivas com linha
+  // de nota do professor (PRD correcao-impressa-sem-ia).
+  const eligible = assessments.filter((a) => sheetSupport(a.items ?? []).ok)
   const [assessmentId, setAssessmentId] = useState(eligible.some((a) => a.id === initialAssessmentId) ? initialAssessmentId : '')
   const [files, setFiles] = useState([])
   const [busy, setBusy] = useState(false)
@@ -57,7 +58,7 @@ export default function ScanSheetsModal({ assessments = [], initialAssessmentId 
   return (
     <Modal
       wide
-      title="Ler folhas com QR"
+      title="Corrigir provas impressas"
       onClose={() => {
         if (busy) ctrl.current?.abort()
         else onClose()
@@ -75,7 +76,7 @@ export default function ScanSheetsModal({ assessments = [], initialAssessmentId 
     >
       <div className="scan-sheets">
         {error && <p className="scan-sheets__warn" role="alert">{error}</p>}
-        <Field label="Avaliação" htmlFor="scan-assessment" hint="Só aparecem avaliações com questões objetivas.">
+        <Field label="Avaliação" htmlFor="scan-assessment" hint="Só aparecem avaliações publicadas que têm folha de respostas.">
           <select id="scan-assessment" className="module-select" value={assessmentId} disabled={busy} onChange={(e) => setAssessmentId(e.target.value)}>
             <option value="">Selecione…</option>
             {eligible.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}

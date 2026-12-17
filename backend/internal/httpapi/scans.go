@@ -141,8 +141,9 @@ func (s *Server) getScanPageImage(w http.ResponseWriter, r *http.Request) {
 
 type reviewRequest struct {
 	Answers []struct {
-		ItemIndex int  `json:"item_index"`
-		Choice    *int `json:"choice"`
+		ItemIndex int      `json:"item_index"`
+		Choice    *int     `json:"choice"`
+		Points    *float64 `json:"points"`
 	} `json:"answers"`
 }
 
@@ -155,9 +156,9 @@ func (s *Server) reviewScanPage(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	decisions := make(map[int]*int, len(req.Answers))
+	decisions := make(map[int]scan.Decision, len(req.Answers))
 	for _, a := range req.Answers {
-		decisions[a.ItemIndex] = a.Choice
+		decisions[a.ItemIndex] = scan.Decision{Choice: a.Choice, Points: a.Points}
 	}
 	p, err := s.scans.Review(r.Context(), actorFrom(r.Context()), r.PathValue("id"), decisions)
 	if err != nil {
@@ -218,10 +219,20 @@ func pageResponse(p *scan.Page) map[string]any {
 		if fills == nil {
 			fills = []float64{}
 		}
-		answers = append(answers, map[string]any{
+		ans := map[string]any{
 			"item_index": a.ItemIndex, "type": a.Type, "state": a.State, "choice": choice,
 			"fills": fills, "confidence": a.Confidence, "reviewed": a.Reviewed, "resolved": a.Resolved(),
-		})
+		}
+		if a.GradeRow() {
+			// Linha de nota do professor: a nota máxima, a "+½" e a nota lida
+			// ou revisada (null enquanto pendente).
+			var pts any
+			if a.Resolved() {
+				pts = a.Points
+			}
+			ans["grade_row"], ans["max"], ans["half"], ans["points"] = true, a.Max, a.Half, pts
+		}
+		answers = append(answers, ans)
 	}
 	out := map[string]any{
 		"id": p.ID, "batch_id": p.BatchID, "assessment_id": p.AssessmentID, "file_name": p.FileName,

@@ -288,14 +288,20 @@ export default function CorrectionsPage() {
           </p>
         </div>
         {!readOnly && !isStudent && (
-          <div className="al-create">
-            <button className="pe-btn pe-btn--secondary" type="button" onClick={() => setSheetsOpen(true)}>
-              Ler folhas com QR
+          <div className="al-create co-create">
+            {/* Prova impressa: a folha com QR é o caminho padrão, sem IA; a foto
+                com IA fica para a prova aplicada sem folha (PRD
+                correcao-impressa-sem-ia, RN-P1-06). */}
+            <button className="pe-btn pe-btn--primary" type="button" onClick={() => setSheetsOpen(true)}>
+              <IconDownload /> Corrigir provas impressas
             </button>
-            <AICost feature="correcao_scan" />
-            <button className="pe-btn pe-btn--primary" type="button" onClick={() => setImportOpen(true)} disabled={aiBlocked}>
-              <IconDownload /> Importar provas
-            </button>
+            <span className="co-create__alt">
+              Prova aplicada sem folha?{' '}
+              <button className="co-create__link" type="button" onClick={() => setImportOpen(true)} disabled={aiBlocked}>
+                Importar fotos
+              </button>
+              <AICost feature="correcao_scan" />
+            </span>
           </div>
         )}
       </div>
@@ -349,7 +355,7 @@ export default function CorrectionsPage() {
               {filtered ? 'Troque a avaliação ou a turma, ou limpe os filtros.'
                 : isStudent ? 'Quando você enviar uma prova, ela aparece aqui com a nota e a devolutiva do professor.'
                   : tab === 'pendentes' ? 'Tudo corrigido por enquanto.'
-                    : 'As provas que os alunos enviarem aparecem aqui. Provas impressas entram por Ler folhas com QR ou Importar provas.'}
+                    : 'As provas que os alunos enviarem aparecem aqui. Provas impressas entram por Corrigir provas impressas, com a folha de respostas, sem IA.'}
             </p>
           </div>
           {filtered && (
@@ -463,7 +469,7 @@ function ItemScoreRow({ item, index, score, editable, value, invalid, disabled, 
           />
           <span>de {pointsLabel(max)}</span>
           </span>
-          {(!answered || (score?.source === 'ai' && String(score.points) === String(value))) && (
+          {(!answered || score?.source === 'sheet' || (score?.source === 'ai' && String(score.points) === String(value))) && (
             <span className="correction-item-score__source">{sourceLabel(score, { answered, graded })}</span>
           )}
         </label>
@@ -605,6 +611,9 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
                 // cor vem da nota dada (cheia = certa, zero = errada, parcial =
                 // neutra). Antes toda discursiva ficava vermelha, mesmo com nota
                 // cheia (QA IA-PROFESSOR A-27).
+                // Prova impressa lida pela folha: a discursiva fica no caderno de
+                // papel, não no Didax. Não é "sem resposta" nem "em branco".
+                const onPaper = item.type === 'open' && !student && selected.submission.origin === 'import'
                 if (item.type === 'open') {
                   const sc = scoreIdx[index]
                   const pts = Number(sc?.points)
@@ -628,7 +637,7 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
                     {showCorrectedReview && !isStudent && (
                       <div className={`correction-student-answer${isWrong ? ' is-wrong' : isRight ? ' is-right' : ''}`}>
                         <strong>Resposta do aluno</strong>
-                        <p>{answerLabel(studentAnswer, item.type) || 'Sem resposta'}</p>
+                        <p>{answerLabel(studentAnswer, item.type) || (onPaper ? 'Respondida no caderno da prova impressa' : 'Sem resposta')}</p>
                       </div>
                     )}
                     {showCorrectedReview && (
@@ -643,7 +652,7 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
                         onChange={(v) => setOpenPoint(index, v)}
                         isStudent={isStudent}
                         graded={selected.submission.status === 'graded'}
-                        answered={Boolean(studentAnswer)}
+                        answered={Boolean(studentAnswer) || onPaper}
                       />
                     )}
                   </div>

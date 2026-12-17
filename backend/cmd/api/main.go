@@ -1000,7 +1000,8 @@ func buildScans(ctx context.Context, cfg config.Config, repo ports.Repository, a
 	if err != nil {
 		return nil, err
 	}
-	svc := appscans.New(sheets, scanRepo, assessments, classes, store, committer, clock, ids, key).WithLogger(log)
+	svc := appscans.New(sheets, scanRepo, assessments, classes, store, committer, clock, ids, key).WithLogger(log).
+		WithGradesFinal(cfg.SheetGradesFinal)
 	if schools, ok := repo.(ports.SchoolRepository); ok {
 		svc.WithSchools(schools) // nome da escola no cabeçalho da folha
 	}

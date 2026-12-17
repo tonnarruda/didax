@@ -110,6 +110,10 @@ export function sourceLabel(score, { isStudent = false, graded = false, answered
   if (!source) return ''
   if (source === 'answer_key') return 'gabarito'
   if (isStudent) return ''
+  // Nota pintada pelo professor na folha de respostas (PRD
+  // correcao-impressa-sem-ia, RN-P2-07): a resposta está no caderno, não no
+  // Didax, então não é "em branco".
+  if (source === 'sheet') return graded ? 'folha do professor' : 'lida da folha, a confirmar'
   if (!answered) return 'em branco'
   if (source === 'teacher') return 'professor'
   if (source === 'ai') return graded ? 'IA, revisado pelo professor' : 'sugerido pela IA'

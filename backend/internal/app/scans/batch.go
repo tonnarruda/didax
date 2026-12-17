@@ -296,8 +296,8 @@ func (s *Service) PageImage(ctx context.Context, actor lessonplan.Actor, id stri
 }
 
 // Review aplica a revisão do professor e, sem pendência, lança a nota (SC-21).
-// decisions: questão → alternativa (nil = em branco).
-func (s *Service) Review(ctx context.Context, actor lessonplan.Actor, id string, decisions map[int]*int) (*scan.Page, error) {
+// decisions: questão → alternativa (nil = em branco) ou nota da linha de nota.
+func (s *Service) Review(ctx context.Context, actor lessonplan.Actor, id string, decisions map[int]scan.Decision) (*scan.Page, error) {
 	p, err := s.ownPage(ctx, actor, id)
 	if err != nil {
 		return nil, err

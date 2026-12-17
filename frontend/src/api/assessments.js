@@ -50,6 +50,11 @@ function exportQuery(format, options = {}) {
     include_source: String(Boolean(options.include_source)),
     include_answer_key: String(Boolean(options.include_answer_key)),
   })
+  // PDF com a folha de respostas de cada aluno na frente (P1).
+  if (format === 'pdf' && options.with_sheets) {
+    params.set('with_sheets', 'true')
+    if (options.class_id) params.set('class_id', options.class_id)
+  }
   return params.toString()
 }
 

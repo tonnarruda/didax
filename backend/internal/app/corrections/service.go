@@ -577,6 +577,9 @@ func (s *Service) loadForAutoGrade(ctx context.Context, actor lessonplan.Actor, 
 	if err := autoGradeBlock(asm.Items, value.Status); err != nil {
 		return nil, nil, err
 	}
+	if err := sheetGradeBlock(value); err != nil {
+		return nil, nil, err
+	}
 	return value, asm, nil
 }
 
@@ -605,7 +608,7 @@ func (s *Service) AutoGradeBlocks(ctx context.Context, actor lessonplan.Actor, s
 		}
 		out[sub.ID] = ""
 		var blocked *lessonplan.Error
-		if errors.As(autoGradeBlock(asmItems, sub.Status), &blocked) {
+		if errors.As(autoGradeBlock(asmItems, sub.Status), &blocked) || errors.As(sheetGradeBlock(sub), &blocked) {
 			out[sub.ID] = blocked.Message
 		}
 	}

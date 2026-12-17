@@ -260,3 +260,18 @@
     max-height: none;
   }
 }
+
+/* Linha de nota do professor (folha v3): escala de 0 à máxima, de meio em
+   meio ponto; a linha toda fica em destaque suave para não se confundir com
+   as alternativas do aluno. */
+.scan-review__row--grade {
+  border-left: 3px solid var(--didax-primary);
+  padding-left: 10px;
+}
+.scan-review__options--grade {
+  flex-wrap: wrap;
+}
+.scan-opt--grade {
+  min-width: 38px;
+  padding: 0 8px;
+}

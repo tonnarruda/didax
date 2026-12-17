@@ -87,3 +87,9 @@ test('sourceLabel: aluno só vê "gabarito"; IA concluída não parece sugestão
   assert.equal(sourceLabel({ source: 'teacher' }), 'professor')
   assert.equal(sourceLabel({}), '')
 })
+
+test('sourceLabel: nota pintada na folha não é "em branco" nem IA', () => {
+  assert.equal(sourceLabel({ source: 'sheet' }, { answered: false }), 'lida da folha, a confirmar')
+  assert.equal(sourceLabel({ source: 'sheet' }, { graded: true, answered: false }), 'folha do professor')
+  assert.equal(sourceLabel({ source: 'sheet' }, { isStudent: true, graded: true }), '')
+})

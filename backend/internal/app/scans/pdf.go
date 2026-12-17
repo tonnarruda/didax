@@ -16,7 +16,9 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
+	"github.com/tonnarruda/didax/backend/internal/pkg/omr"
 	"github.com/tonnarruda/didax/backend/internal/pkg/pdfdoc"
+	"github.com/tonnarruda/didax/backend/internal/pkg/pdfmerge"
 )
 
 // Export é o PDF para download.
@@ -67,8 +69,8 @@ func (s *Service) renderSheets(asm *assessment.Assessment, class *classroom.Clas
 	d := pdfdoc.New(pdfdoc.Options{Title: "Folhas de resposta · " + asm.Title, NoFooter: true})
 	pdf := d.PDF()
 	pdf.SetAutoPageBreak(false, 0)
-	info := sheetInfo{school: school, asm: asm, class: class, open: answersheet.OpenItems(asm)}
 	for i, sh := range sheets {
+		info := sheetInfo{school: school, asm: asm, class: class, open: answersheet.FooterOpenItems(asm, sh.Items)}
 		if i > 0 {
 			pdf.AddPage()
 		}
@@ -186,7 +188,8 @@ func drawSheet(pdf *fpdf.Fpdf, l answersheet.Layout, info sheetInfo, sh *answers
 
 	// Colunas: só as usadas (até 30 questões cada), com moldura até o
 	// rodapé, as letras no topo e uma linha por questão.
-	n := len(sh.Items)
+	objective := answersheet.ObjectiveItems(sh.Items)
+	n := len(objective)
 	bottom := l.GridBottom()
 	for col := 0; col*l.RowsPerCol < n; col++ {
 		first := col * l.RowsPerCol
@@ -201,7 +204,7 @@ func drawSheet(pdf *fpdf.Fpdf, l answersheet.Layout, info sheetInfo, sh *answers
 		// Letras do topo: as da questão com mais alternativas na coluna; só
 		// V/F na coluna toda vira "V F".
 		maxChoices, allTF := 0, true
-		for _, it := range sh.Items[first : first+rows] {
+		for _, it := range objective[first : first+rows] {
 			if it.Choices > maxChoices {
 				maxChoices = it.Choices
 			}
@@ -224,7 +227,7 @@ func drawSheet(pdf *fpdf.Fpdf, l answersheet.Layout, info sheetInfo, sh *answers
 		pdf.Line(x0, l.GridTop+7.5, x0+l.ColumnW, l.GridTop+7.5)
 
 		for r := 0; r < rows; r++ {
-			it := sh.Items[first+r]
+			it := objective[first+r]
 			slot := l.SlotFor(first + r)
 			pdf.SetTextColor(16, 23, 56)
 			pdf.SetFont(font, "B", 8.5)
@@ -246,7 +249,56 @@ func drawSheet(pdf *fpdf.Fpdf, l answersheet.Layout, info sheetInfo, sh *answers
 			}
 		}
 	}
+	if l.Grade != nil {
+		drawGradeArea(pdf, l, answersheet.GradeRows(sh.Items))
+	}
 	drawFooter(pdf, info.open, 268)
+}
+
+// drawGradeArea desenha a Área do professor (layout v3): caixa com título e uma
+// linha de nota por discursiva, duas por linha. Bolhas 0…N com o número em
+// cinza dentro e a "+½" sempre na mesma coluna (RN-P2-01, P2-02).
+func drawGradeArea(pdf *fpdf.Fpdf, l answersheet.Layout, rows []answersheet.Item) {
+	if len(rows) == 0 {
+		return
+	}
+	g := l.Grade
+	font := pdfdoc.FontFamily
+	x0, x1 := g.BlockX[0], g.BlockX[1]+g.BlockW
+	pdf.SetDrawColor(40, 44, 56)
+	pdf.SetLineWidth(0.35)
+	pdf.Rect(x0, g.Top, x1-x0, g.BottomFor(len(rows))-g.Top, "D")
+	pdf.SetFillColor(236, 239, 244)
+	pdf.Rect(x0, g.Top, x1-x0, 7.5, "F")
+	pdf.SetTextColor(16, 23, 56)
+	pdf.SetFont(font, "B", 8.5)
+	pdf.SetXY(x0+2, g.Top+1.6)
+	pdf.CellFormat(70, 4.4, pdfdoc.Normalize("ÁREA DO PROFESSOR: o aluno não preenche"), "", 0, "L", false, 0, "")
+	pdf.SetFont(font, "", 7)
+	pdf.SetTextColor(70, 78, 95)
+	pdf.SetXY(x0+72, g.Top+1.6)
+	pdf.CellFormat(x1-x0-74, 4.4, pdfdoc.Normalize("Nota de cada discursiva: pinte o inteiro e, se houver meio ponto, o +½."), "", 0, "R", false, 0, "")
+	for n, it := range rows {
+		c0 := g.RowCenter(n, 0)
+		block := g.BlockX[n%2]
+		pdf.SetTextColor(16, 23, 56)
+		pdf.SetFont(font, "B", 8.5)
+		pdf.SetXY(block+1, c0.Y-2.2)
+		pdf.CellFormat(g.BubbleOffset-4.5, 4.4, fmt.Sprintf("Q%d", it.ItemIndex+1), "", 0, "R", false, 0, "")
+		draw := func(c omr.Point, label string) {
+			pdf.SetDrawColor(60, 66, 80)
+			pdf.SetLineWidth(0.3)
+			pdf.Circle(c.X, c.Y, l.BubbleR, "D")
+			pdf.SetTextColor(175, 180, 190)
+			pdf.SetFont(font, "", 5.5)
+			pdf.SetXY(c.X-l.BubbleR, c.Y-1.4)
+			pdf.CellFormat(l.BubbleR*2, 2.8, label, "", 0, "C", false, 0, "")
+		}
+		for v := 0; v < it.Choices; v++ {
+			draw(g.RowCenter(n, v), fmt.Sprint(v))
+		}
+		draw(g.HalfCenter(n, it), pdfdoc.Normalize("+½"))
+	}
 }
 
 func optionLabel(t question.Type, opt int) string {
@@ -272,4 +324,36 @@ func clip(s string, n int) string {
 		return string(r)
 	}
 	return string(r[:n-1]) + "…"
+}
+
+// SheetsWithExam monta a prova impressa da turma: para cada aluno que recebe a
+// avaliação, em ordem alfabética, a folha de respostas dele e depois as
+// páginas da prova (PRD correcao-impressa-sem-ia, RN-P1-01 a P1-03). As
+// folhas são as mesmas de SheetsPDF (mesmo registro e mesmo QR, SC-02).
+func (s *Service) SheetsWithExam(ctx context.Context, actor lessonplan.Actor, assessmentID, classID string, exam *Export) (*Export, error) {
+	if exam == nil || len(exam.Body) == 0 {
+		return nil, lessonplan.Internal("prova sem PDF para juntar às folhas", nil)
+	}
+	asm, class, sheets, err := s.Sheets(ctx, actor, assessmentID, classID)
+	if err != nil {
+		return nil, err
+	}
+	school := s.schoolName(ctx, actor.TenantID)
+	parts := make([][]byte, 0, 2*len(sheets))
+	for _, sh := range sheets {
+		one, err := s.renderSheets(asm, class, []*answersheet.Sheet{sh}, school)
+		if err != nil {
+			return nil, lessonplan.Internal("falha ao gerar as folhas de resposta", err)
+		}
+		parts = append(parts, one, exam.Body)
+	}
+	body, err := pdfmerge.Merge(parts)
+	if err != nil {
+		return nil, lessonplan.Internal("falha ao juntar a prova e as folhas", err)
+	}
+	name := "prova-com-folhas-" + assessments.FileSlug(asm.Title)
+	if class.Name != "" {
+		name += "-" + assessments.FileSlug(class.Name)
+	}
+	return &Export{Filename: name + ".pdf", ContentType: "application/pdf", Body: body}, nil
 }

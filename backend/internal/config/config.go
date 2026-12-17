@@ -70,6 +70,10 @@ type Config struct {
 
 	AISchoolQuota       int
 	AISchoolQuotaWindow time.Duration
+	// SheetGradesFinal fecha a correção quando a folha de respostas traz a
+	// nota de todas as discursivas (PRD correcao-impressa-sem-ia RN-P2-06).
+	// Desligado até a medição com folhas reais (SPEC-021 F4).
+	SheetGradesFinal bool
 	// Limites de entrada do quiz ao vivo por minuto (SPEC-020 QZ-22): por IP
 	// e código, e de código errado por IP.
 	LiveJoinPerMinute       int
@@ -133,6 +137,7 @@ func Load() (Config, error) {
 		AIDebugDir:              env("AI_DEBUG_DIR", ""),
 		AISchoolQuota:           envInt("AI_SCHOOL_QUOTA", 1000),
 		AISchoolQuotaWindow:     envDuration("AI_SCHOOL_QUOTA_WINDOW", time.Hour),
+		SheetGradesFinal:        envBool("SHEET_GRADES_FINAL", false),
 		LiveJoinPerMinute:       envInt("LIVE_JOIN_PER_MINUTE", 300),
 		LiveJoinMissesPerMinute: envInt("LIVE_JOIN_MISSES_PER_MINUTE", 20),
 		STTAPIKey:               env("STT_API_KEY", ""),
