@@ -272,43 +272,103 @@
   text-decoration: none;
 }
 
-/* Entrada da correção por questão (P3). */
-.co-byq {
+/* Lista de avaliações para corrigir (PRD correcao-unificada, RN-U01). */
+.ch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ch-card {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  /* A faixa de abas abaixo já dá o respiro: com margem aqui, o espaço de
-     baixo (40 px) ficava maior que o de cima (24 px). */
-  margin-bottom: 0;
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  background: var(--surface-tuco);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
 }
 
-.co-byq__text {
+.ch-card__head {
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
 }
 
-.co-byq__text strong {
+.ch-card__title {
+  margin: 0;
   color: var(--text-strong);
+  font-size: 18px;
+  font-weight: var(--w-semibold);
+  overflow-wrap: anywhere;
 }
 
-.co-byq__text span {
+.ch-card__meta {
+  margin: 0;
   color: var(--text-muted);
   font-size: 14px;
 }
 
-@media (min-width: 760px) {
-  .co-byq {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .co-byq .pe-btn {
-    flex-shrink: 0;
+.ch-turmas {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border-soft);
+}
+
+.ch-turma {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ch-turma:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.ch-turma__text {
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ch-turma__text strong {
+  color: var(--text-strong);
+}
+
+.ch-turma__text span {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.ch-badge {
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  background: var(--status-warn-bg);
+  color: var(--status-warn-fg);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+}
+
+.ch-turma .pe-btn {
+  min-height: 44px;
+}
+
+@media (min-width: 640px) {
+  .ch-card {
+    padding: 24px;
   }
 }

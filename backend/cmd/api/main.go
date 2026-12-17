@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -476,6 +477,11 @@ func runWithContext(rootCtx context.Context) error {
 		if cache != nil {
 			assessmentsSvc.WithOpenGradeCache(cache)
 		}
+	}
+	// Página de respostas discursivas do caderno: a IA lê a letra do aluno,
+	// cobrada por página (PRD correcao-unificada, RN-U05 e U10).
+	if hw, ok := contentAI.(ports.HandwritingAI); ok && scansSvc != nil {
+		scansSvc.WithHandwriting(hw, transcriptionCredits{svc: creditsSvc, reserved: &sync.Map{}})
 	}
 	notificationsSvc.WithCredits(creditsSvc)
 	// Notificações gravadas e alertas novos (F4-01).
@@ -1155,6 +1161,43 @@ func fairUseSettings(repo ports.Repository) ports.FairUseSettings {
 // literacyCredits liga a cobrança da correção do Letramento aos créditos da
 // escola (SPEC-018). Reserve com a mesma chave devolve a reserva já feita, e
 // é ela que a devolução usa.
+// transcriptionCredits cobra a transcrição da página de respostas
+// discursivas: 1 crédito a cada 10 páginas do professor no mês (bloco). A
+// reserva fica guardada até a IA responder: se ela falha, a página sai do
+// contador do bloco e o crédito do bloco que deixou de existir volta.
+type transcriptionCredits struct {
+	svc      *appcredits.Service
+	reserved *sync.Map // chave da página → appcredits.Reservation
+}
+
+func (t transcriptionCredits) ChargeTranscription(ctx context.Context, tenantID, userID, key string) error {
+	res, err := t.svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenantID, UserID: userID, Feature: usage.FeatureTranscription, Key: key})
+	if err == nil {
+		t.reserved.Store(key, res)
+	}
+	return err
+}
+
+func (t transcriptionCredits) RefundTranscription(ctx context.Context, tenantID, key string) {
+	v, ok := t.reserved.LoadAndDelete(key)
+	if !ok {
+		return
+	}
+	res := v.(appcredits.Reservation)
+	ctx = context.WithoutCancel(ctx)
+	amount := res.Credits
+	if res.BlockSize > 1 {
+		released, err := t.svc.ReleaseBlockUses(ctx, res, 1)
+		if err != nil {
+			return
+		}
+		amount = min(released, res.Credits)
+	}
+	if amount > 0 {
+		_ = t.svc.Refund(ctx, res, amount, "")
+	}
+}
+
 type literacyCredits struct{ svc *appcredits.Service }
 
 func (l literacyCredits) Charge(ctx context.Context, tenantID, userID string, feature usage.Feature, key string) error {

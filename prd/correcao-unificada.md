@@ -100,7 +100,7 @@ Menu  →  Correções
 | RN-U07 | A nota da IA é sugestão; a correção do aluno fica **pendente** até todas as discursivas respondidas estarem concluídas na aba Discursivas. Aí fecha sozinha | CONFIRMADO (D5, pendência 18.1 da P3) |
 | RN-U08 | Prova só objetiva: a correção do aluno fecha sozinha quando a folha é lida (ou o envio chega), sem passar por revisão, se nenhuma bolha ficou em dúvida | CONFIRMADO (regra atual da folha) |
 | RN-U09 | As páginas do mesmo aluno podem chegar em qualquer ordem e em envios diferentes. A folha de bolhas cria ou completa a correção; a página de discursivas completa o texto das discursivas. A mesma página enviada duas vezes não duplica | PROPOSTA |
-| RN-U10 | A transcrição cobra **1 crédito por página de discursivas lida** (`correcao_transcricao`); a correção por questão segue a P3 (1 crédito por bloco de 10 respostas novas). Leitura de bolhas não cobra | PROPOSTA · **PENDENTE** peso depois da medição |
+| RN-U10 | A transcrição cobra **1 crédito a cada 10 páginas de discursivas** lidas pelo professor no mês (`correcao_transcricao`, bloco de 10). Se a IA falha, a página sai do contador e o crédito do bloco que deixar de existir volta. A correção por questão segue a P3 (1 crédito por bloco de 10 respostas novas). Leitura de bolhas não cobra | CONFIRMADO (Ton, 16/12/2026; custo medido US$ 0,00032 por página) |
 | RN-U11 | O professor pode corrigir à mão qualquer questão do aluno (a correção do aluno, aberta na aba Alunos), como hoje | CONFIRMADO (regra atual) |
 
 ## 7. Requisitos funcionais
@@ -151,6 +151,11 @@ Menu  →  Correções
 
 Pendências:
 
-1. **PENDENTE:** o peso de `correcao_transcricao` (RN-U10).
-2. **PENDENTE:** medir, com chamada real autorizada, a qualidade da transcrição em letra de criança e o custo por página.
+1. ~~Peso de `correcao_transcricao`~~ resolvido (RN-U10). Medido em 16/12/2026: **US$ 0,00032 por página** (Haiku 5.5, cerca de 2,4 mil tokens de entrada e 100 de saída), cerca de 4% de 1 crédito (US$ 0,009). O peso de hoje, 1 crédito por página, cobra cerca de 28 vezes o custo. **Decidido em 16/12/2026:** 1 crédito a cada 10 páginas, pelo bloco de `credits.blockSizes` (RN-U10).
+2. Medição com chamada real (16/12/2026, autorizada), em 10 páginas escritas com fontes manuscritas, inclusive cursivas, ortografia errada, quadro em branco, palavra riscada e pedido de "nota máxima":
+   - com o prompt original, 19 de 20 quadros exatos; o erro foi a palavra riscada entrar no texto;
+   - com o prompt reforçado, **20 de 20 exatos**;
+   - cerca de 1,4 s por página.
+
+   **PENDENTE:** repetir com fotos de provas reais (letra de criança, lápis, rasura); fonte de computador não substitui letra de verdade.
 3. A P3 fica como motor. Os PRDs da P1, P2 e P3 recebem a marca de "experiência substituída por este documento".

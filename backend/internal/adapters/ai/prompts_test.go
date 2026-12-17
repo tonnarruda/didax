@@ -414,7 +414,7 @@ func TestEveryPromptFileIsWired(t *testing.T) {
 		"isolamento.md": true, "plano-gerar.md": true, "plano-revisar.md": true, "plano-anual.md": true, "plano-anual-revisar.md": true,
 		"sequencia-unidade.md": true,
 		"perguntas-plano.md":   true,
-		"chat-tuco.md":         true, "questoes.md": true, "correcao-scan.md": true, "correcao-aberta.md": true, "correcao-aberta-lote.md": true,
+		"chat-tuco.md":         true, "questoes.md": true, "correcao-scan.md": true, "correcao-aberta.md": true, "correcao-aberta-lote.md": true, "transcricao-discursiva.md": true,
 		"materiais.md": true, "materiais-gabarito.md": true, "feedback.md": true, "quiz.md": true, "quiz-editar.md": true, "quiz-respostas.md": true,
 		"letramento-proposta.md": true, "letramento-transcricao.md": true, "letramento-correcao.md": true, "letramento-enem.md": true,
 		"letramento-enem-tema.md": true,

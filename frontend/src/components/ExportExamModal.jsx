@@ -102,7 +102,7 @@ export default function ExportExamModal({
               )}
               <p className="export-exam__hint">
                 {includeSheets
-                  ? `O PDF sai com folha + prova de cada aluno, em ordem alfabética. ${sheetSummary(support)}. Depois, em Correções → Corrigir provas impressas, envie as fotos das folhas: o Didax lança as notas sem IA.`
+                  ? `O PDF sai com o caderno de cada aluno, em ordem alfabética: folha de respostas, prova e respostas discursivas. ${sheetSummary(support)}. Depois, em Correções, abra a avaliação e envie as fotos das páginas com QR: as objetivas são corrigidas pelo gabarito e as discursivas, pela IA.`
                   : 'Sem a folha, a prova impressa só pode ser corrigida pela foto com IA.'}
               </p>
             </>

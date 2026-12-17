@@ -92,6 +92,8 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	case "emitir_correcao_aberta_lote":
 		input = gradeOpenBatch(text)
 		usage = cacheUsage(req)
+	case "emitir_transcricao_discursiva":
+		input = transcribeDiscursive(text, imageSeed(req))
 	default:
 		log.Printf("recusado: ferramenta %q não é imitada pelo mock (modelo %s)", tool, req.Model)
 		w.Header().Set("Content-Type", "application/json")

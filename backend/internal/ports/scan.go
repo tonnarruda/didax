@@ -44,3 +44,40 @@ type SheetKeyStore interface {
 	// candidate e a devolve. Duas instâncias subindo juntas recebem a mesma.
 	LoadOrCreateSheetKey(ctx context.Context, candidate []byte) ([]byte, error)
 }
+
+// HandwritingQuestion é um quadro da página de respostas discursivas: a
+// questão, a posição do quadro (1 = o de cima) e o começo do enunciado, que
+// ajuda a ler a letra do aluno.
+type HandwritingQuestion struct {
+	ItemIndex int
+	Box       int
+	Prompt    string
+}
+
+// HandwritingInput é a página de respostas discursivas já alinhada (JPEG) e
+// os quadros dela (PRD correcao-unificada, RN-U05). Sem nome de aluno.
+type HandwritingInput struct {
+	Image       []byte
+	ContentType string
+	Questions   []HandwritingQuestion
+}
+
+// Situação da transcrição de um quadro.
+const (
+	HandwritingRead      = "lida"
+	HandwritingBlank     = "em_branco"
+	HandwritingIllegible = "ilegivel"
+)
+
+// HandwritingAnswer é o texto transcrito de um quadro.
+type HandwritingAnswer struct {
+	ItemIndex int
+	Text      string
+	State     string
+}
+
+// HandwritingAI transcreve a letra do aluno na página de respostas
+// discursivas. Não corrige: a nota vem da correção por questão.
+type HandwritingAI interface {
+	TranscribeAnswers(ctx context.Context, in HandwritingInput) ([]HandwritingAnswer, error)
+}

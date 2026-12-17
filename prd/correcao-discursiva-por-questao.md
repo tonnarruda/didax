@@ -1,5 +1,8 @@
 # PRD — Correção de discursiva online pela IA, por questão, com cache (P3)
 
+> **Experiência substituída em 16/12/2026 por `prd/correcao-unificada.md`** (um ponto de entrada, caderno com QR, IA só nas discursivas). O motor descrito aqui segue valendo onde aquele documento diz; a Área do professor (nota pintada na folha) é DEPRECATED.
+
+
 ## 1. Identificação
 
 | Campo | Valor |

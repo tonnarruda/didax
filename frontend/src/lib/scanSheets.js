@@ -33,8 +33,10 @@ const reasons = {
   blurry: 'Foto tremida: confira a leitura antes de lançar.',
   pending_items: 'Há questões com leitura duvidosa ou nota do professor em branco para você decidir.',
   commit_blocked: 'A nota não pôde ser lançada.',
-  already_graded: 'Este aluno já tem nota nesta avaliação: a folha não foi lançada de novo.',
+  already_graded: 'Esta página já foi lançada, ou a correção do aluno já está concluída: não foi lançada de novo.',
   processing_error: 'Falha ao ler a página. Tente reprocessar.',
+  illegible: 'Há resposta escrita difícil de ler: confira com a foto e digite o que o aluno escreveu.',
+  no_credits: 'Sem crédito de IA para ler as respostas escritas desta página.',
 }
 
 // Motivos em que o detalhe do servidor só repete o texto acima.

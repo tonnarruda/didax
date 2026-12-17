@@ -49,8 +49,8 @@ export default function AnswerSheetsModal({ assessment, classes = [], onClose })
         <ol className="scan-sheets__how">
           <li>Baixe e imprima: uma folha por aluno, com o nome e um QR Code.</li>
           <li>Aplique a prova; o aluno pinta as bolhas na folha.</li>
-          {support.gradeRows.length > 0 && (
-            <li>Corrija as discursivas no papel e pinte a nota de cada uma na <strong>Área do professor</strong> da folha.</li>
+          {support.open.length > 0 && (
+            <li>As discursivas são respondidas na página <strong>Respostas discursivas</strong>, que sai junto: a IA lê a letra do aluno e sugere a nota.</li>
           )}
           <li>Em <strong>Correções → Corrigir provas impressas</strong>, envie as fotos ou o PDF do scanner: o Didax reconhece o aluno e lança a nota, sem IA.</li>
         </ol>

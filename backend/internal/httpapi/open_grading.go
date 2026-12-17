@@ -217,3 +217,29 @@ func (s *Server) concludeOpenGrades(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"saved": res.Saved, "finalized": res.Finalized, "locked": nonNilStrings(res.Locked)})
 }
+
+// assessmentCorrection é a lista de alunos da tela única de correção (PRD
+// correcao-unificada, RF-U02), com os contadores do topo.
+func (s *Server) assessmentCorrection(w http.ResponseWriter, r *http.Request) {
+	if !s.requireCorrections(w, r) {
+		return
+	}
+	rows, err := s.corrections.Roster(r.Context(), actorFrom(r.Context()), r.PathValue("id"), r.URL.Query().Get("class_id"))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	counts := map[string]int{"students": len(rows)}
+	students := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		counts[row.Status]++
+		if row.Status != corrections.RosterMissing {
+			counts["received"]++
+		}
+		students = append(students, map[string]any{
+			"student_id": row.StudentID, "student_name": row.StudentName, "status": row.Status,
+			"submission_id": row.SubmissionID, "score": row.Score, "origin": row.Origin, "open_to_review": row.OpenToReview,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"students": students, "counts": counts})
+}

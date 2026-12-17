@@ -51,7 +51,10 @@ var weights = map[usage.Feature]int{
 	// no grupo não conta. ~US$ 0,008 por bloco no Sonnet 5.5 (estimativa
 	// do PRD; fixar depois da medição com chamada real, pendência 18.2).
 	usage.FeatureOpenGradeBatch: 1,
-	usage.FeatureChat:           1, // por mensagem
+	// Transcrição da página de respostas discursivas (PRD correcao-unificada,
+	// RN-U10): 1 por bloco de 10 páginas (blockSizes).
+	usage.FeatureTranscription: 1,
+	usage.FeatureChat:          1, // por mensagem
 	// Letramento (SPEC-023), PROVISÓRIOS até medir o custo com o conjunto de
 	// referência (D4 do tasks.md): proposta e correção no Sonnet, transcrição
 	// no Haiku com imagem.
@@ -158,10 +161,14 @@ func QuestionBatches(count int) int {
 // blockSizes: funcionalidades cobradas por bloco de usos do professor no mês.
 // O peso vale por bloco: o primeiro uso abre o bloco e paga; os seguintes, até
 // completar o bloco, não pagam.
-// Vazio desde a v9: a correção por foto e a de discursivas passaram a ser
-// cobradas por folha e por entrega (no Sonnet, o bloco cobrava menos que o
-// custo). O mecanismo fica para uma ação barata que precise dele.
-var blockSizes = map[usage.Feature]int{}
+// Desde a v9 a correção por foto e a de discursivas são cobradas por folha e
+// por entrega (no Sonnet, o bloco cobrava menos que o custo). A leitura da
+// página de respostas discursivas é barata (US$ 0,00032 por página, medida
+// em 16/12/2026): 1 crédito a cada 10 páginas do professor no mês (PRD
+// correcao-unificada, RN-U10, decisão do Ton de 16/12/2026).
+var blockSizes = map[usage.Feature]int{
+	usage.FeatureTranscription: 10,
+}
 
 // BlockSize devolve o tamanho do bloco da funcionalidade; 1 sem bloco.
 func BlockSize(f usage.Feature) int {

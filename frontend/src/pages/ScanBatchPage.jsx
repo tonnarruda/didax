@@ -188,12 +188,12 @@ export default function ScanBatchPage() {
 }
 
 /** Revisão de uma página: folha à esquerda, questões à direita (SC-21). */
-function ReviewModal({ page, items, onClose, onSaved }) {
+export function ReviewModal({ page, items, onClose, onSaved }) {
   const [image, setImage] = useState(null)
   const [imageError, setImageError] = useState(false)
   const [zoom, setZoom] = useState(false)
   const [decisions, setDecisions] = useState(() => Object.fromEntries(
-    page.answers.filter((a) => a.resolved).map((a) => [a.item_index, a.grade_row ? a.points : a.choice]),
+    page.answers.filter((a) => a.resolved || a.written).map((a) => [a.item_index, a.written ? (a.text ?? '') : a.grade_row ? a.points : a.choice]),
   ))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -212,10 +212,12 @@ function ReviewModal({ page, items, onClose, onSaved }) {
     setError(null)
     try {
       const answers = page.answers
-        .filter((a) => a.item_index in decisions && (decisions[a.item_index] !== (a.grade_row ? a.points : a.choice) || !a.resolved))
-        .map((a) => (a.grade_row
-          ? { item_index: a.item_index, points: decisions[a.item_index] }
-          : { item_index: a.item_index, choice: decisions[a.item_index] }))
+        .filter((a) => a.item_index in decisions && (decisions[a.item_index] !== (a.written ? a.text : a.grade_row ? a.points : a.choice) || !a.resolved))
+        .map((a) => {
+          if (a.written) return { item_index: a.item_index, text: decisions[a.item_index] ?? '' }
+          if (a.grade_row) return { item_index: a.item_index, points: decisions[a.item_index] }
+          return { item_index: a.item_index, choice: decisions[a.item_index] }
+        })
       onSaved(await scans.review(page.id, answers))
     } catch (err) {
       setError(err.userMessage || err.message)
@@ -226,7 +228,7 @@ function ReviewModal({ page, items, onClose, onSaved }) {
   return (
     <Modal
       wide
-      title={`Revisar folha · ${page.student_name || 'aluno'}`}
+      title={`${page.disc_page ? 'Revisar respostas discursivas' : 'Revisar folha'} · ${page.student_name || 'aluno'}`}
       onClose={() => !busy && onClose()}
       footer={(
         <>
@@ -241,7 +243,7 @@ function ReviewModal({ page, items, onClose, onSaved }) {
         <div className={`scan-review__sheet${zoom ? ' is-zoomed' : ''}`}>
           {image && (
             <button type="button" className="scan-review__zoom" onClick={() => setZoom((z) => !z)} aria-pressed={zoom} title={zoom ? 'Reduzir' : 'Ampliar para conferir as bolhas'}>
-              <img src={image} alt={`Folha de respostas de ${page.student_name}`} />
+              <img src={image} alt={`${page.disc_page ? "Respostas discursivas" : "Folha de respostas"} de ${page.student_name}`} />
             </button>
           )}
           {!image && !imageError && <PanelLoading rows={3} />}
@@ -252,6 +254,30 @@ function ReviewModal({ page, items, onClose, onSaved }) {
           {page.reason === 'blurry' && <p className="scan-sheets__warn">Foto tremida: confira as questões com a imagem antes de lançar.</p>}
           <ol className="scan-review__list">
             {ordered.map((a) => {
+              // Resposta escrita na página de discursivas (PRD
+              // correcao-unificada, RN-U06): confira a leitura com a foto e
+              // corrija o texto; vazio = em branco.
+              if (a.written) {
+                const pending = !a.resolved
+                const fieldId = `written-${page.id}-${a.item_index}`
+                return (
+                  <li key={a.item_index} className={`scan-review__row scan-review__row--written${pending ? ' is-pending' : ''}`}>
+                    <div className="scan-review__label">
+                      <label htmlFor={fieldId}><strong>Questão {a.item_index + 1} · resposta escrita</strong></label>
+                      <span className="module-list__meta">{pending ? 'Letra difícil de ler: confira com a foto e digite a resposta' : 'Lida pela IA: confira com a foto'}</span>
+                      {items[a.item_index]?.prompt && <span className="scan-review__prompt">{items[a.item_index].prompt}</span>}
+                    </div>
+                    <textarea
+                      id={fieldId}
+                      className="scan-review__text"
+                      rows={3}
+                      value={decisions[a.item_index] ?? ''}
+                      placeholder="Em branco"
+                      onChange={(e) => setDecisions((d) => ({ ...d, [a.item_index]: e.target.value }))}
+                    />
+                  </li>
+                )
+              }
               if (a.grade_row) {
                 const chosen = decisions[a.item_index]
                 const pending = !a.resolved

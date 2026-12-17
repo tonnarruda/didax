@@ -1,14 +1,13 @@
 import { useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 
 import * as assessments from '../api/assessments.js'
 import { listClasses } from '../api/classes.js'
 import * as corrections from '../api/corrections.js'
-import ImportScansModal from '../components/ImportScansModal.jsx'
-import ScanSheetsModal from '../components/ScanSheetsModal.jsx'
+import CorrectionsHomePage from './CorrectionsHomePage.jsx'
 import Pagination from '../components/Pagination.jsx'
 import QuestionCard from '../components/QuestionCard.jsx'
-import { IconCorrections, IconDownload, IconSparkles } from '../components/icons/Icons.jsx'
+import { IconCorrections, IconSparkles } from '../components/icons/Icons.jsx'
 import { PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, FilterSelect, Modal, Spinner } from '../components/ui.jsx'
 import { Tag } from '../components/planEditor/PlanEditorParts.jsx'
@@ -18,7 +17,6 @@ import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { scoreLabel } from '../lib/format.js'
 import { itemMax, legacyOpenTotal, openPointsFromScores, openPointsPayload, pointsLabel, previewScore, scoresByIndex, sourceLabel } from '../lib/itemScores.js'
-import { distinctMessages } from '../lib/scanBatches.js'
 import './ModulePages.css'
 import './CorrectionsPage.css'
 import './PlanEditorPage.css'
@@ -58,46 +56,24 @@ function indexById(items = []) {
   return map
 }
 
+/**
+ * Correções. A escola corrige pela lista de avaliações (PRD
+ * correcao-unificada, D1: um ponto de entrada); o aluno vê as notas dele.
+ */
 export default function CorrectionsPage() {
-  const aiBlocked = useAIBlocked()
+  const { isStudent } = useRole()
+  return isStudent ? <StudentCorrections /> : <CorrectionsHomePage />
+}
+
+/**
+ * Abrir, salvar e sugerir devolutiva na correção de um aluno: usado pelas
+ * notas do aluno e pela tela única de correção da avaliação.
+ */
+export function useCorrectionEditor({ isStudent = false, readOnly = false, onSaved, onFeedback }) {
   const checkCredits = useCreditCheck()
-  const { readOnly, isStudent, href } = useRole()
-  const navigate = useNavigate()
-  const [params, setParams] = useSearchParams()
-  // Filtros na URL. ?avaliacao= também é como o lote de folhas com QR chega
-  // aqui já filtrando a avaliação.
-  const filters = {
-    assessment_id: params.get('avaliacao') ?? '',
-    class_id: params.get('turma') ?? '',
-    status: STATUS_TABS.find((t) => t.id === params.get('situacao'))?.status ?? '',
-  }
-  const tab = STATUS_TABS.find((t) => t.status === filters.status)?.id ?? 'todas'
-  const setParam = (key) => (value) => {
-    const next = new URLSearchParams(params)
-    if (value) next.set(key, value)
-    else next.delete(key)
-    setParams(next, { replace: true })
-  }
-  const [sheetsOpen, setSheetsOpen] = useState(false)
   const [selected, setSelected] = useState(null)
-  const [feedback, setFeedback] = useState(null)
-  const [importOpen, setImportOpen] = useState(false)
-  const [importBusy, setImportBusy] = useState(false)
-  const { data, error, loading, reload } = useAsync(
-    (signal) => corrections.list(filters, signal),
-    { deps: [filters.assessment_id, filters.class_id, filters.status] },
-  )
-  const { data: classesData } = useAsync((signal) => listClasses(signal))
-  const { data: assessmentsData } = useAsync((signal) => assessments.list({ status: 'published' }, signal))
-
-  const classById = useMemo(() => indexById(classesData?.items), [classesData])
-  const assessmentById = useMemo(() => indexById(assessmentsData?.items), [assessmentsData])
-
-  const labelAssessment = (id) => assessmentById[id]?.title || id
-  const filteredAsm = assessmentById[filters.assessment_id]
-  const byQuestionAsm = filteredAsm?.items?.some((it) => it.type === 'open') ? filteredAsm : null
-  const labelClass = (id) => classById[id]?.name || id
-
+  const setFeedback = onFeedback ?? (() => {})
+  const reload = onSaved ?? (() => {})
   const openGrade = async (submission) => {
     setSelected({
       submission,
@@ -184,85 +160,52 @@ export default function CorrectionsPage() {
     }
   }
 
-  // usesAI: a prova tem discursiva para a IA pontuar; só objetivas não cobram.
-  const autoGrade = async (usesAI) => {
-    if (readOnly) return
-    setSelected((value) => ({ ...value, busy: true, error: null }))
-    if (usesAI === true) {
-      const short = await checkCredits([{ feature: 'correcao_aberta' }])
-      if (short) {
-        setSelected((value) => ({ ...value, busy: false, error: short }))
-        return
-      }
-    }
-    try {
-      const graded = await corrections.autoGrade(selected.submission.id)
-      setSelected((value) => ({
-        ...value,
-        busy: false,
-        submission: graded,
-        score: graded.score ?? '',
-        feedback: graded.feedback ?? '',
-        itemScores: graded.item_scores ?? [],
-        openPoints: openPointsFromScores(value.assessment?.items, graded.item_scores),
-      }))
-      // Pendente = prova com discursiva: a IA sugeriu os pontos e o professor
-      // revisa antes de salvar.
-      setFeedback(
-        graded.status === 'pending'
-          ? {
-              tone: 'info',
-              text: `Nota sugerida ${scoreLabel(graded.score)}/10: objetivas pelo gabarito e discursivas pela IA. Revise e salve para concluir.`,
-            }
-          : { tone: 'success', text: `Corrigido pelo gabarito: nota ${scoreLabel(graded.score)}/10.` },
-      )
-      await reload()
-    } catch (err) {
-      setSelected((value) => ({ ...value, busy: false, error: err.userMessage || err.message }))
-    }
+  const modalProps = selected && {
+    selected,
+    readOnly,
+    isStudent,
+    onClose: () => !selected.busy && !selected.aiBusy && setSelected(null),
+    onChange: (patch) => setSelected((value) => ({ ...value, ...patch })),
+    onGrade: grade,
+    onSuggest: suggestFeedback,
   }
+  return { open: openGrade, modalProps }
+}
 
-  const runImport = async (payload) => {
-    // Cobra por arquivo: confere o lote inteiro antes de mandar para a IA. O
-    // modal mostra a mensagem do erro.
-    setImportBusy(true)
-    const short = await checkCredits([{ feature: 'correcao_scan', units: payload.files.length }])
-    if (short) {
-      setImportBusy(false)
-      throw new Error(short)
-    }
-    try {
-      const result = await corrections.importScans(payload)
-      const ok = result.items?.length ?? 0
-      const fail = result.errors?.length ?? 0
-      setImportOpen(false)
-      // Prova com discursiva volta pendente: a nota da IA é sugestão até o
-      // professor revisar e salvar (QA IA-PROFESSOR A-32).
-      const pending = (result.items ?? []).filter((it) => it.status !== 'graded').length
-      if (ok && !fail && pending) {
-        setFeedback({
-          tone: 'info',
-          text: `${ok} prova(s) importada(s). A nota das discursivas é sugestão da IA: abra cada prova pendente, revise os pontos e salve a correção.`,
-        })
-      } else if (ok && !fail) {
-        setFeedback({ tone: 'success', text: `${ok} prova(s) importada(s) e corrigida(s).` })
-      } else if (ok && fail) {
-        setFeedback({
-          tone: 'info',
-          text: `${ok} importada(s); ${fail} com erro: ${distinctMessages(result.errors).join('; ')}`,
-        })
-      } else {
-        setFeedback({
-          tone: 'error',
-          text: result.errors?.[0]?.message || 'Nenhuma prova foi importada.',
-        })
-      }
-    } finally {
-      setImportBusy(false)
-      // Mesmo com falha, o servidor pode ter gravado parte das provas.
-      reload()
-    }
+function StudentCorrections() {
+  const { readOnly, isStudent } = useRole()
+  const [params, setParams] = useSearchParams()
+  // Filtros na URL. ?avaliacao= também é como o lote de folhas com QR chega
+  // aqui já filtrando a avaliação.
+  const filters = {
+    assessment_id: params.get('avaliacao') ?? '',
+    class_id: params.get('turma') ?? '',
+    status: STATUS_TABS.find((t) => t.id === params.get('situacao'))?.status ?? '',
   }
+  const tab = STATUS_TABS.find((t) => t.status === filters.status)?.id ?? 'todas'
+  const setParam = (key) => (value) => {
+    const next = new URLSearchParams(params)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
+  }
+  const [feedback, setFeedback] = useState(null)
+  const { data, error, loading, reload } = useAsync(
+    (signal) => corrections.list(filters, signal),
+    { deps: [filters.assessment_id, filters.class_id, filters.status] },
+  )
+  const { data: classesData } = useAsync((signal) => listClasses(signal))
+  const { data: assessmentsData } = useAsync((signal) => assessments.list({ status: 'published' }, signal))
+
+  const classById = useMemo(() => indexById(classesData?.items), [classesData])
+  const assessmentById = useMemo(() => indexById(assessmentsData?.items), [assessmentsData])
+
+  const labelAssessment = (id) => assessmentById[id]?.title || id
+  const editor = useCorrectionEditor({ isStudent, readOnly, onSaved: () => reload(), onFeedback: setFeedback })
+  const openGrade = editor.open
+  const labelClass = (id) => classById[id]?.name || id
+
+
 
   const items = data?.items ?? []
   const pager = usePagination(items, `${filters.assessment_id}|${filters.class_id}|${filters.status}`)
@@ -289,23 +232,6 @@ export default function CorrectionsPage() {
                 : 'Revise as provas dos alunos, dê as notas e envie as devolutivas.'}
           </p>
         </div>
-        {!readOnly && !isStudent && (
-          <div className="al-create co-create">
-            {/* Prova impressa: a folha com QR é o caminho padrão, sem IA; a foto
-                com IA fica para a prova aplicada sem folha (PRD
-                correcao-impressa-sem-ia, RN-P1-06). */}
-            <button className="pe-btn pe-btn--primary" type="button" onClick={() => setSheetsOpen(true)}>
-              <IconDownload /> Corrigir provas impressas
-            </button>
-            <span className="co-create__alt">
-              Prova aplicada sem folha?{' '}
-              <button className="co-create__link" type="button" onClick={() => setImportOpen(true)} disabled={aiBlocked}>
-                Importar fotos
-              </button>
-              <AICost feature="correcao_scan" />
-            </span>
-          </div>
-        )}
       </div>
 
       {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
@@ -319,28 +245,6 @@ export default function CorrectionsPage() {
         </div>
       )}
 
-      {/* Correção por questão (PRD correcao-discursiva-por-questao, P3): com a
-          avaliação filtrada e discursiva na prova, a turma inteira questão a
-          questão, com a IA e o cache da escola. A coordenação vê o resumo. */}
-      {!isStudent && byQuestionAsm && (
-        <section className="co-byq" aria-label="Corrigir por questão">
-          <div className="co-byq__text">
-            <strong>{readOnly ? 'Respostas por questão' : 'Corrigir as discursivas por questão'}</strong>
-            <span>
-              {readOnly
-                ? 'Veja os grupos de respostas iguais de cada discursiva e as notas da turma.'
-                : 'A IA corrige cada discursiva para a turma inteira, respostas iguais viram um grupo e você revisa uma vez por grupo. O que já foi corrigido na escola não custa crédito.'}
-            </span>
-          </div>
-          <button
-            type="button"
-            className={`pe-btn ${readOnly ? 'pe-btn--secondary' : 'pe-btn--primary'}`}
-            onClick={() => navigate(href(`/correcoes/por-questao?avaliacao=${encodeURIComponent(byQuestionAsm.id)}${filters.class_id ? `&turma=${encodeURIComponent(filters.class_id)}` : ''}`))}
-          >
-            {readOnly ? 'Ver por questão' : 'Corrigir por questão'}
-          </button>
-        </section>
-      )}
 
       <div className="pl-tabs-row">
         <Tabs
@@ -433,35 +337,7 @@ export default function CorrectionsPage() {
         </>
       )}
 
-      {selected && (
-        <CorrectionModal
-          selected={selected}
-          readOnly={readOnly}
-          isStudent={isStudent}
-          onClose={() => !selected.busy && !selected.aiBusy && setSelected(null)}
-          onChange={(patch) => setSelected((value) => ({ ...value, ...patch }))}
-          onGrade={grade}
-          onSuggest={suggestFeedback}
-          onAutoGrade={autoGrade}
-        />
-      )}
-      {sheetsOpen && (
-        <ScanSheetsModal
-          assessments={assessmentsData?.items ?? []}
-          initialAssessmentId={filters.assessment_id}
-          onClose={() => setSheetsOpen(false)}
-          onDone={(batchId) => navigate(href(`/correcoes/lotes/${batchId}`))}
-        />
-      )}
-      {importOpen && (
-        <ImportScansModal
-          assessments={assessmentsData?.items ?? []}
-          classes={classesData?.items ?? []}
-          busy={importBusy}
-          onClose={() => !importBusy && setImportOpen(false)}
-          onSubmit={runImport}
-        />
-      )}
+      {editor.modalProps && <CorrectionModal {...editor.modalProps} />}
     </div>
   )
 }
@@ -511,7 +387,7 @@ function ItemScoreRow({ item, index, score, editable, value, invalid, disabled, 
   )
 }
 
-function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onGrade, onSuggest, onAutoGrade }) {
+export function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onGrade, onSuggest }) {
   const aiBlocked = useAIBlocked()
   const byIndex = answersByIndex(selected.submission.answers)
   const examItems = selected.assessment?.items ?? []
@@ -520,10 +396,6 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
     ? `${selected.assessment.title} — ${selected.submission.student_name}`
     : `Correção de ${selected.submission.student_name}`
   const showCorrectedReview = !isStudent || selected.submission.status === 'graded'
-  // A API decide quando "Corrigir pelo gabarito" não se aplica e manda o motivo.
-  const autoGradeBlocked = !readOnly && !isStudent ? selected.submission.auto_grade_block || null : null
-  // Discursiva respondida vai para a IA e cobra créditos; em branco, não.
-  const autoGradeUsesAI = examItems.some((item, i) => item.type === 'open' && Boolean(byIndex[i]))
   // Nota por questão (item_scores do servidor). O professor dá os pontos de
   // cada discursiva e a nota é a soma; o aluno vê o valor de cada questão.
   const hasItems = examItems.length > 0
@@ -546,16 +418,6 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
           </button>
           {!readOnly && !isStudent && (
             <>
-              {autoGradeUsesAI && !autoGradeBlocked && <AICost feature="correcao_aberta" />}
-              <button
-                className="btn btn--ghost"
-                type="button"
-                disabled={selected.busy || selected.aiBusy || selected.assessmentLoading || Boolean(autoGradeBlocked) || (autoGradeUsesAI && aiBlocked)}
-                title={autoGradeBlocked ?? (autoGradeUsesAI ? 'Objetivas pelo gabarito; discursivas pontuadas pela IA comparando com o gabarito' : undefined)}
-                onClick={() => onAutoGrade(autoGradeUsesAI)}
-              >
-                {selected.busy ? <Spinner /> : null} Corrigir pelo gabarito
-              </button>
               <button className="btn btn--primary" type="submit" form="grade-form" disabled={selected.busy || selected.aiBusy || (!hasItems && selected.score === '')}>
                 {selected.busy ? <Spinner /> : null} Salvar correção
               </button>
@@ -701,7 +563,6 @@ function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onG
           </section>
         )}
 
-        {autoGradeBlocked && <Banner tone="info">{autoGradeBlocked}</Banner>}
         {selected.error && <Banner tone="error">{selected.error}</Banner>}
 
         {(selected.submission.status === 'graded' || (!readOnly && !isStudent)) && !isStudent && (

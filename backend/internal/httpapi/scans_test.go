@@ -3,6 +3,8 @@ package httpapi_test
 import (
 	"bytes"
 	"context"
+	"github.com/tonnarruda/didax/backend/internal/pkg/pdfimages"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 	"mime/multipart"
 	"net/http"
 	"strings"
@@ -143,14 +145,29 @@ func TestAnswerSheetFlow(t *testing.T) {
 	}
 }
 
-// PRD correcao-impressa-sem-ia: a prova exportada em PDF com a folha de cada
-// aluno na frente (P1) e a linha de nota do professor na leitura e na revisão
-// pela API (P2).
-func TestExamWithSheetsAndGradeRows(t *testing.T) {
+// handwritingStub transcreve cada quadro com um texto fixo por questão.
+type handwritingStub struct{ calls int }
+
+func (h *handwritingStub) TranscribeAnswers(_ context.Context, in ports.HandwritingInput) ([]ports.HandwritingAnswer, error) {
+	h.calls++
+	out := make([]ports.HandwritingAnswer, 0, len(in.Questions))
+	for _, q := range in.Questions {
+		out = append(out, ports.HandwritingAnswer{ItemIndex: q.ItemIndex, Text: "Engenhos com mão de obra escravizada", State: ports.HandwritingRead})
+	}
+	return out, nil
+}
+
+// PRD correcao-unificada: a prova exportada em PDF sai como o caderno de cada
+// aluno (folha de bolhas, prova e página de respostas discursivas com QR). A
+// foto da folha corrige a objetiva sem IA; a foto da página de discursivas é
+// transcrita e o texto entra na mesma correção, pendente para a correção por
+// questão.
+func TestCadernoWithDiscursivePage(t *testing.T) {
 	key := bytes.Repeat([]byte{4}, 32)
 	var svc *scans.Service
 	var repo *memrepo.Repo
 	var asmID, classID string
+	hw := &handwritingStub{}
 	a := newAPIWithDeps(t, nil, func(r *memrepo.Repo, clock *sys.FixedClock, deps *httpapi.Deps) {
 		repo = r
 		ctx := context.Background()
@@ -180,11 +197,10 @@ func TestExamWithSheetsAndGradeRows(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		svc = scans.New(r, r, r, r, store, deps.Corrections, clock, &sys.SeqIDGen{}, key)
+		svc = scans.New(r, r, r, r, store, deps.Corrections, clock, &sys.SeqIDGen{}, key).WithHandwriting(hw, nil)
 		deps.Scans = svc
 	})
 
-	// P1: prova sozinha × prova com as folhas.
 	exam := a.doAs(http.MethodGet, "/v1/assessments/"+asmID+"/export?format=pdf", nil, asAna)
 	if exam.Code != http.StatusOK {
 		t.Fatalf("prova: %d", exam.Code)
@@ -195,18 +211,16 @@ func TestExamWithSheetsAndGradeRows(t *testing.T) {
 	}
 	rec := a.doAs(http.MethodGet, "/v1/assessments/"+asmID+"/export?format=pdf&with_sheets=1&class_id="+classID, nil, asAna)
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/pdf" {
-		t.Fatalf("prova com folhas: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("caderno: %d %s", rec.Code, rec.Body.String())
 	}
-	if cd := rec.Header().Get("Content-Disposition"); !strings.Contains(cd, "prova-com-folhas-brasil-colonia") {
-		t.Fatalf("nome do arquivo: %s", cd)
-	}
-	total, err := pdfapi.PageCount(bytes.NewReader(rec.Body.Bytes()), nil)
-	if err != nil || total != 3*(1+examPages) {
-		t.Fatalf("páginas = %d (prova %d) %v", total, examPages, err)
+	caderno := rec.Body.Bytes()
+	total, err := pdfapi.PageCount(bytes.NewReader(caderno), nil)
+	if err != nil || total != 3*(1+examPages+1) {
+		t.Fatalf("páginas = %d (prova %d): quer folha + prova + discursivas por aluno; %v", total, examPages, err)
 	}
 	sheets, _ := repo.ListAnswerSheets(context.Background(), "sch_a", asmID)
-	if len(sheets) != 3 || sheets[0].Layout != answersheet.LayoutV3 {
-		t.Fatalf("folhas: %+v", sheets)
+	if len(sheets) != 3 || sheets[0].Layout != answersheet.LayoutV2 || len(sheets[0].Items) != 1 {
+		t.Fatalf("folhas: %+v (só a objetiva tem bolha; sem Área do professor)", sheets[0])
 	}
 	// Baixar de novo reaproveita as folhas e o QR (RN-P1-03).
 	_ = a.doAs(http.MethodGet, "/v1/assessments/"+asmID+"/export?format=pdf&with_sheets=1&class_id="+classID, nil, asAna)
@@ -219,12 +233,9 @@ func TestExamWithSheetsAndGradeRows(t *testing.T) {
 	if rec := a.doAs(http.MethodGet, "/v1/assessments/"+asmID+"/export?format=pdf&with_sheets=1&class_id="+classID, nil, asBia); rec.Code != http.StatusNotFound {
 		t.Fatalf("outra professora: %d", rec.Code)
 	}
-	if rec := a.doAs(http.MethodGet, "/v1/assessments/"+asmID+"/export?format=docx&with_sheets=1&class_id="+classID, nil, asAna); rec.Code != http.StatusOK ||
-		rec.Header().Get("Content-Type") == "application/pdf" {
-		t.Fatalf("docx ignora a folha: %d %s", rec.Code, rec.Header().Get("Content-Type"))
-	}
 
-	// P2: Lia com a nota em branco vai para revisão; a revisão aceita a nota.
+	// Lia (a última em ordem alfabética): a folha com "Salvador" e a página
+	// de discursivas, fotografadas e enviadas no mesmo lote.
 	var lia *answersheet.Sheet
 	for _, sh := range sheets {
 		if sh.StudentName == "Lia Rocha" {
@@ -233,34 +244,71 @@ func TestExamWithSheetsAndGradeRows(t *testing.T) {
 	}
 	page := omrtest.Render(answersheet.Template(lia.Items), answersheet.QRText(answersheet.Token(key, lia.ID, lia.Nonce)),
 		map[omrtest.Key]omrtest.Mark{{Item: 0, Option: 0}: omrtest.Full}, 8)
-	photo := omrtest.JPEG(omrtest.Shoot(page, omrtest.Photo{Seed: 5, Fill: 0.85, Perspective: 0.03, Background: 60, Noise: 3, Long: 1600}))
+	sheetPhoto := omrtest.JPEG(omrtest.Shoot(page, omrtest.Photo{Seed: 5, Fill: 0.85, Perspective: 0.03, Background: 60, Noise: 3, Long: 1600}))
+	rendered, err := pdfimages.Pages(caderno, 20)
+	if err != nil || len(rendered) != total {
+		t.Fatalf("render do caderno: %v (%d páginas)", err, len(rendered))
+	}
+	discPhoto := rendered[total-1].Data
+	if rendered[total-1].Err != nil {
+		t.Fatal(rendered[total-1].Err)
+	}
 	batchID := decode(t, a.doAs(http.MethodPost, "/v1/assessments/"+asmID+"/scan-batches", nil, asAna))["id"].(string)
+	for name, data := range map[string][]byte{"lia-folha.jpg": sheetPhoto, "lia-discursivas.png": discPhoto} {
+		var body bytes.Buffer
+		mw := multipart.NewWriter(&body)
+		fw, _ := mw.CreateFormFile("file", name)
+		_, _ = fw.Write(data)
+		_ = mw.Close()
+		if rec := a.raw(http.MethodPost, "/v1/scan-batches/"+batchID+"/files", body.Bytes(), mw.FormDataContentType(), asAna); rec.Code != http.StatusAccepted {
+			t.Fatalf("envio %s: %d %s", name, rec.Code, rec.Body.String())
+		}
+	}
+	for i := 0; i < 2; i++ {
+		if worked, err := svc.ProcessNext(context.Background()); !worked || err != nil {
+			t.Fatalf("worker: %v %v", worked, err)
+		}
+	}
+	pages := decode(t, a.doAs(http.MethodGet, "/v1/scan-batches/"+batchID, nil, asAna))["pages"].([]any)
+	for _, p := range pages {
+		if pm := p.(map[string]any); pm["status"] != "committed" {
+			t.Fatalf("página %v: %v (%v)", pm["file_name"], pm["status"], pm["reason"])
+		}
+	}
+	if hw.calls != 1 {
+		t.Fatalf("transcrições = %d, quer 1 (só a página de discursivas; a folha não chama IA)", hw.calls)
+	}
+	list := decode(t, a.doAs(http.MethodGet, "/v1/corrections?assessment_id="+asmID, nil, asAna))["items"].([]any)
+	if len(list) != 1 {
+		t.Fatalf("correções = %d, quer 1 (as duas páginas na mesma)", len(list))
+	}
+	sub := list[0].(map[string]any)
+	answers := map[float64]string{}
+	for _, an := range sub["answers"].([]any) {
+		m := an.(map[string]any)
+		answers[m["ItemIndex"].(float64)] = m["Text"].(string)
+	}
+	if sub["status"] != "pending" || answers[0] != "Salvador" || answers[1] != "Engenhos com mão de obra escravizada" {
+		t.Fatalf("correção da Lia: %v / %v", sub["status"], answers)
+	}
+	// A mesma página de novo é duplicata, não segunda correção.
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
-	fw, _ := mw.CreateFormFile("file", "lia.jpg")
-	_, _ = fw.Write(photo)
+	fw, _ := mw.CreateFormFile("file", "lia-de-novo.png")
+	_, _ = fw.Write(discPhoto)
 	_ = mw.Close()
-	if rec := a.raw(http.MethodPost, "/v1/scan-batches/"+batchID+"/files", body.Bytes(), mw.FormDataContentType(), asAna); rec.Code != http.StatusAccepted {
-		t.Fatalf("envio: %d", rec.Code)
-	}
+	_ = a.raw(http.MethodPost, "/v1/scan-batches/"+batchID+"/files", body.Bytes(), mw.FormDataContentType(), asAna)
 	if worked, err := svc.ProcessNext(context.Background()); !worked || err != nil {
 		t.Fatalf("worker: %v %v", worked, err)
 	}
-	p := decode(t, a.doAs(http.MethodGet, "/v1/scan-batches/"+batchID, nil, asAna))["pages"].([]any)[0].(map[string]any)
-	row := p["answers"].([]any)[1].(map[string]any)
-	if p["status"] != "needs_review" || row["grade_row"] != true || row["max"].(float64) != 3 || row["points"] != nil || row["state"] != "blank" {
-		t.Fatalf("linha de nota: %v / %v", p["status"], row)
+	pages = decode(t, a.doAs(http.MethodGet, "/v1/scan-batches/"+batchID, nil, asAna))["pages"].([]any)
+	if last := pages[len(pages)-1].(map[string]any); last["status"] != "duplicate" {
+		t.Fatalf("página repetida: %v", last["status"])
 	}
-	pageID := p["id"].(string)
-	if rec := a.doAs(http.MethodPost, "/v1/scan-pages/"+pageID+"/review", map[string]any{"answers": []map[string]any{{"item_index": 1, "points": 4}}}, asAna); rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("nota acima do máximo: %d", rec.Code)
-	}
-	rec = a.doAs(http.MethodPost, "/v1/scan-pages/"+pageID+"/review", map[string]any{"answers": []map[string]any{{"item_index": 1, "points": 2.5}}}, asAna)
-	if rec.Code != http.StatusOK || decode(t, rec)["status"] != "committed" {
-		t.Fatalf("revisão: %d %s", rec.Code, rec.Body.String())
-	}
-	item := decode(t, a.doAs(http.MethodGet, "/v1/corrections?assessment_id="+asmID, nil, asAna))["items"].([]any)[0].(map[string]any)
-	if item["status"] != "pending" || item["score"].(float64) != 8.8 {
-		t.Fatalf("correção: %v", item)
+	// A tela única lista a Lia com a discursiva a revisar.
+	roster := decode(t, a.doAs(http.MethodGet, "/v1/assessments/"+asmID+"/correction?class_id="+classID, nil, asAna))
+	counts := roster["counts"].(map[string]any)
+	if counts["students"] != 3.0 || counts["received"] != 1.0 || counts["review"] != 1.0 || counts["missing"] != 2.0 {
+		t.Fatalf("roster: %v", counts)
 	}
 }

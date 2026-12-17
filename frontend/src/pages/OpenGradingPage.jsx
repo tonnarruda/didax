@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 
 import * as assessmentsApi from '../api/assessments.js'
-import { listClasses } from '../api/classes.js'
 import { ErrorCode } from '../api/client.js'
 import AICost from '../components/AICost.jsx'
 import { Banner, Modal, Spinner } from '../components/ui.jsx'
@@ -27,15 +26,27 @@ const JOB_POLL_MS = 10000
  * grupo e o professor revisa por grupo. A coordenação vê o mesmo resumo, sem
  * editar (pendência 18.4).
  */
+/**
+ * A rota antiga (/correcoes/por-questao) leva à tela única de correção, na
+ * aba Discursivas (PRD correcao-unificada).
+ */
 export default function OpenGradingPage() {
-  const { href, readOnly } = useRole()
+  const { href } = useRole()
+  const [params] = useSearchParams()
+  const id = params.get('avaliacao') ?? ''
+  const turma = params.get('turma') ?? ''
+  if (!id) return <Navigate to={href('/correcoes')} replace />
+  return <Navigate to={href(`/correcoes/${encodeURIComponent(id)}?turma=${encodeURIComponent(turma)}&aba=discursivas`)} replace />
+}
+
+/**
+ * Discursivas da turma por questão: o custo, a correção com IA e a revisão por
+ * grupo. Fica na aba Discursivas da tela única de correção.
+ */
+export function OpenGradingPanel({ assessmentId, classId, onChanged }) {
+  const { readOnly } = useRole()
   const aiBlocked = useAIBlocked()
   const checkCredits = useCreditCheck()
-  const [params, setParams] = useSearchParams()
-  const assessmentId = params.get('avaliacao') ?? ''
-  const classId = params.get('turma') ?? ''
-  const [assessment, setAssessment] = useState(null)
-  const [classes, setClasses] = useState([])
   const [view, setView] = useState(null)
   const [error, setError] = useState(null)
   const [feedback, setFeedback] = useState(null)
@@ -45,29 +56,6 @@ export default function OpenGradingPage() {
   const [split, setSplit] = useState({})
   const [confirm, setConfirm] = useState(null)
   const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    if (!assessmentId) return undefined
-    const ctrl = new AbortController()
-    assessmentsApi.get(assessmentId, ctrl.signal).then(setAssessment).catch((err) => {
-      if (err?.name !== 'AbortError') setError(err)
-    })
-    listClasses(ctrl.signal).then((d) => setClasses(d?.items ?? [])).catch(() => {})
-    return () => ctrl.abort()
-  }, [assessmentId])
-
-  // Turma: a da URL ou a primeira da avaliação.
-  const classOptions = useMemo(() => {
-    const ids = assessment?.class_ids ?? []
-    return ids.map((id) => ({ value: id, label: classes.find((c) => c.id === id)?.name || id }))
-  }, [assessment, classes])
-  useEffect(() => {
-    if (!classId && classOptions.length) {
-      const next = new URLSearchParams(params)
-      next.set('turma', classOptions[0].value)
-      setParams(next, { replace: true })
-    }
-  }, [classId, classOptions, params, setParams])
 
   const load = useCallback(async (signal) => {
     if (!assessmentId || !classId) return null
@@ -131,6 +119,7 @@ export default function OpenGradingPage() {
         setFeedback({ tone: warn.length ? 'warning' : 'success', text: [runSummary(out), ...warn].join(' ') })
       }
       await load()
+      onChanged?.()
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
@@ -159,6 +148,7 @@ export default function OpenGradingPage() {
       setEdits({})
       setSplit({})
       const next = await load()
+      onChanged?.()
       const pending = next?.questions?.find((q) => !q.concluded && q.groups.length)
       if (pending) setActive(pending.item_index)
     } catch (err) {
@@ -172,71 +162,27 @@ export default function OpenGradingPage() {
     }
   }
 
-  if (!assessmentId) {
-    return (
-      <div className="pe co">
-        <div className="pe-fail">
-          <h1 className="pe-fail__title">Escolha uma avaliação</h1>
-          <p className="pe-fail__text">Abra Correções, filtre a avaliação e clique em Corrigir por questão.</p>
-          <div className="pe-head__actions"><Link className="pe-btn pe-btn--secondary" to={href('/correcoes')}>Voltar às correções</Link></div>
-        </div>
-      </div>
-    )
-  }
   if (error && !view) {
     return (
-      <div className="pe co">
-        <div className="pe-fail">
-          <h1 className="pe-fail__title">Não foi possível abrir a correção por questão</h1>
-          <p className="pe-fail__text">{error.userMessage || 'A avaliação pode ter sido removida ou o link está incompleto.'}</p>
-          <div className="pe-head__actions">
-            <Link className="pe-btn pe-btn--secondary" to={href('/correcoes')}>Voltar às correções</Link>
-            <button type="button" className="pe-btn pe-btn--primary" onClick={() => load()}>Tentar de novo</button>
-          </div>
-        </div>
-      </div>
+      <Banner tone="error">
+        {error.userMessage || 'Não foi possível carregar as discursivas.'}{' '}
+        <button type="button" className="banner__inline" onClick={() => load()}>Tentar de novo</button>
+      </Banner>
     )
   }
   if (!view) {
-    return (
-      <div className="pe co">
-        <p role="status" className="pe-loading"><Spinner /> Carregando as respostas…</p>
-      </div>
-    )
+    return <p role="status" className="pe-loading"><Spinner /> Carregando as respostas…</p>
   }
 
   const canManage = view.can_manage && !readOnly
   const btn = aiButton(view.estimate)
   const job = jobText(view.job)
-  const className = classOptions.find((c) => c.value === classId)?.label || ''
 
   return (
-    <div className="pe co og">
-      <nav aria-label="Caminho" className="pe-crumbs">
-        <Link to={href(`/correcoes?avaliacao=${encodeURIComponent(assessmentId)}`)}>Correções</Link> /{' '}
-        <span className="pe-crumbs__here">Por questão</span>
-      </nav>
-      <header className="pe-head">
-        <div className="pe-head__main">
-          <h1 className="co-title">{canManage ? 'Corrigir por questão' : 'Respostas por questão'} · {view.title}</h1>
-          <div className="pe-head__meta">
-            <span>{className}</span>
-            <span>{view.submissions} {view.submissions === 1 ? 'envio online' : 'envios online'}</span>
-          </div>
-        </div>
-        {classOptions.length > 1 && (
-          <label className="og-class">
-            <span>Turma</span>
-            <select value={classId} onChange={(e) => { const next = new URLSearchParams(params); next.set('turma', e.target.value); setParams(next, { replace: true }) }}>
-              {classOptions.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-            </select>
-          </label>
-        )}
-      </header>
-
+    <div className="og">
       {view.excluded > 0 && (
         <Banner tone="info">
-          {view.excluded} {view.excluded === 1 ? 'prova desta turma veio' : 'provas desta turma vieram'} da folha de respostas ou de foto e não {view.excluded === 1 ? 'aparece' : 'aparecem'} aqui: a resposta está no papel. Corrija em Correções.
+          {view.excluded} {view.excluded === 1 ? 'prova tem' : 'provas têm'} a nota da discursiva pintada na folha antiga: {view.excluded === 1 ? 'ela não aparece' : 'elas não aparecem'} aqui. Abra o aluno na aba Alunos.
         </Banner>
       )}
       {job && <Banner tone={job.tone}>{job.text}</Banner>}
@@ -246,7 +192,7 @@ export default function OpenGradingPage() {
         <div className="pl-empty">
           <div className="pl-empty__text">
             <h2 className="pl-empty__title">Esta avaliação não tem questão discursiva</h2>
-            <p className="pl-empty__desc">As objetivas são corrigidas pelo gabarito, sem IA, em Correções.</p>
+            <p className="pl-empty__desc">As objetivas são corrigidas pelo gabarito, sem IA, assim que a prova chega.</p>
           </div>
         </div>
       )}

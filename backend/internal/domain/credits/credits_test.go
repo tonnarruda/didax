@@ -32,7 +32,7 @@ func TestWeightsMatchProposal(t *testing.T) {
 		usage.FeatureQuestions: 4, usage.FeatureAssessment: 4, usage.FeatureRecovery: 4,
 		usage.FeatureMaterial: 1, usage.FeatureQuiz: 2, usage.FeatureQuizEdit: 2,
 		usage.FeatureScanGrade: 3, usage.FeatureOpenGrade: 2, usage.FeatureFeedback: 1, usage.FeatureChat: 1,
-		usage.FeatureOpenGradeBatch: 1,
+		usage.FeatureOpenGradeBatch: 1, usage.FeatureTranscription: 1,
 	}
 	if len(want) != len(usage.Features()) {
 		t.Fatalf("a tabela da revisão cobre %d funcionalidades, o produto tem %d", len(want), len(usage.Features()))
@@ -53,10 +53,11 @@ func TestQuestionBatches(t *testing.T) {
 	}
 }
 
-// v9: correções sem bloco (por folha e por entrega). A conta de blocos segue
-// valendo para quem a usar.
+// v9: correções sem bloco (por folha e por entrega). A leitura da página de
+// respostas discursivas é por bloco de 10 páginas (RN-U10).
 func TestBlocks(t *testing.T) {
-	if credits.BlockSize(usage.FeatureScanGrade) != 1 || credits.BlockSize(usage.FeatureOpenGrade) != 1 || len(credits.BlockSizes()) != 0 {
+	if credits.BlockSize(usage.FeatureScanGrade) != 1 || credits.BlockSize(usage.FeatureOpenGrade) != 1 ||
+		credits.BlockSize(usage.FeatureTranscription) != 10 || len(credits.BlockSizes()) != 1 {
 		t.Fatalf("tamanhos de bloco = %v", credits.BlockSizes())
 	}
 	cases := []struct{ before, after, size, want int }{

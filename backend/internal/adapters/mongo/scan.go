@@ -65,6 +65,8 @@ type scanAnswerDoc struct {
 	Half       bool      `bson:"half,omitempty"`
 	Points     float64   `bson:"points,omitempty"`
 	Max        float64   `bson:"max,omitempty"`
+	Written    bool      `bson:"written,omitempty"`
+	Text       string    `bson:"text,omitempty"`
 }
 
 type scanPageDoc struct {
@@ -93,6 +95,7 @@ type scanPageDoc struct {
 	ReviewedBy   string          `bson:"reviewed_by,omitempty"`
 	ReviewedAt   *time.Time      `bson:"reviewed_at,omitempty"`
 	LastError    string          `bson:"last_error,omitempty"`
+	DiscPage     int             `bson:"disc_page,omitempty"`
 	CreatedAt    time.Time       `bson:"created_at"`
 	UpdatedAt    time.Time       `bson:"updated_at"`
 }
@@ -125,7 +128,8 @@ func toScanPageDoc(p *scan.Page) scanPageDoc {
 	answers := make([]scanAnswerDoc, len(p.Answers))
 	for i, a := range p.Answers {
 		answers[i] = scanAnswerDoc{ItemIndex: a.ItemIndex, Type: string(a.Type), State: a.State, Choice: a.Choice,
-			Fills: emptyIfNilFloat(a.Fills), Confidence: a.Confidence, Reviewed: a.Reviewed, Half: a.Half, Points: a.Points, Max: a.Max}
+			Fills: emptyIfNilFloat(a.Fills), Confidence: a.Confidence, Reviewed: a.Reviewed, Half: a.Half, Points: a.Points, Max: a.Max,
+			Written: a.Written, Text: a.Text}
 	}
 	return scanPageDoc{
 		ID: p.ID, TenantID: p.TenantID, OwnerID: p.OwnerID, BatchID: p.BatchID, AssessmentID: p.AssessmentID,
@@ -133,7 +137,7 @@ func toScanPageDoc(p *scan.Page) scanPageDoc {
 		ImageKey: p.ImageKey, ImageType: p.ImageType, Normalized: p.Normalized, SheetID: p.SheetID,
 		StudentID: p.StudentID, StudentName: p.StudentName, ClassID: p.ClassID, Answers: answers,
 		Sharpness: p.Sharpness, Attempts: p.Attempts, LeaseUntil: p.LeaseUntil, SubmissionID: p.SubmissionID,
-		ReviewedBy: p.ReviewedBy, ReviewedAt: p.ReviewedAt, LastError: p.LastError,
+		ReviewedBy: p.ReviewedBy, ReviewedAt: p.ReviewedAt, LastError: p.LastError, DiscPage: p.DiscPage,
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	}
 }
@@ -142,7 +146,8 @@ func fromScanPageDoc(d scanPageDoc) *scan.Page {
 	answers := make([]scan.Answer, len(d.Answers))
 	for i, a := range d.Answers {
 		answers[i] = scan.Answer{ItemIndex: a.ItemIndex, Type: question.Type(a.Type), State: a.State, Choice: a.Choice,
-			Fills: a.Fills, Confidence: a.Confidence, Reviewed: a.Reviewed, Half: a.Half, Points: a.Points, Max: a.Max}
+			Fills: a.Fills, Confidence: a.Confidence, Reviewed: a.Reviewed, Half: a.Half, Points: a.Points, Max: a.Max,
+			Written: a.Written, Text: a.Text}
 	}
 	return &scan.Page{
 		ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID, BatchID: d.BatchID, AssessmentID: d.AssessmentID,
@@ -150,7 +155,7 @@ func fromScanPageDoc(d scanPageDoc) *scan.Page {
 		ImageKey: d.ImageKey, ImageType: d.ImageType, Normalized: d.Normalized, SheetID: d.SheetID,
 		StudentID: d.StudentID, StudentName: d.StudentName, ClassID: d.ClassID, Answers: answers,
 		Sharpness: d.Sharpness, Attempts: d.Attempts, LeaseUntil: d.LeaseUntil, SubmissionID: d.SubmissionID,
-		ReviewedBy: d.ReviewedBy, ReviewedAt: d.ReviewedAt, LastError: d.LastError,
+		ReviewedBy: d.ReviewedBy, ReviewedAt: d.ReviewedAt, LastError: d.LastError, DiscPage: d.DiscPage,
 		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}
 }

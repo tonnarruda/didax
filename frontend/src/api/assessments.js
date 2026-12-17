@@ -115,3 +115,8 @@ export function concludeOpenQuestion(id, { classId, itemIndex, grades, confirmGr
     signal,
   })
 }
+
+/** Alunos da turma com a situação da correção (tela única, PRD correcao-unificada). */
+export function correction(id, classId, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/correction`, { query: { class_id: classId }, signal })
+}

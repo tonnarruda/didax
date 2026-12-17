@@ -5,6 +5,7 @@ package scan
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
@@ -40,6 +41,10 @@ const (
 	ReasonCommitBlocked   = "commit_blocked"
 	ReasonAlreadyGraded   = "already_graded"
 	ReasonProcessing      = "processing_error"
+	// Página de respostas discursivas (PRD correcao-unificada, RN-U06):
+	// letra ilegível em algum quadro, ou sem crédito para a transcrição.
+	ReasonIllegible = "illegible"
+	ReasonNoCredits = "no_credits"
 )
 
 // MaxAttempts é o limite de leituras de uma página (SC-12).
@@ -77,10 +82,17 @@ type Answer struct {
 	Confidence  float64
 	// Reviewed: o professor decidiu esta questão na revisão.
 	Reviewed bool
+	// Written: resposta discursiva escrita pelo aluno na página de respostas
+	// discursivas e transcrita pela IA (PRD correcao-unificada, RN-U05). Text
+	// é o que foi lido (ou digitado na revisão). State: recognized (lida),
+	// blank (quadro em branco) ou unreadable (letra ilegível, vai para
+	// revisão, RN-U06).
+	Written bool
+	Text    string
 }
 
-// GradeRow diz se a leitura é de uma linha de nota do professor.
-func (a Answer) GradeRow() bool { return a.Type == question.TypeOpen }
+// GradeRow diz se a leitura é de uma linha de nota do professor (P2).
+func (a Answer) GradeRow() bool { return a.Type == question.TypeOpen && !a.Written }
 
 // Resolved diz se a questão já tem resposta definida (lida ou revisada). Na
 // linha de nota, em branco não resolve: nota esquecida nunca vira zero
@@ -88,6 +100,9 @@ func (a Answer) GradeRow() bool { return a.Type == question.TypeOpen }
 func (a Answer) Resolved() bool {
 	if a.Reviewed || a.State == StateRecognized {
 		return true
+	}
+	if a.Written {
+		return a.State == StateBlank
 	}
 	return a.State == StateBlank && !a.GradeRow()
 }
@@ -152,7 +167,10 @@ type Page struct {
 	ReviewedBy             string
 	ReviewedAt             *time.Time
 	LastError              string
-	CreatedAt, UpdatedAt   time.Time
+	// DiscPage: página de respostas discursivas do caderno (1…); 0 é a
+	// folha de bolhas (PRD correcao-unificada, D3).
+	DiscPage             int
+	CreatedAt, UpdatedAt time.Time
 }
 
 // Open diz se a página ainda pode ser revista, reprocessada ou descartada.
@@ -185,6 +203,9 @@ func (p *Page) Fail(reason string, now time.Time) {
 type Decision struct {
 	Choice *int
 	Points *float64
+	// Text: resposta escrita digitada pelo professor quando a letra está
+	// ilegível (vazio = em branco).
+	Text *string
 }
 
 // Review aplica a decisão do professor. Questão que não está na página é
@@ -207,6 +228,18 @@ func (p *Page) Review(decisions map[int]Decision, choicesOf map[int]int, userID 
 			return lessonplan.Invalid("questão fora da folha", lessonplan.FieldError{Field: "answers", Reason: fmt.Sprintf("item_%d_not_on_sheet", item)})
 		}
 		a := &p.Answers[i]
+		if a.Written {
+			if d.Text == nil {
+				return lessonplan.Invalid("digite a resposta do aluno ou deixe em branco", lessonplan.FieldError{Field: "answers", Reason: fmt.Sprintf("item_%d_text_required", item)})
+			}
+			a.Text = strings.TrimSpace(*d.Text)
+			a.State = StateRecognized
+			if a.Text == "" {
+				a.State = StateBlank
+			}
+			a.Reviewed = true
+			continue
+		}
 		if a.GradeRow() {
 			if d.Points == nil {
 				return lessonplan.Invalid("informe a nota da discursiva", lessonplan.FieldError{Field: "answers", Reason: fmt.Sprintf("item_%d_points_required", item)})
@@ -251,6 +284,12 @@ var TrueFalseText = [2]string{"Verdadeiro", "Falso"}
 func (p *Page) CorrectionAnswers(choices map[int][]string) []correction.Answer {
 	out := make([]correction.Answer, 0, len(p.Answers))
 	for _, a := range p.Answers {
+		if a.Written {
+			if a.Resolved() && strings.TrimSpace(a.Text) != "" {
+				out = append(out, correction.Answer{ItemIndex: a.ItemIndex, Text: strings.TrimSpace(a.Text)})
+			}
+			continue
+		}
 		if a.GradeRow() || a.Choice < 0 || !a.Resolved() {
 			continue
 		}

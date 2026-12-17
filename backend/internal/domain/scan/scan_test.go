@@ -71,3 +71,27 @@ func TestReviewGradeRow(t *testing.T) {
 		t.Fatalf("respostas para o gabarito = %+v", got)
 	}
 }
+
+// RN-U06: quadro ilegível fica pendente; o professor digita o texto na
+// revisão, e o texto vai para a correção. Quadro em branco não gera resposta.
+func TestWrittenAnswersReview(t *testing.T) {
+	p := &scan.Page{Status: scan.StatusNeedsReview, Answers: []scan.Answer{
+		{ItemIndex: 2, Type: question.TypeOpen, Written: true, State: scan.StateUnreadable, Choice: -1},
+		{ItemIndex: 3, Type: question.TypeOpen, Written: true, State: scan.StateBlank, Choice: -1},
+		{ItemIndex: 4, Type: question.TypeOpen, Written: true, State: scan.StateRecognized, Text: "a rotação", Choice: -1},
+	}}
+	if p.Pending() != 1 || p.Answers[0].GradeRow() {
+		t.Fatalf("pendentes = %d", p.Pending())
+	}
+	if err := p.Review(map[int]scan.Decision{2: {}}, nil, "usr", time.Now()); err == nil {
+		t.Fatal("revisão de quadro escrito sem texto tem de ser recusada")
+	}
+	text := "  a inclinação do eixo "
+	if err := p.Review(map[int]scan.Decision{2: {Text: &text}}, nil, "usr", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	got := p.CorrectionAnswers(nil)
+	if p.Pending() != 0 || len(got) != 2 || got[0].Text != "a inclinação do eixo" || got[1].Text != "a rotação" {
+		t.Fatalf("respostas = %+v", got)
+	}
+}

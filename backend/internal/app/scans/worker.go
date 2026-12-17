@@ -89,7 +89,7 @@ func (s *Service) process(ctx context.Context, p *scan.Page) {
 		p.Fail(scan.ReasonInvalidQR, now)
 		return
 	}
-	token, ok := answersheet.ParseQR(text)
+	token, discPage, ok := answersheet.ParsePageQR(text)
 	if !ok {
 		p.Fail(scan.ReasonInvalidQR, now)
 		return
@@ -125,6 +125,10 @@ func (s *Service) process(ctx context.Context, p *scan.Page) {
 	}
 	if class == nil || !class.HasStudent(sheet.StudentID) || !asm.VisibleTo(sheet.StudentID) {
 		p.Fail(scan.ReasonStudentRemoved, now)
+		return
+	}
+	if discPage > 0 {
+		s.processDisc(ctx, p, im, qrCenter, asm, discPage, retry)
 		return
 	}
 	layout, ok := answersheet.LayoutByName(sheet.Layout)
@@ -180,15 +184,6 @@ func (s *Service) commit(ctx context.Context, p *scan.Page) {
 func (s *Service) commitWith(ctx context.Context, p *scan.Page, asm *assessment.Assessment) {
 	s.commitMu.Lock()
 	defer s.commitMu.Unlock()
-	dup, err := s.committer.HasSubmission(ctx, p.TenantID, p.AssessmentID, p.StudentID)
-	if err != nil {
-		p.Status, p.Reason, p.LastError = scan.StatusNeedsReview, scan.ReasonCommitBlocked, err.Error()
-		return
-	}
-	if dup {
-		p.Status, p.Reason = scan.StatusDuplicate, scan.ReasonAlreadyGraded
-		return
-	}
 	choices := make(map[int][]string, len(asm.Items))
 	for i, it := range asm.Items {
 		choices[i] = it.Choices
@@ -197,6 +192,7 @@ func (s *Service) commitWith(ctx context.Context, p *scan.Page, asm *assessment.
 		AssessmentID: p.AssessmentID, ClassID: p.ClassID, StudentID: p.StudentID, StudentName: p.StudentName,
 		Answers:    p.CorrectionAnswers(choices),
 		OpenPoints: p.OpenPoints(), FinalWithGrades: s.gradesFinal,
+		Part: pagePart(p), Items: pageItems(p),
 		Attachment: correction.Attachment{Name: attachmentName(p), ContentType: p.ImageType, StorageKey: p.ImageKey},
 	})
 	switch {
@@ -210,6 +206,23 @@ func (s *Service) commitWith(ctx context.Context, p *scan.Page, asm *assessment.
 	default:
 		p.Status, p.Reason, p.LastError = scan.StatusNeedsReview, scan.ReasonCommitBlocked, err.Error()
 	}
+}
+
+// pagePart é o nome da página do caderno na correção (RN-U09).
+func pagePart(p *scan.Page) string {
+	if p.DiscPage > 0 {
+		return "Respostas discursivas " + itoa(p.DiscPage)
+	}
+	return corrections.PartBubbles
+}
+
+// pageItems são as questões que a página traz.
+func pageItems(p *scan.Page) []int {
+	out := make([]int, 0, len(p.Answers))
+	for _, a := range p.Answers {
+		out = append(out, a.ItemIndex)
+	}
+	return out
 }
 
 func attachmentName(p *scan.Page) string {

@@ -32,6 +32,7 @@ import MaterialEditorPage from './pages/MaterialEditorPage.jsx'
 import CorrectionsPage from './pages/CorrectionsPage.jsx'
 import ScanBatchPage from './pages/ScanBatchPage.jsx'
 import OpenGradingPage from './pages/OpenGradingPage.jsx'
+import AssessmentCorrectionPage from './pages/AssessmentCorrectionPage.jsx'
 import WritingHomePage from './pages/WritingHomePage.jsx'
 import WritingPromptPage from './pages/WritingPromptPage.jsx'
 import WritingActivityPage from './pages/WritingActivityPage.jsx'
@@ -155,6 +156,7 @@ const professorRoutes = [
   { path: 'materiais/:id', element: <RequireModule module="gestao"><MaterialEditorPage /></RequireModule> },
   { path: 'correcoes', element: <CorrectionsPage /> },
   { path: 'correcoes/por-questao', element: <OpenGradingPage /> },
+  { path: 'correcoes/:id', element: <AssessmentCorrectionPage /> },
   { path: 'correcoes/lotes/:id', element: <ScanBatchPage /> },
   { path: 'relatorios', element: <ReportsPage /> },
   { path: 'diagnostico', element: <RequireModule module="gestao"><DiagnosisPage /></RequireModule> },
@@ -187,6 +189,7 @@ const coordinatorRoutes = [
   { path: 'materiais/:id', element: <RequireModule module="gestao"><MaterialEditorPage /></RequireModule> },
   { path: 'correcoes', element: <CorrectionsPage /> },
   { path: 'correcoes/por-questao', element: <OpenGradingPage /> },
+  { path: 'correcoes/:id', element: <AssessmentCorrectionPage /> },
   { path: 'relatorios', element: <ReportsPage /> },
   { path: 'diagnostico', element: <RequireModule module="gestao"><DiagnosisPage /></RequireModule> },
   { path: 'gestao', element: <ManagementPage /> },

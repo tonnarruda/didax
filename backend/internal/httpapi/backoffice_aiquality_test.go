@@ -32,7 +32,7 @@ func TestBackofficeAIQuality(t *testing.T) {
 	}
 	got := decodeMap(t, rec)
 	total := got["total"].(map[string]any)
-	if got["days"] != 7.0 || len(got["rows"].([]any)) != 20 || total["generated"] != 1.0 || total["approval"] != 1.0 || total["edit_rate"] != 0.0 {
+	if got["days"] != 7.0 || len(got["rows"].([]any)) != 21 || total["generated"] != 1.0 || total["approval"] != 1.0 || total["edit_rate"] != 0.0 {
 		t.Fatalf("painel = %v", got)
 	}
 	if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/ai-quality?days=15", nil, nil, op); rec.Code != http.StatusUnprocessableEntity {

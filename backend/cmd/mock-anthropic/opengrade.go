@@ -271,3 +271,54 @@ func getBatch(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("fila de lote %s · resultado entregue", b.id)
 }
+
+// ------------------------------------------- transcrição das discursivas
+
+// imageSeed é um resumo da imagem enviada: a mesma foto dá a mesma leitura.
+func imageSeed(req request) string {
+	if len(req.Messages) == 0 {
+		return ""
+	}
+	raw := req.Messages[len(req.Messages)-1].Content
+	h := sha256.Sum256(raw)
+	return hex.EncodeToString(h[:8])
+}
+
+// handwritingAnswers são as leituras de exemplo por assunto do enunciado (o
+// mock não lê a foto). Repetem respostas de propósito, para os grupos de
+// respostas iguais aparecerem na correção por questão.
+var handwritingAnswers = []struct {
+	key     string
+	answers []string
+}{
+	{"esta", []string{"a inclinação do eixo da terra", "A inclinação do eixo da Terra.", "o eixo da terra", "a distância da Terra até o Sol muda"}},
+	{"dia e a noite", []string{"a rotação da terra", "A rotação da Terra.", "a translação"}},
+}
+
+// transcribeDiscursive devolve uma leitura para cada quadro. Com
+// MOCK_HANDWRITING_ILLEGIBLE=1, o primeiro quadro volta ilegível.
+func transcribeDiscursive(user, seed string) map[string]any {
+	var boxes []struct {
+		Quadro    int    `json:"quadro"`
+		ItemIndex int    `json:"item_index"`
+		Enunciado string `json:"enunciado"`
+	}
+	_ = json.Unmarshal([]byte(between(user, "quadros")), &boxes)
+	out := []map[string]any{}
+	for i, b := range boxes {
+		options := []string{"(mock) resposta escrita pelo aluno"}
+		low := strings.ToLower(b.Enunciado)
+		for _, h := range handwritingAnswers {
+			if strings.Contains(low, h.key) {
+				options = h.answers
+			}
+		}
+		text := options[pick(seed+fmt.Sprint(b.ItemIndex), len(options))]
+		state := "lida"
+		if i == 0 && os.Getenv("MOCK_HANDWRITING_ILLEGIBLE") == "1" {
+			state, text = "ilegivel", "a incl... [?]"
+		}
+		out = append(out, map[string]any{"item_index": b.ItemIndex, "situacao": state, "texto": text})
+	}
+	return map[string]any{"respostas": out}
+}

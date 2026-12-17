@@ -168,8 +168,12 @@ func (s *Service) loadClass(ctx context.Context, actor lessonplan.Actor, assessm
 		return nil, err
 	}
 	b := &classBundle{asm: asm, classID: classID}
+	// Online e papel juntos (PRD correcao-unificada, D4): a discursiva do
+	// papel chega com o texto transcrito da página de respostas. Fica de
+	// fora só a submissão sem texto nenhum de discursiva e com nota pintada
+	// na folha antiga (P2), que não tem o que agrupar.
 	for _, sub := range list {
-		if sub.Origin != correction.OriginOnline {
+		if sheetGradeBlock(sub) != nil {
 			b.excluded++
 			continue
 		}

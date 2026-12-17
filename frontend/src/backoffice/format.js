@@ -357,6 +357,7 @@ export const AI_FEATURE_LABEL = {
   correcao_scan: 'Correção por scan',
   correcao_aberta: 'Correção de discursivas',
   correcao_aberta_lote: 'Correção de discursivas por questão',
+  correcao_transcricao: 'Leitura das discursivas no papel',
   feedback: 'Feedback de correção',
   chat: 'Chat do Tuco',
   quiz: 'Gerar quiz',
