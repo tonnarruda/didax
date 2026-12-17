@@ -371,6 +371,9 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	if err := r.ensureSchoolAuditIndexes(ctx); err != nil {
 		return err
 	}
+	if err := r.ensureOpenGradeIndexes(ctx); err != nil {
+		return err
+	}
 	if _, err := r.refresh.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "family_id", Value: 1}}},
 		{Keys: bson.D{{Key: "user_id", Value: 1}}},

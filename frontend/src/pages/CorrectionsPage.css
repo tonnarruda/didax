@@ -231,3 +231,144 @@
     line-height: 32px;
   }
 }
+
+/* Entradas da prova impressa (PRD correcao-impressa-sem-ia, RN-P1-06): a
+   folha com QR é o botão principal; a foto com IA, um link ao lado. No
+   celular, o principal fica em cima. */
+.co-create {
+  flex-direction: column;
+}
+
+@media (min-width: 640px) {
+  .co-create {
+    flex-direction: row-reverse;
+    gap: 14px;
+  }
+}
+
+.co-create__alt {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-muted, #64748b);
+}
+
+.co-create__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary, #2563eb);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.co-create__link:disabled {
+  color: var(--text-muted, #64748b);
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+/* Lista de avaliações para corrigir (PRD correcao-unificada, RN-U01). */
+.ch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ch-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.ch-card__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ch-card__title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 18px;
+  font-weight: var(--w-semibold);
+  overflow-wrap: anywhere;
+}
+
+.ch-card__meta {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.ch-turmas {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border-soft);
+}
+
+.ch-turma {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ch-turma:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.ch-turma__text {
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ch-turma__text strong {
+  color: var(--text-strong);
+}
+
+.ch-turma__text span {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.ch-badge {
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  background: var(--status-warn-bg);
+  color: var(--status-warn-fg);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+}
+
+.ch-turma .pe-btn {
+  min-height: 44px;
+}
+
+@media (min-width: 640px) {
+  .ch-card {
+    padding: 24px;
+  }
+}

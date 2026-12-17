@@ -32,18 +32,26 @@ type Layout struct {
 	BubbleR, BubbleStep, BubbleOffset float64
 	// GridTop é o topo da moldura das colunas.
 	GridTop float64
+	// Grade é a Área do professor (nil na v2).
+	Grade *GradeArea
 }
 
-// LayoutV2 é a única versão (08/12/2026): QR no canto superior esquerdo,
-// cabeçalho com escola, aluno, turma e ano, 3 colunas com moldura e letras no
-// topo, até 30 questões por coluna. A v1 (QR à direita, 25 linhas) saiu: folha
-// v1 impressa é recusada e baixar de novo gera a v2.
+// LayoutV2 (08/12/2026): QR no canto superior esquerdo, cabeçalho com escola,
+// aluno, turma e ano, 3 colunas com moldura e letras no topo, até 30 questões
+// por coluna. A v1 (QR à direita, 25 linhas) saiu: folha v1 impressa é recusada
+// e baixar de novo gera a v2. É a folha de prova sem linha de nota.
 const LayoutV2 = "v2"
 
-// DefaultLayout é a versão usada nas folhas.
+// LayoutV3 (16/12/2026, PRD correcao-impressa-sem-ia P2): a v2 com colunas de
+// até 22 questões e, abaixo delas, a Área do professor, com uma linha de nota
+// por discursiva (duas por linha). Só é usada quando a folha tem linha de nota;
+// a v2 continua sendo lida (RN-P2-08).
+const LayoutV3 = "v3"
+
+// DefaultLayout é a versão da folha sem linha de nota.
 const DefaultLayout = LayoutV2
 
-// V2 é a geometria da folha.
+// V2 é a geometria da folha sem Área do professor.
 var V2 = Layout{
 	Name: LayoutV2, QRX: 22, QRY: 21, QRSize: 30,
 	ColumnX: [3]float64{18, 76, 134}, ColumnW: 58,
@@ -52,12 +60,79 @@ var V2 = Layout{
 	GridTop: 58,
 }
 
-// LayoutByName devolve a geometria da versão gravada na folha. Só a v2 existe.
+// V3 é a v2 com colunas mais curtas e a Área do professor embaixo.
+var V3 = Layout{
+	Name: LayoutV3, QRX: 22, QRY: 21, QRSize: 30,
+	ColumnX: [3]float64{18, 76, 134}, ColumnW: 58,
+	FirstRowY: 68.5, RowH: 6.6, RowsPerCol: 22,
+	BubbleR: 2.2, BubbleStep: 7.5, BubbleOffset: 17,
+	GridTop: 58,
+	Grade: &GradeArea{
+		Top: 217, FirstRowY: 230, RowH: 6.6,
+		BlockX: [2]float64{18, 105}, BlockW: 87,
+		BubbleOffset: 11, BubbleStep: 6.2,
+	},
+}
+
+// GradeArea é a Área do professor: caixa com título e as linhas de nota, duas
+// por linha (bloco da esquerda e da direita). Cada linha tem as bolhas 0…N nas
+// posições 0…N e a "+½" logo depois da última, com um respiro (HalfCenter).
+type GradeArea struct {
+	Top, FirstRowY, RowH float64
+	BlockX               [2]float64
+	BlockW               float64
+	BubbleOffset         float64
+	BubbleStep           float64
+}
+
+// halfGap é o respiro extra, em passos de bolha, antes da "+½".
+const halfGap = 0.3
+
+// Bottom é a base da caixa da Área do professor com as 5 linhas: o limite que
+// o layout reserva (a caixa desenhada encolhe para as linhas usadas).
+func (g GradeArea) Bottom() float64 { return g.BottomFor(MaxGradeRows) }
+
+// BottomFor é a base da caixa com rows linhas de nota (duas por linha).
+func (g GradeArea) BottomFor(rows int) float64 {
+	lines := (rows + 1) / 2
+	if lines < 1 {
+		lines = 1
+	}
+	return g.FirstRowY + float64(lines-1)*g.RowH + g.RowH/2 + 1.5
+}
+
+// HalfCenter é o centro da bolha "+½" da n-ésima linha de nota: logo depois
+// da última bolha inteira da questão.
+func (g GradeArea) HalfCenter(n int, it Item) omr.Point {
+	p := g.RowCenter(n, 0)
+	p.X += (float64(it.Choices) + halfGap) * g.BubbleStep
+	return p
+}
+
+// RowCenter devolve o centro da bolha slot (0…10, ou HalfSlot) da n-ésima
+// linha de nota (0…).
+func (g GradeArea) RowCenter(n, slot int) omr.Point {
+	line, block := n/2, n%2
+	return omr.Point{X: g.BlockX[block] + g.BubbleOffset + float64(slot)*g.BubbleStep, Y: g.FirstRowY + float64(line)*g.RowH}
+}
+
+// LayoutByName devolve a geometria da versão gravada na folha.
 func LayoutByName(name string) (Layout, bool) {
-	if name == LayoutV2 {
+	switch name {
+	case LayoutV2:
 		return V2, true
+	case LayoutV3:
+		return V3, true
 	}
 	return Layout{}, false
+}
+
+// LayoutFor escolhe a versão pelas questões: com linha de nota, v3.
+func LayoutFor(items []Item) Layout {
+	if len(GradeRows(items)) > 0 {
+		return V3
+	}
+	return V2
 }
 
 // MaxItems é quantas questões cabem na folha.
@@ -93,20 +168,32 @@ func (s Slot) BubbleCenter(opt int) omr.Point {
 	return omr.Point{X: s.X + s.offset + float64(opt)*s.step, Y: s.Y}
 }
 
-// Template monta a geometria que o leitor usa para as questões da folha.
+// Template monta a geometria que o leitor usa para as questões da folha: as
+// objetivas nas colunas e, na v3, cada linha de nota como duas questões do
+// leitor: a nota inteira (opções 0…N) e a "+½" (HalfItemBase + índice, uma
+// opção).
 func (l Layout) Template(items []Item) omr.Template {
 	tpl := omr.Template{
 		Width: PageW, Height: PageH, Markers: MarkerCenters, MarkerSize: MarkerSize,
 		QRCenter: omr.Point{X: l.QRX + l.QRSize/2, Y: l.QRY + l.QRSize/2}, QRSize: l.QRSize,
 	}
-	for n, it := range items {
+	for n, it := range ObjectiveItems(items) {
 		slot := l.SlotFor(n)
 		for opt := 0; opt < it.Choices; opt++ {
 			tpl.Bubbles = append(tpl.Bubbles, omr.Bubble{Item: it.ItemIndex, Option: opt, Center: slot.BubbleCenter(opt), R: l.BubbleR})
 		}
 	}
+	if l.Grade == nil {
+		return tpl
+	}
+	for n, it := range GradeRows(items) {
+		for opt := 0; opt < it.Choices; opt++ {
+			tpl.Bubbles = append(tpl.Bubbles, omr.Bubble{Item: it.ItemIndex, Option: opt, Center: l.Grade.RowCenter(n, opt), R: l.BubbleR})
+		}
+		tpl.Bubbles = append(tpl.Bubbles, omr.Bubble{Item: HalfItemBase + it.ItemIndex, Option: 0, Center: l.Grade.HalfCenter(n, it), R: l.BubbleR})
+	}
 	return tpl
 }
 
-// Template é a geometria do layout padrão.
-func Template(items []Item) omr.Template { return V2.Template(items) }
+// Template é a geometria da versão que as questões pedem (LayoutFor).
+func Template(items []Item) omr.Template { return LayoutFor(items).Template(items) }

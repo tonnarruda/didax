@@ -2,9 +2,8 @@ import { useState } from 'react'
 
 import * as scans from '../api/scans.js'
 import { Field, Modal, ModalFeedback, Spinner } from './ui.jsx'
+import { sheetSummary, sheetSupport } from '../lib/answerSheet.js'
 import './ScanSheets.css'
-
-const objective = (item) => item.type === 'mcq' || item.type === 'true_false'
 
 /**
  * Baixa as folhas de resposta com QR de uma turma (SPEC-021 SC-01). A folha
@@ -16,9 +15,7 @@ export default function AnswerSheetsModal({ assessment, classes = [], onClose })
   const [classId, setClassId] = useState(options.length === 1 ? options[0].id : '')
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
-  const items = assessment.items ?? []
-  const objectiveCount = items.filter(objective).length
-  const open = items.map((item, i) => (objective(item) ? null : i + 1)).filter(Boolean)
+  const support = sheetSupport(assessment.items ?? [])
 
   const download = async () => {
     setBusy(true)
@@ -33,7 +30,7 @@ export default function AnswerSheetsModal({ assessment, classes = [], onClose })
     }
   }
 
-  const blocked = objectiveCount === 0 || options.length === 0
+  const blocked = !support.ok || options.length === 0
   return (
     <Modal
       title="Folhas de resposta"
@@ -52,12 +49,15 @@ export default function AnswerSheetsModal({ assessment, classes = [], onClose })
         <ol className="scan-sheets__how">
           <li>Baixe e imprima: uma folha por aluno, com o nome e um QR Code.</li>
           <li>Aplique a prova; o aluno pinta as bolhas na folha.</li>
-          <li>Em <strong>Correções → Ler folhas com QR</strong>, envie as fotos ou o PDF do scanner: o Didax reconhece o aluno e lança a nota.</li>
+          {support.open.length > 0 && (
+            <li>As discursivas são respondidas na página <strong>Respostas discursivas</strong>, que sai junto: a IA lê a letra do aluno e sugere a nota.</li>
+          )}
+          <li>Em <strong>Correções → Corrigir provas impressas</strong>, envie as fotos ou o PDF do scanner: o Didax reconhece o aluno e lança a nota, sem IA.</li>
         </ol>
-        {objectiveCount === 0 && (
-          <p className="scan-sheets__warn" role="alert">A folha só tem bolhas para questões objetivas, e esta avaliação não tem nenhuma.</p>
+        {!support.ok && (
+          <p className="scan-sheets__warn" role="alert">{support.reason}</p>
         )}
-        {options.length === 0 && objectiveCount > 0 && (
+        {options.length === 0 && support.ok && (
           <p className="scan-sheets__warn" role="alert">Vincule uma turma à avaliação e salve antes de gerar as folhas.</p>
         )}
         {options.length > 1 && (
@@ -68,12 +68,7 @@ export default function AnswerSheetsModal({ assessment, classes = [], onClose })
             </select>
           </Field>
         )}
-        {objectiveCount > 0 && (
-          <p className="module-list__meta">
-            {objectiveCount} {objectiveCount === 1 ? 'questão objetiva na folha' : 'questões objetivas na folha'}
-            {open.length > 0 && ` · ${open.length === 1 ? 'a discursiva' : 'as discursivas'} (${open.join(', ')}) ${open.length === 1 ? 'fica' : 'ficam'} fora e você corrige depois`}
-          </p>
-        )}
+        {support.ok && <p className="module-list__meta">{sheetSummary(support)}.</p>}
         <p className="module-list__meta">Se mudar as questões depois de imprimir, baixe as folhas de novo: as antigas deixam de ser aceitas.</p>
       </div>
     </Modal>

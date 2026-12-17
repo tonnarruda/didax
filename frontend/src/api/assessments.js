@@ -50,6 +50,11 @@ function exportQuery(format, options = {}) {
     include_source: String(Boolean(options.include_source)),
     include_answer_key: String(Boolean(options.include_answer_key)),
   })
+  // PDF com a folha de respostas de cada aluno na frente (P1).
+  if (format === 'pdf' && options.with_sheets) {
+    params.set('with_sheets', 'true')
+    if (options.class_id) params.set('class_id', options.class_id)
+  }
   return params.toString()
 }
 
@@ -83,4 +88,35 @@ export async function exportAssessment(id, format, options = {}) {
 /** Resultado da avaliação por habilidade BNCC (F1-14); classId opcional. */
 export function skillResults(id, classId = '', signal) {
   return request(`${base}/${encodeURIComponent(id)}/skill-results`, { query: { class_id: classId }, signal })
+}
+
+/**
+ * Correção de discursiva por questão (PRD correcao-discursiva-por-questao,
+ * P3): grupos de respostas iguais da turma, com a nota atual e o custo.
+ */
+export function openAnswers(id, classId, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/open-answers`, { query: { class_id: classId }, signal })
+}
+
+/** Corrige a turma com IA: mode "now" (na hora) ou "background" (fila). */
+export function gradeOpenWithAI(id, { classId, mode = 'now', itemIndexes } = {}, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/open-grades/ai`, {
+    method: 'POST',
+    body: { class_id: classId, mode, ...(itemIndexes ? { item_indexes: itemIndexes } : {}) },
+    signal,
+  })
+}
+
+/** Conclui uma questão para a turma, com a nota de cada grupo. */
+export function concludeOpenQuestion(id, { classId, itemIndex, grades, confirmGraded = false }, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/open-grades`, {
+    method: 'POST',
+    body: { class_id: classId, item_index: itemIndex, grades, confirm_graded: confirmGraded },
+    signal,
+  })
+}
+
+/** Alunos da turma com a situação da correção (tela única, PRD correcao-unificada). */
+export function correction(id, classId, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/correction`, { query: { class_id: classId }, signal })
 }

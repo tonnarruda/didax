@@ -62,8 +62,13 @@ func TestItemsFor(t *testing.T) {
 	if _, err := answersheet.ItemsFor(asm); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("6 alternativas: %v", err)
 	}
-	if _, err := answersheet.ItemsFor(&assessment.Assessment{Items: []assessment.AssessmentItem{{Type: question.TypeOpen}}}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
-		t.Fatalf("só discursiva: %v", err)
+	// Só discursiva: folha sem bolha (ela guarda o token das páginas de
+	// discursivas, PRD correcao-unificada D3). Sem questão nenhuma: erro.
+	if items, err := answersheet.ItemsFor(&assessment.Assessment{Items: []assessment.AssessmentItem{{Type: question.TypeOpen}}}); err != nil || len(items) != 0 {
+		t.Fatalf("só discursiva: %v %v", items, err)
+	}
+	if _, err := answersheet.ItemsFor(&assessment.Assessment{}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("sem questão: %v", err)
 	}
 	many := &assessment.Assessment{}
 	for i := 0; i < answersheet.MaxItems+1; i++ {
@@ -79,7 +84,7 @@ func TestItemsFor(t *testing.T) {
 func TestLayoutFitsPage(t *testing.T) {
 	l := answersheet.V2
 	if answersheet.DefaultLayout != answersheet.LayoutV2 || answersheet.MaxItems != l.MaxItems() || l.MaxItems() != 90 {
-		t.Fatal("a folha deve ser a v2, com 90 questões")
+		t.Fatal("a folha sem linha de nota deve ser a v2, com 90 questões")
 	}
 	var items []answersheet.Item
 	for i := 0; i < l.MaxItems(); i++ {
@@ -100,7 +105,7 @@ func TestLayoutFitsPage(t *testing.T) {
 	if l.RowH < 2*l.BubbleR+1.5 || l.BubbleStep < 2*l.BubbleR+1.5 {
 		t.Fatal("bolhas próximas demais")
 	}
-	for _, name := range []string{"v1", "v9", ""} {
+	for _, name := range []string{"v1", "v4", ""} {
 		if _, ok := answersheet.LayoutByName(name); ok {
 			t.Fatalf("versão %q aceita", name)
 		}
@@ -114,5 +119,37 @@ func TestColumnsFillInOrder(t *testing.T) {
 		if s := l.SlotFor(c.n); s.Col != c.col || s.Row != c.row {
 			t.Fatalf("questão %d: coluna %d linha %d, quer %d/%d", c.n+1, s.Col, s.Row, c.col, c.row)
 		}
+	}
+}
+
+// A Área do professor da v3 cabe na página, abaixo das colunas e acima do
+// rodapé, sem encostar nas margens; as bolhas não se tocam.
+func TestLayoutV3Fits(t *testing.T) {
+	l := answersheet.V3
+	g := l.Grade
+	if g == nil || l.MaxItems() != 66 {
+		t.Fatal("v3 com 66 objetivas e Área do professor")
+	}
+	if g.Top < l.GridBottom()+4 || g.Bottom() > 266 {
+		t.Fatalf("Área do professor %.1f–%.1f, colunas até %.1f", g.Top, g.Bottom(), l.GridBottom())
+	}
+	var items []answersheet.Item
+	for i := 0; i < answersheet.MaxGradeRows; i++ {
+		items = append(items, answersheet.Item{ItemIndex: i, Type: question.TypeOpen, Choices: 11, Points: 10})
+	}
+	tpl := l.Template(items)
+	if len(tpl.Bubbles) != answersheet.MaxGradeRows*12 {
+		t.Fatalf("bolhas = %d", len(tpl.Bubbles))
+	}
+	for _, b := range tpl.Bubbles {
+		if b.Center.Y-b.R < g.Top+7.5 || b.Center.Y+b.R > g.Bottom() || b.Center.X+b.R > 192 || b.Center.X-b.R < 18 {
+			t.Fatalf("bolha fora da Área do professor: %+v", b)
+		}
+	}
+	if g.BubbleStep < 2*l.BubbleR+1.5 || g.RowH < 2*l.BubbleR+1.5 {
+		t.Fatal("bolhas próximas demais")
+	}
+	if _, ok := answersheet.LayoutByName(answersheet.LayoutV3); !ok {
+		t.Fatal("v3 desconhecida")
 	}
 }

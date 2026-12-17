@@ -15,6 +15,8 @@ export const AI_FEATURE_NAME = {
   recuperacao: 'Recuperação pelo diagnóstico',
   correcao_scan: 'Correção por foto',
   correcao_aberta: 'Correção de discursivas',
+  correcao_aberta_lote: 'Correção de discursivas por questão',
+  correcao_transcricao: 'Leitura das discursivas no papel',
   feedback: 'Feedback de correção',
   chat: 'Conversas com o Tuco',
   quiz: 'Quiz',
@@ -275,6 +277,12 @@ export const AI_ACTIONS = [
   // Desde a v9 (calibração de dez/2026), por folha e por entrega, sem bloco.
   { feature: 'correcao_scan', label: 'Corrigir prova por foto', noun: 'folhas', unit: 'por folha' },
   { feature: 'correcao_aberta', label: 'Corrigir discursivas pelo gabarito', noun: 'entregas', unit: 'por entrega' },
+  // Correção por questão para a turma (P3): por bloco de 10 respostas novas;
+  // resposta repetida, em branco ou já corrigida na escola não conta.
+  { feature: 'correcao_aberta_lote', label: 'Corrigir uma discursiva para a turma', noun: 'respostas novas' },
+  // Leitura da letra do aluno na página de respostas discursivas do caderno.
+  // Por bloco de 10 páginas do professor no mês (credits_per_units).
+  { feature: 'correcao_transcricao', label: 'Ler as discursivas das provas impressas', noun: 'páginas', block: true },
   { feature: 'feedback', label: 'Sugerir devolutiva de correção' },
   { feature: 'chat', label: 'Mensagem ao Tuco' },
   { feature: 'quiz', label: 'Gerar um quiz' },

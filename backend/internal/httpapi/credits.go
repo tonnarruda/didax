@@ -16,6 +16,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/opengrade"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 )
@@ -545,5 +546,7 @@ func creditsPerUnits() map[string]int {
 	for f, n := range credits.BlockSizes() {
 		out[string(f)] = n
 	}
+	// Correção por questão (P3): o peso vale a cada 10 respostas novas.
+	out[string(usage.FeatureOpenGradeBatch)] = opengrade.BlockSize
 	return out
 }

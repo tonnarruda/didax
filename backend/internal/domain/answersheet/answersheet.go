@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -28,10 +29,62 @@ const (
 
 // Item é uma questão impressa na folha: o índice na prova, o tipo e quantas
 // bolhas ela tem.
+//
+// Discursiva com linha de nota (Área do professor, layout v3): Type open,
+// Choices = bolhas inteiras (0 até a parte inteira da nota máxima) e Points =
+// nota máxima. A bolha "+½" é sempre impressa ao lado. Objetiva: Points 0.
 type Item struct {
 	ItemIndex int
 	Type      question.Type
 	Choices   int
+	Points    float64
+}
+
+// GradeRow diz se a questão é uma linha de nota do professor.
+func (it Item) GradeRow() bool { return it.Type == question.TypeOpen }
+
+// MaxGradeRows é quantas discursivas ganham linha de nota na folha (PRD
+// correcao-impressa-sem-ia, pendência 2: 10, duas por linha).
+const MaxGradeRows = 10
+
+// MaxGradePoints é a maior nota que a linha comporta (bolhas 0 a 10).
+const MaxGradePoints = 10.0
+
+// HalfItemBase separa, no template do leitor, a bolha "+½" de uma linha de
+// nota: ela é lida como a questão HalfItemBase + índice, com uma opção só.
+const HalfItemBase = 100000
+
+// GradeRowEligible diz se a discursiva cabe numa linha de nota: nota máxima
+// positiva, até 10 e múltipla de 0,5 (RN-P2-04). Fora disso a questão fica só
+// no rodapé e a nota é dada na revisão ou na tela de correção.
+func GradeRowEligible(points float64) bool {
+	if points <= 0 || points > MaxGradePoints {
+		return false
+	}
+	twice := points * 2
+	return math.Abs(twice-math.Round(twice)) < 1e-9
+}
+
+// ObjectiveItems devolve só as questões de bolha do aluno.
+func ObjectiveItems(items []Item) []Item {
+	var out []Item
+	for _, it := range items {
+		if !it.GradeRow() {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// GradeRows devolve só as linhas de nota do professor.
+func GradeRows(items []Item) []Item {
+	var out []Item
+	for _, it := range items {
+		if it.GradeRow() {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 // Sheet é a folha de um aluno numa avaliação (SC-02).
@@ -48,9 +101,67 @@ type Sheet struct {
 	UpdatedAt time.Time
 }
 
-// ItemsFor devolve as questões objetivas da prova na ordem, como a folha as
-// imprime. Discursivas ficam de fora (SC-04).
+// ItemsFor devolve as bolhas da folha: só as objetivas (PRD
+// correcao-unificada, D2 e D3). A discursiva vai para a página de respostas
+// discursivas do caderno, lida pela IA; a Área do professor da P2 não é mais
+// gerada (DEPRECATED). Prova só discursiva tem folha sem bolha: ela guarda o
+// token do QR das páginas de discursivas. Prova sem questão nenhuma dá erro.
 func ItemsFor(asm *assessment.Assessment) ([]Item, error) {
+	objective, err := objectiveItemsFor(asm)
+	if err != nil {
+		return nil, err
+	}
+	if len(objective) == 0 && len(DiscursivePages(asm)) == 0 {
+		return nil, lessonplan.Invalid("a prova não tem questões para a folha de respostas",
+			lessonplan.FieldError{Field: "items", Reason: "no_objective_items"})
+	}
+	if objective == nil {
+		objective = []Item{}
+	}
+	return objective, nil
+}
+
+// legacyItemsV3 é o que a folha v3 (com Área do professor, P2) imprimia: as
+// objetivas e as linhas de nota. Só serve para ler a folha v3 já impressa.
+func legacyItemsV3(asm *assessment.Assessment) ([]Item, error) {
+	objective, err := objectiveItemsFor(asm)
+	if err != nil {
+		return nil, err
+	}
+	var rows []Item
+	for i, it := range asm.Items {
+		if it.Type == question.TypeOpen && GradeRowEligible(it.Points) && len(rows) < MaxGradeRows {
+			rows = append(rows, Item{ItemIndex: i, Type: question.TypeOpen, Choices: int(math.Floor(it.Points)) + 1, Points: it.Points})
+		}
+	}
+	return append(objective, rows...), nil
+}
+
+// ObjectiveOnlyItems devolve as questões da folha sem a Área do professor:
+// é o que uma folha v2 já gerada imprimiu (RN-P2-08).
+func ObjectiveOnlyItems(asm *assessment.Assessment) ([]Item, error) {
+	items, err := objectiveItemsFor(asm)
+	if err != nil {
+		return nil, err
+	}
+	if len(items) == 0 {
+		return nil, lessonplan.Invalid("a prova não tem questões objetivas para a folha de respostas",
+			lessonplan.FieldError{Field: "items", Reason: "no_objective_items"})
+	}
+	return items, nil
+}
+
+// ExpectedItems é o que a folha de uma versão deveria ter impresso para a
+// prova como ela está agora: a v2 só as objetivas, a v3 também as linhas de
+// nota. Comparado com o que a folha gravou, diz se a prova mudou (SC-05).
+func ExpectedItems(asm *assessment.Assessment, layout string) ([]Item, error) {
+	if layout == LayoutV3 {
+		return legacyItemsV3(asm)
+	}
+	return ItemsFor(asm)
+}
+
+func objectiveItemsFor(asm *assessment.Assessment) ([]Item, error) {
 	var out []Item
 	for i, it := range asm.Items {
 		switch it.Type {
@@ -63,10 +174,6 @@ func ItemsFor(asm *assessment.Assessment) ([]Item, error) {
 		case question.TypeTrueFalse:
 			out = append(out, Item{ItemIndex: i, Type: it.Type, Choices: 2})
 		}
-	}
-	if len(out) == 0 {
-		return nil, lessonplan.Invalid("a prova não tem questões objetivas para a folha de respostas",
-			lessonplan.FieldError{Field: "items", Reason: "no_objective_items"})
 	}
 	if len(out) > MaxItems {
 		return nil, lessonplan.Invalid(fmt.Sprintf("a prova tem %d questões objetivas; a folha de respostas aceita até %d", len(out), MaxItems),
@@ -81,6 +188,22 @@ func OpenItems(asm *assessment.Assessment) []int {
 	for i, it := range asm.Items {
 		if it.Type != question.TypeMCQ && it.Type != question.TypeTrueFalse {
 			out = append(out, i+1)
+		}
+	}
+	return out
+}
+
+// FooterOpenItems devolve os números das discursivas sem linha de nota na
+// folha: são as que o rodapé lista (respondidas no caderno, nota à parte).
+func FooterOpenItems(asm *assessment.Assessment, items []Item) []int {
+	onSheet := map[int]bool{}
+	for _, it := range GradeRows(items) {
+		onSheet[it.ItemIndex] = true
+	}
+	var out []int
+	for _, n := range OpenItems(asm) {
+		if !onSheet[n-1] {
+			out = append(out, n)
 		}
 	}
 	return out

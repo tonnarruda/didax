@@ -35,6 +35,19 @@ func autoGradeBlock(items []assessment.AssessmentItem, status correction.Status)
 	return nil
 }
 
+// sheetGradeBlock recusa "Corrigir pelo gabarito" quando as discursivas têm a
+// nota que o professor pintou na folha de respostas (PRD
+// correcao-impressa-sem-ia): o texto delas está no caderno de papel, então a
+// correção automática as trataria como em branco e zeraria a nota da folha.
+func sheetGradeBlock(sub *correction.Submission) error {
+	for _, it := range sub.ItemScores {
+		if it.Source == correction.SourceSheet {
+			return lessonplan.Conflict("As notas das discursivas vieram da folha de respostas. Confira os pontos de cada discursiva e salve a correção.")
+		}
+	}
+	return nil
+}
+
 // isObjectiveOnly diz se a nota sai só do gabarito, sem IA.
 func isObjectiveOnly(items []assessment.AssessmentItem) bool {
 	return len(objectiveKeysFromAssessmentItems(items)) == len(items)

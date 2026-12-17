@@ -225,15 +225,15 @@ func TestAmbiguousGoesToReview(t *testing.T) {
 	}
 	vTrue := 0
 	// Revisão parcial: segue em revisão.
-	p, err = e.svc.Review(context.Background(), e.actor, p.ID, map[int]*int{1: &vTrue})
+	p, err = e.svc.Review(context.Background(), e.actor, p.ID, map[int]scan.Decision{1: {Choice: &vTrue}})
 	if err != nil || p.Status != scan.StatusNeedsReview {
 		t.Fatalf("revisão parcial: %s %v", p.Status, err)
 	}
 	bad := 7
-	if _, err := e.svc.Review(context.Background(), e.actor, p.ID, map[int]*int{2: &bad}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+	if _, err := e.svc.Review(context.Background(), e.actor, p.ID, map[int]scan.Decision{2: {Choice: &bad}}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("alternativa inexistente: %v", err)
 	}
-	p, err = e.svc.Review(context.Background(), e.actor, p.ID, map[int]*int{2: nil})
+	p, err = e.svc.Review(context.Background(), e.actor, p.ID, map[int]scan.Decision{2: {}})
 	if err != nil || p.Status != scan.StatusCommitted || p.ReviewedBy != "usr_ana" {
 		t.Fatalf("revisão completa: %+v %v", p, err)
 	}
@@ -371,20 +371,33 @@ func TestPDFPagesAreIndependent(t *testing.T) {
 	}
 }
 
-// SC-20: prova com discursiva lança a nota das objetivas e fica pendente para
-// o professor dar os pontos da discursiva.
-func TestOpenItemsStayPending(t *testing.T) {
+// RN-P2-08: folha v2 já gerada (antes da Área do professor) continua valendo:
+// reimprimir não troca o QR e a leitura deixa a discursiva pendente.
+func TestV2SheetKeptForOpenItems(t *testing.T) {
 	items := append(objectiveItems(), assessment.AssessmentItem{Prompt: "Explique", Type: question.TypeOpen, Points: 5})
 	e := newEnv(t, items)
 	sh := e.sheets(t)["Ana Prado"]
+	v2Items, _ := answersheet.ObjectiveOnlyItems(&assessment.Assessment{Items: items})
+	sh.Layout, sh.Items = answersheet.LayoutV2, v2Items
+	if err := e.repo.UpdateAnswerSheet(context.Background(), sh); err != nil {
+		t.Fatal(err)
+	}
+	again := e.sheets(t)["Ana Prado"]
+	if again.Layout != answersheet.LayoutV2 || again.TokenHash != sh.TokenHash {
+		t.Fatalf("v2 trocada: %s", again.Layout)
+	}
 	marks := map[omrtest.Key]omrtest.Mark{{Item: 0, Option: 1}: omrtest.Full, {Item: 1, Option: 0}: omrtest.Full, {Item: 2, Option: 1}: omrtest.Full}
-	if _, err := e.svc.Upload(context.Background(), e.actor, e.asmID, []scans.UploadFile{{Name: "a.jpg", Data: photo(sh, marks, 270)}}); err != nil {
+	if _, err := e.svc.Upload(context.Background(), e.actor, e.asmID, []scans.UploadFile{{Name: "a.jpg", Data: photo(again, marks, 0)}}); err != nil {
 		t.Fatal(err)
 	}
 	e.drain(t)
 	subs := e.submissions(t, e.students["Ana Prado"])
 	if len(subs) != 1 || subs[0].Status != correction.StatusPending || *subs[0].Score != 5 {
 		t.Fatalf("submissão = %+v", subs)
+	}
+	// Folha não chama IA: a discursiva sem linha de nota fica com o professor.
+	if it := subs[0].ItemScores[3]; it.Source != correction.SourceTeacher || it.Points != 0 {
+		t.Fatalf("discursiva da folha v2 = %+v", it)
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	apprecovery "github.com/tonnarruda/didax/backend/internal/app/recovery"
+	"github.com/tonnarruda/didax/backend/internal/app/scans"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
@@ -381,9 +382,30 @@ func (s *Server) exportAssessment(w http.ResponseWriter, r *http.Request) {
 	if opts.Format == "" {
 		opts.Format = assessments.ExportHTML
 	}
+	withSheets := opts.Format == assessments.ExportPDF && queryBoolDefault(q, "with_sheets", false)
+	if withSheets && !s.requireScans(w, r) {
+		return
+	}
 	out, err := s.assessments.Export(r.Context(), actorFrom(r.Context()), r.PathValue("id"), opts)
 	if err != nil {
 		s.writeError(w, r, err)
+		return
+	}
+	if withSheets {
+		// Prova impressa com a folha de respostas de cada aluno na frente
+		// (PRD correcao-impressa-sem-ia, P1). A folha exige turma e o dono da
+		// avaliação, como Folhas de resposta (SC-01).
+		combined, err := s.scans.SheetsWithExam(r.Context(), actorFrom(r.Context()), r.PathValue("id"), q.Get("class_id"),
+			&scans.Export{Filename: out.Filename, ContentType: out.ContentType, Body: out.Body})
+		if err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", combined.ContentType)
+		w.Header().Set("Content-Disposition", attachmentDisposition(combined.Filename))
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(combined.Body)
 		return
 	}
 	w.Header().Set("Content-Type", out.ContentType)

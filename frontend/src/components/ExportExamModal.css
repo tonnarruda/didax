@@ -120,3 +120,42 @@
   height: 16px;
   accent-color: var(--didax-primary, #4f46e5);
 }
+
+/* Folha de respostas com QR (PRD correcao-impressa-sem-ia, P1). */
+.export-exam__sheets {
+  padding: 14px 16px;
+  border: 1px solid var(--border-input, #cbd5e1);
+  border-radius: var(--r-md, 10px);
+  background: #f8fafc;
+}
+
+.export-exam__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text, #334155);
+  max-width: 280px;
+}
+
+.export-exam__hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted, #64748b);
+}
+
+.export-exam__hint--warn {
+  color: #92400e;
+}
+
+.export-exam__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary, #2563eb);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

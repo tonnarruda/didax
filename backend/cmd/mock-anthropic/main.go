@@ -6,7 +6,15 @@
 //     escolhidos pelo texto (determinístico) e evidências copiadas do texto;
 //   - emitir_transcricao: leitura de exemplo (o mock não lê a foto), com a
 //     confiança de MOCK_TRANSCRIPTION_CONFIDENCE (padrão 0.92; abaixo de 0.85
-//     a redação vai para "Conferir leitura").
+//     a redação vai para "Conferir leitura");
+//   - emitir_correcao_aberta e emitir_correcao_aberta_lote: correção de
+//     discursiva, aluno a aluno e por questão (P3), pela sobreposição de
+//     palavras com o gabarito (determinístico). A correção por questão
+//     simula o cache de prompt: o prefixo (sistema + bloco da questão) visto
+//     nos últimos 5 minutos volta em cache_read_input_tokens;
+//   - fila de lote (/v1/messages/batches): termina depois de MOCK_BATCH_DELAY
+//     (padrão 20s); as partes cujo custom_id termina num sufixo de
+//     MOCK_BATCH_FAIL (ex.: "-p1") voltam como expiradas.
 //
 // Qualquer outra ferramenta recebe erro 400, para nada cair na IA real por engano.
 // Uso, em backend/:
@@ -30,7 +38,10 @@ import (
 )
 
 type request struct {
-	Model    string `json:"model"`
+	Model  string `json:"model"`
+	System []struct {
+		Text string `json:"text"`
+	} `json:"system"`
 	Messages []struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"messages"`
@@ -52,6 +63,8 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:9100", "endereço")
 	flag.Parse()
 	http.HandleFunc("/v1/messages", handle)
+	http.HandleFunc("/v1/messages/batches", createBatch)
+	http.HandleFunc("/v1/messages/batches/", getBatch)
 	log.Printf("mock da Anthropic em http://%s (nenhuma chamada sai para a IA real)", *addr)
 	log.Fatal(http.ListenAndServe(*addr, nil))
 }
@@ -68,11 +81,19 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	}
 	text := userText(req)
 	var input any
+	usage := `{"input_tokens":100,"output_tokens":0}`
 	switch tool {
 	case "emitir_correcao":
 		input = evaluate(text)
 	case "emitir_transcricao":
 		input = transcribe()
+	case "emitir_correcao_aberta":
+		input = gradeOpen(text)
+	case "emitir_correcao_aberta_lote":
+		input = gradeOpenBatch(text)
+		usage = cacheUsage(req)
+	case "emitir_transcricao_discursiva":
+		input = transcribeDiscursive(text, imageSeed(req))
 	default:
 		log.Printf("recusado: ferramenta %q não é imitada pelo mock (modelo %s)", tool, req.Model)
 		w.Header().Set("Content-Type", "application/json")
@@ -83,7 +104,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	payload, _ := json.Marshal(input)
 	log.Printf("%s · modelo %s · %d bytes", tool, req.Model, len(payload))
 	time.Sleep(1500 * time.Millisecond) // a IA real demora: dá tempo de ver "Corrigindo com IA…"
-	stream(w, tool, string(payload))
+	stream(w, tool, string(payload), usage)
 }
 
 // userText junta os blocos de texto da última mensagem do usuário.
@@ -226,10 +247,10 @@ func sse(w http.ResponseWriter, event, data string) {
 }
 
 // stream manda a resposta como a API: um bloco tool_use com o JSON inteiro.
-func stream(w http.ResponseWriter, tool, input string) {
+func stream(w http.ResponseWriter, tool, input, usage string) {
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	sse(w, "message_start", `{"type":"message_start","message":{"id":"msg_mock","type":"message","role":"assistant","content":[],"model":"mock","stop_reason":null,"usage":{"input_tokens":100,"output_tokens":0}}}`)
+	sse(w, "message_start", fmt.Sprintf(`{"type":"message_start","message":{"id":"msg_mock","type":"message","role":"assistant","content":[],"model":"mock","stop_reason":null,"usage":%s}}`, usage))
 	sse(w, "content_block_start", fmt.Sprintf(`{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_mock","name":%q,"input":{}}}`, tool))
 	b, _ := json.Marshal(input)
 	sse(w, "content_block_delta", fmt.Sprintf(`{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":%s}}`, b))

@@ -33,6 +33,9 @@ const (
 	KindLiteracyActivity Kind = "literacy_activity"
 	KindLiteracyFeedback Kind = "literacy_feedback"
 	KindLiteracyPending  Kind = "literacy_pending"
+	// KindOpenGradeReady: a correção da turma em segundo plano terminou
+	// (PRD correcao-discursiva-por-questao, RN-P3-29). É do núcleo.
+	KindOpenGradeReady Kind = "open_grade_ready"
 )
 
 // kindModules liga o tipo de aviso ao módulo pago que o produz (SPEC-022

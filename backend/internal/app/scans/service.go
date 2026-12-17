@@ -45,6 +45,11 @@ type Service struct {
 	tokenKey    []byte
 	schools     SchoolFinder
 	log         *slog.Logger
+	gradesFinal bool
+	// Página de respostas discursivas: a IA transcreve a letra do aluno e a
+	// transcrição é cobrada por página (PRD correcao-unificada, RN-U05, U10).
+	handwriting ports.HandwritingAI
+	charger     TranscriptionCharger
 
 	wake     chan struct{}
 	commitMu sync.Mutex
@@ -59,6 +64,20 @@ func New(sheets ports.AnswerSheetRepository, repo ports.ScanRepository, assessme
 		wake: make(chan struct{}, 1)}
 }
 
+// TranscriptionCharger cobra a transcrição de uma página de respostas
+// discursivas (1 por página, chave idempotente) e devolve quando a IA falha.
+type TranscriptionCharger interface {
+	ChargeTranscription(ctx context.Context, tenantID, userID, key string) error
+	RefundTranscription(ctx context.Context, tenantID, key string)
+}
+
+// WithHandwriting liga a leitura das páginas de respostas discursivas.
+// charger nil: sem cobrança (testes).
+func (s *Service) WithHandwriting(ai ports.HandwritingAI, charger TranscriptionCharger) *Service {
+	s.handwriting, s.charger = ai, charger
+	return s
+}
+
 // SchoolFinder acha a escola, para o nome no cabeçalho da folha.
 type SchoolFinder interface {
 	FindSchool(ctx context.Context, id string) (*school.School, error)
@@ -67,6 +86,14 @@ type SchoolFinder interface {
 // WithSchools liga o nome da escola no cabeçalho da folha (opcional).
 func (s *Service) WithSchools(f SchoolFinder) *Service {
 	s.schools = f
+	return s
+}
+
+// WithGradesFinal liga o lançamento concluído quando a folha traz a nota de
+// todas as discursivas (RN-P2-06, SHEET_GRADES_FINAL). Desligado (padrão até
+// a medição com folhas reais, F4), a correção fica pendente e pré-preenchida.
+func (s *Service) WithGradesFinal(on bool) *Service {
+	s.gradesFinal = on
 	return s
 }
 
@@ -151,6 +178,13 @@ func (s *Service) Sheets(ctx context.Context, actor lessonplan.Actor, assessment
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	layout := answersheet.LayoutFor(items).Name
+	// Folha v2 já gerada continua valendo enquanto as objetivas não mudarem:
+	// a v3 não recusa a v2 (RN-P2-08), então reimprimir não troca o QR.
+	v2Items, v2Err := answersheet.ObjectiveOnlyItems(asm)
+	keepV2 := func(sh *answersheet.Sheet) bool {
+		return layout == answersheet.LayoutV3 && sh.Layout == answersheet.LayoutV2 && v2Err == nil && answersheet.SameItems(sh.Items, v2Items)
+	}
 	class, err := s.classOf(ctx, actor.TenantID, asm, classID)
 	if err != nil {
 		return nil, nil, nil, err
@@ -176,7 +210,7 @@ func (s *Service) Sheets(ctx context.Context, actor lessonplan.Actor, assessment
 		case sh == nil:
 			sh = &answersheet.Sheet{ID: s.ids.NewID("sht"), TenantID: actor.TenantID, OwnerID: actor.UserID,
 				AssessmentID: asm.ID, ClassID: class.ID, StudentID: st.ID, StudentName: st.Name,
-				Nonce: s.ids.NewID("n"), Layout: answersheet.DefaultLayout, Items: items, CreatedAt: now, UpdatedAt: now}
+				Nonce: s.ids.NewID("n"), Layout: layout, Items: items, CreatedAt: now, UpdatedAt: now}
 			sh.TokenHash = answersheet.HashToken(answersheet.Token(s.tokenKey, sh.ID, sh.Nonce))
 			if err := s.sheets.InsertAnswerSheet(ctx, sh); err != nil {
 				if lessonplan.CodeOf(err) != lessonplan.CodeConflict {
@@ -193,13 +227,20 @@ func (s *Service) Sheets(ctx context.Context, actor lessonplan.Actor, assessment
 					}
 				}
 			}
-		case !answersheet.SameItems(sh.Items, items) || sh.Layout != answersheet.DefaultLayout || sh.ClassID != class.ID || sh.StudentName != st.Name:
-			if !answersheet.SameItems(sh.Items, items) || sh.Layout != answersheet.DefaultLayout {
+		case keepV2(sh):
+			if sh.ClassID != class.ID || sh.StudentName != st.Name {
+				sh.ClassID, sh.StudentName, sh.UpdatedAt = class.ID, st.Name, now
+				if err := s.sheets.UpdateAnswerSheet(ctx, sh); err != nil {
+					return nil, nil, nil, err
+				}
+			}
+		case !answersheet.SameItems(sh.Items, items) || sh.Layout != layout || sh.ClassID != class.ID || sh.StudentName != st.Name:
+			if !answersheet.SameItems(sh.Items, items) || sh.Layout != layout {
 				// Questões mudaram, ou a folha é de uma versão antiga: QR novo
 				// e a versão atual. A folha impressa antes deixa de valer.
 				sh.Nonce = s.ids.NewID("n")
 				sh.TokenHash = answersheet.HashToken(answersheet.Token(s.tokenKey, sh.ID, sh.Nonce))
-				sh.Items, sh.Layout = items, answersheet.DefaultLayout
+				sh.Items, sh.Layout = items, layout
 			}
 			sh.ClassID, sh.StudentName, sh.UpdatedAt = class.ID, st.Name, now
 			if err := s.sheets.UpdateAnswerSheet(ctx, sh); err != nil {

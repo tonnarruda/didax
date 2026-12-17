@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -463,6 +464,25 @@ func runWithContext(rootCtx context.Context) error {
 			log.Info("tabela de pesos da revisão aplicada", slog.String("versao", v))
 		}
 	}
+	// Correção de discursiva por questão (P3): IA por lote, cache de
+	// resultado da escola e correção em segundo plano pela fila de lote.
+	if batchAI, ok := contentAI.(ports.OpenBatchAI); ok {
+		if c, ok := contentAI.(*ai.Claude); ok && cfg.OpenBatchModel != "" {
+			c.WithOpenBatchModel(cfg.OpenBatchModel)
+		}
+		cache, _ := repo.(ports.OpenGradeCache)
+		jobs, _ := repo.(ports.OpenGradeJobRepository)
+		notes, _ := repo.(ports.NotificationStore)
+		correctionsSvc.WithOpenGrading(batchAI, cache, jobs, notes).WithOpenGradeRefunder(creditsSvc)
+		if cache != nil {
+			assessmentsSvc.WithOpenGradeCache(cache)
+		}
+	}
+	// Página de respostas discursivas do caderno: a IA lê a letra do aluno,
+	// cobrada por página (PRD correcao-unificada, RN-U05 e U10).
+	if hw, ok := contentAI.(ports.HandwritingAI); ok && scansSvc != nil {
+		scansSvc.WithHandwriting(hw, transcriptionCredits{svc: creditsSvc, reserved: &sync.Map{}})
+	}
 	notificationsSvc.WithCredits(creditsSvc)
 	// Notificações gravadas e alertas novos (F4-01).
 	if st, ok := repo.(ports.NotificationStore); ok {
@@ -666,6 +686,7 @@ func runWithContext(rootCtx context.Context) error {
 	go runBlobPurgeJob(rootCtx, legacyAudioStore, scanStore, correctionsSvc, cfg.PurgeInterval, log)
 	go runLivePurgeJob(rootCtx, liveSvc, cfg.PurgeInterval, log)
 	go scansSvc.Run(rootCtx)
+	go runOpenGradeWorker(rootCtx, correctionsSvc, cfg.OpenBatchPoll, log) // fila da correção por questão (P3)
 	if literacySvc != nil {
 		go literacySvc.Run(rootCtx, log)           // fila de correção do Letramento (SPEC-023 JB-06)
 		go literacySvc.RunIdleDrafts(rootCtx, log) // entrega a redação digitada parada há 10 min (D-17)
@@ -984,6 +1005,26 @@ func runLivePurgeJob(ctx context.Context, svc *applive.Service, interval time.Du
 	}
 }
 
+// runOpenGradeWorker confere a fila de lote da correção em segundo plano
+// (P3, RN-P3-29): aplica o resultado, devolve o que falhou e avisa o professor.
+func runOpenGradeWorker(ctx context.Context, svc *corrections.Service, interval time.Duration, log *slog.Logger) {
+	if interval <= 0 {
+		interval = time.Minute
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			runCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+			svc.ProcessOpenGradeJobs(runCtx, log)
+			cancel()
+		}
+	}
+}
+
 const audioRetention = 90 * 24 * time.Hour
 
 func buildScans(ctx context.Context, cfg config.Config, repo ports.Repository, assessments ports.AssessmentRepository, classes ports.ClassRepository,
@@ -1000,7 +1041,8 @@ func buildScans(ctx context.Context, cfg config.Config, repo ports.Repository, a
 	if err != nil {
 		return nil, err
 	}
-	svc := appscans.New(sheets, scanRepo, assessments, classes, store, committer, clock, ids, key).WithLogger(log)
+	svc := appscans.New(sheets, scanRepo, assessments, classes, store, committer, clock, ids, key).WithLogger(log).
+		WithGradesFinal(cfg.SheetGradesFinal)
 	if schools, ok := repo.(ports.SchoolRepository); ok {
 		svc.WithSchools(schools) // nome da escola no cabeçalho da folha
 	}
@@ -1119,6 +1161,43 @@ func fairUseSettings(repo ports.Repository) ports.FairUseSettings {
 // literacyCredits liga a cobrança da correção do Letramento aos créditos da
 // escola (SPEC-018). Reserve com a mesma chave devolve a reserva já feita, e
 // é ela que a devolução usa.
+// transcriptionCredits cobra a transcrição da página de respostas
+// discursivas: 1 crédito a cada 10 páginas do professor no mês (bloco). A
+// reserva fica guardada até a IA responder: se ela falha, a página sai do
+// contador do bloco e o crédito do bloco que deixou de existir volta.
+type transcriptionCredits struct {
+	svc      *appcredits.Service
+	reserved *sync.Map // chave da página → appcredits.Reservation
+}
+
+func (t transcriptionCredits) ChargeTranscription(ctx context.Context, tenantID, userID, key string) error {
+	res, err := t.svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenantID, UserID: userID, Feature: usage.FeatureTranscription, Key: key})
+	if err == nil {
+		t.reserved.Store(key, res)
+	}
+	return err
+}
+
+func (t transcriptionCredits) RefundTranscription(ctx context.Context, tenantID, key string) {
+	v, ok := t.reserved.LoadAndDelete(key)
+	if !ok {
+		return
+	}
+	res := v.(appcredits.Reservation)
+	ctx = context.WithoutCancel(ctx)
+	amount := res.Credits
+	if res.BlockSize > 1 {
+		released, err := t.svc.ReleaseBlockUses(ctx, res, 1)
+		if err != nil {
+			return
+		}
+		amount = min(released, res.Credits)
+	}
+	if amount > 0 {
+		_ = t.svc.Refund(ctx, res, amount, "")
+	}
+}
+
 type literacyCredits struct{ svc *appcredits.Service }
 
 func (l literacyCredits) Charge(ctx context.Context, tenantID, userID string, feature usage.Feature, key string) error {

@@ -31,10 +31,12 @@ const reasons = {
   unsupported_image: 'Arquivo não suportado.',
   pdf_page_without_image: 'Página do PDF sem imagem: envie o PDF do scanner ou fotos.',
   blurry: 'Foto tremida: confira a leitura antes de lançar.',
-  pending_items: 'Há questões com leitura duvidosa para você decidir.',
+  pending_items: 'Há questões com leitura duvidosa ou nota do professor em branco para você decidir.',
   commit_blocked: 'A nota não pôde ser lançada.',
-  already_graded: 'Este aluno já tem nota nesta avaliação: a folha não foi lançada de novo.',
+  already_graded: 'Esta página já foi lançada, ou a correção do aluno já está concluída: não foi lançada de novo.',
   processing_error: 'Falha ao ler a página. Tente reprocessar.',
+  illegible: 'Há resposta escrita difícil de ler: confira com a foto e digite o que o aluno escreveu.',
+  no_credits: 'Sem crédito de IA para ler as respostas escritas desta página.',
 }
 
 // Motivos em que o detalhe do servidor só repete o texto acima.
@@ -55,6 +57,30 @@ export const stateLabel = {
   multiple: 'Mais de uma marcada',
   ambiguous: 'Duvidosa',
   unreadable: 'Ilegível',
+  over_max: 'Acima da nota máxima',
+}
+
+/** Estado da linha de nota do professor (Área do professor, folha v3). */
+export const gradeStateLabel = {
+  recognized: 'Lida',
+  blank: 'Nota em branco: não vira zero',
+  multiple: 'Duas notas pintadas',
+  ambiguous: 'Marca duvidosa',
+  unreadable: 'Ilegível',
+  over_max: 'Nota pintada acima da máxima',
+}
+
+/** Nota em português: 3 → "3", 3.5 → "3,5". */
+export function pointsLabel(points) {
+  if (points == null) return '—'
+  return String(Math.round(points * 10) / 10).replace('.', ',')
+}
+
+/** Notas possíveis na revisão da linha: de 0 à máxima, de meio em meio ponto. */
+export function gradeOptions(max) {
+  const out = []
+  for (let v = 0; v <= max + 1e-9; v += 0.5) out.push(Math.round(v * 10) / 10)
+  return out
 }
 
 /** Rótulo da alternativa: A, B, C… ou V/F. */

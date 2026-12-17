@@ -14,6 +14,7 @@ import QuestionEditor from '../components/QuestionEditor.jsx'
 import SkillResultsPanel from '../components/SkillResultsPanel.jsx'
 import { acceptAllSuggestions, acceptSuggestion, dismissSuggestion, pendingSuggestionCount } from '../lib/questionEdit.js'
 import { missingSkillsNotice } from '../lib/skillCoverage.js'
+import { sheetSupport } from '../lib/answerSheet.js'
 import { IconChevronDown, IconDownload, IconPlus, IconQuestionBank, IconSparkles } from '../components/icons/Icons.jsx'
 import ExportExamModal from '../components/ExportExamModal.jsx'
 import AnswerSheetsModal from '../components/AnswerSheetsModal.jsx'
@@ -234,7 +235,7 @@ export default function AssessmentEditorPage() {
     setModalFeedback(null)
     try {
       await assessments.exportAssessment(id, 'pdf', options)
-      setModalFeedback({ tone: 'success', text: 'Prova baixada em PDF.' })
+      setModalFeedback({ tone: 'success', text: options.with_sheets ? 'Prova baixada com a folha de resposta de cada aluno.' : 'Prova baixada em PDF.' })
     } catch (err) {
       setModalFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
@@ -290,7 +291,6 @@ export default function AssessmentEditorPage() {
   const totalPoints = form.items.reduce((sum, item) => sum + (Number(item.points) || 0), 0)
   const n = form.items.length
   const status = assessmentStatus(form)
-  const hasObjective = form.items.some((item) => item.type === 'mcq' || item.type === 'true_false')
   const metaLine = [
     kindLabel,
     form.subject,
@@ -372,7 +372,7 @@ export default function AssessmentEditorPage() {
               label="Mais ações da avaliação"
               items={[
                 { label: 'Baixar a prova', onSelect: () => setExportOpen(true) },
-                { label: 'Folhas de resposta', hidden: !hasObjective, onSelect: () => setSheetsOpen(true) },
+                { label: 'Folhas de resposta', hidden: !sheetSupport(form.items).ok, onSelect: () => setSheetsOpen(true) },
               ]}
             />
           )}
@@ -608,7 +608,14 @@ export default function AssessmentEditorPage() {
       )}
       {exportOpen && !isNew && (
         <ExportExamModal
-          assessment={form}
+          assessment={{ ...form, id }}
+          classes={classItems}
+          onOpenSheets={() => {
+            if (busy) return
+            setExportOpen(false)
+            setModalFeedback(null)
+            setSheetsOpen(true)
+          }}
           busy={busy}
           onClose={() => {
             if (busy) return

@@ -65,12 +65,17 @@ var (
 	questionsTask     = mustLoadTask("questoes")
 	scanGradeTask     = mustLoadTask("correcao-scan")
 	openGradeTask     = mustLoadTask("correcao-aberta")
-	materialsTask     = mustLoadTask("materiais")
-	answerKeyTask     = mustLoadTask("materiais-gabarito")
-	feedbackTask      = mustLoadTask("feedback")
-	quizTask          = mustLoadTask("quiz")
-	quizEditTask      = mustLoadTask("quiz-editar")
-	quizAnswersTask   = mustLoadTask("quiz-respostas")
+	// Correção por questão para a turma inteira (P3), com o bloco da questão
+	// no prefixo em cache.
+	openGradeBatchTask = mustLoadTask("correcao-aberta-lote")
+	// Transcrição da página de respostas discursivas (PRD correcao-unificada).
+	handwritingTask = mustLoadTask("transcricao-discursiva")
+	materialsTask   = mustLoadTask("materiais")
+	answerKeyTask   = mustLoadTask("materiais-gabarito")
+	feedbackTask    = mustLoadTask("feedback")
+	quizTask        = mustLoadTask("quiz")
+	quizEditTask    = mustLoadTask("quiz-editar")
+	quizAnswersTask = mustLoadTask("quiz-respostas")
 	// Letramento (SPEC-023).
 	literacyPromptTask     = mustLoadTask("letramento-proposta")
 	literacyTranscribeTask = mustLoadTask("letramento-transcricao")
@@ -83,7 +88,7 @@ var (
 func allTasks() []taskPrompt {
 	return []taskPrompt{
 		planGenerateTask, planTransformTask, planAnnualTask, planAnnualReview, planSequenceTask, planClarifyTask, chatTask, questionsTask,
-		scanGradeTask, openGradeTask, materialsTask, feedbackTask, quizTask, quizEditTask,
+		scanGradeTask, openGradeTask, openGradeBatchTask, handwritingTask, materialsTask, feedbackTask, quizTask, quizEditTask,
 		literacyPromptTask, literacyTranscribeTask, literacyEvaluateTask, literacyEnemTask, literacyEnemTopicTask,
 	}
 }

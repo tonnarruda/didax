@@ -113,6 +113,11 @@ type itemScoreDoc struct {
 	// anterior a essa cópia.
 	QuestionID string   `bson:"question_id,omitempty"`
 	SkillCodes []string `bson:"skill_codes,omitempty"`
+	// Correção por questão (P3): questão concluída na tela por questão e
+	// nota que veio do cache de resultado da escola.
+	Reviewed     bool   `bson:"reviewed,omitempty"`
+	CacheSource  string `bson:"cache_source,omitempty"`
+	CacheTeacher string `bson:"cache_teacher,omitempty"`
 }
 
 func (r *Repo) InsertMaterial(ctx context.Context, v *material.Material) error {
@@ -312,7 +317,7 @@ func toSubmissionDoc(v *correction.Submission) submissionDoc {
 	var items []itemScoreDoc
 	for _, it := range v.ItemScores {
 		items = append(items, itemScoreDoc{it.ItemIndex, it.Points, it.Max, it.Comment, string(it.Source),
-			it.QuestionID, append([]string(nil), it.SkillCodes...)})
+			it.QuestionID, append([]string(nil), it.SkillCodes...), it.Reviewed, string(it.CacheSource), it.CacheTeacher})
 	}
 	return submissionDoc{
 		v.ID, v.TenantID, v.OwnerID, v.AssessmentID, v.ClassID, v.StudentID, v.StudentName,
@@ -349,7 +354,8 @@ func fromItemScoreDocs(docs []itemScoreDoc) []correction.ItemScore {
 			codes = append([]string(nil), d.SkillCodes...)
 		}
 		out = append(out, correction.ItemScore{ItemIndex: d.ItemIndex, Points: d.Points, Max: d.Max, Comment: d.Comment,
-			Source: correction.ScoreSource(d.Source), QuestionID: d.QuestionID, SkillCodes: codes})
+			Source: correction.ScoreSource(d.Source), QuestionID: d.QuestionID, SkillCodes: codes,
+			Reviewed: d.Reviewed, CacheSource: correction.ScoreSource(d.CacheSource), CacheTeacher: d.CacheTeacher})
 	}
 	return out
 }

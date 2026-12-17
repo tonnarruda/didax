@@ -39,6 +39,10 @@ type aiCallLogDoc struct {
 	InputTokens  int64              `bson:"input_tokens"`
 	OutputTokens int64              `bson:"output_tokens"`
 	CostMicroUSD int64              `bson:"cost_micro_usd"`
+	// Cache de prompt da chamada (P3, RF-06): InputTokens já soma os dois;
+	// aqui ficam separados para medir o acerto do cache por chamada.
+	CacheReadTokens  int64 `bson:"cache_read_tokens,omitempty"`
+	CacheWriteTokens int64 `bson:"cache_write_tokens,omitempty"`
 }
 
 type aiUsageDoc struct {
@@ -78,7 +82,7 @@ func (r *Repo) RecordAICall(ctx context.Context, call ports.AICall) error {
 		ID: primitive.NewObjectID(), At: call.At.UTC(), TenantID: call.TenantID, UserID: call.UserID,
 		Feature: string(call.Feature), Model: call.Model, OK: call.OK, Partial: call.Partial, Priced: call.Priced,
 		InputTokens: call.Tokens.Input + call.Tokens.CacheRead + call.Tokens.CacheWrite, OutputTokens: call.Tokens.Output,
-		CostMicroUSD: call.CostMicroUSD,
+		CostMicroUSD: call.CostMicroUSD, CacheReadTokens: call.Tokens.CacheRead, CacheWriteTokens: call.Tokens.CacheWrite,
 	}); err != nil {
 		return err
 	}

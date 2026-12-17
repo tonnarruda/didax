@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { batchSummary, isWorking, optionLabel, reasonText, reviewOrder } from './scanSheets.js'
+import { batchSummary, gradeOptions, isWorking, optionLabel, pointsLabel, reasonText, reviewOrder } from './scanSheets.js'
 
 test('optionLabel: letras, V/F e em branco', () => {
   assert.equal(optionLabel('mcq', 0), 'A')
@@ -37,4 +37,12 @@ test('reviewOrder põe as pendentes primeiro', () => {
     { item_index: 0, resolved: true }, { item_index: 3, resolved: false }, { item_index: 1, resolved: false },
   ]).map((a) => a.item_index)
   assert.deepEqual(got, [1, 3, 0])
+})
+
+test('linha de nota: rótulo e escala de meio em meio ponto', () => {
+  assert.equal(pointsLabel(3.5), '3,5')
+  assert.equal(pointsLabel(2), '2')
+  assert.equal(pointsLabel(null), '—')
+  assert.deepEqual(gradeOptions(2.5), [0, 0.5, 1, 1.5, 2, 2.5])
+  assert.equal(gradeOptions(10).length, 21)
 })

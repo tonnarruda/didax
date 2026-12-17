@@ -490,13 +490,13 @@ func TestTeacherSeesOwnBalanceAndCosts(t *testing.T) {
 		t.Fatalf("saldo da professora = %v", got)
 	}
 	if costs["plano_gerar"] != 6.0 || costs["chat"] != 1.0 || costs["prova"] != 4.0 || costs["correcao_scan"] != 3.0 || costs["correcao_aberta"] != 2.0 || costs["recuperacao"] != 4.0 || costs["quiz"] != 2.0 || costs["quiz_editar"] != 2.0 ||
-		costs["letramento_proposta"] != 3.0 || costs["letramento_transcricao"] != 1.0 || costs["letramento_correcao"] != 8.0 || costs["letramento_enem"] != 4.0 || len(costs) != 19 {
+		costs["letramento_proposta"] != 3.0 || costs["letramento_transcricao"] != 1.0 || costs["letramento_correcao"] != 8.0 || costs["letramento_enem"] != 4.0 || costs["correcao_aberta_lote"] != 1.0 || costs["correcao_transcricao"] != 1.0 || len(costs) != 21 {
 		t.Fatalf("custos = %v", costs)
 	}
 	// O peso dessas ações vale a cada N: questões por lote. Correções, desde a
 	// v9, por folha e por entrega (sem bloco).
 	units, _ := got["credits_per_units"].(map[string]any)
-	if units["prova"] != 10.0 || units["questoes"] != 10.0 || units["recuperacao"] != 10.0 || len(units) != 3 {
+	if units["prova"] != 10.0 || units["questoes"] != 10.0 || units["recuperacao"] != 10.0 || units["correcao_aberta_lote"] != 10.0 || units["correcao_transcricao"] != 10.0 || len(units) != 5 {
 		t.Fatalf("unidades = %v", units)
 	}
 	if _, ok := got["by_teacher"]; ok {

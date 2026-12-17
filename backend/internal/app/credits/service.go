@@ -463,6 +463,22 @@ func (s *Service) syncPeriod(ctx context.Context, tenantID string, monthly int) 
 	return s.store.SyncCreditPeriod(ctx, tenantID, credits.Period(now), monthly, now)
 }
 
+// RefundByKey devolve amount créditos de uma cobrança já gravada, pela chave
+// dela. Serve a quem devolve fora da requisição que cobrou: a correção em
+// segundo plano devolve o que a fila de lote não completou (P3, RN-P3-30).
+// Idempotente pela tag, como Refund.
+func (s *Service) RefundByKey(ctx context.Context, tenantID, key string, amount int, tag string) error {
+	entry, err := s.store.FindCreditEntry(ctx, tenantID, key)
+	if err != nil {
+		return err
+	}
+	if entry.Kind == credits.KindOverage {
+		// Modo sombra: nada foi descontado, nada a devolver.
+		return nil
+	}
+	return s.Refund(ctx, s.reservationFrom(*entry), min(amount, entry.Credits), tag)
+}
+
 func (s *Service) reservationFrom(e credits.Entry) Reservation {
 	return Reservation{
 		Key: e.ID, TenantID: e.TenantID, UserID: e.UserID, Period: e.Period, Feature: e.Feature,
