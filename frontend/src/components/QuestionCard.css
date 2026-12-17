@@ -1,223 +1,192 @@
+/*
+ * Questão (QuestionCard). Número na margem esquerda, tipo/dificuldade/pontos
+ * numa linha de metadados, enunciado e alternativas com a correta marcada.
+ * Só tokens: os tons de situação vêm de --status-* (tokens.css).
+ */
+
 .qcard-list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .qcard {
   display: flex;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+@media (min-width: 640px) {
+  .qcard {
+    gap: 16px;
+    padding: 20px;
+  }
+}
+
+.qcard__num {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-sm);
+  background: var(--didax-active-bg);
+  color: var(--didax-primary);
+  font-size: 14px;
+  font-weight: var(--w-bold);
+  line-height: 20px;
+}
+
+.qcard__main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
   flex-direction: column;
-  gap: 14px;
-  padding: 18px 20px;
-  border: 1px solid var(--border-input, #e2e8f0);
-  border-radius: 16px;
-  background: var(--surface, #fff);
-  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+  gap: 12px;
 }
 
 .qcard__head {
   display: flex;
+  min-height: 32px;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
 
 .qcard__meta {
   display: flex;
-  align-items: center;
-  gap: 10px;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
 }
 
+.qcard__type {
+  font-weight: var(--w-semibold);
+  color: var(--text);
+}
+
+/* Dificuldade: ponto colorido + texto, sem pílula (a cor sozinha não é
+   informação: o texto diz o nível). */
 .qcard__diff {
   display: inline-flex;
   align-items: center;
-  min-height: 26px;
-  padding: 0 10px;
-  border-radius: 8px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  background: #fef3c7;
-  color: #92400e;
+  gap: 4px;
 }
 
-.qcard__diff--easy {
-  background: #dcfce7;
-  color: #166534;
+.qcard__diff::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-pill);
+  background: var(--status-warn-fg);
 }
 
-.qcard__diff--hard {
-  background: #fee2e2;
-  color: #991b1b;
+.qcard__diff--easy::before {
+  background: var(--status-ok-fg);
 }
 
-.qcard__index {
-  font-size: 0.82rem;
-  color: var(--text-muted, #64748b);
-}
-
-.qcard__details {
-  font-size: 0.82rem;
-  color: var(--text-muted, #64748b);
-}
-
-.qcard__details::before {
-  content: '•';
-  margin-right: 8px;
-  color: var(--text-placeholder, #94a3b8);
-}
-
-/* No celular os dados (disciplina, série, tipo) ganham linha própria: ao lado
-   do número e dos ícones eles quebravam palavra a palavra. */
-@media (max-width: 639px) {
-  .qcard__head {
-    align-items: flex-start;
-  }
-  .qcard__details {
-    flex-basis: 100%;
-  }
-  .qcard__details::before {
-    content: none;
-  }
+.qcard__diff--hard::before {
+  background: var(--status-danger-fg);
 }
 
 .qcard__points {
-  display: inline-flex;
-  align-items: center;
-  min-height: 26px;
-  padding: 0 10px;
-  border-radius: 8px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  background: #f1f5f9;
-  color: #334155;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
 }
 
 .qcard__actions {
   display: flex;
+  flex: 0 0 auto;
   gap: 4px;
+  margin: -6px -6px -6px 0;
+}
+
+.qcard__icon-btn {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.qcard__icon-btn:hover {
+  background: var(--surface-tuco);
+  color: var(--didax-primary);
+}
+
+.qcard__icon-btn:focus-visible,
+.qcard__toggle:focus-visible {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 2px;
+}
+
+.qcard__icon-btn svg {
+  width: 18px;
+  height: 18px;
 }
 
 .qcard__prompt {
   margin: 0;
-  font-size: 1rem;
-  line-height: 1.55;
-  color: var(--text, #0f172a);
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--text-strong);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-.qcard__choices {
-  list-style: none;
+.qcard__prompt--clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
+.qcard__details {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+/* Banco: o enunciado é o botão que abre as alternativas. */
+.qcard__toggle {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.qcard__choice {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 2px 0;
-  color: var(--text, #0f172a);
-}
-
-.qcard__radio {
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  margin-top: 2px;
-  border: 1.5px solid #94a3b8;
-  border-radius: 999px;
-  background: #fff;
-}
-
-.qcard__choice.is-correct .qcard__radio {
-  border-color: #16a34a;
-  box-shadow: inset 0 0 0 4px #16a34a;
-}
-
-.qcard__choice.is-student-correct .qcard__radio {
-  border-color: #16a34a;
-  box-shadow: inset 0 0 0 4px #16a34a;
-}
-
-.qcard__choice.is-student-wrong .qcard__radio {
-  border-color: #dc2626;
-  box-shadow: inset 0 0 0 4px #dc2626;
-}
-
-.qcard__choice.is-student-wrong .qcard__choice-text {
-  color: #b91c1c;
-}
-
-.qcard__student-tag {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  min-height: 22px;
-  padding: 0 8px;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  text-transform: lowercase;
-  background: #e0f2fe;
-  color: #075985;
-  white-space: nowrap;
-}
-
-.qcard__choice.is-student-wrong .qcard__student-tag {
-  background: #fee2e2;
-  color: #991b1b;
-}
-
-.qcard__choice.is-student-correct .qcard__student-tag {
-  background: #dcfce7;
-  color: #166534;
-}
-
-.qcard__choice-label {
-  font-weight: 600;
-  min-width: 1.4rem;
-}
-
-.qcard__choice-text {
-  flex: 1;
-  line-height: 1.45;
-}
-
-.qcard__check {
-  color: #16a34a;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.qcard__gabarito {
-  border: 1px solid var(--border-input, #e2e8f0);
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-.qcard__gabarito-toggle {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 14px;
   border: 0;
+  border-radius: var(--r-sm);
   background: transparent;
   font: inherit;
-  font-weight: 600;
-  color: var(--text, #0f172a);
+  text-align: left;
   cursor: pointer;
 }
 
 .qcard__chevron {
-  width: 18px;
-  height: 18px;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  color: var(--text-muted);
   transition: transform 0.15s ease;
 }
 
@@ -225,29 +194,162 @@
   transform: rotate(180deg);
 }
 
-.qcard__gabarito-body {
-  padding: 0 14px 14px;
-  color: var(--text-muted, #475569);
-  line-height: 1.5;
-  white-space: pre-wrap;
+.qcard__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.qcard__skills {
+/* ---- alternativas ---- */
+.qcard__choices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qcard__choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 12px 8px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--text);
+}
+
+.qcard__letter {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.qcard__choice-text {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.qcard__choice.is-correct {
+  border-color: var(--status-ok-bg);
+  background: var(--status-ok-bg);
+}
+
+.qcard__choice.is-correct .qcard__letter {
+  border-color: var(--status-ok-fg);
+  background: var(--status-ok-fg);
+  color: var(--surface);
+}
+
+.qcard__key {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  line-height: 24px;
+  color: var(--status-ok-fg);
+}
+
+/* Correção: a resposta do aluno, certa ou errada. */
+.qcard__choice.is-student-wrong {
+  border-color: var(--status-danger-fg);
+  background: var(--status-danger-bg);
+}
+
+.qcard__choice.is-student-wrong .qcard__letter {
+  border-color: var(--status-danger-fg);
+  background: var(--status-danger-fg);
+  color: var(--surface);
+}
+
+.qcard__choice.is-student-correct {
+  border-color: var(--status-ok-fg);
+}
+
+.qcard__student-tag {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  background: var(--status-info-bg);
+  color: var(--status-info-fg);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  white-space: nowrap;
+}
+
+.qcard__choice.is-student-wrong .qcard__student-tag {
+  background: var(--surface);
+  color: var(--status-danger-fg);
+}
+
+/* ---- discursiva: resposta esperada ---- */
+.qcard__expected {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-left: 4px solid var(--status-ok-fg);
+  border-radius: var(--r-sm);
+  background: var(--surface-page);
+}
+
+.qcard__expected-label {
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  line-height: 16px;
+  color: var(--status-ok-fg);
+}
+
+.qcard__expected-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---- habilidades ---- */
+.qcard__skills,
+.qcard__suggestions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
 .qcard__skill {
   display: inline-flex;
   align-items: center;
-  min-height: 26px;
-  padding: 0 10px;
-  border-radius: 8px;
-  background: #e0f2fe;
-  color: #075985;
-  font-size: 0.82rem;
-  font-weight: 600;
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  background: var(--status-info-bg);
+  color: var(--status-info-fg);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  line-height: 16px;
+}
+
+.qcard__skill--missing {
+  background: var(--status-warn-bg);
+  color: var(--status-warn-fg);
 }
 
 /* Chip com código BNCC e tooltip com a descrição oficial (SkillChip). Aparece
@@ -258,7 +360,7 @@
 }
 
 .skill-chip:focus-visible {
-  outline: 2px solid #0284c7;
+  outline: 2px solid var(--didax-primary);
   outline-offset: 2px;
 }
 
@@ -269,14 +371,14 @@
   z-index: 30;
   width: max-content;
   max-width: min(360px, 80vw);
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: #0f172a;
-  color: #fff;
-  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.25);
-  font-size: 0.8rem;
-  font-weight: 400;
-  line-height: 1.45;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--didax-navy);
+  color: var(--surface);
+  box-shadow: var(--shadow-hover);
+  font-size: 12px;
+  font-weight: var(--w-regular);
+  line-height: 16px;
   text-align: left;
   white-space: normal;
   pointer-events: none;
@@ -287,8 +389,8 @@
 
 .skill-chip__tip strong {
   display: block;
-  margin-bottom: 2px;
-  font-weight: 700;
+  margin-bottom: 4px;
+  font-weight: var(--w-bold);
 }
 
 .skill-chip:hover .skill-chip__tip,
@@ -297,23 +399,10 @@
   display: block;
 }
 
-.qcard__skill--missing {
-  background: #fef3c7;
-  color: #92400e;
-}
-
-/* Sugestões da IA ainda não aceitas (F1-17): tracejado = ainda não conta. */
-.qcard__suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
 .qcard__suggestions-label {
-  color: var(--text-muted, #475569);
-  font-size: 0.82rem;
-  font-weight: 600;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
 }
 
 .qcard__suggestion {
@@ -322,62 +411,139 @@
   gap: 4px;
 }
 
+/* Sugestões da IA ainda não aceitas (F1-17): tracejado = ainda não conta. */
 .qcard__skill--suggested {
+  border: 1px dashed var(--status-info-fg);
   background: transparent;
-  border: 1px dashed #0284c7;
-  color: #075985;
 }
 
 .qcard__suggestion-btn {
-  min-height: 26px;
-  padding: 0 8px;
-  border: 1px solid #075985;
-  border-radius: 8px;
-  background: #075985;
-  color: #fff;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--didax-primary);
+  border-radius: var(--r-sm);
+  background: var(--didax-primary);
+  color: var(--surface);
   font: inherit;
-  font-size: 0.78rem;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: var(--w-semibold);
   cursor: pointer;
 }
 
 .qcard__suggestion-btn--ghost {
-  border-color: var(--border-input, #cbd5e1);
+  border-color: var(--border-input);
   background: transparent;
-  color: var(--text-muted, #475569);
+  color: var(--text-muted);
 }
 
+/* ---- prova do aluno (take) ---- */
 .qcard__input {
   position: absolute;
   opacity: 0;
   pointer-events: none;
 }
 
-.qcard__choice--option {
+.qcard__option {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--text);
   cursor: pointer;
-  padding: 10px 12px;
-  border: 1px solid var(--border-input, #e2e8f0);
-  border-radius: 12px;
-  width: 100%;
-  box-sizing: border-box;
 }
 
-.qcard__choice--option.is-selected {
-  border-color: var(--accent, #0f766e);
-  background: color-mix(in srgb, var(--accent, #0f766e) 8%, white);
+.qcard__option:has(input:focus-visible) {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 2px;
 }
 
-.qcard__choice--option.is-selected .qcard__radio {
-  border-color: var(--accent, #0f766e);
-  box-shadow: inset 0 0 0 4px var(--accent, #0f766e);
+.qcard__option.is-selected {
+  border-color: var(--didax-primary);
+  background: var(--didax-active-bg);
 }
 
-.qcard__answer-input {
-  width: 100%;
-  box-sizing: border-box;
+.qcard__option.is-selected .qcard__letter {
+  border-color: var(--didax-primary);
+  background: var(--didax-primary);
+  color: var(--surface);
 }
 
 .qcard--take .qcard__choices {
   gap: 8px;
 }
 
+.qcard__answer-input {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 16px;
+}
+
+/* Telas antigas que ainda usam o radio desenhado (editor de questão). */
+.qcard__radio {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--text-placeholder);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+}
+
+/* Edição no lugar (QuestionEditor): mesma moldura, conteúdo em coluna e as
+   peças do radio desenhado que ele ainda usa. */
+.qcard.qedit {
+  flex-direction: column;
+}
+
+.qcard__choice-label {
+  min-width: 24px;
+  font-weight: var(--w-semibold);
+}
+
+.qcard__check {
+  font-weight: var(--w-bold);
+  color: var(--status-ok-fg);
+}
+
+.qcard__index {
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+/* Revisão: alternativas curtas em duas colunas a partir de 640px, para a
+   prova caber em menos rolagem. */
+@media (min-width: 640px) {
+  .qcard__choices--grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.qcard__context {
+  color: var(--text-muted);
+}
+
+/* Banco (recolhível): menos respiro entre as linhas. */
+.qcard--collapsible .qcard__main {
+  gap: 4px;
+}
+
+.qcard--collapsible.is-open .qcard__body {
+  margin-top: 8px;
+}
+
+.qcard--collapsible .qcard__toggle {
+  align-items: center;
+}
+
+.qcard--collapsible .qcard__chevron {
+  margin-top: 0;
+}

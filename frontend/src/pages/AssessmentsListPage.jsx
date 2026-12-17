@@ -4,11 +4,12 @@ import { Link, useSearchParams } from 'react-router-dom'
 import * as assessments from '../api/assessments.js'
 import { useConfirm } from '../components/Confirm.jsx'
 import { GRADES, SUBJECTS } from '../components/GenerateExamForm.jsx'
-import { IconAssessment, IconPlus, IconSearch, IconSparkles } from '../components/icons/Icons.jsx'
+import { IconAssessment, IconPlus, IconPrinter, IconSearch, IconSparkles, IconTrash } from '../components/icons/Icons.jsx'
 import Pagination from '../components/Pagination.jsx'
+import PrintAssessmentFlow from '../components/PrintAssessmentFlow.jsx'
 import { Tag } from '../components/planEditor/PlanEditorParts.jsx'
 import { Tabs } from '../components/Tabs.jsx'
-import { Banner, FilterSelect, Menu, Spinner } from '../components/ui.jsx'
+import { Banner, FilterSelect, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useClassNames } from '../hooks/useClassNames.js'
 import { usePagination } from '../hooks/usePagination.js'
@@ -18,13 +19,16 @@ import { filterOptions } from '../lib/filterOptions.js'
 import { useSeenValues } from '../hooks/useSeenValues.js'
 import { assessmentStatus } from '../lib/planStatus.js'
 import { targetLabel } from '../lib/targeting.js'
+import { pointsLabel, questionCountLabel, totalPoints } from '../lib/questionLabels.js'
 import './PlanEditorPage.css'
 import './PlansListPage.css'
 import './AssessmentsListPage.css'
 
 /**
  * Lista de Avaliações, no mesmo padrão da lista de Planos de aula (cabeçalho,
- * faixa de filtros, abas de situação e cartões em grade). Os filtros vivem na
+ * faixa de filtros e abas de situação). As avaliações vêm em linhas, não em
+ * cartões: o professor compara situação, tamanho e data de várias provas de uma
+ * vez; no celular cada linha vira um cartão empilhado. Os filtros vivem na
  * URL: recarregar ou mandar o link devolve a mesma lista.
  */
 
@@ -49,6 +53,7 @@ export default function AssessmentsListPage() {
   const [params, setParams] = useSearchParams()
   const [feedback, setFeedback] = useState(null)
   const [busyId, setBusyId] = useState(null)
+  const [printing, setPrinting] = useState(null)
 
   const q = params.get('q') ?? ''
   const subject = params.get('subject') ?? ''
@@ -207,66 +212,95 @@ export default function AssessmentsListPage() {
 
       {!loading && !error && items.length > 0 && (
         <>
-          <ul className="pl-grid">
-            {pager.items.map((item) => {
-              const status = assessmentStatus(item)
-              const n = item.items?.length ?? 0
-              const codes = skillCodes(item)
-              const meta = [
-                KIND_LABEL[item.kind] || 'Prova',
-                item.subject,
-                item.grade,
-                classListLabel(item.class_ids),
-                // Atividade direcionada (F2-06): o aluno recebe sempre a lista vazia.
-                item.student_ids?.length ? `para ${targetLabel(item.student_ids)}` : '',
-              ].filter(Boolean)
-              return (
-                <li key={item.id} className={`plan-card${busyId === item.id ? ' plan-card--busy' : ''}`}>
-                  <div className="plan-card__top">
-                    <h2 className="plan-card__h">
-                      {/* O link cobre o cartão inteiro (::after), mas o leitor de tela lê só o título. */}
-                      <Link className="plan-card__link" to={href(`/avaliacoes/${item.id}`)}>
-                        <span className="plan-card__title">{item.title}</span>
-                      </Link>
-                    </h2>
-                    {!isStudent && <Tag tone={status.tone}>{status.label}</Tag>}
-                  </div>
-                  <p className="plan-card__meta">{meta.join(' · ')}</p>
-                  {codes.length > 0 && (
-                    <ul className="plan-card__codes" aria-label="Habilidades BNCC">
-                      {codes.slice(0, 4).map((c) => (
-                        <li key={c} className="plan-card__code">
-                          {c}
-                        </li>
-                      ))}
-                      {codes.length > 4 && <li className="plan-card__code">+{codes.length - 4}</li>}
-                    </ul>
-                  )}
-                  <div className="plan-card__foot">
-                    <p className="plan-card__date">
-                      {n} {n === 1 ? 'questão' : 'questões'}
-                      {item.updated_at ? ` · Atualizada ${relativeDate(item.updated_at)}` : ''}
-                    </p>
-                    <div className="plan-card__tools">
-                      {item.origin === 'ai' && (
-                        <span className="plan-card__ai" title="Gerada com IA" aria-label="Gerada com IA">
-                          <IconSparkles />
-                        </span>
-                      )}
-                      {!readOnly && (
-                        <Menu
-                          label={`Ações de ${item.title}`}
-                          items={[{ label: 'Excluir', danger: true, onSelect: () => remove(item) }]}
-                        />
+          <div className="al-list" role="region" aria-label="Avaliações">
+            <div className="al-list__head" aria-hidden="true">
+              <span>Avaliação</span>
+              <span>Questões</span>
+              {!isStudent && <span>Situação</span>}
+              <span>Atualizada</span>
+              <span />
+            </div>
+            <ul className="al-rows">
+              {pager.items.map((item) => {
+                const status = assessmentStatus(item)
+                const questionsOf = item.items ?? []
+                const n = questionsOf.length
+                const codes = skillCodes(item)
+                const meta = [
+                  KIND_LABEL[item.kind] || 'Prova',
+                  item.subject,
+                  item.grade,
+                  classListLabel(item.class_ids),
+                  // Atividade direcionada (F2-06): o aluno recebe sempre a lista vazia.
+                  item.student_ids?.length ? `para ${targetLabel(item.student_ids)}` : '',
+                ].filter(Boolean)
+                return (
+                  <li key={item.id} className={`al-row${isStudent ? ' al-row--student' : ''}${busyId === item.id ? ' is-busy' : ''}`}>
+                    <div className="al-row__main">
+                      <h2 className="al-row__title">
+                        {/* O link cobre a linha inteira (::after); o leitor de tela lê só o título. */}
+                        <Link className="al-row__link" to={href(`/avaliacoes/${item.id}`)}>{item.title}</Link>
+                        {item.origin === 'ai' && (
+                          <span className="al-row__ai" title="Gerada com IA" aria-label="Gerada com IA"><IconSparkles /></span>
+                        )}
+                      </h2>
+                      <p className="al-row__meta">{meta.join(' · ')}</p>
+                      {codes.length > 0 && !isStudent && (
+                        <p className="al-row__skills">
+                          <span className="sr-only">Habilidades BNCC: </span>
+                          {codes.slice(0, 3).join(', ')}{codes.length > 3 ? ` e mais ${codes.length - 3}` : ''}
+                        </p>
                       )}
                     </div>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
+                    <p className="al-row__count">
+                      <strong>{questionCountLabel(n)}</strong>
+                      {n > 0 && <span>{pointsLabel(totalPoints(questionsOf))}{item.shuffle_items ? ' · embaralhada' : ''}</span>}
+                    </p>
+                    {!isStudent && (
+                      <div className="al-row__status"><Tag tone={status.tone}>{status.label}</Tag></div>
+                    )}
+                    <p className="al-row__date">{item.updated_at ? relativeDate(item.updated_at) : '—'}</p>
+                    <div className="al-row__tools">
+                      {!isStudent && n > 0 && (
+                        <button
+                          type="button"
+                          className="al-row__icon"
+                          aria-label={`Imprimir ${item.title}`}
+                          title="Imprimir"
+                          onClick={() => setPrinting(item)}
+                        >
+                          <IconPrinter />
+                        </button>
+                      )}
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          className="al-row__icon al-row__icon--danger"
+                          aria-label={`Excluir ${item.title}`}
+                          title="Excluir"
+                          disabled={busyId === item.id}
+                          onClick={() => remove(item)}
+                        >
+                          <IconTrash />
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
           <Pagination pager={pager} noun={['avaliação', 'avaliações']} label="Paginação das avaliações" />
         </>
+      )}
+
+      {printing && (
+        <PrintAssessmentFlow
+          assessment={printing}
+          canEdit={!readOnly}
+          onClose={() => setPrinting(null)}
+          onChanged={reload}
+        />
       )}
     </div>
   )

@@ -16,6 +16,7 @@ import { acceptAllSuggestions, acceptSuggestion, dismissSuggestion, pendingSugge
 import { missingSkillsNotice } from '../lib/skillCoverage.js'
 import { sheetSupport } from '../lib/answerSheet.js'
 import { IconChevronDown, IconDownload, IconPlus, IconQuestionBank, IconSparkles } from '../components/icons/Icons.jsx'
+import { compositionLabel, pointsLabel, questionCountLabel } from '../lib/questionLabels.js'
 import ExportExamModal from '../components/ExportExamModal.jsx'
 import AnswerSheetsModal from '../components/AnswerSheetsModal.jsx'
 import { Banner, Menu, Spinner } from '../components/ui.jsx'
@@ -33,7 +34,7 @@ import './AssessmentEditorPage.css'
 import { useCreditCheck } from '../hooks/useAICredits.jsx'
 
 // counts_override: null segue o padrão do tipo; true/false é a escolha do professor.
-const blank = { title: '', subject: '', grade: '', class_ids: [], student_ids: [], status: 'draft', items: [], rubric: '', kind: 'prova', counts_override: null, period_id: '' }
+const blank = { title: '', subject: '', grade: '', class_ids: [], student_ids: [], status: 'draft', items: [], rubric: '', kind: 'prova', counts_override: null, period_id: '', shuffle_items: false }
 
 /** Resposta da API → estado do formulário. */
 function fromApi(value) {
@@ -41,6 +42,7 @@ function fromApi(value) {
     ...value,
     student_ids: value.student_ids ?? [],
     kind: value.kind || 'prova',
+    shuffle_items: Boolean(value.shuffle_items),
     counts_override: value.counts_for_grade_default === false ? Boolean(value.counts_for_grade) : null,
   }
 }
@@ -72,6 +74,10 @@ export default function AssessmentEditorPage() {
   const [exportOpen, setExportOpen] = useState(false)
   const [sheetsOpen, setSheetsOpen] = useState(false)
   const [pickingFromBank, setPickingFromBank] = useState(false)
+  // Ordem das questões já gravada: mudar no modal de impressão salva na hora,
+  // sem salvar o resto do formulário (que pode ter edição pendente).
+  const [savedShuffle, setSavedShuffle] = useState(null)
+  const [shuffleBusy, setShuffleBusy] = useState(false)
   const { data, error, loading, reload } = useAsync(
     (signal) => isNew ? Promise.resolve(null) : assessments.get(id, signal),
     { deps: [id], immediate: !isNew },
@@ -155,6 +161,7 @@ export default function AssessmentEditorPage() {
         title: form.title, subject: form.subject, grade: form.grade,
         class_ids: form.class_ids, student_ids: form.student_ids ?? [], rubric: form.rubric,
         kind: form.kind, counts_for_grade: form.counts_override,
+        shuffle_items: Boolean(form.shuffle_items),
         // Vazio na criação: o servidor usa o período de hoje.
         ...(form.period_id ? { period_id: form.period_id } : {}),
         items: form.items.map((item) => ({ ...item, points: Number(item.points) })),
@@ -163,7 +170,9 @@ export default function AssessmentEditorPage() {
         const created = await assessments.create(payload)
         navigate(href(`/avaliacoes/${created.id}`), { replace: true })
       } else {
-        setForm(fromApi(await assessments.update(id, payload)))
+        const updated = await assessments.update(id, payload)
+        setForm(fromApi(updated))
+        setSavedShuffle(Boolean(updated.shuffle_items))
         setFeedback({ tone: 'success', text: 'Avaliação salva.' })
       }
     } catch (err) {
@@ -240,6 +249,20 @@ export default function AssessmentEditorPage() {
       setModalFeedback({ tone: 'error', text: err.userMessage || err.message })
     } finally {
       setBusy(false)
+    }
+  }
+
+  const changeShuffle = async (value) => {
+    setShuffleBusy(true)
+    setModalFeedback(null)
+    try {
+      const updated = await assessments.update(id, { shuffle_items: value })
+      setSavedShuffle(Boolean(updated.shuffle_items))
+      setForm((current) => ({ ...current, shuffle_items: Boolean(updated.shuffle_items) }))
+    } catch (err) {
+      setModalFeedback({ tone: 'error', text: err.userMessage || err.message })
+    } finally {
+      setShuffleBusy(false)
     }
   }
 
@@ -334,8 +357,8 @@ export default function AssessmentEditorPage() {
             <span>
               {[
                 metaLine,
-                `${n} ${n === 1 ? 'questão' : 'questões'}`,
-                n > 0 ? `${totalPoints} ${totalPoints === 1 ? 'ponto' : 'pontos'}` : '',
+                questionCountLabel(n),
+                n > 0 ? pointsLabel(totalPoints) : '',
               ].filter(Boolean).join(' · ')}
             </span>
             {!isNew && <Tag tone={status.tone}>{status.label}</Tag>}
@@ -364,15 +387,19 @@ export default function AssessmentEditorPage() {
           )}
           {readOnly && !isNew && n > 0 && (
             <Button onClick={() => setExportOpen(true)}>
-              <IconDownload /> Baixar
+              <IconDownload /> Imprimir
             </Button>
           )}
           {!readOnly && !isNew && n > 0 && (
+            <Button variant="secondary" onClick={() => setExportOpen(true)}>
+              <IconDownload /> Imprimir
+            </Button>
+          )}
+          {!readOnly && !isNew && n > 0 && sheetSupport(form.items).ok && (
             <Menu
               label="Mais ações da avaliação"
               items={[
-                { label: 'Baixar a prova', onSelect: () => setExportOpen(true) },
-                { label: 'Folhas de resposta', hidden: !sheetSupport(form.items).ok, onSelect: () => setSheetsOpen(true) },
+                { label: 'Baixar só as folhas de resposta', onSelect: () => setSheetsOpen(true) },
               ]}
             />
           )}
@@ -468,6 +495,39 @@ export default function AssessmentEditorPage() {
               </div>
             </div>
           </SectionCard>
+
+          <SectionCard title="Aplicação">
+            <fieldset className="ae-order" disabled={readOnly}>
+              <legend className="pe-field__label">Ordem das questões</legend>
+              {[
+                { value: false, title: 'Mesma ordem para todos', desc: 'Todos recebem a prova na ordem desta tela.' },
+                { value: true, title: 'Embaralhar por aluno', desc: 'Mesmas questões, em ordem diferente para cada aluno.' },
+              ].map((opt) => (
+                <label key={String(opt.value)} className={`ae-order__opt${Boolean(form.shuffle_items) === opt.value ? ' is-on' : ''}`}>
+                  <input
+                    type="radio"
+                    name="assessment-order"
+                    checked={Boolean(form.shuffle_items) === opt.value}
+                    onChange={() => set({ shuffle_items: opt.value })}
+                  />
+                  <span className="ae-order__text">
+                    <span className="ae-order__title">{opt.title}</span>
+                    <span className="ae-order__desc">{opt.desc}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            <p className="pe-field__hint ae-order__hint">
+              {form.shuffle_items
+                ? 'Vale na prova digital e no caderno impresso de cada aluno, com folha de respostas própria. A correção acompanha a ordem de cada um. As alternativas não mudam de lugar.'
+                : 'O caderno impresso e a prova digital seguem a ordem desta tela.'}
+            </p>
+            {!isNew && Boolean(savedShuffle ?? data?.shuffle_items) !== Boolean(form.shuffle_items) && (
+              <p className="ae-note ae-note--warn" role="status">
+                Se você já imprimiu os cadernos, imprima de novo depois de salvar: os impressos antes deixam de ser lidos na correção.
+              </p>
+            )}
+          </SectionCard>
         </aside>
 
         <div className="pe-canvas ae-canvas">
@@ -497,9 +557,18 @@ export default function AssessmentEditorPage() {
               </p>
             )}
             {n > 0 && (
-              <p className="ae-note">
-                A nota do aluno é convertida para a escala de 0 a 10, proporcional aos pesos.
-              </p>
+              <div className="ae-summary" aria-label="Resumo da prova">
+                <p className="ae-summary__main">
+                  <strong>{questionCountLabel(n)}</strong>
+                  <span aria-hidden="true"> · </span>
+                  <strong>{pointsLabel(totalPoints)}</strong>
+                </p>
+                <p className="ae-summary__sub">
+                  {compositionLabel(form.items)}
+                  {form.shuffle_items ? ' · ordem embaralhada por aluno' : ''}
+                </p>
+                <p className="ae-summary__sub">A nota vai para a escala de 0 a 10, proporcional aos pontos de cada questão.</p>
+              </div>
             )}
             {pendingSuggestions > 0 && (
               <div className="ae-suggest">
@@ -532,6 +601,8 @@ export default function AssessmentEditorPage() {
                       onDone={() => setEditingIndex(null)}
                       onRemove={() => { removeItem(index); setEditingIndex(null) }}
                       locked={gradingLocked}
+                      subject={form.subject}
+                      grade={form.grade}
                     />
                   ) : (
                     <QuestionCard
@@ -622,6 +693,8 @@ export default function AssessmentEditorPage() {
             setExportOpen(false)
             setModalFeedback(null)
           }}
+          onShuffleChange={readOnly ? undefined : changeShuffle}
+          shuffleBusy={shuffleBusy}
           onDownloadDocx={runExportDocx}
           onDownloadPdf={runExportPdf}
           feedback={modalFeedback}

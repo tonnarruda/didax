@@ -18,14 +18,19 @@ import (
 // RN-U05 e U06): alinha pelas marcas, manda a página alinhada à IA, que
 // transcreve cada quadro, e lança o texto na correção do aluno. Quadro
 // ilegível manda a página para revisão; em branco vale 0 depois.
-func (s *Service) processDisc(ctx context.Context, p *scan.Page, im *omr.Image, qrCenter omr.Point, asm *assessment.Assessment, page int, retry func(error)) {
+//
+// Os quadros da página seguem a ordem do aluno da folha (prova embaralhada,
+// 17/12/2026); a ordem impressa precisa ser a de agora, senão a página é de
+// uma impressão anterior (SC-05).
+func (s *Service) processDisc(ctx context.Context, p *scan.Page, im *omr.Image, qrCenter omr.Point, asm *assessment.Assessment, sheet *answersheet.Sheet, page int, retry func(error)) {
 	now := s.clock.Now()
-	pages := answersheet.DiscursivePages(asm)
-	if page > len(pages) {
+	pages := answersheet.DiscursivePagesForStudent(asm, sheet.StudentID)
+	if page > len(pages) || !answersheet.SameDiscItems(sheet, asm) {
 		p.Fail(scan.ReasonLayoutChanged, now)
 		return
 	}
 	p.DiscPage = page
+	numbers := sheetNumbers(asm, sheet)
 	res, err := omr.Read(im, answersheet.DiscTemplate(), qrCenter)
 	if err != nil {
 		if errors.Is(err, omr.ErrNoMarkers) {
@@ -47,7 +52,7 @@ func (s *Service) processDisc(ctx context.Context, p *scan.Page, im *omr.Image, 
 	}
 	p.Sharpness = res.Sharpness
 	if res.Blurry {
-		p.Answers = writtenPlaceholders(pages[page-1])
+		p.Answers = numbered(writtenPlaceholders(pages[page-1]), numbers)
 		p.Status, p.Reason = scan.StatusNeedsReview, scan.ReasonBlurry
 		return
 	}
@@ -64,7 +69,7 @@ func (s *Service) processDisc(ctx context.Context, p *scan.Page, im *omr.Image, 
 	chargeKey := "transcricao:" + p.ID
 	if s.charger != nil {
 		if err := s.charger.ChargeTranscription(ctx, p.TenantID, p.OwnerID, chargeKey); err != nil {
-			p.Answers = writtenPlaceholders(pages[page-1])
+			p.Answers = numbered(writtenPlaceholders(pages[page-1]), numbers)
 			p.Status, p.Reason, p.LastError = scan.StatusNeedsReview, scan.ReasonNoCredits, err.Error()
 			return
 		}
@@ -82,7 +87,7 @@ func (s *Service) processDisc(ctx context.Context, p *scan.Page, im *omr.Image, 
 		retry(err)
 		return
 	}
-	p.Answers = writtenAnswers(pages[page-1], got)
+	p.Answers = numbered(writtenAnswers(pages[page-1], got), numbers)
 	p.Reason, p.LastError = "", ""
 	if p.Pending() > 0 {
 		p.Status, p.Reason = scan.StatusNeedsReview, scan.ReasonIllegible

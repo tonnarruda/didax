@@ -7,7 +7,7 @@ import ScanSheetsModal from '../components/ScanSheetsModal.jsx'
 import { PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Modal, Spinner } from '../components/ui.jsx'
 import { useRole } from '../hooks/useRole.jsx'
-import { batchSummary, gradeOptions, gradeStateLabel, isWorking, optionLabel, pointsLabel, reasonText, reviewOrder, stateLabel, statusLabel, statusTone } from '../lib/scanSheets.js'
+import { batchSummary, gradeOptions, gradeStateLabel, isWorking, optionLabel, pointsLabel, reasonText, reviewOrder, sheetQuestionLabel, stateLabel, statusLabel, statusTone } from '../lib/scanSheets.js'
 import '../components/ScanSheets.css'
 import './ModulePages.css'
 import './PlanEditorPage.css'
@@ -263,7 +263,7 @@ export function ReviewModal({ page, items, onClose, onSaved }) {
                 return (
                   <li key={a.item_index} className={`scan-review__row scan-review__row--written${pending ? ' is-pending' : ''}`}>
                     <div className="scan-review__label">
-                      <label htmlFor={fieldId}><strong>Questão {a.item_index + 1} · resposta escrita</strong></label>
+                      <label htmlFor={fieldId}><strong>{sheetQuestionLabel(a)} · resposta escrita</strong></label>
                       <span className="module-list__meta">{pending ? 'Letra difícil de ler: confira com a foto e digite a resposta' : 'Lida pela IA: confira com a foto'}</span>
                       {items[a.item_index]?.prompt && <span className="scan-review__prompt">{items[a.item_index].prompt}</span>}
                     </div>
@@ -284,13 +284,13 @@ export function ReviewModal({ page, items, onClose, onSaved }) {
                 return (
                   <li key={a.item_index} className={`scan-review__row scan-review__row--grade${pending ? ' is-pending' : ''}`}>
                     <div className="scan-review__label">
-                      <strong>Questão {a.item_index + 1} · nota do professor</strong>
+                      <strong>{sheetQuestionLabel(a)} · nota do professor</strong>
                       <span className="module-list__meta">
                         {pending ? gradeStateLabel[a.state] ?? a.state : `Lida: ${pointsLabel(a.points)}`} · máximo {pointsLabel(a.max)}
                       </span>
                       {items[a.item_index]?.prompt && <span className="scan-review__prompt">{items[a.item_index].prompt}</span>}
                     </div>
-                    <div className="scan-review__options scan-review__options--grade" role="radiogroup" aria-label={`Nota da questão ${a.item_index + 1}`}>
+                    <div className="scan-review__options scan-review__options--grade" role="radiogroup" aria-label={`Nota: ${sheetQuestionLabel(a)}`}>
                       {gradeOptions(a.max).map((v) => (
                         <button
                           key={v}
@@ -313,11 +313,11 @@ export function ReviewModal({ page, items, onClose, onSaved }) {
               return (
                 <li key={a.item_index} className={`scan-review__row${pending ? ' is-pending' : ''}`}>
                   <div className="scan-review__label">
-                    <strong>Questão {a.item_index + 1}</strong>
+                    <strong>{sheetQuestionLabel(a)}</strong>
                     <span className="module-list__meta">{pending ? stateLabel[a.state] : `Lida: ${optionLabel(a.type, a.choice)}`}</span>
                     {items[a.item_index]?.prompt && <span className="scan-review__prompt">{items[a.item_index].prompt}</span>}
                   </div>
-                  <div className="scan-review__options" role="radiogroup" aria-label={`Resposta da questão ${a.item_index + 1}`}>
+                  <div className="scan-review__options" role="radiogroup" aria-label={`Resposta: ${sheetQuestionLabel(a)}`}>
                     {Array.from({ length: options }, (_, i) => (
                       <button
                         key={i}

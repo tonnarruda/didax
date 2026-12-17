@@ -128,28 +128,6 @@
   align-self: flex-start;
 }
 
-/* Habilidades em chips, com o campo de código no fim da linha. */
-.qm-skills {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.qm-skills__input {
-  flex: 1 1 12rem;
-}
-
-.qm-skills__remove {
-  margin-left: 4px;
-  padding: 0 4px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
 .qm-problems {
   margin: 0;
   padding: 8px 12px 8px 32px;
@@ -158,4 +136,65 @@
   color: var(--pe-negative);
   font-size: 14px;
   line-height: 20px;
+}
+
+/* Atalhos de tipo, com a contagem de cada um. */
+.ql-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ql-type {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--w-medium);
+  cursor: pointer;
+}
+
+.ql-type:hover {
+  border-color: var(--didax-primary);
+}
+
+.ql-type:focus-visible {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 2px;
+}
+
+.ql-type.is-on {
+  border-color: var(--didax-primary);
+  background: var(--didax-active-bg);
+  color: var(--didax-primary);
+  font-weight: var(--w-semibold);
+}
+
+.ql-type__count {
+  min-width: 24px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  background: var(--surface-page);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  line-height: 20px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.ql-type.is-on .ql-type__count {
+  background: var(--surface);
+  color: var(--didax-primary);
+}
+
+/* Lista recolhida: cartões mais baixos e mais próximos. */
+.ql .ql-list {
+  gap: 8px;
 }

@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 
 import { useSkillDescriptions } from '../hooks/useSkillDescriptions.js'
 import {
-  addChoice, addSkill, cleanItem, editChoice, itemProblems, markAnswer, removeChoice, removeSkill, setType, tfValue,
+  addChoice, cleanItem, editChoice, itemProblems, markAnswer, removeChoice, setType, tfValue,
 } from '../lib/questionEdit.js'
+import BnccPicker from './BnccPicker.jsx'
 import { IconPlus, IconTrash } from './icons/Icons.jsx'
-import SkillChip from './SkillChip.jsx'
 import './QuestionCard.css'
 import './QuestionEditor.css'
 
@@ -21,9 +21,8 @@ const TYPES = [
  * campos no lugar do texto. A alternativa correta é marcada no círculo, como
  * aparece na leitura.
  */
-export default function QuestionEditor({ item, index, onChange, onDone, onRemove, locked = false }) {
+export default function QuestionEditor({ item, index, onChange, onDone, onRemove, locked = false, subject = '', grade = '' }) {
   const [tried, setTried] = useState(false)
-  const [skillDraft, setSkillDraft] = useState('')
   const descriptions = useSkillDescriptions(item.skill_codes ?? [])
   const promptRef = useRef(null)
   // Como a questão estava ao abrir: voltar ao tipo original devolve as
@@ -43,15 +42,8 @@ export default function QuestionEditor({ item, index, onChange, onDone, onRemove
       setTried(true)
       return
     }
-    onChange(cleanItem(skillDraft.trim() ? addSkill(item, skillDraft) : item))
-    setSkillDraft('')
+    onChange(cleanItem(item))
     onDone()
-  }
-
-  const commitSkill = () => {
-    if (!skillDraft.trim()) return
-    set(addSkill(item, skillDraft))
-    setSkillDraft('')
   }
 
   return (
@@ -93,13 +85,13 @@ export default function QuestionEditor({ item, index, onChange, onDone, onRemove
             <option value="hard">Difícil</option>
           </select>
           <label className="qedit__points">
-            Peso
+            Pontos
             <input
               className="qedit__input qedit__input--points"
               type="number"
               min="0.1"
               step="0.1"
-              aria-label={`Peso da questão ${n}`}
+              aria-label={`Pontos da questão ${n}`}
               value={item.points}
               disabled={locked}
               onChange={(e) => set({ ...item, points: e.target.value })}
@@ -234,27 +226,14 @@ export default function QuestionEditor({ item, index, onChange, onDone, onRemove
 
       <div className="qedit__field">
         <span className="qedit__label" id={`qedit-bncc-${index}`}>BNCC</span>
-        <div className="qedit__skills">
-          {(item.skill_codes ?? []).map((code) => (
-            <SkillChip key={code} code={code} description={descriptions[code]} className="qedit__skill">
-              <button type="button" aria-label={`Remover ${code}`} onClick={() => set(removeSkill(item, code))}>×</button>
-            </SkillChip>
-          ))}
-          <input
-            className="qedit__input qedit__skill-input"
-            aria-labelledby={`qedit-bncc-${index}`}
-            placeholder="Adicionar código (ex.: EI03EF01)"
-            value={skillDraft}
-            onChange={(e) => setSkillDraft(e.target.value)}
-            onBlur={commitSkill}
-            onKeyDown={(e) => {
-              if ((e.key === 'Enter' && !e.metaKey && !e.ctrlKey) || e.key === ',') {
-                e.preventDefault()
-                commitSkill()
-              }
-            }}
-          />
-        </div>
+        <BnccPicker
+          codes={item.skill_codes ?? []}
+          descriptions={descriptions}
+          subject={subject}
+          grade={grade}
+          labelledBy={`qedit-bncc-${index}`}
+          onChange={(skill_codes) => set({ ...item, skill_codes })}
+        />
       </div>
 
       {tried && problems.length > 0 && (

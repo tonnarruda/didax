@@ -200,36 +200,6 @@
   outline: 2px solid var(--didax-primary, #5b3cc4);
 }
 
-/* BNCC: etiquetas removíveis + campo para acrescentar. */
-.qedit__skills {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.qedit__skill {
-  gap: 4px;
-  padding-right: 4px;
-}
-.qedit__skill button {
-  width: 20px;
-  height: 20px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: inherit;
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
-}
-.qedit__skill button:hover {
-  background: rgb(7 89 133 / 12%);
-}
-.qedit__skill-input {
-  flex: 1 1 220px;
-  min-width: 160px;
-}
-
 .qedit__problems {
   margin: 0;
   padding: 10px 14px 10px 30px;

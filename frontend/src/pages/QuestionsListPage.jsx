@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import SkillChip from '../components/SkillChip.jsx'
+import BnccPicker from '../components/BnccPicker.jsx'
 import { useSkillDescriptions } from '../hooks/useSkillDescriptions.js'
 import { useSearchParams } from 'react-router-dom'
 
 import * as questions from '../api/questions.js'
 import {
-  acceptSuggestion, addChoice, addSkill, cleanItem, dismissSuggestion, editChoice, itemProblems, markAnswer,
-  removeChoice, removeSkill, setType, tfValue,
+  acceptSuggestion, addChoice, cleanItem, dismissSuggestion, editChoice, itemProblems, markAnswer,
+  removeChoice, setType, tfValue,
 } from '../lib/questionEdit.js'
 import { authorLabel, isMine } from '../lib/questionOwner.js'
 import { listClasses } from '../api/classes.js'
@@ -35,10 +35,11 @@ import { bnccNotice } from '../lib/bnccNotice.js'
 
 /**
  * Banco de Questões no padrão das listas de Planos e Avaliações (cabeçalho,
- * faixa de filtros, abas e estados `pl-`). As questões seguem em lista de
- * cartões completos (QuestionCard), não em grade: no banco o professor lê o
- * enunciado e as alternativas para decidir se reaproveita. Os filtros vivem
- * na URL.
+ * faixa de filtros, abas e estados `pl-`). Cada questão vem recolhida (tipo,
+ * dificuldade, enunciado em duas linhas, disciplina e autor) e abre as
+ * alternativas e o gabarito no próprio lugar: o professor varre muitas
+ * questões e só abre as que interessam. O tipo é filtrado por atalhos com a
+ * contagem de cada tipo. Os filtros vivem na URL.
  */
 
 // Questão nova começa como múltipla escolha, o tipo mais usado nas provas.
@@ -47,7 +48,7 @@ const blankQuestion = {
   subject: '', grade: '', skill_codes: [], tags: [],
 }
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-const typeLabel = { mcq: 'Múltipla escolha', open: 'Aberta', true_false: 'Verdadeiro ou falso' }
+const typeLabel = { mcq: 'Múltipla escolha', true_false: 'Verdadeiro ou falso', open: 'Discursiva' }
 const difficultyLabel = { easy: 'Fácil', medium: 'Médio', hard: 'Difícil' }
 const toOptions = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }))
 
@@ -173,7 +174,11 @@ export default function QuestionsListPage() {
   const seenGrades = useSeenValues(all, 'grade')
   // Tipo e dificuldade filtram no navegador: a API do banco só filtra por
   // texto, disciplina e série, e a lista já vem inteira (paginação local).
-  const items = all.filter((item) => (!type || item.type === type) && (!difficulty || item.difficulty === difficulty))
+  const byDifficulty = all.filter((item) => !difficulty || item.difficulty === difficulty)
+  const items = byDifficulty.filter((item) => !type || item.type === type)
+  // Atalhos de tipo com a contagem do que os outros filtros deixam: o
+  // professor vê a composição do banco e filtra com um toque.
+  const typeCounts = Object.fromEntries(Object.keys(typeLabel).map((t) => [t, byDifficulty.filter((i) => i.type === t).length]))
   const filtering = Boolean(q || subject || grade || type || difficulty)
   const pager = usePagination(items, [q, subject, grade, missingSkills, type, difficulty].join('|'))
   const openNew = () => setEditing({ ...blankQuestion })
@@ -226,7 +231,6 @@ export default function QuestionsListPage() {
         <div className="pl-filters">
           <FilterSelect label="Disciplina" value={subject} options={filterOptions(SUBJECTS, seenSubjects)} onChange={setParam('subject')} />
           <FilterSelect label="Série" value={grade} options={filterOptions(GRADES, seenGrades)} onChange={setParam('grade')} />
-          <FilterSelect label="Tipo" value={type} options={toOptions(typeLabel)} onChange={setParam('type')} />
           <FilterSelect label="Dificuldade" value={difficulty} options={toOptions(difficultyLabel)} onChange={setParam('difficulty')} />
         </div>
       </div>
@@ -254,6 +258,24 @@ export default function QuestionsListPage() {
           {error.userMessage || 'Não foi possível carregar o banco de questões.'}{' '}
           <button type="button" className="banner__inline" onClick={reload}>Tentar de novo</button>
         </Banner>
+      )}
+
+      {!loading && !error && all.length > 0 && (
+        <div className="ql-types" role="radiogroup" aria-label="Tipo de questão">
+          {[['', 'Todos os tipos', byDifficulty.length], ...Object.entries(typeLabel).map(([t, label]) => [t, label, typeCounts[t]])].map(([t, label, count]) => (
+            <button
+              key={t || 'todos'}
+              type="button"
+              role="radio"
+              aria-checked={type === t}
+              className={`ql-type${type === t ? ' is-on' : ''}`}
+              onClick={() => setParam('type')(t)}
+            >
+              {label}
+              <span className="ql-type__count">{count}</span>
+            </button>
+          ))}
+        </div>
       )}
 
       {!loading && !error && items.length === 0 && (
@@ -287,8 +309,8 @@ export default function QuestionsListPage() {
 
       {!loading && !error && items.length > 0 && (
         <>
-          <div className="qcard-list">
-            {pager.items.map((item, index) => {
+          <div className="qcard-list ql-list">
+            {pager.items.map((item) => {
               // Banco por disciplina: a questão de um colega aparece com o
               // autor e sem editar, excluir ou revisar sugestões.
               const mine = isMine(item)
@@ -296,8 +318,8 @@ export default function QuestionsListPage() {
                 <QuestionCard
                   key={item.id}
                   question={item}
-                  index={pager.offset + index}
-                  details={[item.subject, item.grade, typeLabel[item.type], authorLabel(item)]}
+                  collapsible
+                  details={[item.subject, item.grade, authorLabel(item)]}
                   flagMissingSkills={mine}
                   onAcceptSuggestion={mine ? (code) => reviewSuggestion(item, acceptSuggestion(item, code)) : undefined}
                   onDismissSuggestion={mine ? (code) => reviewSuggestion(item, dismissSuggestion(item, code)) : undefined}
@@ -364,7 +386,6 @@ export default function QuestionsListPage() {
  */
 function QuestionModal({ question, classes, classesLoading, onChange, onClose, onSubmit, busy, error, onDismissError }) {
   const [tried, setTried] = useState(false)
-  const [skillDraft, setSkillDraft] = useState('')
   const descriptions = useSkillDescriptions(question.skill_codes ?? [])
   const set = (next) => onChange(next)
   // Disciplina e série das turmas do professor, como no gerador (examScope):
@@ -409,19 +430,13 @@ function QuestionModal({ question, classes, classesLoading, onChange, onClose, o
     ...(question.subject.trim() ? [] : ['Informe a disciplina.']),
     ...(question.grade.trim() ? [] : ['Informe a série.']),
   ]
-  const commitSkill = () => {
-    if (!skillDraft.trim()) return
-    set(addSkill(question, skillDraft))
-    setSkillDraft('')
-  }
   const submit = (e) => {
     e.preventDefault()
     if (problems.length) {
       setTried(true)
       return
     }
-    const withDraft = skillDraft.trim() ? addSkill(question, skillDraft) : question
-    onSubmit(cleanItem(withDraft))
+    onSubmit(cleanItem(question))
   }
   const segmented = (label, options, value, onPick) => (
     <div className="qm-seg" role="radiogroup" aria-label={label}>
@@ -548,30 +563,17 @@ function QuestionModal({ question, classes, classesLoading, onChange, onClose, o
         </Field>
 
         <div className="pe-field qm-wide">
-          <label className="pe-field__label" htmlFor="question-skills">
+          <span className="pe-field__label" id="question-skills">
             Habilidades BNCC <span className="pe-field__opt">opcional</span>
-          </label>
-          <div className="qm-skills">
-            {(question.skill_codes ?? []).filter(Boolean).map((code) => (
-              <SkillChip key={code} code={code} description={descriptions[code]}>
-                <button type="button" className="qm-skills__remove" aria-label={`Remover ${code}`} onClick={() => set(removeSkill(question, code))}>×</button>
-              </SkillChip>
-            ))}
-            <input
-              id="question-skills"
-              className="pe-input qm-skills__input"
-              placeholder="Código, como EF05MA03"
-              value={skillDraft}
-              onChange={(e) => setSkillDraft(e.target.value)}
-              onBlur={commitSkill}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ',') {
-                  e.preventDefault()
-                  commitSkill()
-                }
-              }}
-            />
-          </div>
+          </span>
+          <BnccPicker
+            codes={(question.skill_codes ?? []).filter(Boolean)}
+            descriptions={descriptions}
+            subject={question.subject}
+            grade={question.grade}
+            labelledBy="question-skills"
+            onChange={(skill_codes) => set({ ...question, skill_codes })}
+          />
           <p className="pe-field__hint">Sem habilidade, a questão fica fora do resultado por habilidade.</p>
         </div>
 

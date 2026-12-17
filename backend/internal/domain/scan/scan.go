@@ -89,6 +89,17 @@ type Answer struct {
 	// revisão, RN-U06).
 	Written bool
 	Text    string
+	// Number é o número da questão que o aluno viu na folha (prova
+	// embaralhada, 17/12/2026). 0 em leitura anterior: vale ItemIndex+1.
+	Number int
+}
+
+// ShownNumber é o número da questão como impresso na folha do aluno.
+func (a Answer) ShownNumber() int {
+	if a.Number > 0 {
+		return a.Number
+	}
+	return a.ItemIndex + 1
 }
 
 // GradeRow diz se a leitura é de uma linha de nota do professor (P2).

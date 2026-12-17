@@ -94,12 +94,12 @@ func docxHeader(value *assessment.Assessment, variant int) []docx.P {
 func docxQuestion(i int, item assessment.AssessmentItem, opts ExportOptions) ([]docx.P, int) {
 	prompt := []docx.Run{{Text: fmt.Sprintf("%d.\t", i+1), Bold: true, Color: docxNavy, Size: 10.5}, {Text: item.Prompt, Size: 10.5}}
 	if opts.IncludePoints {
-		prompt = append(prompt, docx.Run{Text: fmt.Sprintf("  (%g pts)", item.Points), Size: 8.5, Color: docxMuted})
+		prompt = append(prompt, docx.Run{Text: "  (" + pointsText(item.Points) + ")", Size: 8.5, Color: docxMuted})
 	}
 	ps := []docx.P{{Runs: prompt, Hanging: 7}}
 	lines := 0
 	if opts.IncludeSource && len(item.SkillCodes) > 0 {
-		ps = append(ps, docx.P{Runs: []docx.Run{{Text: "Fonte / BNCC: " + strings.Join(item.SkillCodes, ", "), Size: 8, Color: docxMuted}}, Indent: 7, Before: 1})
+		ps = append(ps, docx.P{Runs: []docx.Run{{Text: "Habilidade BNCC: " + strings.Join(item.SkillCodes, ", "), Size: 8, Color: docxMuted}}, Indent: 7, Before: 1})
 	}
 	switch item.Type {
 	case question.TypeMCQ:

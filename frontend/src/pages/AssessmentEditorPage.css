@@ -222,3 +222,116 @@
     padding: 24px;
   }
 }
+
+/* ---- resumo da prova (topo das questões) ---- */
+.ae-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  border-radius: var(--r-md);
+  background: var(--surface-page);
+  border: 1px solid var(--border-soft);
+}
+
+.ae-summary__main {
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--text-strong);
+}
+
+.ae-summary__main strong {
+  font-weight: var(--w-bold);
+}
+
+.ae-summary__sub {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+/* ---- aplicação: ordem das questões ---- */
+.ae-order {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ae-order legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.ae-order__opt {
+  display: flex;
+  min-height: 44px;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.ae-order__opt.is-on {
+  border-color: var(--didax-primary);
+  background: var(--didax-active-bg);
+}
+
+.ae-order__opt:has(input:focus-visible) {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 2px;
+}
+
+.ae-order:disabled .ae-order__opt {
+  cursor: default;
+}
+
+.ae-order__opt input {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  margin: 4px 0 0;
+  accent-color: var(--didax-primary);
+}
+
+.ae-order__text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ae-order__title {
+  font-size: 16px;
+  font-weight: var(--w-semibold);
+  line-height: 24px;
+  color: var(--text-strong);
+}
+
+.ae-order__desc {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+.ae-order__hint {
+  margin-top: 12px;
+}
+
+.ae-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* Mais ações do editor: alvo de toque de 44px, alinhado aos botões. */
+.ae .pe-head__actions .menu__trigger {
+  width: 44px;
+  height: 44px;
+}

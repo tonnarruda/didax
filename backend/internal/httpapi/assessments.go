@@ -10,7 +10,6 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
 	apprecovery "github.com/tonnarruda/didax/backend/internal/app/recovery"
-	"github.com/tonnarruda/didax/backend/internal/app/scans"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
@@ -43,6 +42,8 @@ type assessmentRequest struct {
 	CountsForGrade *bool `json:"counts_for_grade"`
 	// PeriodID ausente: período da data de hoje.
 	PeriodID string `json:"period_id"`
+	// ShuffleItems embaralha a ordem das questões por aluno (17/12/2026).
+	ShuffleItems bool `json:"shuffle_items"`
 }
 
 type assessmentPatchRequest struct {
@@ -59,6 +60,8 @@ type assessmentPatchRequest struct {
 	// ausente não mexe.
 	CountsForGrade optionalBool `json:"counts_for_grade"`
 	PeriodID       *string      `json:"period_id"`
+	// ShuffleItems liga ou desliga o embaralhamento; ausente não mexe.
+	ShuffleItems *bool `json:"shuffle_items"`
 }
 
 // optionalBool distingue campo ausente de null no PATCH.
@@ -149,8 +152,15 @@ type assessmentResponse struct {
 	Recovery *assessment.Recovery `json:"recovery,omitempty"`
 	// InterventionID: intervenção pedagógica da atividade (F2-08).
 	InterventionID string `json:"intervention_id,omitempty"`
-	CreatedAt      string `json:"created_at"`
-	UpdatedAt      string `json:"updated_at"`
+	// ShuffleItems: a ordem das questões é embaralhada por aluno (17/12/2026).
+	ShuffleItems bool `json:"shuffle_items"`
+	// ItemOrder é a ordem das questões do aluno que lê a prova (só para o
+	// aluno, com o embaralhamento ligado): ItemOrder[posição] é o índice em
+	// Items, que continua na ordem original. As respostas seguem indexadas
+	// pelo índice original.
+	ItemOrder []int  `json:"item_order,omitempty"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
 }
 
 func toAssessmentItems(values []assessmentItemRequest) []assessment.AssessmentItem {
@@ -182,7 +192,8 @@ func newAssessmentResponse(value *assessment.Assessment) assessmentResponse {
 		SourcePlanID: value.SourcePlanID, Rubric: value.Rubric, Items: items,
 		Kind: value.Kind.Effective(), CountsForGrade: value.CountsTowardGrade(),
 		CountsForGradeDefault: value.CountsForGrade == nil, PeriodID: value.PeriodID, Recovery: value.Recovery, InterventionID: value.InterventionID,
-		CreatedAt: value.CreatedAt.UTC().Format(timeRFC3339), UpdatedAt: value.UpdatedAt.UTC().Format(timeRFC3339),
+		ShuffleItems: value.ShuffleItems,
+		CreatedAt:    value.CreatedAt.UTC().Format(timeRFC3339), UpdatedAt: value.UpdatedAt.UTC().Format(timeRFC3339),
 	}
 }
 
@@ -199,7 +210,7 @@ func (s *Server) createAssessment(w http.ResponseWriter, r *http.Request) {
 	value, err := s.assessments.Create(r.Context(), actorFrom(r.Context()), assessments.CreateInput{
 		Title: req.Title, Subject: req.Subject, Grade: req.Grade, ClassIDs: req.ClassIDs, StudentIDs: req.StudentIDs,
 		Rubric: req.Rubric, Items: toAssessmentItems(req.Items),
-		Kind: req.Kind, CountsForGrade: req.CountsForGrade, PeriodID: req.PeriodID,
+		Kind: req.Kind, CountsForGrade: req.CountsForGrade, PeriodID: req.PeriodID, ShuffleItems: req.ShuffleItems,
 	})
 	if err != nil {
 		s.writeError(w, r, err)
@@ -241,6 +252,11 @@ func (s *Server) getAssessment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := newAssessmentResponse(value)
+	// Prova embaralhada (17/12/2026): o aluno recebe a ordem dele, estável
+	// por (avaliação, aluno). O professor vê a ordem original.
+	if lessonplan.IsStudent(actor) && value.ShuffleItems {
+		out.ItemOrder = value.ItemOrder(actor.UserID)
+	}
 	if !lessonplan.IsStudent(actor) {
 		n, err := s.assessments.SubmissionCount(r.Context(), value)
 		if err != nil {
@@ -273,6 +289,7 @@ func (s *Server) updateAssessment(w http.ResponseWriter, r *http.Request) {
 		CountsForGrade:      req.CountsForGrade.Value,
 		ResetCountsForGrade: req.CountsForGrade.Set && req.CountsForGrade.Value == nil,
 		PeriodID:            req.PeriodID,
+		ShuffleItems:        req.ShuffleItems,
 	})
 	if err != nil {
 		s.writeError(w, r, err)
@@ -395,8 +412,7 @@ func (s *Server) exportAssessment(w http.ResponseWriter, r *http.Request) {
 		// Prova impressa com a folha de respostas de cada aluno na frente
 		// (PRD correcao-impressa-sem-ia, P1). A folha exige turma e o dono da
 		// avaliação, como Folhas de resposta (SC-01).
-		combined, err := s.scans.SheetsWithExam(r.Context(), actorFrom(r.Context()), r.PathValue("id"), q.Get("class_id"),
-			&scans.Export{Filename: out.Filename, ContentType: out.ContentType, Body: out.Body})
+		combined, err := s.scans.SheetsWithExam(r.Context(), actorFrom(r.Context()), r.PathValue("id"), q.Get("class_id"), opts)
 		if err != nil {
 			s.writeError(w, r, err)
 			return

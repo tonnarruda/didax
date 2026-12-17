@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { batchSummary, gradeOptions, isWorking, optionLabel, pointsLabel, reasonText, reviewOrder } from './scanSheets.js'
+import { batchSummary, gradeOptions, isWorking, optionLabel, pointsLabel, reasonText, reviewOrder, sheetQuestionLabel } from './scanSheets.js'
 
 test('optionLabel: letras, V/F e em branco', () => {
   assert.equal(optionLabel('mcq', 0), 'A')
@@ -45,4 +45,20 @@ test('linha de nota: rótulo e escala de meio em meio ponto', () => {
   assert.equal(pointsLabel(null), '—')
   assert.deepEqual(gradeOptions(2.5), [0, 0.5, 1, 1.5, 2, 2.5])
   assert.equal(gradeOptions(10).length, 21)
+})
+
+test('sheetQuestionLabel: número do aluno e o da avaliação quando difere', () => {
+  assert.equal(sheetQuestionLabel({ item_index: 2 }), 'Questão 3')
+  assert.equal(sheetQuestionLabel({ item_index: 2, number: 3 }), 'Questão 3')
+  assert.equal(sheetQuestionLabel({ item_index: 2, number: 1 }), 'Questão 1 (nº 3 na avaliação)')
+  assert.equal(sheetQuestionLabel({ item_index: 0, number: 0 }), 'Questão 1')
+})
+
+test('reviewOrder: na prova embaralhada segue o número da folha do aluno', () => {
+  const answers = [
+    { item_index: 0, number: 3, resolved: true },
+    { item_index: 1, number: 1, resolved: true },
+    { item_index: 2, number: 2, resolved: false },
+  ]
+  assert.deepEqual(reviewOrder(answers).map((a) => a.item_index), [2, 1, 0])
 })

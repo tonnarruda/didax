@@ -11,6 +11,7 @@ import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import './ModulePages.css'
 import { scoreLabel } from '../lib/format.js'
+import { studentOrder } from '../lib/questionLabels.js'
 
 /** Prova do aluno: responde questões sem gabarito e envia uma única vez. */
 export default function StudentAssessmentPage() {
@@ -40,6 +41,9 @@ export default function StudentAssessmentPage() {
 
   const locked = Boolean(submission)
   const items = exam.data?.items ?? []
+  // Prova embaralhada: a API manda a ordem deste aluno (item_order). A
+  // resposta continua gravada pelo índice original da questão.
+  const ordered = studentOrder(items, exam.data?.item_order)
 
   const canSubmit = useMemo(() => {
     if (locked || items.length === 0) return false
@@ -125,11 +129,12 @@ export default function StudentAssessmentPage() {
 
       <section className="card module-card">
         <div className="qcard-list">
-          {items.map((item, index) => (
+          {ordered.map(({ item, index, number }) => (
             <QuestionCard
               key={index}
               question={{ ...item, answer: '' }}
               index={index}
+              number={number}
               mode="take"
               value={answers[index] ?? ''}
               disabled={locked || busy}

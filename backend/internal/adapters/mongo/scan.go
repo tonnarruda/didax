@@ -42,8 +42,11 @@ type answerSheetDoc struct {
 	TokenHash    string         `bson:"token_hash"`
 	Layout       string         `bson:"layout"`
 	Items        []sheetItemDoc `bson:"items"`
-	CreatedAt    time.Time      `bson:"created_at"`
-	UpdatedAt    time.Time      `bson:"updated_at"`
+	// DiscItems: discursivas na ordem impressa (prova embaralhada,
+	// 17/12/2026). Ausente em folha anterior: vale a ordem original.
+	DiscItems *[]int    `bson:"disc_items,omitempty"`
+	CreatedAt time.Time `bson:"created_at"`
+	UpdatedAt time.Time `bson:"updated_at"`
 }
 
 type scanBatchDoc struct {
@@ -67,6 +70,8 @@ type scanAnswerDoc struct {
 	Max        float64   `bson:"max,omitempty"`
 	Written    bool      `bson:"written,omitempty"`
 	Text       string    `bson:"text,omitempty"`
+	// Number: número que o aluno viu (prova embaralhada); ausente = índice+1.
+	Number int `bson:"number,omitempty"`
 }
 
 type scanPageDoc struct {
@@ -108,8 +113,18 @@ func toAnswerSheetDoc(s *answersheet.Sheet) answerSheetDoc {
 	return answerSheetDoc{
 		ID: s.ID, TenantID: s.TenantID, OwnerID: s.OwnerID, AssessmentID: s.AssessmentID,
 		ClassID: s.ClassID, StudentID: s.StudentID, StudentName: s.StudentName, Nonce: s.Nonce,
-		TokenHash: s.TokenHash, Layout: s.Layout, Items: items, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
+		TokenHash: s.TokenHash, Layout: s.Layout, Items: items, DiscItems: discItemsDoc(s.DiscItems),
+		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}
+}
+
+// discItemsDoc distingue folha antiga (nil, campo ausente) de lista vazia.
+func discItemsDoc(v []int) *[]int {
+	if v == nil {
+		return nil
+	}
+	out := append([]int{}, v...)
+	return &out
 }
 
 func fromAnswerSheetDoc(d answerSheetDoc) *answersheet.Sheet {
@@ -120,8 +135,16 @@ func fromAnswerSheetDoc(d answerSheetDoc) *answersheet.Sheet {
 	return &answersheet.Sheet{
 		ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID, AssessmentID: d.AssessmentID,
 		ClassID: d.ClassID, StudentID: d.StudentID, StudentName: d.StudentName, Nonce: d.Nonce,
-		TokenHash: d.TokenHash, Layout: d.Layout, Items: items, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
+		TokenHash: d.TokenHash, Layout: d.Layout, Items: items, DiscItems: fromDiscItemsDoc(d.DiscItems),
+		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}
+}
+
+func fromDiscItemsDoc(v *[]int) []int {
+	if v == nil {
+		return nil
+	}
+	return append([]int{}, (*v)...)
 }
 
 func toScanPageDoc(p *scan.Page) scanPageDoc {
@@ -129,7 +152,7 @@ func toScanPageDoc(p *scan.Page) scanPageDoc {
 	for i, a := range p.Answers {
 		answers[i] = scanAnswerDoc{ItemIndex: a.ItemIndex, Type: string(a.Type), State: a.State, Choice: a.Choice,
 			Fills: emptyIfNilFloat(a.Fills), Confidence: a.Confidence, Reviewed: a.Reviewed, Half: a.Half, Points: a.Points, Max: a.Max,
-			Written: a.Written, Text: a.Text}
+			Written: a.Written, Text: a.Text, Number: a.Number}
 	}
 	return scanPageDoc{
 		ID: p.ID, TenantID: p.TenantID, OwnerID: p.OwnerID, BatchID: p.BatchID, AssessmentID: p.AssessmentID,
@@ -147,7 +170,7 @@ func fromScanPageDoc(d scanPageDoc) *scan.Page {
 	for i, a := range d.Answers {
 		answers[i] = scan.Answer{ItemIndex: a.ItemIndex, Type: question.Type(a.Type), State: a.State, Choice: a.Choice,
 			Fills: a.Fills, Confidence: a.Confidence, Reviewed: a.Reviewed, Half: a.Half, Points: a.Points, Max: a.Max,
-			Written: a.Written, Text: a.Text}
+			Written: a.Written, Text: a.Text, Number: a.Number}
 	}
 	return &scan.Page{
 		ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID, BatchID: d.BatchID, AssessmentID: d.AssessmentID,

@@ -63,6 +63,26 @@ type sheetInfo struct {
 	asm    *assessment.Assessment
 	class  *classroom.Class
 	open   []int
+	// numbers: índice original da questão -> número que o aluno vê (prova
+	// embaralhada, 17/12/2026; sem embaralhar, índice+1).
+	numbers map[int]int
+}
+
+// newSheetInfo monta o cabeçalho da folha do aluno. Na ordem dele (prova
+// embaralhada, 17/12/2026): a numeração das linhas, o rodapé e os quadros das
+// páginas de discursivas seguem a folha dele.
+func newSheetInfo(school string, asm *assessment.Assessment, class *classroom.Class, sh *answersheet.Sheet) sheetInfo {
+	return sheetInfo{school: school, asm: asm, class: class,
+		open:    answersheet.OpenItemsForStudent(asm, sh.StudentID),
+		numbers: assessment.Numbers(answersheet.StudentOrder(asm, sh.StudentID))}
+}
+
+// number é o número da questão no caderno do aluno.
+func (i sheetInfo) number(itemIndex int) int {
+	if n, ok := i.numbers[itemIndex]; ok {
+		return n
+	}
+	return itemIndex + 1
 }
 
 func (s *Service) renderSheets(asm *assessment.Assessment, class *classroom.Class, sheets []*answersheet.Sheet, school string) ([]byte, error) {
@@ -76,7 +96,6 @@ func (s *Service) renderPages(asm *assessment.Assessment, class *classroom.Class
 	d := pdfdoc.New(pdfdoc.Options{Title: "Folhas de resposta · " + asm.Title, NoFooter: true})
 	pdf := d.PDF()
 	pdf.SetAutoPageBreak(false, 0)
-	pages := answersheet.DiscursivePages(asm)
 	first := true
 	newPage := func() {
 		if !first {
@@ -86,7 +105,8 @@ func (s *Service) renderPages(asm *assessment.Assessment, class *classroom.Class
 	}
 	for _, sh := range sheets {
 		token := answersheet.Token(s.tokenKey, sh.ID, sh.Nonce)
-		info := sheetInfo{school: school, asm: asm, class: class, open: answersheet.OpenItems(asm)}
+		info := newSheetInfo(school, asm, class, sh)
+		pages := answersheet.SplitDiscPages(answersheet.StoredDiscItems(sh, asm))
 		if bubbles && len(answersheet.ObjectiveItems(sh.Items)) > 0 {
 			qr, err := qrMatrix(answersheet.QRText(token))
 			if err != nil {
@@ -262,7 +282,7 @@ func drawSheet(pdf *fpdf.Fpdf, l answersheet.Layout, info sheetInfo, sh *answers
 			pdf.SetTextColor(16, 23, 56)
 			pdf.SetFont(font, "B", 8.5)
 			pdf.SetXY(x0+1, slot.Y-2.2)
-			pdf.CellFormat(10, 4.4, fmt.Sprintf("%d", it.ItemIndex+1), "", 0, "R", false, 0, "")
+			pdf.CellFormat(10, 4.4, fmt.Sprintf("%d", info.number(it.ItemIndex)), "", 0, "R", false, 0, "")
 			for opt := 0; opt < it.Choices; opt++ {
 				c := slot.BubbleCenter(opt)
 				pdf.SetDrawColor(60, 66, 80)
@@ -360,10 +380,12 @@ func clip(s string, n int) string {
 // avaliação, em ordem alfabética, a folha de respostas dele e depois as
 // páginas da prova (PRD correcao-impressa-sem-ia, RN-P1-01 a P1-03). As
 // folhas são as mesmas de SheetsPDF (mesmo registro e mesmo QR, SC-02).
-func (s *Service) SheetsWithExam(ctx context.Context, actor lessonplan.Actor, assessmentID, classID string, exam *Export) (*Export, error) {
-	if exam == nil || len(exam.Body) == 0 {
-		return nil, lessonplan.Internal("prova sem PDF para juntar às folhas", nil)
-	}
+//
+// A prova de cada caderno é gerada para o aluno (opts com Booklet): escola,
+// aluno e turma impressos no cabeçalho, instruções de onde responder e as
+// questões na ordem dele (prova embaralhada), a mesma da folha de bolhas e
+// das páginas de discursivas.
+func (s *Service) SheetsWithExam(ctx context.Context, actor lessonplan.Actor, assessmentID, classID string, opts assessments.ExportOptions) (*Export, error) {
 	asm, class, sheets, err := s.Sheets(ctx, actor, assessmentID, classID)
 	if err != nil {
 		return nil, err
@@ -382,7 +404,14 @@ func (s *Service) SheetsWithExam(ctx context.Context, actor lessonplan.Actor, as
 			}
 			parts = append(parts, b)
 		}
-		parts = append(parts, exam.Body)
+		examOpts := opts
+		examOpts.SchoolName, examOpts.StudentName, examOpts.ClassName = school, sh.StudentName, class.Name
+		examOpts.Order = answersheet.StudentOrder(asm, sh.StudentID)
+		body, err := assessments.RenderBookletExamPDF(asm, examOpts)
+		if err != nil {
+			return nil, err
+		}
+		parts = append(parts, body)
 		if hasDisc {
 			d, err := s.renderPages(asm, class, one, school, false, true)
 			if err != nil {
@@ -444,7 +473,7 @@ func drawDiscPage(pdf *fpdf.Fpdf, info sheetInfo, sh *answersheet.Sheet, items [
 		pdf.SetXY(b.X+2, b.Y+1.5)
 		pdf.SetFont(font, "B", 9.5)
 		pdf.SetTextColor(16, 23, 56)
-		label := fmt.Sprintf("Questão %d", b.ItemIndex+1)
+		label := fmt.Sprintf("Questão %d", info.number(b.ItemIndex))
 		lw := pdf.GetStringWidth(label) + 3
 		pdf.CellFormat(lw, 5, label, "", 0, "L", false, 0, "")
 		pdf.SetFont(font, "", 8)

@@ -1,161 +1,260 @@
-.export-exam {
+/* Imprimir prova (ExportExamModal): três blocos — o que imprimir, ordem das
+   questões e formato. Só tokens. */
+
+.xp {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 24px;
 }
 
-.export-exam__section {
+.xp-section {
   display: flex;
+  min-width: 0;
   flex-direction: column;
-  gap: 10px;
-}
-
-.export-exam__heading {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--text-strong, #0f172a);
-}
-
-.export-exam__header-preview {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 16px;
-  border: 1px solid var(--border-input, #cbd5e1);
-  border-radius: var(--r-md, 10px);
-  background: #f8fafc;
-}
-
-.export-exam__header-fields {
-  flex: 1;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--text, #334155);
-}
-
-.export-exam__header-fields p {
-  margin: 0;
-}
-
-.export-exam__school {
-  font-weight: 700;
-  margin-bottom: 4px !important;
-}
-
-.export-exam__header-art {
-  font-size: 40px;
-  align-self: center;
-}
-
-.export-exam__empty-header {
-  margin: 0;
-  padding: 14px;
-  border: 1px dashed var(--border-input, #cbd5e1);
-  border-radius: var(--r-md, 10px);
-  color: var(--text-muted, #64748b);
-  font-size: 13px;
-}
-
-.export-exam__header-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.export-exam__layout-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: 12px;
-}
-
-.export-exam__layouts {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.export-exam__layout {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 100%;
-  padding: 12px 14px;
-  border: 1px solid var(--border-input, #cbd5e1);
-  border-radius: var(--r-md, 10px);
-  background: #fff;
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
-}
-
-.export-exam__layout strong {
-  font-size: 14px;
-  color: var(--text-strong, #0f172a);
-}
-
-.export-exam__layout span {
-  font-size: 12.5px;
-  color: var(--text-muted, #64748b);
-}
-
-.export-exam__layout.is-active {
-  border-color: var(--didax-primary, #4f46e5);
-  background: #eef2ff;
-}
-
-.export-exam__check {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 14px;
-  color: var(--text, #334155);
-  cursor: pointer;
-}
-
-.export-exam__check input {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--didax-primary, #4f46e5);
-}
-
-/* Folha de respostas com QR (PRD correcao-impressa-sem-ia, P1). */
-.export-exam__sheets {
-  padding: 14px 16px;
-  border: 1px solid var(--border-input, #cbd5e1);
-  border-radius: var(--r-md, 10px);
-  background: #f8fafc;
-}
-
-.export-exam__field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text, #334155);
-  max-width: 280px;
-}
-
-.export-exam__hint {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text-muted, #64748b);
-}
-
-.export-exam__hint--warn {
-  color: #92400e;
-}
-
-.export-exam__link {
   padding: 0;
   border: 0;
-  background: none;
-  color: var(--primary, #2563eb);
+}
+
+.xp-heading {
+  margin: 0 0 4px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: var(--w-bold);
+  line-height: 20px;
+  color: var(--text-strong);
+}
+
+/* ---- o que imprimir ---- */
+.xp-modes {
+  display: grid;
+  gap: 8px;
+}
+
+@media (min-width: 640px) {
+  .xp-modes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.xp-mode {
+  display: flex;
+  min-height: 44px;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.xp-mode.is-on {
+  border-color: var(--didax-primary);
+  background: var(--didax-active-bg);
+}
+
+.xp-mode.is-disabled {
+  cursor: not-allowed;
+  background: var(--surface-page);
+}
+
+.xp-mode:has(input:focus-visible),
+.xp-switch:has(input:focus-visible) {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 2px;
+}
+
+.xp-mode input {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  margin: 4px 0 0;
+  accent-color: var(--didax-primary);
+}
+
+.xp-mode__text,
+.xp-switch__text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.xp-mode__title,
+.xp-switch__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: var(--w-semibold);
+  line-height: 24px;
+  color: var(--text-strong);
+}
+
+.xp-mode__badge {
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  background: var(--status-ok-bg);
+  color: var(--status-ok-fg);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  line-height: 20px;
+}
+
+.xp-mode__desc,
+.xp-switch__desc,
+.xp-hint {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+.xp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.xp-field__label {
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  line-height: 20px;
+  color: var(--text-strong);
+}
+
+.xp-select {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.xp-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--didax-link);
   font: inherit;
+  font-weight: var(--w-semibold);
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* ---- ordem: interruptor ---- */
+.xp-switch {
+  position: relative;
+  display: flex;
+  min-height: 44px;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+
+.xp-switch.is-disabled {
+  cursor: not-allowed;
+  background: var(--surface-page);
+}
+
+.xp-switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.xp-switch__track {
+  position: relative;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 24px;
+  border-radius: var(--r-pill);
+  background: var(--border-input);
+  transition: background 0.15s ease;
+}
+
+.xp-switch__track::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  transition: transform 0.15s ease;
+}
+
+.xp-switch input:checked + .xp-switch__track {
+  background: var(--didax-primary);
+}
+
+.xp-switch input:checked + .xp-switch__track::after {
+  transform: translateX(16px);
+}
+
+.xp-switch input:disabled + .xp-switch__track {
+  opacity: 0.5;
+}
+
+/* ---- formato ---- */
+.xp-seg {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 4px;
+  border-radius: var(--r-md);
+  background: var(--surface-page);
+  border: 1px solid var(--border);
+}
+
+.xp-seg__opt {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--w-medium);
+  cursor: pointer;
+}
+
+.xp-seg__opt.is-on {
+  background: var(--surface);
+  color: var(--didax-primary);
+  font-weight: var(--w-semibold);
+  box-shadow: var(--shadow-card);
+}
+
+.xp-seg__opt:focus-visible {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 2px;
+}
+
+.xp-checks {
+  display: flex;
+  flex-direction: column;
+}
+
+.xp-check {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 12px;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.xp-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--didax-primary);
 }

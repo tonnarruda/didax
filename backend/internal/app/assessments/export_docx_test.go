@@ -75,7 +75,7 @@ func TestDOCXDaProvaComOpcoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	document, text := docxParts(t, b)
-	for _, want := range []string{"Prova de Frações", "Matemática · 5º ano", "Aluno(a):", "Quanto é 1/2 + 1/4? <b>&</b>", "A)", "3/4", "(2 pts)", "EF05MA03", "Verdadeiro", "Descreva"} {
+	for _, want := range []string{"Prova de Frações", "Matemática · 5º ano", "Aluno(a):", "Quanto é 1/2 + 1/4? <b>&</b>", "A)", "3/4", "(2 pontos)", "EF05MA03", "Verdadeiro", "Descreva"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("DOCX sem %q\n%s", want, text)
 		}
@@ -95,7 +95,7 @@ func TestDOCXDaProvaDuasColunasEGabarito(t *testing.T) {
 		t.Fatal(err)
 	}
 	document, text := docxParts(t, b)
-	for _, unwanted := range []string{"Aluno(a):", "pts)", "EF05MA03"} {
+	for _, unwanted := range []string{"Aluno(a):", "pontos)", "EF05MA03"} {
 		if strings.Contains(text, unwanted) {
 			t.Fatalf("DOCX mostrou %q sem a opção", unwanted)
 		}

@@ -113,7 +113,9 @@ func (s *Service) process(ctx context.Context, p *scan.Page) {
 		retry(err)
 		return
 	}
-	items, err := answersheet.ExpectedItems(asm, sheet.Layout)
+	// A folha guarda as bolhas na ordem do aluno (prova embaralhada): o
+	// esperado é calculado para o aluno da folha.
+	items, err := answersheet.ExpectedItems(asm, sheet.Layout, sheet.StudentID)
 	if err != nil || !answersheet.SameItems(items, sheet.Items) {
 		p.Fail(scan.ReasonLayoutChanged, now)
 		return
@@ -128,7 +130,7 @@ func (s *Service) process(ctx context.Context, p *scan.Page) {
 		return
 	}
 	if discPage > 0 {
-		s.processDisc(ctx, p, im, qrCenter, asm, discPage, retry)
+		s.processDisc(ctx, p, im, qrCenter, asm, sheet, discPage, retry)
 		return
 	}
 	layout, ok := answersheet.LayoutByName(sheet.Layout)
@@ -157,7 +159,7 @@ func (s *Service) process(ctx context.Context, p *scan.Page) {
 		_ = s.store.Delete(ctx, p.ImageKey)
 		p.ImageKey, p.ImageType, p.Normalized = key, "image/jpeg", true
 	}
-	p.Answers = sheetAnswers(sheet.Items, res.Items)
+	p.Answers = numbered(sheetAnswers(sheet.Items, res.Items), sheetNumbers(asm, sheet))
 	p.Sharpness, p.Reason, p.LastError = res.Sharpness, "", ""
 	switch {
 	case res.Blurry:
@@ -242,6 +244,25 @@ func itoa(n int) string {
 		n /= 10
 	}
 	return string(b)
+}
+
+// sheetNumbers é o número que o aluno viu de cada questão (índice original
+// -> número), na ordem da folha dele. A v3 é anterior ao embaralhamento e foi
+// impressa na ordem original.
+func sheetNumbers(asm *assessment.Assessment, sheet *answersheet.Sheet) map[int]int {
+	if sheet.Layout == answersheet.LayoutV3 {
+		return assessment.Numbers(asm.ItemOrder(""))
+	}
+	return assessment.Numbers(answersheet.StudentOrder(asm, sheet.StudentID))
+}
+
+// numbered grava em cada resposta o número que o aluno viu, para a revisão
+// mostrar a questão como ela saiu na folha.
+func numbered(answers []scan.Answer, numbers map[int]int) []scan.Answer {
+	for i := range answers {
+		answers[i].Number = numbers[answers[i].ItemIndex]
+	}
+	return answers
 }
 
 // sheetAnswers converte a leitura do OMR nas respostas da página: uma por

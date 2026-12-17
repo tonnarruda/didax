@@ -96,7 +96,14 @@ type Sheet struct {
 	Nonce     string
 	TokenHash string
 	Layout    string
-	Items     []Item
+	// Items são as bolhas na ordem impressa: com a prova embaralhada
+	// (assessment.ShuffleItems), a ordem do aluno, cada linha com o índice
+	// original da questão (ItemIndex).
+	Items []Item
+	// DiscItems são as discursivas na ordem impressa nas páginas de
+	// respostas discursivas (índices originais). nil em folha anterior ao
+	// embaralhamento (17/12/2026): vale a ordem original (StoredDiscItems).
+	DiscItems []int
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -107,7 +114,21 @@ type Sheet struct {
 // gerada (DEPRECATED). Prova só discursiva tem folha sem bolha: ela guarda o
 // token do QR das páginas de discursivas. Prova sem questão nenhuma dá erro.
 func ItemsFor(asm *assessment.Assessment) ([]Item, error) {
-	objective, err := objectiveItemsFor(asm)
+	return ItemsForStudent(asm, "")
+}
+
+// StudentOrder é a ordem das questões impressa no caderno do aluno: a de
+// assessment.ItemOrder (identidade sem embaralhamento ou sem aluno). É o
+// ponto único para quem imprime a prova na ordem do aluno.
+func StudentOrder(asm *assessment.Assessment, studentID string) []int {
+	return asm.ItemOrder(studentID)
+}
+
+// ItemsForStudent é ItemsFor na ordem do aluno (prova embaralhada,
+// 17/12/2026): as linhas seguem a ordem dele e cada uma guarda o índice
+// original da questão, que é o que a correção usa.
+func ItemsForStudent(asm *assessment.Assessment, studentID string) ([]Item, error) {
+	objective, err := objectiveItemsFor(asm, StudentOrder(asm, studentID))
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +145,7 @@ func ItemsFor(asm *assessment.Assessment) ([]Item, error) {
 // legacyItemsV3 é o que a folha v3 (com Área do professor, P2) imprimia: as
 // objetivas e as linhas de nota. Só serve para ler a folha v3 já impressa.
 func legacyItemsV3(asm *assessment.Assessment) ([]Item, error) {
-	objective, err := objectiveItemsFor(asm)
+	objective, err := objectiveItemsFor(asm, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +161,7 @@ func legacyItemsV3(asm *assessment.Assessment) ([]Item, error) {
 // ObjectiveOnlyItems devolve as questões da folha sem a Área do professor:
 // é o que uma folha v2 já gerada imprimiu (RN-P2-08).
 func ObjectiveOnlyItems(asm *assessment.Assessment) ([]Item, error) {
-	items, err := objectiveItemsFor(asm)
+	items, err := objectiveItemsFor(asm, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -154,16 +175,24 @@ func ObjectiveOnlyItems(asm *assessment.Assessment) ([]Item, error) {
 // ExpectedItems é o que a folha de uma versão deveria ter impresso para a
 // prova como ela está agora: a v2 só as objetivas, a v3 também as linhas de
 // nota. Comparado com o que a folha gravou, diz se a prova mudou (SC-05).
-func ExpectedItems(asm *assessment.Assessment, layout string) ([]Item, error) {
+// studentID é o aluno da folha: com a prova embaralhada, a ordem dele. A v3
+// é anterior ao embaralhamento e fica na ordem original.
+func ExpectedItems(asm *assessment.Assessment, layout, studentID string) ([]Item, error) {
 	if layout == LayoutV3 {
 		return legacyItemsV3(asm)
 	}
-	return ItemsFor(asm)
+	return ItemsForStudent(asm, studentID)
 }
 
-func objectiveItemsFor(asm *assessment.Assessment) ([]Item, error) {
+// objectiveItemsFor monta as bolhas na ordem dada (índices originais); nil
+// é a ordem da prova.
+func objectiveItemsFor(asm *assessment.Assessment, order []int) ([]Item, error) {
+	if order == nil {
+		order = asm.ItemOrder("")
+	}
 	var out []Item
-	for i, it := range asm.Items {
+	for _, i := range order {
+		it := asm.Items[i]
 		switch it.Type {
 		case question.TypeMCQ:
 			if len(it.Choices) > MaxChoices {
@@ -184,10 +213,16 @@ func objectiveItemsFor(asm *assessment.Assessment) ([]Item, error) {
 
 // OpenItems devolve os números (1…) das discursivas, para o rodapé da folha.
 func OpenItems(asm *assessment.Assessment) []int {
+	return OpenItemsForStudent(asm, "")
+}
+
+// OpenItemsForStudent devolve os números que o aluno vê (1…, na ordem dele)
+// das discursivas, em ordem crescente, para o rodapé da folha.
+func OpenItemsForStudent(asm *assessment.Assessment, studentID string) []int {
 	var out []int
-	for i, it := range asm.Items {
-		if it.Type != question.TypeMCQ && it.Type != question.TypeTrueFalse {
-			out = append(out, i+1)
+	for pos, i := range StudentOrder(asm, studentID) {
+		if it := asm.Items[i]; it.Type != question.TypeMCQ && it.Type != question.TypeTrueFalse {
+			out = append(out, pos+1)
 		}
 	}
 	return out

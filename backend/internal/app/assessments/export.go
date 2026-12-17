@@ -41,6 +41,17 @@ type ExportOptions struct {
 	IncludePoints    bool
 	IncludeSource    bool
 	IncludeAnswerKey bool
+	// Caderno do aluno (prova junto da folha de respostas com QR): o
+	// cabeçalho sai preenchido, a prova diz onde responder e a discursiva
+	// aponta para o quadro da página de respostas. Vazio = prova sem
+	// identificação.
+	Booklet     bool
+	SchoolName  string
+	StudentName string
+	ClassName   string
+	// Order é a ordem das questões deste aluno (prova embaralhada): índices
+	// da prova. nil ou inválida = ordem da prova.
+	Order []int
 }
 
 // Export contém o arquivo gerado.
@@ -113,11 +124,11 @@ func renderAssessmentHTML(value *assessment.Assessment, opts ExportOptions) stri
 		fmt.Fprintf(&b, `<div class="exam__prompt"><span class="exam__n">%d.</span> %s`,
 			i+1, html.EscapeString(item.Prompt))
 		if opts.IncludePoints {
-			fmt.Fprintf(&b, ` <span class="exam__points">(%g pts)</span>`, item.Points)
+			fmt.Fprintf(&b, ` <span class="exam__points">(%s)</span>`, html.EscapeString(pointsText(item.Points)))
 		}
 		b.WriteString(`</div>`)
 		if opts.IncludeSource && len(item.SkillCodes) > 0 {
-			fmt.Fprintf(&b, `<p class="exam__source">Fonte / BNCC: %s</p>`,
+			fmt.Fprintf(&b, `<p class="exam__source">Habilidade BNCC: %s</p>`,
 				html.EscapeString(strings.Join(item.SkillCodes, ", ")))
 		}
 		switch item.Type {

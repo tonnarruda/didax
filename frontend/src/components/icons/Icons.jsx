@@ -350,6 +350,15 @@ export const IconShare = (p) => (
   </Svg>
 )
 
+export const IconPrinter = (p) => (
+  <Svg {...p}>
+    <path d="M7 8.5V4h10v4.5" />
+    <rect x="3.5" y="8.5" width="17" height="8" rx="2" />
+    <path d="M7 14h10v6H7z" />
+    <path d="M16.8 11.4h.01" />
+  </Svg>
+)
+
 export const IconDownload = (p) => (
   <Svg strokeWidth={1.8} {...p}>
     <path d="M12 3.5v11M7.6 10.4l4.4 4.4 4.4-4.4" />

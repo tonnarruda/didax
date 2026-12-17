@@ -111,7 +111,21 @@ export function batchSummary(batch) {
 
 /** Ordem da revisão: pendentes primeiro, depois na ordem da prova. */
 export function reviewOrder(answers) {
-  return [...(answers ?? [])].sort((a, b) => (a.resolved === b.resolved ? a.item_index - b.item_index : a.resolved ? 1 : -1))
+  // Na prova embaralhada a ordem é a da folha do aluno (number), a mesma da foto.
+  const pos = (a) => (Number.isInteger(a.number) && a.number > 0 ? a.number : a.item_index + 1)
+  return [...(answers ?? [])].sort((a, b) => (a.resolved === b.resolved ? pos(a) - pos(b) : a.resolved ? 1 : -1))
 }
 
 export const ACCEPT = 'image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf'
+
+/**
+ * Número da questão na revisão de uma página lida: o que o aluno viu na folha
+ * (`number`, prova embaralhada) e, quando difere, o número na avaliação. A
+ * foto ao lado mostra o número do aluno; sem isso o professor conferia a
+ * linha errada.
+ */
+export function sheetQuestionLabel(answer) {
+  const original = Number(answer?.item_index) + 1
+  const shown = Number.isInteger(answer?.number) && answer.number > 0 ? answer.number : original
+  return shown === original ? `Questão ${shown}` : `Questão ${shown} (nº ${original} na avaliação)`
+}

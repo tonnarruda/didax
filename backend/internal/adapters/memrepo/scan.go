@@ -30,6 +30,10 @@ func newScanMem() *scanMem {
 func cloneSheet(s *answersheet.Sheet) *answersheet.Sheet {
 	out := *s
 	out.Items = append([]answersheet.Item(nil), s.Items...)
+	// nil é folha anterior ao embaralhamento; vazia continua vazia.
+	if s.DiscItems != nil {
+		out.DiscItems = append([]int{}, s.DiscItems...)
+	}
 	return &out
 }
 

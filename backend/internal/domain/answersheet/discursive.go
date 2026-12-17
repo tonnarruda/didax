@@ -45,12 +45,54 @@ func (b DiscBox) WriteArea() (x, y, w, h float64) {
 // DiscursivePages divide as discursivas da prova em páginas de até
 // DiscPerPage, na ordem da prova. Prova sem discursiva: nil.
 func DiscursivePages(asm *assessment.Assessment) [][]int {
+	return DiscursivePagesForStudent(asm, "")
+}
+
+// DiscursivePagesForStudent é DiscursivePages na ordem do aluno (prova
+// embaralhada, 17/12/2026). O número de páginas não muda com a ordem.
+func DiscursivePagesForStudent(asm *assessment.Assessment, studentID string) [][]int {
+	return SplitDiscPages(DiscItemsFor(asm, studentID))
+}
+
+// DiscItemsFor são os índices originais das discursivas na ordem do aluno.
+func DiscItemsFor(asm *assessment.Assessment, studentID string) []int {
 	var open []int
-	for i, it := range asm.Items {
-		if it.Type == question.TypeOpen {
+	for _, i := range StudentOrder(asm, studentID) {
+		if asm.Items[i].Type == question.TypeOpen {
 			open = append(open, i)
 		}
 	}
+	return open
+}
+
+// StoredDiscItems são as discursivas que a folha imprimiu. Folha gravada
+// antes do embaralhamento não guardava a lista: vale a ordem original.
+func StoredDiscItems(sh *Sheet, asm *assessment.Assessment) []int {
+	if sh.DiscItems != nil {
+		return sh.DiscItems
+	}
+	return DiscItemsFor(asm, "")
+}
+
+// SameDiscItems diz se as páginas de discursivas impressas para a folha ainda
+// correspondem à prova (SC-05): mesma lista, na mesma ordem.
+func SameDiscItems(sh *Sheet, asm *assessment.Assessment) bool {
+	stored, want := StoredDiscItems(sh, asm), DiscItemsFor(asm, sh.StudentID)
+	if len(stored) != len(want) {
+		return false
+	}
+	for i := range stored {
+		if stored[i] != want[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// SplitDiscPages divide as discursivas (na ordem dada) em páginas de até
+// DiscPerPage. Lista vazia: nil.
+func SplitDiscPages(open []int) [][]int {
+	open = append([]int(nil), open...)
 	var pages [][]int
 	for len(open) > 0 {
 		n := min(DiscPerPage, len(open))

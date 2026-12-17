@@ -88,9 +88,14 @@ type Assessment struct {
 	// AITrack acompanha o conteúdo gerado pela IA (F2-10): impressões das
 	// questões geradas e o que mudou até a primeira publicação. nil quando
 	// não veio da IA (ou veio antes da F2-10).
-	AITrack   *aiquality.Track
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	AITrack *aiquality.Track
+	// ShuffleItems embaralha a ordem das questões por aluno (17/12/2026): cada
+	// aluno recebe as mesmas questões numa ordem própria e estável (ItemOrder).
+	// As alternativas não mudam, e as respostas seguem casadas pelo índice
+	// original da questão (Answer.ItemIndex).
+	ShuffleItems bool
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // Input contém os dados editáveis de uma avaliação.
@@ -110,6 +115,8 @@ type Input struct {
 	// os altera.
 	Recovery       *Recovery
 	InterventionID string
+	// ShuffleItems liga o embaralhamento da ordem das questões por aluno.
+	ShuffleItems bool
 }
 
 // Patch contém uma atualização parcial.
@@ -130,6 +137,9 @@ type Patch struct {
 	CountsForGrade      *bool
 	ResetCountsForGrade bool
 	PeriodID            *string
+	// ShuffleItems liga ou desliga o embaralhamento; vale em qualquer status,
+	// como os outros campos editáveis.
+	ShuffleItems *bool
 }
 
 // HandoffSeed contém os dados recebidos de um plano de aula.
@@ -162,8 +172,8 @@ func New(id, tenantID, ownerID string, in Input, origin Origin, now time.Time) (
 		track = aiquality.New(string(feature), itemUnits(in.Items), now)
 	}
 	return &Assessment{
-		AITrack: track,
-		Kind:    in.Kind, CountsForGrade: copyBool(in.CountsForGrade), PeriodID: in.PeriodID,
+		AITrack: track, ShuffleItems: in.ShuffleItems,
+		Kind: in.Kind, CountsForGrade: copyBool(in.CountsForGrade), PeriodID: in.PeriodID,
 		ID: id, TenantID: tenantID, OwnerID: ownerID, Title: in.Title, Subject: in.Subject,
 		Grade: in.Grade, ClassIDs: in.ClassIDs, StudentIDs: in.StudentIDs, Status: StatusDraft, Origin: origin,
 		SourcePlanID: in.SourcePlanID, Rubric: in.Rubric, Items: in.Items, Recovery: in.Recovery.Clone(), InterventionID: in.InterventionID,
@@ -266,6 +276,9 @@ func (a *Assessment) Update(p Patch, now time.Time) error {
 	a.Kind, a.CountsForGrade = kind, counts
 	if p.PeriodID != nil {
 		a.PeriodID = *p.PeriodID
+	}
+	if p.ShuffleItems != nil {
+		a.ShuffleItems = *p.ShuffleItems
 	}
 	return nil
 }

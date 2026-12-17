@@ -224,6 +224,9 @@ func pageResponse(p *scan.Page) map[string]any {
 		ans := map[string]any{
 			"item_index": a.ItemIndex, "type": a.Type, "state": a.State, "choice": choice,
 			"fills": fills, "confidence": a.Confidence, "reviewed": a.Reviewed, "resolved": a.Resolved(),
+			// number: o número que o aluno viu na folha (prova embaralhada);
+			// item_index continua o índice original na prova.
+			"number": a.ShownNumber(),
 		}
 		if a.Written {
 			// Resposta escrita na página de discursivas, transcrita pela IA.

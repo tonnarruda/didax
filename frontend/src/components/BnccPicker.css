@@ -1,0 +1,242 @@
+/* Seletor de habilidades BNCC: mesmo desenho do assistente de plano de aula
+   (.wz-bncc em WizardModal.css), com tokens e grade de 4px. */
+
+.bncc-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bncc-picker__panel {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.bncc-picker__panel:hover {
+  border-color: var(--didax-primary);
+}
+
+.bncc-picker__list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bncc-picker__empty {
+  padding: 8px 4px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+.bncc-picker__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--r-pill);
+  background: var(--didax-active-bg);
+  color: var(--text-strong);
+}
+
+.bncc-picker__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.bncc-picker__text strong {
+  font-weight: var(--w-semibold);
+}
+
+/* 32px visíveis, 44px de toque. */
+.bncc-picker__remove {
+  position: relative;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-pill);
+  color: var(--text-muted);
+}
+
+.bncc-picker__remove::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+.bncc-picker__remove:hover {
+  background: var(--surface);
+  color: var(--status-danger-fg);
+}
+
+.bncc-picker__remove svg {
+  width: 16px;
+  height: 16px;
+}
+
+.bncc-picker__add {
+  flex: 0 0 auto;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+.bncc-picker__add:hover,
+.bncc-picker__add[aria-expanded='true'] {
+  border-color: var(--didax-primary);
+  color: var(--didax-primary);
+}
+
+.bncc-picker__add svg {
+  width: 20px;
+  height: 20px;
+}
+
+.bncc-picker__remove:focus-visible,
+.bncc-picker__add:focus-visible,
+.bncc-picker__hit:focus-visible {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 2px;
+}
+
+.bncc-picker__picker {
+  overflow: hidden;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-hover);
+}
+
+.bncc-picker__search {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--border-input);
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 16px;
+}
+
+.bncc-picker__loading,
+.bncc-picker__scope {
+  display: block;
+  padding: 8px 12px 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.bncc-picker__hits {
+  max-height: 240px;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.bncc-picker__hits-empty {
+  padding: 12px 16px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+.bncc-picker__hit {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.bncc-picker__hit:hover {
+  background: var(--surface-page);
+}
+
+.bncc-picker__hit--on,
+.bncc-picker__hit--on:hover {
+  background: var(--didax-active-bg);
+}
+
+.bncc-picker__check {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--border-input);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: var(--w-bold);
+}
+
+.bncc-picker__hit--on .bncc-picker__check {
+  border-color: var(--didax-primary);
+  background: var(--didax-primary);
+}
+
+.bncc-picker__hit-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.bncc-picker__hit-text strong {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--didax-primary);
+}
+
+.bncc-picker__hit-text span {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+/* Código digitado fora da disciplina ou da série: separado da lista do recorte. */
+.bncc-picker__outside {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-input);
+}
+
+.bncc-picker__outside-note {
+  display: block;
+  padding: 4px 12px 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: var(--w-semibold);
+  color: var(--status-warn-fg);
+}

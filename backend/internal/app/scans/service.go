@@ -174,6 +174,9 @@ func (s *Service) Sheets(ctx context.Context, actor lessonplan.Actor, assessment
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	// Valida a prova uma vez (questões que cabem na folha); as bolhas de cada
+	// aluno saem abaixo, na ordem dele (prova embaralhada, 17/12/2026). A
+	// ordem não muda a versão da folha: só o número de linhas a decide.
 	items, err := answersheet.ItemsFor(asm)
 	if err != nil {
 		return nil, nil, nil, err
@@ -206,11 +209,19 @@ func (s *Service) Sheets(ctx context.Context, actor lessonplan.Actor, assessment
 	out := make([]*answersheet.Sheet, 0, len(students))
 	for _, st := range students {
 		sh := byStudent[st.ID]
+		items, err := answersheet.ItemsForStudent(asm, st.ID)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		disc := answersheet.DiscItemsFor(asm, st.ID)
+		if disc == nil {
+			disc = []int{}
+		}
 		switch {
 		case sh == nil:
 			sh = &answersheet.Sheet{ID: s.ids.NewID("sht"), TenantID: actor.TenantID, OwnerID: actor.UserID,
 				AssessmentID: asm.ID, ClassID: class.ID, StudentID: st.ID, StudentName: st.Name,
-				Nonce: s.ids.NewID("n"), Layout: layout, Items: items, CreatedAt: now, UpdatedAt: now}
+				Nonce: s.ids.NewID("n"), Layout: layout, Items: items, DiscItems: disc, CreatedAt: now, UpdatedAt: now}
 			sh.TokenHash = answersheet.HashToken(answersheet.Token(s.tokenKey, sh.ID, sh.Nonce))
 			if err := s.sheets.InsertAnswerSheet(ctx, sh); err != nil {
 				if lessonplan.CodeOf(err) != lessonplan.CodeConflict {
@@ -234,14 +245,22 @@ func (s *Service) Sheets(ctx context.Context, actor lessonplan.Actor, assessment
 					return nil, nil, nil, err
 				}
 			}
-		case !answersheet.SameItems(sh.Items, items) || sh.Layout != layout || sh.ClassID != class.ID || sh.StudentName != st.Name:
-			if !answersheet.SameItems(sh.Items, items) || sh.Layout != layout {
-				// Questões mudaram, ou a folha é de uma versão antiga: QR novo
-				// e a versão atual. A folha impressa antes deixa de valer.
+		case !answersheet.SameItems(sh.Items, items) || !answersheet.SameDiscItems(sh, asm) || sh.Layout != layout ||
+			sh.DiscItems == nil || sh.ClassID != class.ID || sh.StudentName != st.Name:
+			// SameDiscItems pega a troca de ordem só das discursivas (prova só
+			// discursiva não tem bolha para comparar), como ligar ou desligar o
+			// embaralhamento.
+			if !answersheet.SameItems(sh.Items, items) || !answersheet.SameDiscItems(sh, asm) || sh.Layout != layout {
+				// Questões ou a ordem delas mudaram, ou a folha é de uma versão
+				// antiga: QR novo e a versão atual. A folha impressa antes
+				// deixa de valer.
 				sh.Nonce = s.ids.NewID("n")
 				sh.TokenHash = answersheet.HashToken(answersheet.Token(s.tokenKey, sh.ID, sh.Nonce))
 				sh.Items, sh.Layout = items, layout
 			}
+			// Folha anterior ao embaralhamento passa a guardar as discursivas
+			// (na ordem original, a mesma impressa): o QR não muda.
+			sh.DiscItems = disc
 			sh.ClassID, sh.StudentName, sh.UpdatedAt = class.ID, st.Name, now
 			if err := s.sheets.UpdateAnswerSheet(ctx, sh); err != nil {
 				return nil, nil, nil, err
