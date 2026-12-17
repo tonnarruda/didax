@@ -11,6 +11,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/opengrade"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -26,6 +27,12 @@ type Service struct {
 	ids         sys.IDGen
 	lock        GradeLock
 	audit       ports.AuditRecorder
+	// Correção por questão (P3).
+	batchAI  ports.OpenBatchAI
+	cache    ports.OpenGradeCache
+	jobs     ports.OpenGradeJobRepository
+	notes    ports.NotificationStore
+	refunder OpenGradeRefunder
 }
 
 // GradeLock recusa corrigir nota de período fechado (SPEC-017 BL-07).
@@ -397,24 +404,46 @@ func (s *Service) AutoGrade(ctx context.Context, actor lessonplan.Actor, id stri
 		}
 	} else {
 		sent := openItemsToGrade(asm.Items, value.Answers)
+		// Discursiva já corrigida na escola (mesma questão e mesma resposta)
+		// sai do cache, sem IA (RN-P3-26). Só o resto vai para a IA.
+		cached, toAI, err := s.splitCached(ctx, actor.TenantID, asm, sent)
+		if err != nil {
+			return nil, err
+		}
 		var res ports.OpenGradeResult
-		if len(sent) > 0 {
+		if len(toAI) > 0 {
 			if s.ai == nil {
 				return nil, lessonplan.AIUnavailable(nil)
 			}
 			res, err = s.ai.GradeOpenAnswers(ctx, ports.OpenGradeInput{
-				Title: asm.Title, Subject: asm.Subject, Grade: asm.Grade, Items: sent,
+				Title: asm.Title, Subject: asm.Subject, Grade: asm.Grade, Items: toAI,
 			})
 			if err != nil {
 				return nil, lessonplan.PreserveAIError(err)
 			}
-		}
-		if len(sent) > 0 {
 			origin = audit.OriginAI
+		}
+		if res.OpenPoints == nil {
+			res.OpenPoints = map[int]float64{}
+		}
+		if res.Comments == nil {
+			res.Comments = map[int]string{}
+		}
+		sources := map[int]correction.ScoreSource{}
+		for idx, e := range cached {
+			res.OpenPoints[idx], res.Comments[idx] = e.Points, e.Comment
+			if e.Source == opengrade.SourceTeacher {
+				sources[idx] = correction.SourceTeacher
+			}
 		}
 		open := openPointsFor(asm.Items, sent, res.OpenPoints)
 		comments := commentsFor(sent, res.Comments)
-		items := correction.ScoreItems(keys, value.Answers, open, comments, nil)
+		items := correction.ScoreItems(keys, value.Answers, open, comments, sources)
+		for i := range items {
+			if e, ok := cached[items[i].ItemIndex]; ok {
+				items[i].CacheSource, items[i].CacheTeacher = correction.ScoreSource(e.Source), e.TeacherID
+			}
+		}
 		detail := correction.SummaryFromItems(items, false)
 		if err := value.GradeItems(items, mergeGradeFeedback(value.Feedback, detail), false, now); err != nil {
 			return nil, err
@@ -472,6 +501,10 @@ func (s *Service) GradeItems(ctx context.Context, actor lessonplan.Actor, id str
 			comments[i], sources[i] = old.Comment, correction.SourceAI
 			continue
 		}
+		// Nota do professor que veio do cache e foi mantida: o comentário dele fica.
+		if old, ok := prior[i]; ok && old.Source == correction.SourceTeacher && old.CacheSource != "" && old.Points == p {
+			comments[i] = old.Comment
+		}
 		sources[i] = correction.SourceTeacher
 	}
 	items := correction.ScoreItems(allKeysFromAssessmentItems(asm.Items), value.Answers, open, comments, sources)
@@ -483,13 +516,20 @@ func (s *Service) GradeItems(ctx context.Context, actor lessonplan.Actor, id str
 		feedback = mergeGradeFeedback(feedback, correction.SummaryFromItems(items, true))
 	}
 	before := stateOf(value)
-	if err := value.GradeItems(items, feedback, true, s.clock.Now()); err != nil {
+	now := s.clock.Now()
+	if err := value.GradeItems(items, feedback, true, now); err != nil {
 		return nil, err
 	}
 	if err := s.repo.UpdateSubmission(ctx, value); err != nil {
 		return nil, err
 	}
 	s.recordGrade(ctx, actor, value, before, asm.Title, audit.OriginApp)
+	// A nota que o professor deu passa a valer para a mesma resposta nas
+	// outras turmas da escola (RN-P3-13). Só online: na folha e na foto o
+	// texto da resposta não é o que o aluno escreveu no app.
+	if value.Origin == correction.OriginOnline {
+		s.saveTeacherEntries(ctx, teacherEntriesFor(actor.TenantID, actor.UserID, asm, value, open, comments, now))
+	}
 	return value, nil
 }
 
@@ -501,6 +541,10 @@ type ItemScoreView struct {
 	Max       float64
 	Comment   string
 	Source    correction.ScoreSource
+	// Reviewed e Cache: correção por questão (P3). Cache é "ai", "self" ou
+	// "teacher" quando a nota veio do cache de resultado (RN-P3-15).
+	Reviewed bool
+	Cache    string
 }
 
 // ItemScores devolve a nota de cada questão da submissão. Aluno só vê depois
@@ -515,7 +559,15 @@ func (s *Service) ItemScores(ctx context.Context, actor lessonplan.Actor, sub *c
 		out := make([]ItemScoreView, 0, len(sub.ItemScores))
 		for _, it := range sub.ItemScores {
 			p := it.Points
-			out = append(out, ItemScoreView{ItemIndex: it.ItemIndex, Points: &p, Max: it.Max, Comment: it.Comment, Source: it.Source})
+			v := ItemScoreView{ItemIndex: it.ItemIndex, Points: &p, Max: it.Max, Comment: it.Comment, Source: it.Source, Reviewed: it.Reviewed}
+			if it.Source == correction.SourcePending {
+				// Respondida e ainda sem nota: o campo do professor fica vazio.
+				v.Points = nil
+			}
+			if !lessonplan.IsStudent(actor) {
+				v.Cache = cacheLabel(it.CacheSource, it.CacheTeacher, actor.UserID)
+			}
+			out = append(out, v)
 		}
 		return out
 	}
@@ -550,7 +602,40 @@ func (s *Service) AutoGradeNeedsAI(ctx context.Context, actor lessonplan.Actor, 
 	if err != nil {
 		return false, err
 	}
-	return !isObjectiveOnly(asm.Items) && len(openItemsToGrade(asm.Items, value.Answers)) > 0, nil
+	if isObjectiveOnly(asm.Items) {
+		return false, nil
+	}
+	_, toAI, err := s.splitCached(ctx, actor.TenantID, asm, openItemsToGrade(asm.Items, value.Answers))
+	if err != nil {
+		return false, err
+	}
+	return len(toAI) > 0, nil
+}
+
+// splitCached separa as discursivas respondidas que já têm nota no cache de
+// resultado da escola (RN-P3-26) das que vão para a IA.
+func (s *Service) splitCached(ctx context.Context, tenantID string, asm *assessment.Assessment, sent []ports.OpenGradeItem) (map[int]opengrade.Entry, []ports.OpenGradeItem, error) {
+	if s.cache == nil || len(sent) == 0 {
+		return nil, sent, nil
+	}
+	keys := make([]string, len(sent))
+	for i, it := range sent {
+		keys[i] = opengrade.CacheKey(tenantID, questionOf(asm.Items[it.ItemIndex]), opengrade.Normalize(it.StudentAnswer))
+	}
+	entries, err := s.validEntries(ctx, tenantID, keys)
+	if err != nil {
+		return nil, nil, err
+	}
+	cached := map[int]opengrade.Entry{}
+	var toAI []ports.OpenGradeItem
+	for i, it := range sent {
+		if e, ok := entries[keys[i]]; ok {
+			cached[it.ItemIndex] = e
+			continue
+		}
+		toAI = append(toAI, it)
+	}
+	return cached, toAI, nil
 }
 
 func (s *Service) loadForAutoGrade(ctx context.Context, actor lessonplan.Actor, id string) (*correction.Submission, *assessment.Assessment, error) {

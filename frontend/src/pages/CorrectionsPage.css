@@ -271,3 +271,44 @@
   cursor: not-allowed;
   text-decoration: none;
 }
+
+/* Entrada da correção por questão (P3). */
+.co-byq {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  /* A faixa de abas abaixo já dá o respiro: com margem aqui, o espaço de
+     baixo (40 px) ficava maior que o de cima (24 px). */
+  margin-bottom: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface-tuco);
+}
+
+.co-byq__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.co-byq__text strong {
+  color: var(--text-strong);
+}
+
+.co-byq__text span {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+@media (min-width: 760px) {
+  .co-byq {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .co-byq .pe-btn {
+    flex-shrink: 0;
+  }
+}

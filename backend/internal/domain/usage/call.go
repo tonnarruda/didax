@@ -20,8 +20,11 @@ const (
 	FeatureRecovery  Feature = "recuperacao"
 	FeatureScanGrade Feature = "correcao_scan"
 	FeatureOpenGrade Feature = "correcao_aberta"
-	FeatureFeedback  Feature = "feedback"
-	FeatureChat      Feature = "chat"
+	// FeatureOpenGradeBatch: correção de uma discursiva para a turma inteira,
+	// cobrada por bloco de 10 respostas novas enviadas à IA (P3, RN-P3-27).
+	FeatureOpenGradeBatch Feature = "correcao_aberta_lote"
+	FeatureFeedback       Feature = "feedback"
+	FeatureChat           Feature = "chat"
 	// FeatureQuiz é gerar um quiz ao vivo; FeatureQuizEdit, pedir uma mudança
 	// no quiz à IA (SPEC-020 QZ-06, QZ-07).
 	FeatureQuiz     Feature = "quiz"
@@ -46,7 +49,7 @@ func Features() []Feature {
 	return []Feature{
 		FeaturePlanGenerate, FeaturePlanTransform, FeaturePlanAnnual, FeaturePlanSequence,
 		FeaturePlanClarify, FeatureQuestions, FeatureAssessment, FeatureMaterial, FeatureRecovery,
-		FeatureScanGrade, FeatureOpenGrade, FeatureFeedback, FeatureChat,
+		FeatureScanGrade, FeatureOpenGrade, FeatureOpenGradeBatch, FeatureFeedback, FeatureChat,
 		FeatureQuiz, FeatureQuizEdit,
 	}
 }

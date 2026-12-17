@@ -91,7 +91,7 @@ func (s *Server) submissionWithBlock(r *http.Request, v *correction.Submission) 
 	for _, it := range views {
 		items = append(items, map[string]any{
 			"item_index": it.ItemIndex, "points": it.Points, "max": it.Max,
-			"comment": it.Comment, "source": it.Source,
+			"comment": it.Comment, "source": it.Source, "reviewed": it.Reviewed, "cache": it.Cache,
 		})
 	}
 	out["item_scores"] = items

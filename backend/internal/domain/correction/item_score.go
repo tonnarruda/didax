@@ -23,6 +23,10 @@ const (
 	// SourceSheet: discursiva com a nota que o professor marcou na folha de
 	// respostas, lida pelo OMR (PRD correcao-impressa-sem-ia, RN-P2-07).
 	SourceSheet ScoreSource = "sheet"
+	// SourcePending: discursiva respondida que ainda não tem nota. Aparece
+	// quando a correção por questão (P3) sugeriu outra questão da mesma
+	// submissão; vale 0 até alguém pontuar.
+	SourcePending ScoreSource = "pending"
 )
 
 // ItemScore é a nota de uma questão da prova. É o que o aluno vê questão a
@@ -40,6 +44,15 @@ type ItemScore struct {
 	// Vazios em correção anterior a essa cópia.
 	QuestionID string
 	SkillCodes []string
+	// Reviewed: a questão foi concluída pelo professor na correção por
+	// questão (P3). A submissão só fica concluída quando toda discursiva
+	// respondida está revisada (RN-P3-22).
+	Reviewed bool
+	// CacheSource: a nota veio do cache de resultado da escola, e de que
+	// origem lá ("ai" ou "teacher"); vazio quando não veio. CacheTeacher é
+	// quem deu a nota guardada, quando foi um professor (RN-P3-15).
+	CacheSource  ScoreSource
+	CacheTeacher string
 }
 
 // ScoreItems pontua cada questão: objetivas pelo gabarito e discursivas pelos

@@ -94,6 +94,8 @@ export default function CorrectionsPage() {
   const assessmentById = useMemo(() => indexById(assessmentsData?.items), [assessmentsData])
 
   const labelAssessment = (id) => assessmentById[id]?.title || id
+  const filteredAsm = assessmentById[filters.assessment_id]
+  const byQuestionAsm = filteredAsm?.items?.some((it) => it.type === 'open') ? filteredAsm : null
   const labelClass = (id) => classById[id]?.name || id
 
   const openGrade = async (submission) => {
@@ -315,6 +317,29 @@ export default function CorrectionsPage() {
             <FilterSelect label="Turma" value={filters.class_id} options={classOptions} onChange={setParam('turma')} />
           </div>
         </div>
+      )}
+
+      {/* Correção por questão (PRD correcao-discursiva-por-questao, P3): com a
+          avaliação filtrada e discursiva na prova, a turma inteira questão a
+          questão, com a IA e o cache da escola. A coordenação vê o resumo. */}
+      {!isStudent && byQuestionAsm && (
+        <section className="co-byq" aria-label="Corrigir por questão">
+          <div className="co-byq__text">
+            <strong>{readOnly ? 'Respostas por questão' : 'Corrigir as discursivas por questão'}</strong>
+            <span>
+              {readOnly
+                ? 'Veja os grupos de respostas iguais de cada discursiva e as notas da turma.'
+                : 'A IA corrige cada discursiva para a turma inteira, respostas iguais viram um grupo e você revisa uma vez por grupo. O que já foi corrigido na escola não custa crédito.'}
+            </span>
+          </div>
+          <button
+            type="button"
+            className={`pe-btn ${readOnly ? 'pe-btn--secondary' : 'pe-btn--primary'}`}
+            onClick={() => navigate(href(`/correcoes/por-questao?avaliacao=${encodeURIComponent(byQuestionAsm.id)}${filters.class_id ? `&turma=${encodeURIComponent(filters.class_id)}` : ''}`))}
+          >
+            {readOnly ? 'Ver por questão' : 'Corrigir por questão'}
+          </button>
+        </section>
       )}
 
       <div className="pl-tabs-row">

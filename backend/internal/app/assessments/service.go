@@ -25,10 +25,12 @@ type Service struct {
 	// submissions é opcional: quando presente, impede mudar a correção de uma
 	// prova que já recebeu envios (A7). Ligado em main.go via WithSubmissions.
 	submissions ports.CorrectionRepository
-	periods     PeriodResolver
-	lock        ChangeLock
-	catalog     ports.SkillCatalog
-	audit       ports.AuditRecorder
+	// openGradeCache é apagado com a avaliação (P3); nil desliga.
+	openGradeCache ports.OpenGradeCache
+	periods        PeriodResolver
+	lock           ChangeLock
+	catalog        ports.SkillCatalog
+	audit          ports.AuditRecorder
 	// plans lê os planos de aula escolhidos como base da prova (WithPlans).
 	plans PlanReader
 }
@@ -336,7 +338,22 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, id string)
 	if err := s.checkChange(ctx, value, ""); err != nil {
 		return err
 	}
-	return s.repo.DeleteAssessment(ctx, actor.TenantID, id)
+	if err := s.repo.DeleteAssessment(ctx, actor.TenantID, id); err != nil {
+		return err
+	}
+	// O cache de correção da prova sai junto (P3, RN-P3-17). Falha aqui não
+	// desfaz a exclusão: o TTL do cache apaga o que sobrar.
+	if s.openGradeCache != nil {
+		_ = s.openGradeCache.DeleteOpenGradesByAssessment(context.WithoutCancel(ctx), actor.TenantID, id)
+	}
+	return nil
+}
+
+// WithOpenGradeCache liga a limpeza do cache de correção por questão na
+// exclusão da avaliação (P3, RN-P3-17).
+func (s *Service) WithOpenGradeCache(c ports.OpenGradeCache) *Service {
+	s.openGradeCache = c
+	return s
 }
 
 // Publish publica uma avaliação em rascunho.

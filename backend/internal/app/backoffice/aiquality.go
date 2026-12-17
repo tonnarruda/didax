@@ -80,7 +80,7 @@ var qualityFeatures = []usage.Feature{
 // painel só com chamadas, falha e custo.
 var callFeatures = []usage.Feature{
 	usage.FeaturePlanTransform, usage.FeaturePlanClarify, usage.FeatureQuestions, usage.FeatureScanGrade,
-	usage.FeatureOpenGrade, usage.FeatureFeedback, usage.FeatureChat, usage.FeatureQuizEdit,
+	usage.FeatureOpenGrade, usage.FeatureOpenGradeBatch, usage.FeatureFeedback, usage.FeatureChat, usage.FeatureQuizEdit,
 	usage.FeatureLiteracyPrompt, usage.FeatureLiteracyTranscribe, usage.FeatureLiteracyEvaluate, usage.FeatureLiteracyEnem,
 }
 

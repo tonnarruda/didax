@@ -47,7 +47,7 @@ var (
 		usage.FeaturePlanClarify: "Perguntas antes de gerar o plano", usage.FeatureQuestions: "Banco de questões",
 		usage.FeatureAssessment: "Gerar prova", usage.FeatureMaterial: "Material didático",
 		usage.FeatureRecovery: "Recuperação pelo diagnóstico", usage.FeatureScanGrade: "Correção por scan",
-		usage.FeatureOpenGrade: "Correção de discursivas", usage.FeatureFeedback: "Feedback de correção",
+		usage.FeatureOpenGrade: "Correção de discursivas", usage.FeatureOpenGradeBatch: "Correção de discursivas por questão", usage.FeatureFeedback: "Feedback de correção",
 		usage.FeatureChat: "Chat do Tuco", usage.FeatureQuiz: "Gerar quiz", usage.FeatureQuizEdit: "Editar quiz com IA",
 		usage.FeatureLiteracyPrompt: "Letramento: gerar proposta", usage.FeatureLiteracyTranscribe: "Letramento: transcrever manuscrito",
 		usage.FeatureLiteracyEvaluate: "Letramento: corrigir produção",

@@ -101,12 +101,29 @@ type Sheet struct {
 	UpdatedAt time.Time
 }
 
-// ItemsFor devolve o que a folha imprime, na ordem: as questões objetivas
-// (bolhas do aluno) e, depois, as discursivas que ganham linha de nota do
-// professor (até MaxGradeRows, RN-P2-01 a P2-04). As linhas de nota só entram
-// se as objetivas couberem no layout v3; senão a folha fica na v2, sem a Área
-// do professor, e as discursivas voltam para o rodapé.
+// ItemsFor devolve as bolhas da folha: só as objetivas (PRD
+// correcao-unificada, D2 e D3). A discursiva vai para a página de respostas
+// discursivas do caderno, lida pela IA; a Área do professor da P2 não é mais
+// gerada (DEPRECATED). Prova só discursiva tem folha sem bolha: ela guarda o
+// token do QR das páginas de discursivas. Prova sem questão nenhuma dá erro.
 func ItemsFor(asm *assessment.Assessment) ([]Item, error) {
+	objective, err := objectiveItemsFor(asm)
+	if err != nil {
+		return nil, err
+	}
+	if len(objective) == 0 && len(DiscursivePages(asm)) == 0 {
+		return nil, lessonplan.Invalid("a prova não tem questões para a folha de respostas",
+			lessonplan.FieldError{Field: "items", Reason: "no_objective_items"})
+	}
+	if objective == nil {
+		objective = []Item{}
+	}
+	return objective, nil
+}
+
+// legacyItemsV3 é o que a folha v3 (com Área do professor, P2) imprimia: as
+// objetivas e as linhas de nota. Só serve para ler a folha v3 já impressa.
+func legacyItemsV3(asm *assessment.Assessment) ([]Item, error) {
 	objective, err := objectiveItemsFor(asm)
 	if err != nil {
 		return nil, err
@@ -116,13 +133,6 @@ func ItemsFor(asm *assessment.Assessment) ([]Item, error) {
 		if it.Type == question.TypeOpen && GradeRowEligible(it.Points) && len(rows) < MaxGradeRows {
 			rows = append(rows, Item{ItemIndex: i, Type: question.TypeOpen, Choices: int(math.Floor(it.Points)) + 1, Points: it.Points})
 		}
-	}
-	if len(rows) > 0 && len(objective) > V3.MaxItems() {
-		rows = nil
-	}
-	if len(objective) == 0 && len(rows) == 0 {
-		return nil, lessonplan.Invalid("a prova não tem questões para a folha de respostas",
-			lessonplan.FieldError{Field: "items", Reason: "no_objective_items"})
 	}
 	return append(objective, rows...), nil
 }
@@ -145,8 +155,8 @@ func ObjectiveOnlyItems(asm *assessment.Assessment) ([]Item, error) {
 // prova como ela está agora: a v2 só as objetivas, a v3 também as linhas de
 // nota. Comparado com o que a folha gravou, diz se a prova mudou (SC-05).
 func ExpectedItems(asm *assessment.Assessment, layout string) ([]Item, error) {
-	if layout == LayoutV2 {
-		return ObjectiveOnlyItems(asm)
+	if layout == LayoutV3 {
+		return legacyItemsV3(asm)
 	}
 	return ItemsFor(asm)
 }

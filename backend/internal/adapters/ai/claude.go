@@ -42,6 +42,8 @@ type Claude struct {
 	log       *slog.Logger
 	bncc      ports.BNCCSearcher // consulta do chat ao catálogo; nil desliga
 	debugDir  string             // AI_DEBUG_DIR: grava as chamadas do Letramento; vazio desliga
+	// openBatchModel troca o modelo da correção por questão (P3); vazio usa o do prompt.
+	openBatchModel string
 }
 
 // SetUsageRecorder liga a contagem de chamadas ao modelo por escola,

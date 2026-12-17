@@ -62,8 +62,13 @@ func TestItemsFor(t *testing.T) {
 	if _, err := answersheet.ItemsFor(asm); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("6 alternativas: %v", err)
 	}
-	if _, err := answersheet.ItemsFor(&assessment.Assessment{Items: []assessment.AssessmentItem{{Type: question.TypeOpen}}}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
-		t.Fatalf("só discursiva: %v", err)
+	// Só discursiva: folha sem bolha (ela guarda o token das páginas de
+	// discursivas, PRD correcao-unificada D3). Sem questão nenhuma: erro.
+	if items, err := answersheet.ItemsFor(&assessment.Assessment{Items: []assessment.AssessmentItem{{Type: question.TypeOpen}}}); err != nil || len(items) != 0 {
+		t.Fatalf("só discursiva: %v %v", items, err)
+	}
+	if _, err := answersheet.ItemsFor(&assessment.Assessment{}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("sem questão: %v", err)
 	}
 	many := &assessment.Assessment{}
 	for i := 0; i < answersheet.MaxItems+1; i++ {
@@ -114,79 +119,6 @@ func TestColumnsFillInOrder(t *testing.T) {
 		if s := l.SlotFor(c.n); s.Col != c.col || s.Row != c.row {
 			t.Fatalf("questão %d: coluna %d linha %d, quer %d/%d", c.n+1, s.Col, s.Row, c.col, c.row)
 		}
-	}
-}
-
-// RN-P2-01 a P2-04: discursiva com nota até 10 e múltipla de 0,5 ganha linha
-// de nota depois das objetivas, até 10 linhas; as demais ficam no rodapé.
-func TestGradeRows(t *testing.T) {
-	asm := &assessment.Assessment{Items: []assessment.AssessmentItem{
-		{Type: question.TypeMCQ, Choices: []string{"a", "b"}},
-		{Type: question.TypeOpen, Points: 2.5},
-		{Type: question.TypeOpen, Points: 1.25},
-		{Type: question.TypeOpen, Points: 12},
-		{Type: question.TypeOpen, Points: 10},
-	}}
-	items, err := answersheet.ItemsFor(asm)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []answersheet.Item{
-		{ItemIndex: 0, Type: question.TypeMCQ, Choices: 2},
-		{ItemIndex: 1, Type: question.TypeOpen, Choices: 3, Points: 2.5},
-		{ItemIndex: 4, Type: question.TypeOpen, Choices: 11, Points: 10},
-	}
-	if !answersheet.SameItems(items, want) {
-		t.Fatalf("itens = %+v", items)
-	}
-	if answersheet.LayoutFor(items).Name != answersheet.LayoutV3 {
-		t.Fatal("folha com linha de nota deve ser v3")
-	}
-	if got := answersheet.FooterOpenItems(asm, items); len(got) != 2 || got[0] != 3 || got[1] != 4 {
-		t.Fatalf("rodapé = %v", got)
-	}
-	for _, c := range []struct {
-		p  float64
-		ok bool
-	}{{0.5, true}, {1, true}, {9.5, true}, {10, true}, {0, false}, {-1, false}, {1.25, false}, {10.5, false}} {
-		if answersheet.GradeRowEligible(c.p) != c.ok {
-			t.Fatalf("elegível(%v) != %v", c.p, c.ok)
-		}
-	}
-	// Só discursiva elegível: a folha sai só com a Área do professor.
-	only := &assessment.Assessment{Items: []assessment.AssessmentItem{{Type: question.TypeOpen, Points: 4}}}
-	if items, err := answersheet.ItemsFor(only); err != nil || len(answersheet.GradeRows(items)) != 1 {
-		t.Fatalf("só discursiva: %+v %v", items, err)
-	}
-	// Mais de 10 discursivas: só as 10 primeiras ganham linha.
-	many := &assessment.Assessment{}
-	for i := 0; i < 12; i++ {
-		many.Items = append(many.Items, assessment.AssessmentItem{Type: question.TypeOpen, Points: 2})
-	}
-	items, _ = answersheet.ItemsFor(many)
-	if rows := answersheet.GradeRows(items); len(rows) != answersheet.MaxGradeRows || rows[9].ItemIndex != 9 {
-		t.Fatalf("linhas = %+v", rows)
-	}
-	if got := answersheet.FooterOpenItems(many, items); len(got) != 2 || got[0] != 11 {
-		t.Fatalf("rodapé = %v", got)
-	}
-	// Objetivas acima do que cabe na v3: a folha fica v2, sem Área do professor.
-	long := &assessment.Assessment{Items: []assessment.AssessmentItem{{Type: question.TypeOpen, Points: 2}}}
-	for i := 0; i < answersheet.V3.MaxItems()+1; i++ {
-		long.Items = append(long.Items, assessment.AssessmentItem{Type: question.TypeTrueFalse})
-	}
-	items, _ = answersheet.ItemsFor(long)
-	if len(answersheet.GradeRows(items)) != 0 || answersheet.LayoutFor(items).Name != answersheet.LayoutV2 {
-		t.Fatal("prova longa deve cair na v2")
-	}
-	// A nota máxima muda a folha (SC-05).
-	asm.Items[1].Points = 2
-	changed, _ := answersheet.ItemsFor(asm)
-	if answersheet.SameItems(changed, items) || answersheet.SameItems(changed, want) {
-		t.Fatal("mudar a nota máxima deve mudar a folha")
-	}
-	if exp, _ := answersheet.ExpectedItems(asm, answersheet.LayoutV2); len(exp) != 1 {
-		t.Fatalf("v2 espera só as objetivas: %+v", exp)
 	}
 }
 

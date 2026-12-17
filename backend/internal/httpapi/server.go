@@ -414,6 +414,10 @@ func (s *Server) Handler() http.Handler {
 	s.route(authed, "POST /v1/assessments/{id}/publish", ownCore, s.publishAssessment)
 	s.route(authed, "GET /v1/assessments/{id}/export", ownCore, s.exportAssessment)
 	s.route(authed, "GET /v1/assessments/{id}/skill-results", ownCore, s.assessmentSkillResults)
+	// Correção de discursiva por questão (P3).
+	s.route(authed, "GET /v1/assessments/{id}/open-answers", ownCore, s.openAnswers)
+	s.route(authed, "POST /v1/assessments/{id}/open-grades/ai", ownCore, s.limitAIDeferred(usage.FeatureOpenGradeBatch, s.openGradesAI))
+	s.route(authed, "POST /v1/assessments/{id}/open-grades", ownCore, s.concludeOpenGrades)
 
 	s.route(authed, "POST /v1/materials", ownGestao, s.createMaterial)
 	s.route(authed, "GET /v1/materials", ownGestao, s.listMaterials)

@@ -89,3 +89,29 @@ export async function exportAssessment(id, format, options = {}) {
 export function skillResults(id, classId = '', signal) {
   return request(`${base}/${encodeURIComponent(id)}/skill-results`, { query: { class_id: classId }, signal })
 }
+
+/**
+ * Correção de discursiva por questão (PRD correcao-discursiva-por-questao,
+ * P3): grupos de respostas iguais da turma, com a nota atual e o custo.
+ */
+export function openAnswers(id, classId, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/open-answers`, { query: { class_id: classId }, signal })
+}
+
+/** Corrige a turma com IA: mode "now" (na hora) ou "background" (fila). */
+export function gradeOpenWithAI(id, { classId, mode = 'now', itemIndexes } = {}, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/open-grades/ai`, {
+    method: 'POST',
+    body: { class_id: classId, mode, ...(itemIndexes ? { item_indexes: itemIndexes } : {}) },
+    signal,
+  })
+}
+
+/** Conclui uma questão para a turma, com a nota de cada grupo. */
+export function concludeOpenQuestion(id, { classId, itemIndex, grades, confirmGraded = false }, signal) {
+  return request(`${base}/${encodeURIComponent(id)}/open-grades`, {
+    method: 'POST',
+    body: { class_id: classId, item_index: itemIndex, grades, confirm_graded: confirmGraded },
+    signal,
+  })
+}

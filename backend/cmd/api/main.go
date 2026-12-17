@@ -463,6 +463,20 @@ func runWithContext(rootCtx context.Context) error {
 			log.Info("tabela de pesos da revisão aplicada", slog.String("versao", v))
 		}
 	}
+	// Correção de discursiva por questão (P3): IA por lote, cache de
+	// resultado da escola e correção em segundo plano pela fila de lote.
+	if batchAI, ok := contentAI.(ports.OpenBatchAI); ok {
+		if c, ok := contentAI.(*ai.Claude); ok && cfg.OpenBatchModel != "" {
+			c.WithOpenBatchModel(cfg.OpenBatchModel)
+		}
+		cache, _ := repo.(ports.OpenGradeCache)
+		jobs, _ := repo.(ports.OpenGradeJobRepository)
+		notes, _ := repo.(ports.NotificationStore)
+		correctionsSvc.WithOpenGrading(batchAI, cache, jobs, notes).WithOpenGradeRefunder(creditsSvc)
+		if cache != nil {
+			assessmentsSvc.WithOpenGradeCache(cache)
+		}
+	}
 	notificationsSvc.WithCredits(creditsSvc)
 	// Notificações gravadas e alertas novos (F4-01).
 	if st, ok := repo.(ports.NotificationStore); ok {
@@ -666,6 +680,7 @@ func runWithContext(rootCtx context.Context) error {
 	go runBlobPurgeJob(rootCtx, legacyAudioStore, scanStore, correctionsSvc, cfg.PurgeInterval, log)
 	go runLivePurgeJob(rootCtx, liveSvc, cfg.PurgeInterval, log)
 	go scansSvc.Run(rootCtx)
+	go runOpenGradeWorker(rootCtx, correctionsSvc, cfg.OpenBatchPoll, log) // fila da correção por questão (P3)
 	if literacySvc != nil {
 		go literacySvc.Run(rootCtx, log)           // fila de correção do Letramento (SPEC-023 JB-06)
 		go literacySvc.RunIdleDrafts(rootCtx, log) // entrega a redação digitada parada há 10 min (D-17)
@@ -980,6 +995,26 @@ func runLivePurgeJob(ctx context.Context, svc *applive.Service, interval time.Du
 			if n > 0 {
 				log.Info("jogadores anônimos do quiz ao vivo anonimizados", slog.Int("count", n))
 			}
+		}
+	}
+}
+
+// runOpenGradeWorker confere a fila de lote da correção em segundo plano
+// (P3, RN-P3-29): aplica o resultado, devolve o que falhou e avisa o professor.
+func runOpenGradeWorker(ctx context.Context, svc *corrections.Service, interval time.Duration, log *slog.Logger) {
+	if interval <= 0 {
+		interval = time.Minute
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			runCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+			svc.ProcessOpenGradeJobs(runCtx, log)
+			cancel()
 		}
 	}
 }

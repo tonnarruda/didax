@@ -93,3 +93,11 @@ test('sourceLabel: nota pintada na folha não é "em branco" nem IA', () => {
   assert.equal(sourceLabel({ source: 'sheet' }, { graded: true, answered: false }), 'folha do professor')
   assert.equal(sourceLabel({ source: 'sheet' }, { isStudent: true, graded: true }), '')
 })
+
+test('sourceLabel: pendente e cache da correção por questão', () => {
+  assert.equal(sourceLabel({ source: 'pending' }), 'a corrigir')
+  assert.equal(sourceLabel({ source: 'ai', cache: 'ai' }), 'mesma resposta corrigida antes (IA)')
+  assert.equal(sourceLabel({ source: 'teacher', cache: 'self' }), 'mesma resposta corrigida antes por você')
+  assert.equal(sourceLabel({ source: 'teacher', cache: 'self' }, { graded: true }), 'professor')
+  assert.equal(sourceLabel({ source: 'ai', cache: 'ai' }, { isStudent: true, graded: true }), '')
+})

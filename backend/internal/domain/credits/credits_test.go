@@ -23,7 +23,8 @@ func TestEveryFeatureHasWeight(t *testing.T) {
 
 // Revisão de dez/2026 (prd/revisao-precos-ia.md) e calibração da v9
 // (prd/calibracao-creditos-ia.md): correção por foto 3 por folha, discursivas
-// 2 por entrega.
+// 2 por entrega. v10: correção por questão (P3), 1 por bloco de 10 respostas
+// novas (prd/correcao-discursiva-por-questao.md, RN-P3-27).
 func TestWeightsMatchProposal(t *testing.T) {
 	want := map[usage.Feature]int{
 		usage.FeaturePlanClarify: 1, usage.FeaturePlanGenerate: 6, usage.FeaturePlanTransform: 1,
@@ -31,6 +32,7 @@ func TestWeightsMatchProposal(t *testing.T) {
 		usage.FeatureQuestions: 4, usage.FeatureAssessment: 4, usage.FeatureRecovery: 4,
 		usage.FeatureMaterial: 1, usage.FeatureQuiz: 2, usage.FeatureQuizEdit: 2,
 		usage.FeatureScanGrade: 3, usage.FeatureOpenGrade: 2, usage.FeatureFeedback: 1, usage.FeatureChat: 1,
+		usage.FeatureOpenGradeBatch: 1,
 	}
 	if len(want) != len(usage.Features()) {
 		t.Fatalf("a tabela da revisão cobre %d funcionalidades, o produto tem %d", len(want), len(usage.Features()))

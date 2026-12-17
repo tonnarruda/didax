@@ -19,6 +19,7 @@ const AI_ROUTES = [
   /\/v1\/quizzes\/[^/]+\/ai-edit$/,
   /\/v1\/diagnosis\/recovery$/,
   /\/v1\/corrections\/import$/,
+  /\/v1\/assessments\/[^/]+\/open-grades\/ai$/,
   /\/v1\/corrections\/[^/]+\/ai\/feedback$/,
   /\/v1\/ai\/threads\/current\/messages$/,
   /\/v1\/literacy\/writing\/prompts\/generate$/,

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"image/jpeg"
-	"strings"
 	"testing"
 	"time"
 
@@ -369,125 +368,6 @@ func TestPDFPagesAreIndependent(t *testing.T) {
 	}
 	if *e.submissions(t, e.students["Úrsula Lima"])[0].Score != 10 || *e.submissions(t, e.students["Ana Prado"])[0].Score != 8 {
 		t.Fatal("notas por página erradas")
-	}
-}
-
-// RN-P2-05: prova com discursiva gera a folha v3; linha de nota em branco não
-// vira zero: a página vai para revisão e nada é lançado. Na revisão, a nota
-// dada pelo professor entra pré-preenchida e a correção fica pendente.
-func TestGradeRowBlankGoesToReview(t *testing.T) {
-	items := append(objectiveItems(), assessment.AssessmentItem{Prompt: "Explique", Type: question.TypeOpen, Points: 5})
-	e := newEnv(t, items)
-	sh := e.sheets(t)["Ana Prado"]
-	if sh.Layout != answersheet.LayoutV3 || len(answersheet.GradeRows(sh.Items)) != 1 {
-		t.Fatalf("folha = %s %+v", sh.Layout, sh.Items)
-	}
-	marks := map[omrtest.Key]omrtest.Mark{{Item: 0, Option: 1}: omrtest.Full, {Item: 1, Option: 0}: omrtest.Full, {Item: 2, Option: 1}: omrtest.Full}
-	v, err := e.svc.Upload(context.Background(), e.actor, e.asmID, []scans.UploadFile{{Name: "a.jpg", Data: photo(sh, marks, 270)}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	e.drain(t)
-	v, _ = e.svc.Batch(context.Background(), e.actor, v.Batch.ID)
-	p := v.Pages[0]
-	if p.Status != scan.StatusNeedsReview || p.Reason != scan.ReasonPendingItems || p.Pending() != 1 {
-		t.Fatalf("página = %s %s pendentes %d", p.Status, p.Reason, p.Pending())
-	}
-	if a := p.Answers[3]; !a.GradeRow() || a.State != scan.StateBlank || a.Resolved() || a.Max != 5 {
-		t.Fatalf("linha de nota = %+v", a)
-	}
-	if len(e.submissions(t, e.students["Ana Prado"])) != 0 {
-		t.Fatal("linha em branco não pode lançar nota")
-	}
-	over := 5.5
-	if _, err := e.svc.Review(context.Background(), e.actor, p.ID, map[int]scan.Decision{3: {Points: &over}}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
-		t.Fatalf("nota acima do máximo: %v", err)
-	}
-	if _, err := e.svc.Review(context.Background(), e.actor, p.ID, map[int]scan.Decision{3: {}}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
-		t.Fatalf("nota ausente: %v", err)
-	}
-	pts := 2.5
-	p, err = e.svc.Review(context.Background(), e.actor, p.ID, map[int]scan.Decision{3: {Points: &pts}})
-	if err != nil || p.Status != scan.StatusCommitted {
-		t.Fatalf("revisão: %s %v", p.Status, err)
-	}
-	subs := e.submissions(t, e.students["Ana Prado"])
-	if len(subs) != 1 || subs[0].Status != correction.StatusPending || *subs[0].Score != 7.5 {
-		t.Fatalf("submissão = %+v", subs)
-	}
-	if it := subs[0].ItemScores[3]; it.Points != 2.5 || it.Source != correction.SourceSheet {
-		t.Fatalf("discursiva = %+v", it)
-	}
-	// "Corrigir pelo gabarito" zeraria a nota da folha (o texto está no papel):
-	// fica bloqueado, com o motivo na tela.
-	if _, err := e.corr.AutoGrade(context.Background(), e.actor, subs[0].ID); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
-		t.Fatalf("corrigir pelo gabarito: %v", err)
-	}
-	if msg := e.corr.AutoGradeBlocks(context.Background(), e.actor, subs)[subs[0].ID]; !strings.Contains(msg, "folha de respostas") {
-		t.Fatalf("motivo = %q", msg)
-	}
-	if again := e.submissions(t, e.students["Ana Prado"]); again[0].ItemScores[3].Points != 2.5 {
-		t.Fatal("a nota da folha mudou")
-	}
-}
-
-// RN-P2-02/03/06/07: a nota pintada na folha (inteiro + "+½") é lida e
-// lançada com a origem "folha". Padrão: pendente e pré-preenchida; com
-// SHEET_GRADES_FINAL, concluída.
-func TestGradeRowReadFromSheet(t *testing.T) {
-	for _, final := range []bool{false, true} {
-		items := append(objectiveItems(), assessment.AssessmentItem{Prompt: "Explique", Type: question.TypeOpen, Points: 5})
-		e := newEnv(t, items)
-		e.svc.WithGradesFinal(final)
-		sh := e.sheets(t)["Ana Prado"]
-		marks := map[omrtest.Key]omrtest.Mark{
-			{Item: 0, Option: 1}: omrtest.Full, {Item: 1, Option: 0}: omrtest.Full, {Item: 2, Option: 1}: omrtest.Full,
-			{Item: 3, Option: 3}: omrtest.Full, {Item: answersheet.HalfItemBase + 3, Option: 0}: omrtest.Full,
-		}
-		if _, err := e.svc.Upload(context.Background(), e.actor, e.asmID, []scans.UploadFile{{Name: "a.jpg", Data: photo(sh, marks, 90)}}); err != nil {
-			t.Fatal(err)
-		}
-		e.drain(t)
-		subs := e.submissions(t, e.students["Ana Prado"])
-		want := correction.StatusPending
-		if final {
-			want = correction.StatusGraded
-		}
-		if len(subs) != 1 || subs[0].Status != want || *subs[0].Score != 8.5 {
-			t.Fatalf("final=%v: submissão = %+v", final, subs)
-		}
-		if it := subs[0].ItemScores[3]; it.Points != 3.5 || it.Source != correction.SourceSheet {
-			t.Fatalf("discursiva = %+v", it)
-		}
-	}
-}
-
-// RN-P2-03/05: duas notas, "+½" sozinha e nota acima do máximo vão para revisão.
-func TestGradeRowDoubtGoesToReview(t *testing.T) {
-	items := append(objectiveItems(), assessment.AssessmentItem{Prompt: "Explique", Type: question.TypeOpen, Points: 2})
-	cases := []struct {
-		name  string
-		marks map[omrtest.Key]omrtest.Mark
-		state string
-	}{
-		{"duas notas", map[omrtest.Key]omrtest.Mark{{Item: 3, Option: 1}: omrtest.Full, {Item: 3, Option: 2}: omrtest.Full}, scan.StateMultiple},
-		{"meio sozinho", map[omrtest.Key]omrtest.Mark{{Item: answersheet.HalfItemBase + 3, Option: 0}: omrtest.Full}, scan.StateAmbiguous},
-		{"acima do máximo", map[omrtest.Key]omrtest.Mark{{Item: 3, Option: 2}: omrtest.Full, {Item: answersheet.HalfItemBase + 3, Option: 0}: omrtest.Full}, scan.StateOverMax},
-	}
-	for _, c := range cases {
-		e := newEnv(t, items)
-		sh := e.sheets(t)["Ana Prado"]
-		c.marks[omrtest.Key{Item: 0, Option: 1}] = omrtest.Full
-		v, err := e.svc.Upload(context.Background(), e.actor, e.asmID, []scans.UploadFile{{Name: "a.jpg", Data: photo(sh, c.marks, 0)}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		e.drain(t)
-		v, _ = e.svc.Batch(context.Background(), e.actor, v.Batch.ID)
-		p := v.Pages[0]
-		if p.Status != scan.StatusNeedsReview || p.Answers[3].State != c.state || p.Answers[3].Resolved() {
-			t.Fatalf("%s: %s %+v", c.name, p.Status, p.Answers[3])
-		}
 	}
 }
 

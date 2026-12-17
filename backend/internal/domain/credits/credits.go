@@ -13,7 +13,7 @@ import (
 
 // WeightsVersion identifica a tabela de pesos em vigor. Mudou um peso, muda a
 // versão: cada débito grava a versão que usou (SPEC-018 princípio 1).
-const WeightsVersion = "2026-12-v9"
+const WeightsVersion = "2026-12-v10"
 
 // MicroUSDPerCredit é o custo de referência de 1 crédito: US$ 0,009 (decisão
 // de 16/12/2026). Acima dele, a calibração acusa peso baixo; abaixo da metade,
@@ -46,7 +46,12 @@ var weights = map[usage.Feature]int{
 	// prd/calibracao-creditos-ia.md, até a redução de custo ser medida.
 	usage.FeatureScanGrade: 3,
 	usage.FeatureOpenGrade: 2,
-	usage.FeatureChat:      1, // por mensagem
+	// Correção por questão para a turma (P3, RN-P3-27): por bloco de até 10
+	// respostas novas enviadas à IA. Resposta em cache, em branco ou repetida
+	// no grupo não conta. ~US$ 0,008 por bloco no Sonnet 5.5 (estimativa
+	// do PRD; fixar depois da medição com chamada real, pendência 18.2).
+	usage.FeatureOpenGradeBatch: 1,
+	usage.FeatureChat:           1, // por mensagem
 	// Letramento (SPEC-023), PROVISÓRIOS até medir o custo com o conjunto de
 	// referência (D4 do tasks.md): proposta e correção no Sonnet, transcrição
 	// no Haiku com imagem.
@@ -93,10 +98,18 @@ var pastCodeTables = []codeTable{
 		usage.FeatureScanGrade: 1, usage.FeatureOpenGrade: 1, usage.FeatureChat: 1,
 		usage.FeatureLiteracyPrompt: 3, usage.FeatureLiteracyTranscribe: 1, usage.FeatureLiteracyEvaluate: 4,
 	}},
+	{"2026-12-v9", time.Date(2026, 12, 16, 20, 0, 0, 0, time.UTC), map[usage.Feature]int{
+		usage.FeaturePlanClarify: 1, usage.FeaturePlanGenerate: 6, usage.FeaturePlanTransform: 1, usage.FeaturePlanAnnual: 7,
+		usage.FeaturePlanSequence: 5, usage.FeatureQuestions: 4, usage.FeatureAssessment: 4, usage.FeatureRecovery: 4,
+		usage.FeatureMaterial: 1, usage.FeatureQuiz: 2, usage.FeatureQuizEdit: 2, usage.FeatureFeedback: 1,
+		usage.FeatureScanGrade: 3, usage.FeatureOpenGrade: 2, usage.FeatureChat: 1,
+		usage.FeatureLiteracyPrompt: 3, usage.FeatureLiteracyTranscribe: 1, usage.FeatureLiteracyEvaluate: 8,
+		usage.FeatureLiteracyEnem: 4,
+	}},
 }
 
 // currentCodeSince é quando a tabela de hoje (WeightsVersion) passou a valer.
-var currentCodeSince = time.Date(2026, 12, 16, 20, 0, 0, 0, time.UTC)
+var currentCodeSince = time.Date(2026, 12, 16, 23, 0, 0, 0, time.UTC)
 
 // CodeWeight devolve o peso de f na tabela do código da versão version: a de
 // hoje (WeightsVersion) ou uma antiga. ok é falso para versão desconhecida.
