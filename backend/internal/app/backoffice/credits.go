@@ -240,7 +240,11 @@ type AnthropicBalance struct {
 	AvailableMicroUSD     int64
 	CommittedUnspentMicro int64 // (franquias restantes + pacotes válidos) × US$ 0,009
 	BelowCommitted        bool
-	SpentSince            string // dia (AAAA-MM-DD) do primeiro aporte; vazio sem aporte
+	// SuggestedTopupMicro é quanto aportar na Anthropic para o disponível
+	// cobrir o comprometido do mês: comprometido − disponível, nunca negativo.
+	// A conta é uma só para todas as escolas.
+	SuggestedTopupMicro int64
+	SpentSince          string // dia (AAAA-MM-DD) do primeiro aporte; vazio sem aporte
 	// Última conferência com o Console; nil sem conferência.
 	Check               *ports.AnthropicTopup
 	PurchasedAfterCheck int64 // aportes registrados depois da conferência
@@ -321,6 +325,7 @@ func (s *Service) CreditsOverview(ctx context.Context) (*CreditsOverview, error)
 		}
 		a.AvailableMicroUSD = a.Check.AmountMicroUSD + a.PurchasedAfterCheck - a.SpentMicroUSD
 		a.BelowCommitted = a.AvailableMicroUSD < a.CommittedUnspentMicro
+		a.SuggestedTopupMicro = max(a.CommittedUnspentMicro-a.AvailableMicroUSD, 0)
 		return out, nil
 	}
 	if firstPurchase != nil && s.usage != nil {
@@ -335,6 +340,7 @@ func (s *Service) CreditsOverview(ctx context.Context) (*CreditsOverview, error)
 	}
 	a.AvailableMicroUSD = a.PurchasedMicroUSD - a.SpentMicroUSD
 	a.BelowCommitted = a.AvailableMicroUSD < a.CommittedUnspentMicro
+	a.SuggestedTopupMicro = max(a.CommittedUnspentMicro-a.AvailableMicroUSD, 0)
 	return out, nil
 }
 

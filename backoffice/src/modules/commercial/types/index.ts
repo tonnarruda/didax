@@ -26,6 +26,12 @@ export interface Contract {
   credits_per_teacher: number
   franchise: number
   monthly_cents: number
+  /** Duração da vigência em meses. */
+  months: number
+  /** Custo de IA de referência da franquia (teto na Anthropic), em µUS$: por mês e na vigência. */
+  ai_reference_monthly_micro_usd: number
+  ai_reference_total_micro_usd: number
+  ai_reference_per_credit_micro_usd: number
   annual_cents: number
   brl_per_usd_cents: number
   starts_on: string

@@ -99,6 +99,12 @@ export function AnthropicBalanceCard() {
             <MetricCard label="Comprado" value={formatMicroUSD(a.purchased_micro_usd)} hint={a.spent_since ? `Aportes desde ${formatDate(a.spent_since)}` : 'Nenhum aporte'} />
             <MetricCard label="Gasto medido" estimated value={formatMicroUSD(a.spent_micro_usd)} hint={`${a.spent_calls} chamadas desde a base do saldo`} />
             <MetricCard label="Comprometido no mês" value={formatMicroUSD(a.committed_unspent_micro_usd)} hint="Franquias restantes + pacotes válidos" />
+            <MetricCard
+              label="Aporte sugerido"
+              estimated
+              value={formatMicroUSD(a.suggested_topup_micro_usd)}
+              hint={a.suggested_topup_micro_usd > 0 ? 'Comprometido − disponível: o que falta para cobrir o mês' : 'O disponível já cobre o comprometido do mês'}
+            />
           </div>
           {(a.spent_partial > 0 || a.spent_unpriced > 0) && (
             <p className="muted">

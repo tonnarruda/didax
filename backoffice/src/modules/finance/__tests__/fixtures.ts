@@ -32,7 +32,7 @@ export const credits: CreditsOverview = {
   period: '2026-12',
   anthropic: {
     check: null, purchased_after_check: 0, spent_calls: 120, spent_partial: 0, spent_unpriced: 0, topups: [], purchased_micro_usd: 50_000_000,
-    spent_micro_usd: 10_000_000, available_micro_usd: 40_000_000, committed_unspent_micro_usd: 5_000_000, below_committed: false, spent_since: '2026-12-01', micro_usd_per_credit: 9000,
+    spent_micro_usd: 10_000_000, available_micro_usd: 40_000_000, committed_unspent_micro_usd: 5_000_000, below_committed: false, suggested_topup_micro_usd: 0, spent_since: '2026-12-01', micro_usd_per_credit: 9000,
   },
 }
 

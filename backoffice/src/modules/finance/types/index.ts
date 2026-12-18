@@ -87,6 +87,8 @@ export interface AnthropicBalance {
   available_micro_usd: number
   committed_unspent_micro_usd: number
   below_committed: boolean
+  /** Quanto aportar para o disponível cobrir o comprometido do mês (µUS$); 0 quando cobre. */
+  suggested_topup_micro_usd: number
   spent_since: string
   micro_usd_per_credit: number
 }

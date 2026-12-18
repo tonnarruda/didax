@@ -81,11 +81,19 @@ type contractJSON struct {
 	RenewedFrom        string    `json:"renewed_from"`
 	CreatedBy          string    `json:"created_by"`
 	CreatedAt          time.Time `json:"created_at"`
+	// Custo de IA de referência da franquia (teto na Anthropic), em µUS$.
+	Months                    int   `json:"months"`
+	AIReferenceMonthlyMicro   int64 `json:"ai_reference_monthly_micro_usd"`
+	AIReferenceTotalMicro     int64 `json:"ai_reference_total_micro_usd"`
+	AIReferencePerCreditMicro int64 `json:"ai_reference_per_credit_micro_usd"`
 }
 
 func toContractJSON(c contract.Contract) contractJSON {
+	monthly, total := c.AIReferenceMicroUSD()
 	return contractJSON{
-		ID: c.ID, SchoolID: c.SchoolID, ProposalID: c.ProposalID, Version: c.Version, Status: c.Status, Mode: c.Mode,
+		Months: c.Months(), AIReferenceMonthlyMicro: monthly, AIReferenceTotalMicro: total,
+		AIReferencePerCreditMicro: credits.MicroUSDPerCredit,
+		ID:                        c.ID, SchoolID: c.SchoolID, ProposalID: c.ProposalID, Version: c.Version, Status: c.Status, Mode: c.Mode,
 		Package: c.Package, Fluency: c.Fluency, LetramentoTeachers: c.LetramentoTeachers, Teachers: c.Teachers,
 		CreditsPerTeacher: c.CreditsPerTeacher, Franchise: c.Franchise(), MonthlyCents: c.MonthlyCents,
 		AnnualCents: c.AnnualCents, BRLPerUSDCents: c.BRLPerUSDCents, StartsOn: c.StartsOn, EndsOn: c.EndsOn,

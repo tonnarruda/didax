@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { Button, Card, ConfirmDialog, EmptyState, ErrorState, LoadingState, MetricCard, PageHeader, Tabs } from '@/components'
 import { useAsync } from '@/hooks/useAsync'
-import { formatCents, formatDate } from '@/utils/format'
+import { formatCents, formatDate, formatNumber, formatUSD, formatUSDFine } from '@/utils/format'
 import { AdjustmentForm } from '../components/AdjustmentForm'
 import { ChargesTable } from '../components/ChargesTable'
 import { ContractTerms } from '../components/ContractTerms'
@@ -115,6 +115,30 @@ export function ContractDetailPage() {
         <MetricCard label="A receber" value={formatCents(view.summary.to_receive_cents)} />
         <MetricCard label="Vencido em aberto" value={formatCents(view.summary.overdue_cents)} />
       </div>
+
+      {c && c.franchise > 0 && (
+        <>
+          <h3 className="section-title">Custo de IA de referência na Anthropic</h3>
+          <div className="grid grid--metrics">
+            <MetricCard
+              label="Por mês"
+              estimated
+              value={formatUSD(c.ai_reference_monthly_micro_usd / 1e6)}
+              hint={`${formatNumber(c.franchise)} créditos × ${formatUSDFine(c.ai_reference_per_credit_micro_usd / 1e6)} por crédito`}
+            />
+            <MetricCard
+              label="No contrato inteiro"
+              estimated
+              value={formatUSD(c.ai_reference_total_micro_usd / 1e6)}
+              hint={`${c.months} ${c.months === 1 ? 'mês' : 'meses'} de vigência`}
+            />
+          </div>
+          <p className="muted">
+            É o teto que a franquia pode consumir, pelo custo de referência por crédito, não o gasto medido. A conta da Anthropic é uma só para
+            todas as escolas: o valor a aportar está em Financeiro e Custos › Consumo de IA, no saldo da conta.
+          </p>
+        </>
+      )}
 
       {c ? (
         <Card

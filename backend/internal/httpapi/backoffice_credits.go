@@ -307,6 +307,7 @@ func (s *Server) boCreditsOverview(w http.ResponseWriter, r *http.Request) {
 			"available_micro_usd":         a.AvailableMicroUSD,
 			"committed_unspent_micro_usd": a.CommittedUnspentMicro,
 			"below_committed":             a.BelowCommitted,
+			"suggested_topup_micro_usd":   a.SuggestedTopupMicro,
 			"spent_since":                 a.SpentSince,
 			"micro_usd_per_credit":        credits.MicroUSDPerCredit,
 		},

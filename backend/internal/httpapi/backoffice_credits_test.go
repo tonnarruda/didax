@@ -206,6 +206,11 @@ func TestBackofficeCreditsJourney(t *testing.T) {
 		t.Fatalf("por usuário = %v", u)
 	}
 
+	// Aporte sugerido: sem aporte, falta tudo o que está comprometido (US$ 9,18).
+	if a := decodeMap(t, doJSON(h.handler, http.MethodGet, "/v1/backoffice/credits", nil, nil, auth))["anthropic"].(map[string]any); a["suggested_topup_micro_usd"] != 9.18e6 || a["below_committed"] != true {
+		t.Fatalf("aporte sugerido sem saldo = %v (comprometido %v)", a["suggested_topup_micro_usd"], a["committed_unspent_micro_usd"])
+	}
+
 	// CR-14: aporte e saldo da Anthropic contra o comprometido.
 	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/credits/topups", map[string]any{"amount_usd": 0.5}, nil, auth); rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("aporte abaixo de US$ 1 = %d", rec.Code)
@@ -222,7 +227,7 @@ func TestBackofficeCreditsJourney(t *testing.T) {
 	a := ov["anthropic"].(map[string]any)
 	// Comprometido não gasto: 20 da franquia + 1000 do pacote = 1020 × US$ 0,009 = US$ 9,18.
 	if a["purchased_micro_usd"] != 25e6 || a["spent_micro_usd"] != 600_000.0 || a["available_micro_usd"] != 24.4e6 ||
-		a["committed_unspent_micro_usd"] != 9.18e6 || a["below_committed"] != false {
+		a["committed_unspent_micro_usd"] != 9.18e6 || a["below_committed"] != false || a["suggested_topup_micro_usd"] != 0.0 {
 		t.Fatalf("anthropic = %v", a)
 	}
 	above := ov["above_80"].([]any)

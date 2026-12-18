@@ -138,6 +138,24 @@ describe('Financeiro: câmbio', () => {
   })
 })
 
+describe('Financeiro: aporte sugerido na Anthropic', () => {
+  it('mostra quanto aportar quando o disponível não cobre o comprometido', async () => {
+    setup('/financeiro/consumo', {
+      'GET /credits': { ...credits, anthropic: { ...credits.anthropic, available_micro_usd: 1_000_000, below_committed: true, suggested_topup_micro_usd: 4_000_000 } },
+    })
+    const label = await screen.findByText('Aporte sugerido')
+    const card = label.closest('.metric') as HTMLElement
+    expect(card).toHaveTextContent(/US\$\s*4,00/)
+    expect(card).toHaveTextContent('o que falta para cobrir o mês')
+  })
+
+  it('aporte sugerido zero quando o saldo cobre', async () => {
+    setup('/financeiro/consumo')
+    const card = (await screen.findByText('Aporte sugerido')).closest('.metric') as HTMLElement
+    expect(card).toHaveTextContent('já cobre o comprometido')
+  })
+})
+
 describe('Financeiro: consumo de IA', () => {
   it('abre por provedor e modelo e registra aporte com confirmação', async () => {
     const api = setup('/financeiro/consumo', {

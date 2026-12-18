@@ -7,6 +7,9 @@ const pct = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDi
 export const formatCents = (cents: number | null | undefined) => (cents == null ? '—' : brl.format(cents / 100))
 export const formatBRL = (value: number | null | undefined) => (value == null ? '—' : brl.format(value))
 export const formatUSD = (value: number | null | undefined) => (value == null ? '—' : usd.format(value))
+const usdFine = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 4 })
+/** Dólar com até 4 casas, para valores unitários (ex.: US$ 0,009 por crédito). */
+export const formatUSDFine = (value: number | null | undefined) => (value == null ? '—' : usdFine.format(value))
 export const formatNumber = (n: number | null | undefined) => (n == null ? '—' : num.format(n))
 /** Fração (0..1) → %. */
 export const formatPercent = (f: number | null | undefined) => (f == null || !Number.isFinite(f) ? '—' : pct.format(f))

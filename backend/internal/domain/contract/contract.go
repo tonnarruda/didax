@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/proposal"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
@@ -167,6 +168,34 @@ func (c Contract) Validate() error {
 // Franchise é a franquia mensal de IA do contrato: créditos por professor
 // vezes as vagas (CP-01).
 func (c Contract) Franchise() int { return c.Teachers * c.CreditsPerTeacher }
+
+// Months é a duração da vigência em meses: do início até o dia seguinte ao
+// fim (15/12 a 14/12 do ano seguinte = 12). Zero com datas inválidas.
+func (c Contract) Months() int {
+	start, err1 := time.Parse(time.DateOnly, c.StartsOn)
+	end, err2 := time.Parse(time.DateOnly, c.EndsOn)
+	if err1 != nil || err2 != nil || end.Before(start) {
+		return 0
+	}
+	after := end.AddDate(0, 0, 1)
+	m := (after.Year()-start.Year())*12 + int(after.Month()) - int(start.Month())
+	if after.Day() < start.Day() {
+		m--
+	}
+	if m < 1 {
+		m = 1
+	}
+	return m
+}
+
+// AIReferenceMicroUSD é o custo de IA de referência do contrato, em
+// micro-dólares: a franquia mensal vezes o custo de referência de 1 crédito
+// (credits.MicroUSDPerCredit), por mês e na vigência inteira. É o teto que a
+// franquia pode consumir na Anthropic, não o gasto medido.
+func (c Contract) AIReferenceMicroUSD() (monthly, total int64) {
+	monthly = int64(c.Franchise()) * credits.MicroUSDPerCredit
+	return monthly, monthly * int64(c.Months())
+}
 
 // Modules são os módulos que o contrato liga na escola (CT-03).
 func (c Contract) Modules() []school.Module {

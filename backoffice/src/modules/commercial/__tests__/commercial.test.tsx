@@ -33,6 +33,10 @@ const contract: Contract = {
   renewed_from: '',
   created_by: 'Ops',
   created_at: '2026-01-01T12:00:00Z',
+  months: 12,
+  ai_reference_monthly_micro_usd: 18_000_000,
+  ai_reference_total_micro_usd: 216_000_000,
+  ai_reference_per_credit_micro_usd: 9000,
 }
 
 const view: ContractView = {
@@ -107,6 +111,13 @@ describe('Comercial · contratos', () => {
     expect(screen.getByText('Valor contratado (receita contratada)')).toBeInTheDocument()
     expect(screen.getByText('Reajuste anual pelo IPCA.')).toBeInTheDocument()
     expect(screen.getByText('Mensal')).toBeInTheDocument()
+    // Custo de IA de referência: 2.000 créditos × US$ 0,009 = US$ 18,00/mês; 12 meses = US$ 216,00.
+    expect(screen.getByText('Custo de IA de referência na Anthropic')).toBeInTheDocument()
+    expect(screen.getByText(/US\$\s*18,00/)).toBeInTheDocument()
+    expect(screen.getByText(/US\$\s*216,00/)).toBeInTheDocument()
+    expect(screen.getByText('12 meses de vigência')).toBeInTheDocument()
+    // Falsificação: o custo unitário não pode ser arredondado para US$ 0,01.
+    expect(screen.getByText(/2\.000 créditos × US\$\s*0,009 por crédito/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('tab', { name: /Histórico de versões/ }))
     expect(screen.getByText('v2')).toBeInTheDocument()
   })
