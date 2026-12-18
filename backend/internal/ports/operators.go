@@ -12,12 +12,16 @@ type OperatorRepository interface {
 	UpdateOperator(ctx context.Context, o *operator.Operator) error
 	FindOperatorByEmail(ctx context.Context, email string) (*operator.Operator, error)
 	FindOperatorByID(ctx context.Context, id string) (*operator.Operator, error)
+	// ListOperators devolve todos os operadores, por nome (§3.7 Administradores).
+	ListOperators(ctx context.Context) ([]*operator.Operator, error)
 }
 
 // AuditFilter filtra a leitura do log de auditoria.
 type AuditFilter struct {
-	SchoolID string
-	Limit    int
+	SchoolID   string
+	OperatorID string
+	Action     string
+	Limit      int
 }
 
 // AuditLog é o registro só de inclusão das ações do operador (SPEC-016).

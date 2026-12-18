@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"net/http"
 	"time"
 
@@ -216,5 +217,56 @@ func (s *Server) boDashboard(w http.ResponseWriter, r *http.Request) {
 			SchoolID: e.SchoolID, SchoolName: e.SchoolName, ExpiresAt: e.ExpiresAt.UTC(),
 		})
 	}
+	redactDashboard(&resp, operatorFrom(r.Context()).ref)
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// redactDashboard tira do painel o que o perfil não pode ver (§3.7): custos,
+// margens e mensalidades só com a permissão financeiro; avisos de contrato só
+// com comercial. Esconder na tela não basta: o dado não sai da API.
+func redactDashboard(d *dashboardResponse, ref backoffice.OperatorRef) {
+	finance := ref.Can(operator.PermFinance)
+	commercial := ref.Can(operator.PermCommercial)
+	if !finance {
+		d.CostMicroUSD, d.Cost7d, d.CostPrev7d, d.CostMonth = 0, 0, 0, 0
+		d.Billing = billingTotalsJSON{}
+		for i := range d.AIByModel {
+			d.AIByModel[i].CostMicroUSD = 0
+		}
+		for i := range d.AIByDay {
+			d.AIByDay[i].CostMicroUSD = 0
+		}
+		stripFeatureCost(d.AIByFeature)
+		for _, list := range [][]dashboardSchoolResponse{d.PerSchool, d.LowActivation} {
+			for i := range list {
+				list[i].CostMicroUSD, list[i].CostMonth, list[i].MarginMonth = 0, 0, nil
+				stripFeatureCost(list[i].AIByFeature)
+				for j := range list[i].Users {
+					list[i].Users[j].CostMicroUSD = 0
+					stripFeatureCost(list[i].Users[j].ByFeature)
+				}
+			}
+		}
+	}
+	kept := d.Attention[:0]
+	for _, a := range d.Attention {
+		switch a.Kind {
+		case backoffice.AttentionOverdue, backoffice.AttentionNegative, backoffice.AttentionCredits:
+			if !finance {
+				continue
+			}
+		case backoffice.AttentionExpired, backoffice.AttentionExpiring:
+			if !commercial {
+				continue
+			}
+		}
+		kept = append(kept, a)
+	}
+	d.Attention = kept
+}
+
+func stripFeatureCost(list []aiFeatureResponse) {
+	for i := range list {
+		list[i].CostMicroUSD = 0
+	}
 }

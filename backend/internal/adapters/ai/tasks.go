@@ -107,6 +107,27 @@ func TaskModels(defaultModel string) []string {
 	return out
 }
 
+// TaskModel é o modelo que uma tarefa de IA usa (backoffice §3.5).
+type TaskModel struct {
+	Task string
+	// Model é o modelo efetivo; Default indica que veio de AI_MODEL.
+	Model   string
+	Default bool
+}
+
+// TaskModelList devolve o modelo de cada tarefa, para o backoffice exibir.
+func TaskModelList(defaultModel string) []TaskModel {
+	out := make([]TaskModel, 0, len(allTasks()))
+	for _, t := range allTasks() {
+		if t.model == "" {
+			out = append(out, TaskModel{Task: t.name, Model: defaultModel, Default: true})
+			continue
+		}
+		out = append(out, TaskModel{Task: t.name, Model: t.model})
+	}
+	return out
+}
+
 // loadPrompt lê prompts/<name>.md sem espaços nas pontas.
 func loadPrompt(name string) string {
 	b, err := promptFS.ReadFile("prompts/" + name + ".md")

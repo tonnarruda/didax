@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"math"
 	"net/http"
 	"strconv"
@@ -18,20 +19,20 @@ import (
 // Rotas de créditos de IA do backoffice (SPEC-018 F3).
 
 func (s *Server) registerBackofficeCredits(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/backoffice/credits", s.operatorOnly(s.boCreditsOverview))
-	mux.HandleFunc("GET /v1/backoffice/credits/calibration", s.operatorOnly(s.boCreditsCalibration))
-	mux.HandleFunc("GET /v1/backoffice/credits/consumption", s.operatorOnly(s.boCreditsConsumption))
-	mux.HandleFunc("GET /v1/backoffice/ai/spend", s.operatorOnly(s.boAISpend))
-	mux.HandleFunc("GET /v1/backoffice/credits/weights", s.operatorOnly(s.boCreditWeights))
-	mux.HandleFunc("POST /v1/backoffice/credits/weights", s.operatorOnly(s.boSaveCreditWeights))
-	mux.HandleFunc("POST /v1/backoffice/credits/topups", s.operatorOnly(s.boAddTopup))
-	mux.HandleFunc("POST /v1/backoffice/credits/balance-checks", s.operatorOnly(s.boAddBalanceCheck))
-	mux.HandleFunc("GET /v1/backoffice/schools/{id}/credits", s.operatorOnly(s.boSchoolCredits))
-	mux.HandleFunc("GET /v1/backoffice/schools/{id}/credits/statement", s.operatorOnly(s.boSchoolStatement))
-	mux.HandleFunc("GET /v1/backoffice/schools/{id}/credits/statement/pdf", s.operatorOnly(s.boSchoolStatementPDF))
-	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}/credits", s.operatorOnly(s.boSetSchoolCredits))
-	mux.HandleFunc("POST /v1/backoffice/schools/{id}/credits/grants", s.operatorOnly(s.boGrantCredits))
-	mux.HandleFunc("POST /v1/backoffice/schools/{id}/credits/grants/{grantId}/adjust", s.operatorOnly(s.boAdjustCredits))
+	mux.HandleFunc("GET /v1/backoffice/credits", s.operatorCan(operator.PermFinance, s.boCreditsOverview))
+	mux.HandleFunc("GET /v1/backoffice/credits/calibration", s.operatorCan(operator.PermAIConfig, s.boCreditsCalibration))
+	mux.HandleFunc("GET /v1/backoffice/credits/consumption", s.operatorCan(operator.PermFinance, s.boCreditsConsumption))
+	mux.HandleFunc("GET /v1/backoffice/ai/spend", s.operatorCan(operator.PermFinance, s.boAISpend))
+	mux.HandleFunc("GET /v1/backoffice/credits/weights", s.operatorCan(operator.PermAIConfig, s.boCreditWeights))
+	mux.HandleFunc("POST /v1/backoffice/credits/weights", s.operatorCan(operator.PermAIConfig, s.boSaveCreditWeights))
+	mux.HandleFunc("POST /v1/backoffice/credits/topups", s.operatorCan(operator.PermFinance, s.boAddTopup))
+	mux.HandleFunc("POST /v1/backoffice/credits/balance-checks", s.operatorCan(operator.PermFinance, s.boAddBalanceCheck))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/credits", s.operatorCan(operator.PermFinance, s.boSchoolCredits))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/credits/statement", s.operatorCan(operator.PermFinance, s.boSchoolStatement))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/credits/statement/pdf", s.operatorCan(operator.PermFinance, s.boSchoolStatementPDF))
+	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}/credits", s.operatorCan(operator.PermFinance, s.boSetSchoolCredits))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/credits/grants", s.operatorCan(operator.PermFinance, s.boGrantCredits))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/credits/grants/{grantId}/adjust", s.operatorCan(operator.PermFinance, s.boAdjustCredits))
 }
 
 type boGrantJSON struct {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"net/http"
 	"runtime"
 	"runtime/debug"
@@ -152,8 +153,8 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 // ------------------------------------------------------ backoffice: saúde --
 
 func (s *Server) registerBackofficeOps(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/backoffice/ops/summary", s.operatorOnly(s.boOpsSummary))
-	mux.HandleFunc("GET /v1/backoffice/ops/events", s.operatorOnly(s.boOpsEvents))
+	mux.HandleFunc("GET /v1/backoffice/ops/summary", s.operatorCan(operator.PermSupport, s.boOpsSummary))
+	mux.HandleFunc("GET /v1/backoffice/ops/events", s.operatorCan(operator.PermSupport, s.boOpsEvents))
 }
 
 func opsHours(r *http.Request) int {

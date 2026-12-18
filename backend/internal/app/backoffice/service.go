@@ -69,6 +69,9 @@ type Deps struct {
 	// SchoolAudit é o histórico de alterações da escola (F0-06), para o
 	// convite de professor feito pela escola (SPEC-025 PF-01). Opcional.
 	SchoolAudit ports.AuditRecorder
+	// FX é o cadastro de câmbio (DIDAX-BACKOFFICE-001 §3.6). Opcional: sem ele,
+	// vale o câmbio do contrato ou da tabela, como antes.
+	FX ports.FXRateStore
 }
 
 // LiveSessionEnder encerra as partidas ao vivo abertas de uma escola.
@@ -104,6 +107,7 @@ type Service struct {
 	litResults    ports.LiteracyResultRepository
 	contracts     ports.ContractStore
 	schoolAudit   ports.AuditRecorder
+	fx            ports.FXRateStore
 }
 
 // New monta o serviço.
@@ -122,7 +126,7 @@ func New(d Deps) *Service {
 		credits: d.Credits, topups: d.Topups,
 		modules: d.Modules, modCounts: d.ModuleCounts, live: d.LiveSessions, notifications: d.Notifications,
 		fairUse: d.FairUse, proposals: d.Proposals, letramento: d.Letramento, litResults: d.LiteracyResults,
-		contracts: d.Contracts, schoolAudit: d.SchoolAudit,
+		contracts: d.Contracts, schoolAudit: d.SchoolAudit, fx: d.FX,
 	}
 }
 

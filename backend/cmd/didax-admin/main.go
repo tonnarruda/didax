@@ -60,7 +60,8 @@ Códigos BNCC gravados antes da checagem (F1-15)
                                           código fora do catálogo nunca é removido, só listado
 
 Operadores do backoffice (a senha é gerada e mostrada uma única vez)
-  operator create  --email voce@didax.com.br --name "Seu Nome"
+  operator create  --email voce@didax.com.br --name "Seu Nome" [--role super_admin|operacional|financeiro]
+  operator role    --email voce@didax.com.br --role super_admin|operacional|financeiro
   operator disable --email voce@didax.com.br
   operator enable  --email voce@didax.com.br
 
@@ -153,13 +154,15 @@ func (c cli) dispatch(ctx context.Context, args []string) error {
 		return usagef("subcomando de user desconhecido: %q", args[1])
 	case "operator":
 		if len(args) < 2 {
-			return usagef("operator precisa de um subcomando: create, disable, enable")
+			return usagef("operator precisa de um subcomando: create, role, disable, enable")
 		}
 		switch args[1] {
 		case "create":
 			return c.operatorCreate(ctx, args[2:])
 		case "disable":
 			return c.operatorStatus(ctx, args[2:], operator.StatusDisabled)
+		case "role":
+			return c.operatorRole(ctx, args[2:])
 		case "enable":
 			return c.operatorStatus(ctx, args[2:], operator.StatusActive)
 		}
@@ -223,20 +226,51 @@ func (c cli) operatorCreate(ctx context.Context, args []string) error {
 	fs := newFlags("operator create")
 	email := fs.String("email", "", "e-mail do operador")
 	name := fs.String("name", "", "nome do operador")
+	roleFlag := fs.String("role", string(operator.RoleSuperAdmin), "perfil: super_admin, operacional ou financeiro")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
 	if *email == "" || *name == "" {
 		return usagef("operator create exige --email e --name")
 	}
+	role, err := operator.ParseRole(*roleFlag)
+	if err != nil {
+		return usagef("--role inválido: %q (use super_admin, operacional ou financeiro)", *roleFlag)
+	}
 	return c.withService(ctx, func(svc *backoffice.Service) error {
-		o, password, err := svc.CreateOperator(ctx, *email, *name)
+		o, password, err := svc.CreateOperatorWithRole(ctx, *email, *name, role)
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(c.stdout, "operador criado: %s (%s)\n", o.Email, o.Name)
+		fmt.Fprintf(c.stdout, "operador criado: %s (%s), perfil %s\n", o.Email, o.Name, o.Role)
 		fmt.Fprintf(c.stdout, "senha: %s\n", password)
 		fmt.Fprintln(c.stdout, "aviso: a senha não será mostrada de novo. Guarde num gerenciador de senhas.")
+		return nil
+	})
+}
+
+// operatorRole grava o perfil do operador (DIDAX-BACKOFFICE-001 §3.7). Não
+// deixa o sistema sem Super Admin ativo.
+func (c cli) operatorRole(ctx context.Context, args []string) error {
+	fs := newFlags("operator role")
+	email := fs.String("email", "", "e-mail do operador")
+	roleFlag := fs.String("role", "", "perfil: super_admin, operacional ou financeiro")
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	if *email == "" || *roleFlag == "" {
+		return usagef("operator role exige --email e --role")
+	}
+	role, err := operator.ParseRole(*roleFlag)
+	if err != nil {
+		return usagef("--role inválido: %q (use super_admin, operacional ou financeiro)", *roleFlag)
+	}
+	return c.withService(ctx, func(svc *backoffice.Service) error {
+		o, err := svc.SetOperatorRoleByEmail(ctx, *email, role)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(c.stdout, "perfil de %s: %s\n", o.Email, o.Role)
 		return nil
 	})
 }

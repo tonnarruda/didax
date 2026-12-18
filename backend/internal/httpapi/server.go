@@ -102,6 +102,7 @@ type Server struct {
 	operatorLoginLimiter *aiLimiter
 	trustedProxies       []netip.Prefix
 	appBaseURL           string
+	aiCatalog            AICatalogInfo
 	ops                  *appops.Service
 	history              *appaudit.Service
 	privacy              *appprivacy.Service

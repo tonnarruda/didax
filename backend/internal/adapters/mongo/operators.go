@@ -27,6 +27,7 @@ type operatorDoc struct {
 	Name         string     `bson:"name"`
 	PasswordHash string     `bson:"password_hash"`
 	Status       string     `bson:"status"`
+	Role         string     `bson:"role,omitempty"`
 	CreatedAt    time.Time  `bson:"created_at"`
 	LastLoginAt  *time.Time `bson:"last_login_at,omitempty"`
 }
@@ -40,6 +41,8 @@ type auditDoc struct {
 	SchoolID      string    `bson:"school_id,omitempty"`
 	Target        string    `bson:"target,omitempty"`
 	Detail        string    `bson:"detail,omitempty"`
+	Origin        string    `bson:"origin,omitempty"`
+	Result        string    `bson:"result,omitempty"`
 }
 
 func (r *Repo) ensureBackofficeIndexes(ctx context.Context) error {
@@ -60,14 +63,14 @@ func (r *Repo) ensureBackofficeIndexes(ctx context.Context) error {
 func toOperatorDoc(o *operator.Operator) operatorDoc {
 	return operatorDoc{
 		ID: o.ID, Email: operator.NormalizeEmail(o.Email), Name: o.Name, PasswordHash: o.PasswordHash,
-		Status: string(o.Status), CreatedAt: o.CreatedAt, LastLoginAt: o.LastLoginAt,
+		Status: string(o.Status), Role: string(o.Role), CreatedAt: o.CreatedAt, LastLoginAt: o.LastLoginAt,
 	}
 }
 
 func (d operatorDoc) toDomain() *operator.Operator {
 	return &operator.Operator{
 		ID: d.ID, Email: d.Email, Name: d.Name, PasswordHash: d.PasswordHash,
-		Status: operator.Status(d.Status), CreatedAt: d.CreatedAt.UTC(), LastLoginAt: d.LastLoginAt,
+		Status: operator.Status(d.Status), Role: operator.Role(d.Role), CreatedAt: d.CreatedAt.UTC(), LastLoginAt: d.LastLoginAt,
 	}
 }
 
@@ -113,6 +116,24 @@ func (r *Repo) FindOperatorByEmail(ctx context.Context, email string) (*operator
 	return r.findOperator(ctx, bson.M{"email": e})
 }
 
+// ListOperators devolve todos os operadores, por nome.
+func (r *Repo) ListOperators(ctx context.Context) ([]*operator.Operator, error) {
+	cur, err := r.operators.Find(ctx, bson.M{}, options.Find().SetSort(bson.D{{Key: "name", Value: 1}}))
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	out := make([]*operator.Operator, 0)
+	for cur.Next(ctx) {
+		var d operatorDoc
+		if err := cur.Decode(&d); err != nil {
+			return nil, err
+		}
+		out = append(out, d.toDomain())
+	}
+	return out, cur.Err()
+}
+
 // FindOperatorByID busca pelo ID.
 func (r *Repo) FindOperatorByID(ctx context.Context, id string) (*operator.Operator, error) {
 	return r.findOperator(ctx, bson.M{"_id": id})
@@ -123,6 +144,7 @@ func (r *Repo) AppendAudit(ctx context.Context, e operator.AuditEntry) error {
 	_, err := r.audit.InsertOne(ctx, auditDoc{
 		ID: e.ID, At: e.At, OperatorID: e.OperatorID, OperatorEmail: e.OperatorEmail,
 		Action: e.Action, SchoolID: e.SchoolID, Target: e.Target, Detail: e.Detail,
+		Origin: e.Origin, Result: e.Result,
 	})
 	return err
 }
@@ -132,6 +154,12 @@ func (r *Repo) ListAudit(ctx context.Context, f ports.AuditFilter) ([]operator.A
 	q := bson.M{}
 	if f.SchoolID != "" {
 		q["school_id"] = f.SchoolID
+	}
+	if f.OperatorID != "" {
+		q["operator_id"] = f.OperatorID
+	}
+	if f.Action != "" {
+		q["action"] = f.Action
 	}
 	limit := f.Limit
 	if limit <= 0 || limit > maxAuditList {
@@ -151,6 +179,7 @@ func (r *Repo) ListAudit(ctx context.Context, f ports.AuditFilter) ([]operator.A
 		out = append(out, operator.AuditEntry{
 			ID: d.ID, At: d.At.UTC(), OperatorID: d.OperatorID, OperatorEmail: d.OperatorEmail,
 			Action: d.Action, SchoolID: d.SchoolID, Target: d.Target, Detail: d.Detail,
+			Origin: d.Origin, Result: d.Result,
 		})
 	}
 	return out, cur.Err()

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/csv"
 	"fmt"
+	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"math"
 	"net/http"
 	"strconv"
@@ -15,9 +16,9 @@ import (
 // Uso justo de IA no backoffice (SPEC-022 UJ-02, UJ-03).
 
 func (s *Server) registerBackofficeFairUse(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/backoffice/fair-use", s.operatorOnly(s.boFairUse))
-	mux.HandleFunc("GET /v1/backoffice/fair-use.csv", s.operatorOnly(s.boFairUseCSV))
-	mux.HandleFunc("PUT /v1/backoffice/fair-use/threshold", s.operatorOnly(s.boSetFairUseThreshold))
+	mux.HandleFunc("GET /v1/backoffice/fair-use", s.operatorCan(operator.PermFinance, s.boFairUse))
+	mux.HandleFunc("GET /v1/backoffice/fair-use.csv", s.operatorCan(operator.PermFinance, s.boFairUseCSV))
+	mux.HandleFunc("PUT /v1/backoffice/fair-use/threshold", s.operatorCan(operator.PermFinance, s.boSetFairUseThreshold))
 }
 
 type boFairUseFeatureJSON struct {

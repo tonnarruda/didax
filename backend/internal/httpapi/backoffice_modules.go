@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"net/http"
 
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
@@ -11,9 +12,9 @@ import (
 // Rotas de módulos por escola do backoffice (SPEC-022 MD-40 a MD-42).
 
 func (s *Server) registerBackofficeModules(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/backoffice/schools/{id}/modules", s.operatorOnly(s.boSchoolModules))
-	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}/modules", s.operatorOnly(s.boSetSchoolModules))
-	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}/teacher-limit", s.operatorOnly(s.boSetTeacherLimit))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/modules", s.operatorCan(operator.PermOperation, s.boSchoolModules))
+	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}/modules", s.operatorCan(operator.PermOperation, s.boSetSchoolModules))
+	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}/teacher-limit", s.operatorCan(operator.PermOperation, s.boSetTeacherLimit))
 }
 
 type boModulesHiddenJSON struct {

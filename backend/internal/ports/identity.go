@@ -124,3 +124,20 @@ type SessionStore interface {
 	// AccessRevokedFor consulta jti e corte do usuário numa só leitura.
 	AccessRevokedFor(ctx context.Context, jti, userID string, issuedAt time.Time) (bool, error)
 }
+
+// UserSearchFilter filtra a busca de usuários de todas as escolas, usada pelo
+// backoffice (DIDAX-BACKOFFICE-001 §3.3). Query casa nome, e-mail ou usuário.
+type UserSearchFilter struct {
+	Query    string
+	TenantID string
+	Role     string
+	Status   string
+	Offset   int
+	Limit    int
+}
+
+// UserSearcher busca usuários de todas as escolas, paginado. Opcional: o
+// diretório que não implementa deixa a busca global indisponível.
+type UserSearcher interface {
+	SearchUsers(ctx context.Context, f UserSearchFilter) ([]*identity.User, int64, error)
+}

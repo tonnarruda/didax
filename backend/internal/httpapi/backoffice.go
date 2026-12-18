@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"github.com/tonnarruda/didax/backend/internal/domain/contract"
+	"github.com/tonnarruda/didax/backend/internal/domain/operator"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -34,6 +36,19 @@ type operatorResponse struct {
 	ID    string `json:"id"`
 	Email string `json:"email"`
 	Name  string `json:"name"`
+	// Role e Permissions dizem à tela o que mostrar. O controle de verdade é
+	// operatorCan, aqui no backend (DIDAX-BACKOFFICE-001 §3.7).
+	Role        string   `json:"role"`
+	Permissions []string `json:"permissions"`
+}
+
+func toOperatorResponse(ref backoffice.OperatorRef) operatorResponse {
+	perms := ref.Role.Permissions()
+	out := make([]string, 0, len(perms))
+	for _, p := range perms {
+		out = append(out, string(p))
+	}
+	return operatorResponse{ID: ref.ID, Email: ref.Email, Name: ref.Name, Role: string(ref.Role), Permissions: out}
 }
 
 type operatorSessionResponse struct {
@@ -159,6 +174,8 @@ type auditResponse struct {
 	SchoolID      string    `json:"school_id,omitempty"`
 	Target        string    `json:"target,omitempty"`
 	Detail        string    `json:"detail,omitempty"`
+	Origin        string    `json:"origin,omitempty"`
+	Result        string    `json:"result"`
 }
 
 // SetAppBaseURL define a URL pública do app usada nos links de convite.
@@ -172,22 +189,27 @@ func (s *Server) registerBackoffice(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/backoffice/auth/logout", s.operatorOnly(s.operatorLogout))
 	mux.HandleFunc("POST /v1/backoffice/auth/refresh", s.noStore(s.operatorRefresh))
 	mux.HandleFunc("GET /v1/backoffice/auth/me", s.operatorOnly(s.operatorMe))
-	mux.HandleFunc("GET /v1/backoffice/dashboard", s.operatorOnly(s.boDashboard))
-	mux.HandleFunc("GET /v1/backoffice/ai-quality", s.operatorOnly(s.boAIQuality))
-	mux.HandleFunc("GET /v1/backoffice/schools", s.operatorOnly(s.boListSchools))
-	mux.HandleFunc("POST /v1/backoffice/schools", s.operatorOnly(s.boCreateSchool))
-	mux.HandleFunc("GET /v1/backoffice/schools/{id}", s.operatorOnly(s.boGetSchool))
-	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}", s.operatorOnly(s.boUpdateSchool))
-	mux.HandleFunc("POST /v1/backoffice/schools/{id}/suspend", s.operatorOnly(s.boSchoolStatus(school.StatusSuspended)))
-	mux.HandleFunc("POST /v1/backoffice/schools/{id}/activate", s.operatorOnly(s.boSchoolStatus(school.StatusActive)))
-	mux.HandleFunc("GET /v1/backoffice/schools/{id}/users", s.operatorOnly(s.boSchoolUsers))
-	mux.HandleFunc("POST /v1/backoffice/schools/{id}/users", s.operatorOnly(s.boAddUser))
-	mux.HandleFunc("GET /v1/backoffice/schools/{id}/classes", s.operatorOnly(s.boSchoolClasses))
-	mux.HandleFunc("GET /v1/backoffice/schools/{id}/history", s.operatorOnly(s.boSchoolHistory))
-	mux.HandleFunc("POST /v1/backoffice/users/{id}/invite", s.operatorOnly(s.boInvite))
-	mux.HandleFunc("POST /v1/backoffice/users/{id}/disable", s.operatorOnly(s.boUserStatus(domainid.StatusDisabled)))
-	mux.HandleFunc("POST /v1/backoffice/users/{id}/enable", s.operatorOnly(s.boUserStatus(domainid.StatusActive)))
-	mux.HandleFunc("GET /v1/backoffice/audit", s.operatorOnly(s.boAudit))
+	s.registerBackofficeAdmin(mux)
+	s.registerBackofficeAICatalog(mux)
+	s.registerBackofficeFX(mux)
+	mux.HandleFunc("GET /v1/backoffice/dashboard", s.operatorCan(operator.PermDashboard, s.boDashboard))
+	mux.HandleFunc("GET /v1/backoffice/ai-quality", s.operatorCan(operator.PermSupport, s.boAIQuality))
+	// A lista de escolas serve também ao comercial e ao financeiro (aplicar
+	// proposta, filtros de custo); cadastrar e editar seguem só em operação.
+	mux.HandleFunc("GET /v1/backoffice/schools", s.operatorCanAny([]operator.Permission{operator.PermOperation, operator.PermCommercial, operator.PermFinance}, s.boListSchools))
+	mux.HandleFunc("POST /v1/backoffice/schools", s.operatorCan(operator.PermOperation, s.boCreateSchool))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}", s.operatorCan(operator.PermOperation, s.boGetSchool))
+	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}", s.operatorCan(operator.PermOperation, s.boUpdateSchool))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/suspend", s.operatorCan(operator.PermOperation, s.boSchoolStatus(school.StatusSuspended)))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/activate", s.operatorCan(operator.PermOperation, s.boSchoolStatus(school.StatusActive)))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/users", s.operatorCan(operator.PermOperation, s.boSchoolUsers))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/users", s.operatorCan(operator.PermOperation, s.boAddUser))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/classes", s.operatorCan(operator.PermOperation, s.boSchoolClasses))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/history", s.operatorCan(operator.PermOperation, s.boSchoolHistory))
+	mux.HandleFunc("POST /v1/backoffice/users/{id}/invite", s.operatorCan(operator.PermOperation, s.boInvite))
+	mux.HandleFunc("POST /v1/backoffice/users/{id}/disable", s.operatorCan(operator.PermOperation, s.boUserStatus(domainid.StatusDisabled)))
+	mux.HandleFunc("POST /v1/backoffice/users/{id}/enable", s.operatorCan(operator.PermOperation, s.boUserStatus(domainid.StatusActive)))
+	mux.HandleFunc("GET /v1/backoffice/audit", s.operatorCan(operator.PermAdmin, s.boAudit))
 	s.registerBackofficeCredits(mux)
 	s.registerBackofficeModules(mux)
 	s.registerBackofficeFairUse(mux)
@@ -247,8 +269,39 @@ func (s *Server) operatorOnly(h http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		ctx := backoffice.WithOperator(r.Context(), ref)
+		ctx = backoffice.WithOrigin(ctx, s.clientIP(r))
 		ctx = context.WithValue(ctx, operatorCtxKey{}, operatorSession{ref: ref, jti: jti})
 		h(w, r.WithContext(ctx))
+	})
+}
+
+// operatorCan é operatorOnly mais a permissão do perfil (§3.7). Ocultar o
+// menu na tela não basta: sem a permissão, a rota responde 403 e a tentativa
+// vai para a auditoria (§6, §9 fluxo 9).
+func (s *Server) operatorCan(p operator.Permission, h http.HandlerFunc) http.HandlerFunc {
+	return s.operatorOnly(func(w http.ResponseWriter, r *http.Request) {
+		ref := operatorFrom(r.Context()).ref
+		if !ref.Can(p) {
+			s.backoffice.RecordDenied(r.Context(), r.Method+" "+r.URL.Path)
+			s.writeError(w, r, lessonplan.Forbidden("seu perfil não tem acesso a esta área"))
+			return
+		}
+		h(w, r)
+	})
+}
+
+// operatorCanAny é operatorCan para rota que atende a mais de uma área.
+func (s *Server) operatorCanAny(perms []operator.Permission, h http.HandlerFunc) http.HandlerFunc {
+	return s.operatorOnly(func(w http.ResponseWriter, r *http.Request) {
+		ref := operatorFrom(r.Context()).ref
+		for _, p := range perms {
+			if ref.Can(p) {
+				h(w, r)
+				return
+			}
+		}
+		s.backoffice.RecordDenied(r.Context(), r.Method+" "+r.URL.Path)
+		s.writeError(w, r, lessonplan.Forbidden("seu perfil não tem acesso a esta área"))
 	})
 }
 
@@ -278,7 +331,7 @@ func (s *Server) operatorLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, operatorSessionResponse{
 		AccessToken: sess.Token, ExpiresAt: sess.ExpiresAt.UTC(),
-		Operator: operatorResponse{ID: sess.Operator.ID, Email: sess.Operator.Email, Name: sess.Operator.Name},
+		Operator: toOperatorResponse(sess.Operator),
 	})
 }
 
@@ -307,7 +360,7 @@ func (s *Server) operatorRefresh(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, operatorSessionResponse{
 		AccessToken: sess.Token, ExpiresAt: sess.ExpiresAt.UTC(),
-		Operator: operatorResponse{ID: sess.Operator.ID, Email: sess.Operator.Email, Name: sess.Operator.Name},
+		Operator: toOperatorResponse(sess.Operator),
 	})
 }
 
@@ -320,8 +373,7 @@ func (s *Server) operatorLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) operatorMe(w http.ResponseWriter, r *http.Request) {
-	ref := operatorFrom(r.Context()).ref
-	writeJSON(w, http.StatusOK, operatorResponse{ID: ref.ID, Email: ref.Email, Name: ref.Name})
+	writeJSON(w, http.StatusOK, toOperatorResponse(operatorFrom(r.Context()).ref))
 }
 
 func toSchoolResponse(st backoffice.SchoolStats) schoolResponse {
@@ -511,16 +563,23 @@ func (s *Server) boUserStatus(status domainid.Status) http.HandlerFunc {
 
 func (s *Server) boAudit(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	list, err := s.backoffice.ListAudit(r.Context(), r.URL.Query().Get("school_id"), limit)
+	q := r.URL.Query()
+	list, err := s.backoffice.ListAuditFiltered(r.Context(), ports.AuditFilter{
+		SchoolID: q.Get("school_id"), OperatorID: q.Get("operator_id"), Action: q.Get("action"), Limit: limit,
+	})
 	if err != nil {
 		s.writeError(w, r, err)
 		return
 	}
 	items := make([]auditResponse, 0, len(list))
 	for _, e := range list {
+		result := e.Result
+		if result == "" {
+			result = operator.ResultSuccess
+		}
 		items = append(items, auditResponse{
 			At: e.At.UTC(), OperatorEmail: e.OperatorEmail, Action: e.Action,
-			SchoolID: e.SchoolID, Target: e.Target, Detail: e.Detail,
+			SchoolID: e.SchoolID, Target: e.Target, Detail: e.Detail, Origin: e.Origin, Result: result,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
