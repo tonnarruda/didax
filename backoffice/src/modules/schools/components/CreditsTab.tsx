@@ -3,6 +3,7 @@ import { Card, DataTable, ErrorState, LoadingState, MetricCard, SelectFilter, St
 import { useAsync } from '@/hooks/useAsync'
 import { formatCents, formatDate, formatNumber } from '@/utils/format'
 import { schoolsApi } from '../services/api'
+import { CreditsConfigCard } from './CreditsConfigCard'
 import { AI_FEATURE_LABEL, CREDITS_MODE, GRANT_REASON, ROLE_LABEL, formatMicroUSD, monthLabel } from '../utils/labels'
 
 /**
@@ -33,6 +34,8 @@ export function CreditsTab({ schoolId }: { schoolId: string }) {
           </>
         )}
       </div>
+
+      <CreditsConfigCard key={`${b.allowance}|${b.mode}`} schoolId={schoolId} allowance={b.allowance} mode={b.mode} onSaved={credits.reload} />
 
       <Card
         title="Extrato do mês"

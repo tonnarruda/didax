@@ -149,3 +149,63 @@ describe('Escolas: cadastro', () => {
     expect(Object.keys(errs)).toEqual(expect.arrayContaining(['id', 'name', 'legal_name', 'cnpj', 'cep', 'uf', 'contact_email', 'contact_phone']))
   })
 })
+
+describe('Escolas: franquia e modo de créditos', () => {
+  const credits = (mode: string, allowance = 0) => ({
+    balance: { period: '2026-12', mode, allowance, used: 0, available: allowance, blocked: false },
+    by_user: [], by_feature: [], grants: [], margin: null,
+  })
+  const statement = { period: '2026-12', current: true, periods: ['2026-12'], summary: { allowance: 0, used: 0, uses: 0, from_allowance: 0, from_packages: 0, overage: 0 }, entries: [], people: [] }
+  const dlg = () => within(document.querySelector('dialog') as HTMLElement)
+
+  it('salva franquia e modo com PATCH, depois de confirmar a mudança', async () => {
+    const api = setup('/escolas/sch_alfa?aba=consumo', 'super_admin', {
+      'GET /schools/sch_alfa/credits': credits('sombra', 0),
+      'GET /schools/sch_alfa/credits/statement': statement,
+      'PATCH /schools/sch_alfa/credits': { credits_monthly: 150, credits_mode: 'ativo' },
+    })
+    const input = await screen.findByLabelText(/Franquia mensal/)
+    await userEvent.clear(input)
+    await userEvent.type(input, '150')
+    await userEvent.selectOptions(screen.getByLabelText(/^Modo/), 'ativo')
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(dlg().getByText(/Franquia mensal: 0 → 150 créditos/)).toBeInTheDocument()
+    expect(dlg().getByText(/Modo: .*Sombra.* → .*Ativo/)).toBeInTheDocument()
+    await userEvent.click(dlg().getByRole('button', { name: 'Salvar e aplicar', hidden: true }))
+    await waitFor(() => expect(api.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ credits_monthly: 150, credits_mode: 'ativo' }))
+  })
+
+  it('avisa quando fica ativo com franquia zero', async () => {
+    setup('/escolas/sch_alfa?aba=consumo', 'super_admin', {
+      'GET /schools/sch_alfa/credits': credits('sombra', 0),
+      'GET /schools/sch_alfa/credits/statement': statement,
+    })
+    await userEvent.selectOptions(await screen.findByLabelText(/^Modo/), 'ativo')
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(dlg().getByText(/ninguém da escola consegue usar a IA/)).toBeInTheDocument()
+  })
+
+  it('número inválido não envia', async () => {
+    const api = setup('/escolas/sch_alfa?aba=consumo', 'super_admin', {
+      'GET /schools/sch_alfa/credits': credits('ativo', 150),
+      'GET /schools/sch_alfa/credits/statement': statement,
+    })
+    const input = await screen.findByLabelText(/Franquia mensal/)
+    await userEvent.clear(input)
+    await userEvent.type(input, '-5')
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(await screen.findByText(/número inteiro de créditos/)).toBeInTheDocument()
+    expect(api.calls.some((c) => c.method === 'PATCH')).toBe(false)
+  })
+
+  // Falsificação do incidente de 18/12/2026: modo inválido gravado no banco
+  // deixava a escola sem bloqueio e recusando contrato, sem nada na tela.
+  it('modo inválido gravado aparece como alerta e pode ser corrigido', async () => {
+    setup('/escolas/sch_alfa?aba=consumo', 'super_admin', {
+      'GET /schools/sch_alfa/credits': credits('shadow', 0),
+      'GET /schools/sch_alfa/credits/statement': statement,
+    })
+    expect(await screen.findByText(/O modo gravado \(shadow\) não é válido/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled()
+  })
+})

@@ -164,6 +164,9 @@ export interface ContractView {
 }
 
 /** GET /schools/{id}/credits (permissão financeiro). */
+/** Modo de créditos da escola (backend: school.CreditsMode). */
+export type CreditsMode = 'sombra' | 'ativo'
+
 export interface SchoolCredits {
   balance: { period: string; mode: string; allowance: number; used: number; available: number; blocked: boolean }
   by_user: { user_id: string; name: string; credits: number }[]

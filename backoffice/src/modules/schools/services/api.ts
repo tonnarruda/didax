@@ -7,6 +7,7 @@ import type {
   InviteLink,
   School,
   SchoolCredits,
+  CreditsMode,
   SchoolProfileInput,
   SchoolStatement,
   SchoolUser,
@@ -32,6 +33,12 @@ export const schoolsApi = {
 
   contract: (id: string) => http.get<ContractView>(`/schools/${enc(id)}/contract`),
   credits: (id: string) => http.get<SchoolCredits>(`/schools/${enc(id)}/credits`),
+  /** Franquia mensal e modo (sombra: registra; ativo: bloqueia sem saldo). Auditado. */
+  setCredits: (id: string, creditsMonthly: number, creditsMode: CreditsMode) =>
+    http.patch<{ credits_monthly: number; credits_mode: CreditsMode }>(`/schools/${enc(id)}/credits`, {
+      credits_monthly: creditsMonthly,
+      credits_mode: creditsMode,
+    }),
   statement: (id: string, period?: string) => http.get<SchoolStatement>(`/schools/${enc(id)}/credits/statement`, { period }),
   history: (id: string, filter: { group?: string; days?: number }) =>
     http.get<ItemList<HistoryEntry>>(`/schools/${enc(id)}/history`, filter).then((r) => r.items ?? []),
