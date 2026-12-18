@@ -47,3 +47,6 @@ e2e/blob-report/
 
 .playwright-mcp/
 tmp/
+
+# Cache do Vite/Vitest
+.vite/

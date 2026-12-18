@@ -179,13 +179,23 @@ h3 {
   font-weight: var(--w-bold);
 }
 
+/* O conteúdo ocupa toda a largura disponível (monitor largo incluído). */
 .content {
-  padding: 28px 28px 48px;
-  max-width: 1440px;
+  padding: 28px 32px 48px;
   width: 100%;
+  min-width: 0;
 }
 
 /* Tablet e telas menores (§4.3): o menu vira gaveta. */
+@media (max-width: 600px) {
+  .btn {
+    white-space: normal;
+  }
+  .search-input {
+    min-width: 0;
+  }
+}
+
 @media (max-width: 1024px) {
   .sidebar {
     position: fixed;
@@ -286,6 +296,7 @@ h3 {
 
 .card__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -298,6 +309,7 @@ h3 {
 
 .card__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -310,13 +322,14 @@ h3 {
   gap: 16px;
 }
 
+/* auto-fit: os cartões dividem a linha inteira em vez de deixar colunas vazias. */
 .grid--metrics {
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   margin-bottom: 20px;
 }
 
 .grid--2 {
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
 }
 
 .section-title {
