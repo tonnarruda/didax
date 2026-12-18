@@ -140,13 +140,34 @@ func (s *Service) AISpend(ctx context.Context, period, schoolID string) (*AISpen
 	out := &AISpend{Period: period, Current: period == periods[0], Periods: periods, SchoolID: schoolID,
 		BRLPerUSDCents: proposal.DefaultBRLPerUSDCents}
 	if s.proposals != nil {
-		t, err := s.PriceTable(ctx)
+		// A tabela gravada (não s.PriceTable, que já traz o câmbio do
+		// cadastro): é a regra anterior, para dias antes da primeira cotação.
+		t, err := s.proposals.PriceTable(ctx)
 		if err != nil {
 			return nil, err
 		}
+		t = t.Current()
 		if t.BRLPerUSDCents > 0 {
 			out.BRLPerUSDCents = t.BRLPerUSDCents
 		}
+	}
+
+	// Câmbio do cadastro (§3.6): cada dia é convertido pela cotação em vigor
+	// nele. Dias antes da primeira cotação seguem a regra anterior.
+	sched, err := s.fxSchedule(ctx)
+	if err != nil {
+		return nil, err
+	}
+	refDay := period + "-31"
+	if out.Current {
+		refDay = s.today()
+	}
+	// legacyDefault: regra anterior ao cadastro, para os dias antes da
+	// primeira cotação. O câmbio exibido é o do cadastro, quando houver.
+	legacyDefault := out.BRLPerUSDCents
+	shown, hasShown := sched.On(refDay)
+	if hasShown {
+		out.BRLPerUSDCents = shown.BRLPerUSDCents
 	}
 
 	list, err := s.schools.ListSchools(ctx)
@@ -159,7 +180,7 @@ func (s *Service) AISpend(ctx context.Context, period, schoolID string) (*AISpen
 		if schoolID != "" && sc.ID != schoolID {
 			continue
 		}
-		line := &SchoolSpend{SchoolID: sc.ID, SchoolName: sc.Name, BRLPerUSDCents: out.BRLPerUSDCents}
+		line := &SchoolSpend{SchoolID: sc.ID, SchoolName: sc.Name, BRLPerUSDCents: legacyDefault}
 		if s.contracts != nil {
 			c, err := s.contracts.CurrentContract(ctx, sc.ID)
 			switch {
@@ -174,6 +195,9 @@ func (s *Service) AISpend(ctx context.Context, period, schoolID string) (*AISpen
 		}
 		schools[sc.ID] = line
 		rate[sc.ID] = line.BRLPerUSDCents
+		if hasShown {
+			line.BRLPerUSDCents = shown.BRLPerUSDCents
+		}
 		out.RevenueCents += line.RevenueCents
 	}
 	if schoolID != "" {
@@ -189,7 +213,7 @@ func (s *Service) AISpend(ctx context.Context, period, schoolID string) (*AISpen
 		if l == nil {
 			l = &SchoolSpend{SchoolID: id, SchoolName: id, BRLPerUSDCents: out.BRLPerUSDCents}
 			schools[id] = l
-			rate[id] = out.BRLPerUSDCents
+			rate[id] = legacyDefault
 		}
 		return l
 	}
@@ -229,7 +253,7 @@ func (s *Service) AISpend(ctx context.Context, period, schoolID string) (*AISpen
 				continue
 			}
 			sc := school(d.TenantID)
-			r := rate[d.TenantID]
+			r := rateOn(sched, d.Day, rate[d.TenantID])
 			out.Total.add(d, r)
 			sc.add(d, r)
 			feature(d.Feature).add(d, r)

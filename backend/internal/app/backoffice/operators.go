@@ -40,6 +40,24 @@ type OperatorRef struct {
 	ID    string
 	Email string
 	Name  string
+	// Role é o perfil de acesso, lido do cadastro a cada requisição: trocar o
+	// perfil vale na hora, sem esperar o token vencer.
+	Role operator.Role
+}
+
+// Can indica se o operador tem a permissão (DIDAX-BACKOFFICE-001 §3.7).
+func (r OperatorRef) Can(p operator.Permission) bool { return r.Role.Can(p) }
+
+type originCtxKey struct{}
+
+// WithOrigin anexa a origem da requisição (IP) para a auditoria (§3.7).
+func WithOrigin(ctx context.Context, origin string) context.Context {
+	return context.WithValue(ctx, originCtxKey{}, origin)
+}
+
+func originFrom(ctx context.Context) string {
+	o, _ := ctx.Value(originCtxKey{}).(string)
+	return o
 }
 
 type operatorCtxKey struct{}
@@ -76,6 +94,15 @@ func IsOperatorUnauthorized(err error) bool {
 // CreateOperator cria uma conta de operador com senha aleatória, devolvida uma
 // única vez (BO-01). Só a CLI chama.
 func (s *Service) CreateOperator(ctx context.Context, email, name string) (*operator.Operator, string, error) {
+	return s.CreateOperatorWithRole(ctx, email, name, operator.RoleSuperAdmin)
+}
+
+// CreateOperatorWithRole cria o operador com o perfil dado; a senha aleatória
+// volta uma única vez.
+func (s *Service) CreateOperatorWithRole(ctx context.Context, email, name string, role operator.Role) (*operator.Operator, string, error) {
+	if !role.Valid() {
+		return nil, "", lessonplan.Invalid("perfil de operador inválido", lessonplan.FieldError{Field: "role", Reason: "invalid"})
+	}
 	if s.operators == nil || s.auth == nil || s.auth.Hasher == nil {
 		return nil, "", lessonplan.Internal("backoffice não configurado", nil)
 	}
@@ -90,7 +117,7 @@ func (s *Service) CreateOperator(ctx context.Context, email, name string) (*oper
 	}
 	o := &operator.Operator{
 		ID: s.ids.NewID("opr"), Email: operator.NormalizeEmail(email), Name: strings.TrimSpace(name),
-		PasswordHash: hash, Status: operator.StatusActive, CreatedAt: s.clock.Now(),
+		PasswordHash: hash, Status: operator.StatusActive, Role: role, CreatedAt: s.clock.Now(),
 	}
 	if err := o.Validate(); err != nil {
 		return nil, "", err
@@ -135,7 +162,7 @@ func (s *Service) OperatorLogin(ctx context.Context, email, password string) (*O
 	}
 	o.LastLoginAt = &now
 	_ = s.operators.UpdateOperator(ctx, o)
-	ref := OperatorRef{ID: o.ID, Email: o.Email, Name: o.Name}
+	ref := OperatorRef{ID: o.ID, Email: o.Email, Name: o.Name, Role: o.EffectiveRole()}
 	if err := s.record(WithOperator(ctx, ref), operator.ActionLogin, "", o.Email, ""); err != nil {
 		return nil, err
 	}
@@ -206,7 +233,7 @@ func (s *Service) verifyOperator(ctx context.Context, token string) (OperatorRef
 	if !o.Active() {
 		return OperatorRef{}, edjwt.Claims{}, errOperatorUnauthorized()
 	}
-	return OperatorRef{ID: o.ID, Email: o.Email, Name: o.Name}, claims, nil
+	return OperatorRef{ID: o.ID, Email: o.Email, Name: o.Name, Role: o.EffectiveRole()}, claims, nil
 }
 
 // OperatorLogout revoga o token (denylist até a expiração).
@@ -219,6 +246,10 @@ func (s *Service) OperatorLogout(ctx context.Context, jti string) error {
 
 // record grava a ação no log de auditoria (BO-06). Sem log configurado, não grava.
 func (s *Service) record(ctx context.Context, action, schoolID, target, detail string) error {
+	return s.recordResult(ctx, action, schoolID, target, detail, operator.ResultSuccess)
+}
+
+func (s *Service) recordResult(ctx context.Context, action, schoolID, target, detail, result string) error {
 	if s.audit == nil {
 		return nil
 	}
@@ -226,6 +257,7 @@ func (s *Service) record(ctx context.Context, action, schoolID, target, detail s
 	if err := s.audit.AppendAudit(ctx, operator.AuditEntry{
 		ID: s.ids.NewID("aud"), At: s.clock.Now(), OperatorID: op.ID, OperatorEmail: op.Email,
 		Action: action, SchoolID: schoolID, Target: target, Detail: detail,
+		Origin: originFrom(ctx), Result: result,
 	}); err != nil {
 		return fmt.Errorf("ação feita, mas a auditoria falhou: %w", err)
 	}

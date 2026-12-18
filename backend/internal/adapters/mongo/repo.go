@@ -58,6 +58,7 @@ type Repo struct {
 	schools           *mongo.Collection
 	operators         *mongo.Collection
 	audit             *mongo.Collection
+	fxRates           *mongo.Collection
 	aiUsage           *mongo.Collection
 	aiCallLog         *mongo.Collection
 	aiThreads         *mongo.Collection
@@ -82,6 +83,7 @@ type Repo struct {
 func NewRepo(db *mongo.Database) *Repo {
 	return &Repo{
 		plans:             db.Collection(CollPlans),
+		fxRates:           db.Collection(CollFXRates),
 		versions:          db.Collection(CollVersions),
 		classes:           db.Collection(CollClasses),
 		settings:          db.Collection(CollSettings),

@@ -49,7 +49,17 @@ func (s *Service) PriceTable(ctx context.Context) (proposal.PriceTable, error) {
 		return proposal.PriceTable{}, err
 	}
 	t, err := s.proposals.PriceTable(ctx)
-	return t.Current(), err
+	if err != nil {
+		return t.Current(), err
+	}
+	t = t.Current()
+	// O câmbio da tabela é o do cadastro de câmbio (§3.6), não um valor fixo.
+	if cents, ok, err := s.currentFX(ctx); err != nil {
+		return t, err
+	} else if ok {
+		t.BRLPerUSDCents = cents
+	}
+	return t, nil
 }
 
 // SavePriceTable troca a tabela, com a versão lida (409 se outra pessoa
@@ -58,6 +68,12 @@ func (s *Service) PriceTable(ctx context.Context) (proposal.PriceTable, error) {
 func (s *Service) SavePriceTable(ctx context.Context, t proposal.PriceTable, base int) (proposal.PriceTable, error) {
 	if err := s.proposalStore(); err != nil {
 		return proposal.PriceTable{}, err
+	}
+	// O câmbio não se edita aqui: vem do cadastro de câmbio (§3.6).
+	if cents, ok, err := s.currentFX(ctx); err != nil {
+		return proposal.PriceTable{}, err
+	} else if ok {
+		t.BRLPerUSDCents = cents
 	}
 	if err := t.Validate(); err != nil {
 		return proposal.PriceTable{}, err

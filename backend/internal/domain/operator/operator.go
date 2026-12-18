@@ -25,8 +25,11 @@ type Operator struct {
 	Name         string
 	PasswordHash string
 	Status       Status
-	CreatedAt    time.Time
-	LastLoginAt  *time.Time
+	// Role é o perfil de acesso (DIDAX-BACKOFFICE-001 §3.7). Vazio em contas
+	// antigas: ver EffectiveRole.
+	Role        Role
+	CreatedAt   time.Time
+	LastLoginAt *time.Time
 }
 
 // NormalizeEmail normaliza o e-mail do operador.
@@ -47,6 +50,9 @@ func (o Operator) Validate() error {
 	if o.Status != StatusActive && o.Status != StatusDisabled {
 		return lessonplan.Invalid("status do operador inválido", lessonplan.FieldError{Field: "status", Reason: "invalid"})
 	}
+	if o.Role != "" && !o.Role.Valid() {
+		return lessonplan.Invalid("perfil de operador inválido", lessonplan.FieldError{Field: "role", Reason: "invalid"})
+	}
 	return nil
 }
 
@@ -63,6 +69,10 @@ type AuditEntry struct {
 	SchoolID      string
 	Target        string
 	Detail        string
+	// Origin é o IP de onde veio a ação, quando disponível (§3.7).
+	Origin string
+	// Result é o resultado da operação; vazio vale "sucesso" (§3.7).
+	Result string
 }
 
 // Ações auditadas.
@@ -114,4 +124,19 @@ const (
 	ActionFluencyTeachers = "letramento.professores"
 	// ActionLiteracyWriting: liga ou desliga o Letramento da escola (SPEC-023 D-07, D-14).
 	ActionLiteracyWriting = "letramento.producao_textual"
+	// Administradores (DIDAX-BACKOFFICE-001 §3.7).
+	ActionOperatorCreate  = "administrador.criar"
+	ActionOperatorDisable = "administrador.desativar"
+	ActionOperatorEnable  = "administrador.reativar"
+	ActionOperatorRole    = "administrador.perfil"
+	// ActionFXRate: cotação de câmbio cadastrada (§3.6).
+	ActionFXRate = "cambio.cadastrar"
+	// ActionAccessDenied: tentativa de rota sem permissão (§6, §9 fluxo 9).
+	ActionAccessDenied = "acesso.negado"
+)
+
+// Resultados da auditoria.
+const (
+	ResultSuccess = "sucesso"
+	ResultDenied  = "negado"
 )

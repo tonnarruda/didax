@@ -56,7 +56,7 @@ func (t *BillingTotals) add(b SchoolBilling) {
 }
 
 // marginCents é a receita mensal do contrato menos o custo de IA do mês
-// convertido pelo câmbio do contrato (EX-03). ok false sem contrato.
+// convertido pelo câmbio do cadastro (ou do contrato, sem cadastro). ok false sem contrato.
 func marginCents(b *SchoolBilling, costMonthMicroUSD int64) (int64, bool) {
 	if b == nil || b.MonthlyCents == 0 {
 		return 0, false
@@ -97,7 +97,11 @@ func (s *Service) schoolMargin(ctx context.Context, schoolID string) (*SchoolMar
 	if c.MonthlyCents == 0 {
 		return nil, nil
 	}
-	var cost int64
+	sched, err := s.fxSchedule(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var cost, costBRL int64
 	if s.usage != nil {
 		days, err := s.usage.AIUsageSince(ctx, usage.Day(s.clock.Now())[:8]+"01")
 		if err != nil {
@@ -106,11 +110,12 @@ func (s *Service) schoolMargin(ctx context.Context, schoolID string) (*SchoolMar
 		for _, d := range days {
 			if d.TenantID == schoolID {
 				cost += d.CostMicroUSD
+				costBRL += costCents(d.CostMicroUSD, rateOn(sched, d.Day, c.BRLPerUSDCents))
 			}
 		}
 	}
-	m := &SchoolMargin{RevenueCents: c.MonthlyCents, CostMicroUSD: cost, BRLPerUSDCents: c.BRLPerUSDCents,
-		CostCents: costCents(cost, c.BRLPerUSDCents)}
+	m := &SchoolMargin{RevenueCents: c.MonthlyCents, CostMicroUSD: cost,
+		BRLPerUSDCents: rateOn(sched, s.today(), c.BRLPerUSDCents), CostCents: costBRL}
 	m.MarginCents = m.RevenueCents - m.CostCents
 	return m, nil
 }
@@ -118,13 +123,24 @@ func (s *Service) schoolMargin(ctx context.Context, schoolID string) (*SchoolMar
 // attention monta a lista do painel a partir do que o Dashboard já leu.
 func (s *Service) attention(ctx context.Context, d *Dashboard, costMonth map[string]int64) error {
 	day, _ := strconv.Atoi(s.today()[8:10])
+	// Câmbio do cadastro (§3.6), quando houver; senão o do contrato.
+	fxNow, hasFX, err := s.currentFX(ctx)
+	if err != nil {
+		return err
+	}
 	for i := range d.PerSchool {
 		h := &d.PerSchool[i]
 		st := h.SchoolStats
 		add := func(kind, detail string) {
 			d.Attention = append(d.Attention, AttentionItem{SchoolID: st.School.ID, SchoolName: st.School.Name, Kind: kind, Detail: detail})
 		}
-		if m, ok := marginCents(st.Billing, costMonth[st.School.ID]); ok {
+		bill := st.Billing
+		if bill != nil && hasFX {
+			cp := *bill
+			cp.BRLPerUSDCents = fxNow
+			bill = &cp
+		}
+		if m, ok := marginCents(bill, costMonth[st.School.ID]); ok {
 			h.MarginMonthCents = &m
 			if m < 0 {
 				add(AttentionNegative, "custo de IA do mês acima do valor do contrato: "+brl(m))

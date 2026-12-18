@@ -9,6 +9,7 @@ import (
 	"context"
 	"github.com/tonnarruda/didax/backend/internal/domain/audit"
 	"github.com/tonnarruda/didax/backend/internal/domain/contract"
+	"github.com/tonnarruda/didax/backend/internal/domain/fx"
 	"github.com/tonnarruda/didax/backend/internal/domain/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/domain/guardian"
 	"github.com/tonnarruda/didax/backend/internal/domain/notification"
@@ -79,6 +80,7 @@ type Repo struct {
 	invites           map[string]identity.Invite
 	schools           map[string]*school.School
 	operators         map[string]*operator.Operator
+	fxRates           []fx.Rate
 	audit             []operator.AuditEntry
 	aiUsage           map[aiUsageKey]aiUsageCount
 	aiCallLog         []ports.AICall

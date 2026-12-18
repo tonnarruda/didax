@@ -1,6 +1,9 @@
 package usage
 
-import "math"
+import (
+	"math"
+	"sort"
+)
 
 // Tokens é o consumo de uma chamada ao modelo, como o provedor informa.
 type Tokens struct {
@@ -82,4 +85,36 @@ func CacheSavingMicroUSD(model string, t Tokens) (saving int64, ok bool) {
 	}
 	s := float64(t.CacheRead)*(p.input-p.cacheRead) - float64(t.CacheWrite)*(p.cacheWrite-p.input)
 	return int64(math.Round(s)), true
+}
+
+// PriceListDate é a data da consulta da tabela de preços de lista acima.
+const PriceListDate = "2026-11-03"
+
+// ModelPrice é uma linha da tabela de preços, em US$ por milhão de tokens.
+type ModelPrice struct {
+	Model      string
+	Tier       string // vazio = preço padrão; "prompt>100k" para a faixa longa
+	Input      float64
+	Output     float64
+	CacheRead  float64
+	CacheWrite float64
+}
+
+// PriceList devolve a tabela de preços em uso, ordenada por modelo, para o
+// backoffice exibir (DIDAX-BACKOFFICE-001 §3.5). Só leitura: o custo de cada
+// chamada já é gravado na hora, então mudar a tabela não recalcula o passado.
+func PriceList() []ModelPrice {
+	out := make([]ModelPrice, 0, len(prices)+1)
+	for m, p := range prices {
+		out = append(out, ModelPrice{Model: m, Input: p.input, Output: p.output, CacheRead: p.cacheRead, CacheWrite: p.cacheWrite})
+	}
+	h := haiku55Long
+	out = append(out, ModelPrice{Model: "claude-haiku-5-5", Tier: "prompt>100k", Input: h.input, Output: h.output, CacheRead: h.cacheRead, CacheWrite: h.cacheWrite})
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Model != out[j].Model {
+			return out[i].Model < out[j].Model
+		}
+		return out[i].Tier < out[j].Tier
+	})
+	return out
 }

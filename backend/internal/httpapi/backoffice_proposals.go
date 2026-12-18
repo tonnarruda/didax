@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"net/http"
 	"time"
 
@@ -13,16 +14,16 @@ import (
 // Valores em centavos.
 
 func (s *Server) registerBackofficeProposals(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/backoffice/proposals/prices", s.operatorOnly(s.boPriceTable))
-	mux.HandleFunc("PUT /v1/backoffice/proposals/prices", s.operatorOnly(s.boSavePriceTable))
-	mux.HandleFunc("GET /v1/backoffice/proposals", s.operatorOnly(s.boProposals))
-	mux.HandleFunc("POST /v1/backoffice/proposals", s.operatorOnly(s.boCreateProposal))
-	mux.HandleFunc("GET /v1/backoffice/proposals/{id}", s.operatorOnly(s.boProposal))
-	mux.HandleFunc("PUT /v1/backoffice/proposals/{id}", s.operatorOnly(s.boUpdateProposal))
-	mux.HandleFunc("DELETE /v1/backoffice/proposals/{id}", s.operatorOnly(s.boDeleteProposal))
-	mux.HandleFunc("POST /v1/backoffice/proposals/{id}/status", s.operatorOnly(s.boProposalStatus))
-	mux.HandleFunc("POST /v1/backoffice/proposals/{id}/duplicate", s.operatorOnly(s.boDuplicateProposal))
-	mux.HandleFunc("GET /v1/backoffice/proposals/{id}/pdf", s.operatorOnly(s.boProposalPDF))
+	mux.HandleFunc("GET /v1/backoffice/proposals/prices", s.operatorCan(operator.PermCommercial, s.boPriceTable))
+	mux.HandleFunc("PUT /v1/backoffice/proposals/prices", s.operatorCan(operator.PermCommercial, s.boSavePriceTable))
+	mux.HandleFunc("GET /v1/backoffice/proposals", s.operatorCan(operator.PermCommercial, s.boProposals))
+	mux.HandleFunc("POST /v1/backoffice/proposals", s.operatorCan(operator.PermCommercial, s.boCreateProposal))
+	mux.HandleFunc("GET /v1/backoffice/proposals/{id}", s.operatorCan(operator.PermCommercial, s.boProposal))
+	mux.HandleFunc("PUT /v1/backoffice/proposals/{id}", s.operatorCan(operator.PermCommercial, s.boUpdateProposal))
+	mux.HandleFunc("DELETE /v1/backoffice/proposals/{id}", s.operatorCan(operator.PermCommercial, s.boDeleteProposal))
+	mux.HandleFunc("POST /v1/backoffice/proposals/{id}/status", s.operatorCan(operator.PermCommercial, s.boProposalStatus))
+	mux.HandleFunc("POST /v1/backoffice/proposals/{id}/duplicate", s.operatorCan(operator.PermCommercial, s.boDuplicateProposal))
+	mux.HandleFunc("GET /v1/backoffice/proposals/{id}/pdf", s.operatorCan(operator.PermCommercial, s.boProposalPDF))
 }
 
 type boPriceTableJSON struct {

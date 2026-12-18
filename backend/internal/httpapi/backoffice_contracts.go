@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/csv"
 	"fmt"
+	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -19,19 +20,19 @@ import (
 // Valores em centavos.
 
 func (s *Server) registerBackofficeContracts(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/backoffice/schools/{id}/contract", s.operatorOnly(s.boSchoolContract))
-	mux.HandleFunc("PUT /v1/backoffice/schools/{id}/contract", s.operatorOnly(s.boUpdateContract))
-	mux.HandleFunc("POST /v1/backoffice/schools/{id}/contract", s.operatorOnly(s.boRegisterContract))
-	mux.HandleFunc("POST /v1/backoffice/proposals/{id}/apply", s.operatorOnly(s.boApplyProposal))
-	mux.HandleFunc("POST /v1/backoffice/schools/{id}/contract/end", s.operatorOnly(s.boEndContract))
-	mux.HandleFunc("POST /v1/backoffice/schools/{id}/contract/renew", s.operatorOnly(s.boRenewContract))
-	mux.HandleFunc("POST /v1/backoffice/schools/{id}/payments/preview", s.operatorOnly(s.boPaymentPreview))
-	mux.HandleFunc("POST /v1/backoffice/schools/{id}/payments", s.operatorOnly(s.boPayment))
-	mux.HandleFunc("POST /v1/backoffice/schools/{id}/payments/{entryId}/reverse", s.operatorOnly(s.boReversePayment))
-	mux.HandleFunc("POST /v1/backoffice/schools/{id}/charges/{chargeId}/adjustments", s.operatorOnly(s.boAdjustment))
-	mux.HandleFunc("POST /v1/backoffice/schools/{id}/adjustments/{entryId}/reverse", s.operatorOnly(s.boReverseAdjustment))
-	mux.HandleFunc("GET /v1/backoffice/schools/{id}/credits/statement.csv", s.operatorOnly(s.boSchoolStatementCSV))
-	mux.HandleFunc("GET /v1/backoffice/billing", s.operatorOnly(s.boBilling))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/contract", s.operatorCan(operator.PermCommercial, s.boSchoolContract))
+	mux.HandleFunc("PUT /v1/backoffice/schools/{id}/contract", s.operatorCan(operator.PermCommercial, s.boUpdateContract))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/contract", s.operatorCan(operator.PermCommercial, s.boRegisterContract))
+	mux.HandleFunc("POST /v1/backoffice/proposals/{id}/apply", s.operatorCan(operator.PermCommercial, s.boApplyProposal))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/contract/end", s.operatorCan(operator.PermCommercial, s.boEndContract))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/contract/renew", s.operatorCan(operator.PermCommercial, s.boRenewContract))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/payments/preview", s.operatorCan(operator.PermCommercial, s.boPaymentPreview))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/payments", s.operatorCan(operator.PermCommercial, s.boPayment))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/payments/{entryId}/reverse", s.operatorCan(operator.PermCommercial, s.boReversePayment))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/charges/{chargeId}/adjustments", s.operatorCan(operator.PermCommercial, s.boAdjustment))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/adjustments/{entryId}/reverse", s.operatorCan(operator.PermCommercial, s.boReverseAdjustment))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/credits/statement.csv", s.operatorCan(operator.PermCommercial, s.boSchoolStatementCSV))
+	mux.HandleFunc("GET /v1/backoffice/billing", s.operatorCan(operator.PermCommercial, s.boBilling))
 }
 
 // boBilling lista as mensalidades de todas as escolas e os totais (TL-06).

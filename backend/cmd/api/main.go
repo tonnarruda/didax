@@ -573,6 +573,7 @@ func runWithContext(rootCtx context.Context) error {
 			FairUse:         fairUseSettings(repo),
 			Proposals:       proposalStore(repo),
 			Contracts:       contractStore(repo),
+			FX:              fxRateStore(repo),
 			Letramento:      letramentoSvc,
 			LiteracyResults: literacyResults(repo),
 			Credits:         creditsSvc, Topups: anthropicTopups(repo),
@@ -585,6 +586,13 @@ func runWithContext(rootCtx context.Context) error {
 	}
 
 	if backofficeSvc != nil {
+		// Cadastro de câmbio (DIDAX-BACKOFFICE-001 §3.6): na primeira subida,
+		// nasce com a cotação da tabela de preços, vigente a partir de hoje.
+		seedCtx, cancelSeed := context.WithTimeout(context.Background(), 10*time.Second)
+		if err := backofficeSvc.EnsureFXSeed(seedCtx); err != nil {
+			log.Warn("câmbio: não foi possível criar a cotação inicial", slog.String("erro", err.Error()))
+		}
+		cancelSeed()
 		// Aviso de mensalidade em atraso no sino da direção (SPEC-026 AV).
 		notificationsSvc.WithBilling(backofficeSvc, cfg.DidaxWhatsApp)
 	}
@@ -669,6 +677,7 @@ func runWithContext(rootCtx context.Context) error {
 	}
 	apiHandler.SetTrustedProxies(proxies)
 	apiHandler.SetAppBaseURL(cfg.AppBaseURL)
+	apiHandler.SetAICatalog(aiCatalogInfo(cfg))
 
 	server := &http.Server{
 		Addr:    fmt.Sprintf(":%d", cfg.Port),
@@ -1147,6 +1156,12 @@ func proposalStore(repo ports.Repository) ports.ProposalStore {
 	return p
 }
 
+// fxRateStore: cadastro de câmbio do backoffice (§3.6).
+func fxRateStore(repo ports.Repository) ports.FXRateStore {
+	f, _ := repo.(ports.FXRateStore)
+	return f
+}
+
 // contractStore: contratos e cobranças das escolas (SPEC-024).
 func contractStore(repo ports.Repository) ports.ContractStore {
 	c, _ := repo.(ports.ContractStore)
@@ -1246,4 +1261,24 @@ func runHandwritingPurgeJob(ctx context.Context, store purgeableStore, interval 
 func literacyResults(repo any) ports.LiteracyResultRepository {
 	r, _ := repo.(ports.LiteracyResultRepository)
 	return r
+}
+
+// aiCatalogInfo descreve a IA para o backoffice (DIDAX-BACKOFFICE-001 §3.5).
+// Só a Anthropic está integrada; os outros entram no catálogo como previstos.
+// A chave nunca é copiada: só se está preenchida.
+func aiCatalogInfo(cfg config.Config) httpapi.AICatalogInfo {
+	tasks := make([]httpapi.AITaskModelInfo, 0)
+	for _, t := range ai.TaskModelList(cfg.AIModel) {
+		tasks = append(tasks, httpapi.AITaskModelInfo{Task: t.Task, Model: t.Model, Default: t.Default})
+	}
+	return httpapi.AICatalogInfo{
+		DefaultModel: cfg.AIModel,
+		Tasks:        tasks,
+		Providers: []httpapi.AIProviderInfo{
+			{ID: "anthropic", Name: "Anthropic", Integrated: true, Active: cfg.AIProvider == config.AIClaude,
+				CredentialEnv: "ANTHROPIC_API_KEY", CredentialConfigured: cfg.AnthropicAPIKey != ""},
+			{ID: "openai", Name: "OpenAI"},
+			{ID: "google", Name: "Google"},
+		},
+	}
 }

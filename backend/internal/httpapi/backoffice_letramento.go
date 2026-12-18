@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"net/http"
 	"sort"
 
@@ -10,11 +11,11 @@ import (
 // Letramento por professor no backoffice.
 
 func (s *Server) registerBackofficeLetramento(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/backoffice/schools/{id}/letramento", s.operatorOnly(s.boLetramento))
-	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}/letramento/limit", s.operatorOnly(s.boSetFluencyLimit))
-	mux.HandleFunc("PUT /v1/backoffice/schools/{id}/letramento/teachers", s.operatorOnly(s.boSetLetramentoTeachers))
-	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}/letramento/writing", s.operatorOnly(s.boSetLiteracyWriting))
-	mux.HandleFunc("GET /v1/backoffice/schools/{id}/letramento/agreement", s.operatorOnly(s.boLiteracyAgreement))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/letramento", s.operatorCan(operator.PermOperation, s.boLetramento))
+	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}/letramento/limit", s.operatorCan(operator.PermOperation, s.boSetFluencyLimit))
+	mux.HandleFunc("PUT /v1/backoffice/schools/{id}/letramento/teachers", s.operatorCan(operator.PermOperation, s.boSetLetramentoTeachers))
+	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}/letramento/writing", s.operatorCan(operator.PermOperation, s.boSetLiteracyWriting))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/letramento/agreement", s.operatorCan(operator.PermOperation, s.boLiteracyAgreement))
 }
 
 func (s *Server) boLetramento(w http.ResponseWriter, r *http.Request) {
