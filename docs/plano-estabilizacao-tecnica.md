@@ -1,9 +1,9 @@
 # DIDAX — Plano de Estabilização Técnica
 
 **Documento:** DIDAX-PL-001  
-**Versão:** 0.2  
+**Versão:** 0.3  
 **Data:** 18/12/2026  
-**Status:** Proposta revisada  
+**Status:** Proposta revisada — contexto comercial corrigido e suíte backend executada  
 **Referência:** DIDAX-BL-001  
 **Estratégia:** Estabilização incremental com controle de custos
 
@@ -13,18 +13,25 @@
 
 Estabelecer um plano de estabilização técnica compatível com o estágio atual do DIDAX.
 
-O sistema está em fase de piloto, com clientes utilizando a plataforma para validação do produto. Portanto, o plano deve priorizar:
+O sistema ainda não possui clientes utilizando a plataforma. A produção contém apenas escolas de teste. Há negociações em andamento com redes públicas de ensino (secretarias), sem data prevista de assinatura.
 
-1. Proteção dos dados existentes.
-2. Estabilidade das funcionalidades utilizadas nos pilotos.
-3. Segurança e isolamento dos dados entre escolas.
-4. Capacidade de identificar e corrigir problemas.
-5. Controle rigoroso dos custos operacionais.
-6. Preparação gradual para crescimento.
+Esse contexto define a estratégia do plano:
+
+- Não há dados reais a proteger hoje. Perder dados de teste não gera impacto.
+- Uma contratação pública, quando ocorrer, exigirá em prazo possivelmente curto: backup comprovado, disponibilidade, conformidade com a LGPD para dados de menores e isolamento entre escolas.
+- O período sem data definida deve ser usado para preparar, sem custo, tudo o que uma contratação pública exigirá.
+
+Portanto, o plano deve priorizar:
+
+1. Segurança e isolamento dos dados entre escolas.
+2. Preparação documental e técnica para contratação pública.
+3. Capacidade de identificar e corrigir problemas.
+4. Controle rigoroso dos custos operacionais até a assinatura.
+5. Proteção dos dados assim que houver o primeiro cliente real.
 
 Não é objetivo antecipar uma infraestrutura de grande escala, contratar serviços desnecessários ou realizar uma reconstrução tecnológica.
 
-A prioridade é fazer o sistema existente funcionar de maneira confiável e sustentável.
+A prioridade é deixar o sistema existente pronto para ser contratado, de maneira confiável e sustentável.
 
 ## 2. Contexto operacional e decisões
 
@@ -32,8 +39,9 @@ As seguintes condições são premissas deste plano:
 
 | Item | Situação atual | Decisão |
 |---|---|---|
-| Estágio do produto | Clientes em piloto | Priorizar estabilidade |
-| Banco de dados | MongoDB plano gratuito | Manter plano atual |
+| Estágio do produto | Sem clientes; produção só com escolas de teste | Preparar para contratação |
+| Comercial | Redes públicas em negociação, sem data | Preparar exigências de contratação pública |
+| Banco de dados | MongoDB plano gratuito | Manter plano atual até a assinatura |
 | CI/CD | Workflows com execução manual | Não ativar automação por enquanto |
 | Backend | Go | Preservar tecnologia |
 | Frontend | React e Vite | Preservar tecnologia |
@@ -43,7 +51,7 @@ As seguintes condições são premissas deste plano:
 
 ### 2.1 Política de custos
 
-Durante a fase de piloto:
+Até a assinatura do primeiro contrato:
 
 - Não contratar planos pagos sem necessidade comprovada.
 - Não aumentar a capacidade do MongoDB antecipadamente.
@@ -53,6 +61,14 @@ Durante a fase de piloto:
 - Avaliar qualquer novo custo considerando o número de clientes e o uso real.
 
 Uma necessidade técnica não deve ser ignorada por causa do custo. Entretanto, antes de contratar um serviço, devemos avaliar alternativas de menor custo e o risco real de não contratá-lo.
+
+### 2.2 Investimentos condicionados à assinatura
+
+Os upgrades que uma contratação pública exigirá (hospedagem sem suspensão por inatividade, banco com backup e disponibilidade adequados) não serão contratados antes da assinatura. Eles deverão estar:
+
+- Orçados, com custo mensal conhecido.
+- Incluídos no preço da proposta comercial.
+- Documentados passo a passo, para que a migração possa ser executada em até um dia após a assinatura.
 
 ## 3. Diagnóstico técnico inicial
 
@@ -64,19 +80,19 @@ A análise estática do repositório e a execução parcial de testes identifica
 | Frontend | React 18, Vite e JavaScript | Estrutura identificada |
 | Banco de dados | MongoDB | Plano gratuito informado |
 | Testes frontend | 543 testes aprovados em 49 suítes | Validado no ambiente analisado |
-| Testes backend | 403 arquivos de teste | Execução pendente |
+| Testes backend | 2.093 testes aprovados, 0 falhas, 133 pulados (132 por falta de `MONGO_URI`); `-race`, `go vet` e `gofmt` sem apontamentos | Validado sem MongoDB (18/12/2026, Go 1.27.1, commit `459449a`) |
 | E2E | Playwright com API simulada | Estrutura identificada |
 | CI/CD | 3 workflows com execução manual | Decisão de manter assim |
 | Armazenamento | Implementações local e R2 | Configuração de produção pendente |
 | Segurança | JWT, permissões e isolamento por escola | Auditoria pendente |
 | IA | Integração Anthropic | Estrutura identificada |
-| Redes de ensino | Camada organizacional em evolução | Preparação futura |
+| Redes de ensino | Nenhuma entidade de rede ou secretaria no domínio do backend | Necessária para contratação pública |
 
 Os resultados de testes e a análise estrutural são referentes ao código inspecionado. Não representam validação integral do ambiente de produção.
 
 ### 3.1 Limitações da análise
 
-- A suíte Go não foi executada porque o ambiente analisado tinha Go 1.23.2 e o projeto exige Go 1.24.0.
+- A suíte Go foi executada sem MongoDB. Os 132 testes de integração que exigem `MONGO_URI` não foram executados.
 - Não houve acesso ao MongoDB de produção.
 - Não foram verificadas as configurações reais do Render, Vercel ou Cloudflare.
 - Os testes E2E não foram executados contra o backend real.
@@ -89,22 +105,21 @@ O plano será dividido em quatro níveis:
 
 | Nível | Objetivo | Abordagem |
 |---|---|---|
-| P0 | Proteger dados e operação | Executar agora |
-| P1 | Garantir qualidade e segurança | Executar gradualmente |
-| P2 | Melhorar arquitetura | Conforme necessidade |
-| P3 | Preparar crescimento | Adiar até haver demanda |
+| Agora | Preparar sem custo o que a contratação exigirá | Executar já |
+| Na assinatura | Ativar investimentos e proteção de dados reais | Preparado antes, executado quando o contrato for assinado |
+| Depois | Melhorar arquitetura e inteligência | Conforme uso real |
 
-A classificação considera o risco e o estágio atual do produto, não apenas a importância técnica de cada atividade.
+A classificação considera o risco e o estágio atual do produto, não apenas a importância técnica de cada atividade. A numeração das fases abaixo agrupa os temas; a ordem de execução está na seção 13.
 
 ---
 
 # 5. Fase 0 — Proteção dos dados e operação
 
-**Prioridade: P0 — Executar agora**
+**Prioridade: condição para a assinatura.** Sem clientes reais, a perda de dados de teste não gera impacto. Estes itens devem estar concluídos antes que o primeiro cliente real utilize a plataforma.
 
 ## PL-001 — Validar armazenamento de arquivos
 
-**Objetivo:** garantir que arquivos utilizados pelos pilotos não sejam perdidos em reinicializações ou deploys.
+**Objetivo:** garantir que arquivos de clientes não sejam perdidos em reinicializações ou deploys.
 
 O código possui armazenamento local e integração com Cloudflare R2. A utilização do armazenamento local em uma infraestrutura com disco efêmero pode provocar perda de arquivos.
 
@@ -121,7 +136,7 @@ O código possui armazenamento local e integração com Cloudflare R2. A utiliza
 
 ### Critérios de aceite
 
-- Todos os arquivos dos pilotos possuem armazenamento persistente.
+- Todos os arquivos de clientes possuem armazenamento persistente.
 - Nenhum arquivo importante depende exclusivamente de disco efêmero.
 - Arquivos podem ser recuperados após reinicialização.
 - Chaves necessárias à descriptografia possuem armazenamento persistente e protegido.
@@ -135,7 +150,9 @@ Se o R2 já estiver disponível dentro das condições comerciais atuais, priori
 
 ## PL-002 — Validar backup e restauração do MongoDB
 
-**Objetivo:** garantir que os dados dos pilotos possam ser recuperados sem necessidade de contratar imediatamente um plano pago.
+**Objetivo:** garantir que os dados de clientes possam ser recuperados sem necessidade de contratar um plano pago antes da assinatura.
+
+A exportação independente (por exemplo, `mongodump` agendado com destino no R2) pode ser preparada e testada agora, sem custo, contra os dados de teste.
 
 ### Premissas
 
@@ -218,7 +235,7 @@ A automação deverá ser reconsiderada quando:
 
 ## PL-004 — Documentar processo de publicação e rollback
 
-**Objetivo:** reduzir o risco de publicação durante a fase de piloto.
+**Objetivo:** reduzir o risco de publicação quando houver clientes reais.
 
 ### Atividades
 
@@ -241,19 +258,21 @@ A automação deverá ser reconsiderada quando:
 
 # 6. Fase 1 — Qualidade e segurança
 
-**Prioridade: P1 — Executar gradualmente**
+**Prioridade: executar agora, sem custo** (PL-005, PL-007, PL-008, PL-009). O PL-006 acompanha a implementação da camada de rede.
 
 ## PL-005 — Executar e estabilizar testes do backend
 
+**Situação em 18/12/2026:** parcialmente concluído. `go test ./...`, `go test -race ./...`, `go vet ./...` e `gofmt -l` executados sem falhas e sem apontamentos (Go 1.27.1, commit `459449a`). Pendente: os 132 testes de integração que exigem MongoDB.
+
 ### Atividades
 
-- Disponibilizar ambiente com Go 1.24 ou versão compatível com o projeto.
-- Executar `go test ./...`.
-- Executar testes com MongoDB.
-- Executar testes com detector de condições de corrida.
-- Executar `go vet ./...`.
-- Validar formatação com `gofmt`.
-- Registrar falhas.
+- ~~Disponibilizar ambiente com Go 1.24 ou versão compatível com o projeto.~~ Concluído.
+- ~~Executar `go test ./...`.~~ Concluído: 2.093 aprovados, 0 falhas.
+- Executar testes com MongoDB local ou descartável (`MONGO_URI`), nunca contra produção.
+- ~~Executar testes com detector de condições de corrida.~~ Concluído.
+- ~~Executar `go vet ./...`.~~ Concluído.
+- ~~Validar formatação com `gofmt`.~~ Concluído.
+- Registrar falhas da execução com MongoDB.
 - Corrigir regressões identificadas.
 
 ### Critérios de aceite
@@ -507,9 +526,19 @@ A evolução da inteligência pedagógica deverá aproveitar os dados e funciona
 
 # 9. Fase 4 — Preparação para redes de ensino
 
-**Prioridade: P3 — Após estabilização**
+**Prioridade: necessária para contratação pública.** Há redes públicas em negociação. O PL-018 é modelado agora e implementado quando a negociação avançar; o PL-019 é evoluído conforme o uso real.
+
+A camada de rede altera o modelo de tenant, a parte mais sensível do sistema. Por isso, o PL-008 (isolamento por escola) deve ser concluído antes da implementação do PL-018.
 
 ## PL-018 — Modelar organização institucional
+
+**Escopo mínimo para a primeira contratação:**
+
+1. Entidade rede e vínculo com escolas.
+2. Papel de gestor de rede com acesso somente leitura às escolas vinculadas.
+3. Painel consolidado agregando indicadores já existentes por escola (diagnóstico BNCC, resultados por habilidade).
+
+**Decisão pendente:** quem assina o contrato — a secretaria (uma conta, várias escolas) ou cada escola. A resposta define se a rede é a entidade central do modelo ou uma camada de leitura agregada.
 
 ### Atividades
 
@@ -601,25 +630,35 @@ A contratação de um serviço deverá considerar custo total, risco operacional
 
 ## 13. Ordem recomendada de execução
 
-### Agora — proteção mínima da operação
+A ordem é definida pelo calendário da negociação com redes públicas, e não por datas fixas. Como não há data de assinatura, o período atual deve ser usado para concluir tudo o que não gera custo.
 
-1. PL-001 — Validar armazenamento de arquivos.
-2. PL-002 — Estabelecer backup e restauração.
-3. PL-004 — Documentar publicação e rollback.
-4. PL-005 — Executar testes do backend em ambiente compatível.
+### Agora — preparação sem custo
 
-### Em seguida — confiança e segurança
+1. PL-005 — Concluir testes do backend com MongoDB local (suíte sem MongoDB já validada).
+2. PL-007 — Autenticação e autorização.
+3. PL-008 — Isolamento por escola.
+4. PL-009 — Inventário de dados, fluxo de envio à IA e retenção, em formato apresentável ao jurídico de uma secretaria.
+5. PL-002 — Preparar e testar exportação independente do MongoDB contra os dados de teste.
+6. PL-018 — Modelar a organização institucional (sem implementar).
+7. Orçar e documentar os upgrades de infraestrutura (seção 2.2).
 
-5. PL-006 — Testes de integração.
-6. PL-007 — Autenticação e autorização.
-7. PL-008 — Isolamento por escola.
-8. PL-009 — Privacidade e dados de menores.
+### Quando a negociação avançar
 
-### Depois — evolução técnica
+8. PL-018 — Implementar o escopo mínimo de rede.
+9. PL-006 — Testes de integração dos fluxos da rede e da escola.
 
-9. PL-010 a PL-014 — Consolidação arquitetural.
-10. PL-015 a PL-017 — Inteligência pedagógica.
-11. PL-018 e PL-019 — Inteligência de redes.
+### Na assinatura — antes do primeiro cliente real
+
+10. Executar os upgrades de infraestrutura orçados.
+11. PL-001 — Validar armazenamento persistente em produção.
+12. PL-002 — Ativar backup agendado e repetir o teste de restauração.
+13. PL-004 — Documentar publicação e rollback com dados reais.
+
+### Depois — conforme uso real
+
+14. PL-019 — Inteligência de rede.
+15. PL-010 a PL-014 — Consolidação arquitetural.
+16. PL-015 a PL-017 — Inteligência pedagógica.
 
 O PL-003 permanece em execução manual e não representa bloqueio para a continuidade do plano.
 

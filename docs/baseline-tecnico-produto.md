@@ -1,9 +1,9 @@
 # DIDAX — Baseline Técnico e de Produto
 
 **Documento:** DIDAX-BL-001  
-**Versão:** 0.1  
+**Versão:** 0.2  
 **Data:** 18/12/2026  
-**Status:** Draft — baseline inicial pendente de validação técnica  
+**Status:** Draft — alinhado ao DIDAX-PL-001 v0.3; validação técnica parcial  
 **Estratégia:** Refatoração orientada ao produto  
 **Repositório:** https://github.com/tonnarruda/didax
 
@@ -40,6 +40,16 @@ Toda mudança deverá possuir pelo menos uma justificativa:
 5. Preparação necessária para uma evolução estratégica aprovada.
 
 Não serão realizadas substituições tecnológicas apenas por preferência ou tendência.
+
+### 2.1 Contexto comercial
+
+| Item | Situação em 18/12/2026 |
+|---|---|
+| Clientes em uso | Nenhum. A produção contém apenas escolas de teste. |
+| Negociações | Redes públicas de ensino (secretarias), sem data prevista de assinatura. |
+| Consequência | A camada de rede deixa de ser evolução futura e passa a ser requisito da primeira contratação pública. |
+
+Contratações públicas tendem a exigir backup comprovado, disponibilidade, conformidade com a LGPD para dados de menores e isolamento entre escolas. O período sem data de assinatura deve ser usado para preparar, sem custo, o que essas exigências pedem. O detalhamento está no DIDAX-PL-001.
 
 ## 3. Visão de produto
 
@@ -171,9 +181,14 @@ Componentes identificados:
 - Playwright para E2E.
 - Workflows de CI.
 
-A execução dos testes backend e E2E ainda depende de validação em ambiente compatível.
+Situação em 18/12/2026 (commit `459449a`):
 
-**Decisão:** restabelecer validação automatizada contínua e estabelecer critérios mínimos para integração e publicação.
+- Backend: 2.093 testes aprovados, 0 falhas; `-race`, `go vet` e `gofmt` sem apontamentos. 132 testes de integração não executados por falta de MongoDB (`MONGO_URI`).
+- Frontend: 543 testes aprovados em 49 suítes, na análise anterior.
+- E2E: não executado contra o backend real.
+- CI/CD: os 3 workflows permanecem com execução manual (`workflow_dispatch`).
+
+**Decisão:** manter os workflows com execução manual nesta fase e estabelecer um checklist mínimo de validação antes de cada publicação. A automação será reavaliada pelos gatilhos definidos no DIDAX-PL-001.
 
 ## 5. Mapa funcional atual
 
@@ -248,9 +263,9 @@ Os itens abaixo são hipóteses de risco ou pontos de atenção derivados da an�
 
 | ID | Área | Risco ou lacuna | Prioridade |
 |---|---|---|---|
-| RSK-001 | CI/CD | Workflows identificados como execução manual | Alta |
-| RSK-002 | Infraestrutura | Configuração de hospedagem gratuita e suspensão por inatividade | Alta |
-| RSK-003 | Arquivos | Possibilidade de armazenamento local efêmero | Crítica |
+| RSK-001 | CI/CD | Workflows com execução manual (decisão consciente); depende de disciplina no checklist pré-publicação | Média |
+| RSK-002 | Infraestrutura | Configuração de hospedagem gratuita e suspensão por inatividade; incompatível com contratação pública | Alta — resolver na assinatura |
+| RSK-003 | Arquivos | Possibilidade de armazenamento local efêmero | Crítica — resolver antes do primeiro cliente real |
 | RSK-004 | Segurança | Necessidade de auditoria completa de permissões | Crítica |
 | RSK-005 | Privacidade | Necessidade de revisar dados de menores e fluxo de IA | Crítica |
 | RSK-006 | Banco de dados | Necessidade de validar integridade e consistência entre coleções | Alta |
@@ -258,10 +273,10 @@ Os itens abaixo são hipóteses de risco ou pontos de atenção derivados da an�
 | RSK-008 | Frontend | Componentes com elevada concentração de responsabilidades | Média |
 | RSK-009 | IA | Dependência operacional de um fornecedor | Média |
 | RSK-010 | Produto | Falta de integração completa do ciclo pedagógico | Alta |
-| RSK-011 | Redes | Ausência da camada organizacional de redes no código identificado | Alta |
-| RSK-012 | Qualidade | Suítes backend e E2E ainda sem execução validada | Alta |
+| RSK-011 | Redes | Ausência de entidade de rede ou secretaria no domínio do backend; requisito para contratação pública em negociação | Alta |
+| RSK-012 | Qualidade | Suíte backend validada sem MongoDB; testes de integração com MongoDB e E2E contra backend real ainda não executados | Média |
 
-As prioridades deverão ser confirmadas após análise de impacto, probabilidade e exposição real.
+As prioridades deverão ser confirmadas após análise de impacto, probabilidade e exposição real. Enquanto não houver clientes, a exposição real dos riscos de perda de dados é nula; ela passa a existir com o primeiro cliente.
 
 ## 8. Decisões técnicas iniciais
 
@@ -276,22 +291,25 @@ As decisões abaixo orientam o trabalho até que uma evidência concreta justifi
 | ADR-005 | Preservar isolamento por escola | Aprovada |
 | ADR-006 | Não realizar reconstrução integral | Aprovada |
 | ADR-007 | Evoluir integração de IA para múltiplos provedores | Diretriz aprovada |
-| ADR-008 | Preparar modelo organizacional para redes | Diretriz aprovada |
+| ADR-008 | Preparar modelo organizacional para redes, com escopo mínimo para a primeira contratação pública | Diretriz aprovada |
 | ADR-009 | Desenvolver inteligência baseada em evidências | Diretriz aprovada |
-| ADR-010 | Exigir armazenamento persistente em produção | Diretriz aprovada |
+| ADR-010 | Exigir armazenamento persistente em produção antes do primeiro cliente real | Diretriz aprovada |
+| ADR-011 | Manter CI/CD com execução manual nesta fase | Aprovada |
 
 ## 9. Roadmap de evolução
 
+A ordem das fases segue o andamento da negociação com redes públicas, e não datas fixas. As Fases 1 e 2 são executadas agora, sem custo. A Fase 3 é modelada agora e implementada quando a negociação avançar. Os investimentos de infraestrutura ocorrem na assinatura. A ordem detalhada está na seção 13 do DIDAX-PL-001.
+
 ### Fase 1 — Estabilização técnica
 
-- Restaurar CI automático.
-- Validar execução da suíte Go.
+- ~~Validar execução da suíte Go.~~ Concluído sem MongoDB em 18/12/2026.
+- Executar os testes de integração com MongoDB local.
 - Validar execução dos testes frontend.
 - Validar execução E2E.
 - Corrigir falhas encontradas.
-- Revisar armazenamento persistente.
-- Validar backup e restauração.
-- Estabelecer critérios de qualidade para PRs.
+- Manter os workflows com execução manual e documentar o checklist pré-publicação.
+- Preparar e testar exportação independente do MongoDB.
+- Revisar armazenamento persistente (condição para o primeiro cliente real).
 
 ### Fase 2 — Segurança e dados
 
@@ -302,8 +320,18 @@ As decisões abaixo orientam o trabalho até que uma evidência concreta justifi
 - Revisar compartilhamento com provedores de IA.
 - Revisar retenção e exclusão.
 - Documentar o modelo de domínio atual.
+- Preparar documentação de LGPD apresentável ao jurídico de uma secretaria.
 
-### Fase 3 — Consolidação arquitetural
+### Fase 3 — Rede de ensino: escopo mínimo
+
+Pré-requisito: isolamento entre escolas validado (Fase 2).
+
+- Criar entidade de rede.
+- Criar vínculo entre redes e escolas.
+- Definir papel de gestor de rede com acesso somente leitura às escolas vinculadas.
+- Criar painel consolidado com indicadores já existentes por escola.
+
+### Fase 4 — Consolidação arquitetural
 
 - Refatorar composição HTTP.
 - Reduzir concentração de responsabilidades.
@@ -312,7 +340,7 @@ As decisões abaixo orientam o trabalho até que uma evidência concreta justifi
 - Evoluir seleção de provedores de IA.
 - Melhorar observabilidade.
 
-### Fase 4 — Inteligência pedagógica
+### Fase 5 — Inteligência pedagógica
 
 - Estruturar modelo de evidências.
 - Consolidar resultados por habilidade.
@@ -320,7 +348,7 @@ As decisões abaixo orientam o trabalho até que uma evidência concreta justifi
 - Criar acompanhamento de evolução.
 - Desenvolver avaliação de qualidade das recomendações de IA.
 
-### Fase 5 — Inteligência escolar
+### Fase 6 — Inteligência escolar
 
 - Consolidar indicadores da escola.
 - Evoluir acompanhamento por turma e disciplina.
@@ -328,14 +356,14 @@ As decisões abaixo orientam o trabalho até que uma evidência concreta justifi
 - Acompanhar intervenções.
 - Explicar indicadores e recomendações.
 
-### Fase 6 — Inteligência de redes
+### Fase 7 — Inteligência de redes
 
-- Criar entidade de rede.
-- Criar vínculo entre redes e escolas.
-- Definir papel e permissões do gestor de rede.
-- Desenvolver agregação de indicadores.
-- Criar visão consolidada.
-- Desenvolver recomendações estratégicas.
+Evolui a partir do escopo mínimo da Fase 3, conforme o uso real das redes contratadas.
+
+- Ampliar permissões do gestor de rede por unidade.
+- Desenvolver agregação de indicadores por etapa, disciplina e habilidade.
+- Criar comparações temporais.
+- Desenvolver recomendações estratégicas com evidências e limitações.
 
 ## 10. Fora do escopo estratégico
 
@@ -373,7 +401,7 @@ Nenhum módulo deverá ser removido sem análise de uso, dependências e impacto
 Antes de considerar este documento aprovado como retrato definitivo do sistema, deverão ser validados:
 
 1. Versões e dependências reais do backend e frontend.
-2. Estado atual dos testes Go e E2E.
+2. Estado atual dos testes Go com MongoDB e dos testes E2E (suíte Go sem MongoDB validada em 18/12/2026).
 3. Configurações efetivas dos ambientes de produção.
 4. Persistência e política de retenção de arquivos.
 5. Mapa completo de rotas e permissões.
@@ -382,6 +410,7 @@ Antes de considerar este documento aprovado como retrato definitivo do sistema, 
 8. Fluxo completo de dados enviados à IA.
 9. Estado real dos módulos funcionais.
 10. Dependências entre os módulos e integrações externas.
+11. Quem assina o contrato público: a secretaria (uma conta, várias escolas) ou cada escola. A resposta define o desenho da Fase 3.
 
 ## 13. Definição de conclusão
 
