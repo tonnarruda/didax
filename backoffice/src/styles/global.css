@@ -491,9 +491,18 @@ textarea.input {
 
 .form-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  align-items: center;
   gap: 8px;
   margin-top: 8px;
+}
+
+/* Na grade do formulário, os botões ficam na altura do campo (rótulo de
+   ~24px acima) e não esticam quando o campo ganha mensagem de erro. */
+.form-grid > .form-actions {
+  align-self: start;
+  margin-top: 24px;
 }
 
 /* --- Filtros -------------------------------------------------------- */

@@ -8,7 +8,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai/llm"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/literacy"
@@ -39,8 +39,8 @@ func obj(props map[string]any, required ...string) map[string]any {
 
 // ---------------------------------------------------------- proposta ----
 
-func literacyPromptSchema() anthropic.ToolInputSchemaParam {
-	return anthropic.ToolInputSchemaParam{
+func literacyPromptSchema() llm.Schema {
+	return llm.Schema{
 		Properties: map[string]any{
 			"title":        strProp(),
 			"theme":        strProp(),
@@ -61,7 +61,7 @@ func literacyPromptSchema() anthropic.ToolInputSchemaParam {
 }
 
 // GenerateWritingPrompt gera o rascunho de uma proposta (PP-10, PP-11).
-func (c *Claude) GenerateWritingPrompt(ctx context.Context, in ports.PromptGenerationInput) (ports.GeneratedPrompt, error) {
+func (c *Engine) GenerateWritingPrompt(ctx context.Context, in ports.PromptGenerationInput) (ports.GeneratedPrompt, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	allowed := make([]map[string]string, 0, len(in.AllowedSkills))
@@ -124,8 +124,8 @@ func (c *Claude) GenerateWritingPrompt(ctx context.Context, in ports.PromptGener
 
 // --------------------------------------------------------- tema ENEM ----
 
-func enemTopicSchema() anthropic.ToolInputSchemaParam {
-	return anthropic.ToolInputSchemaParam{
+func enemTopicSchema() llm.Schema {
+	return llm.Schema{
 		Properties: map[string]any{
 			"theme":      strProp(),
 			"context":    strProp(),
@@ -141,7 +141,7 @@ func enemTopicSchema() anthropic.ToolInputSchemaParam {
 }
 
 // GenerateEnemTopic gera o rascunho de um tema ENEM para o banco da escola.
-func (c *Claude) GenerateEnemTopic(ctx context.Context, in ports.TopicGenerationInput) (ports.GeneratedTopic, error) {
+func (c *Engine) GenerateEnemTopic(ctx context.Context, in ports.TopicGenerationInput) (ports.GeneratedTopic, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	brief, err := json.Marshal(map[string]any{"grades": in.Grades, "idea": in.Idea, "area": in.Area, "difficulty": in.Difficulty})
@@ -175,8 +175,8 @@ func (c *Claude) GenerateEnemTopic(ctx context.Context, in ports.TopicGeneration
 
 // -------------------------------------------------------- transcrição ----
 
-func transcriptionSchema() anthropic.ToolInputSchemaParam {
-	return anthropic.ToolInputSchemaParam{
+func transcriptionSchema() llm.Schema {
+	return llm.Schema{
 		Properties: map[string]any{
 			"lines": map[string]any{"type": "array", "items": obj(map[string]any{
 				"page": map[string]any{"type": "integer"}, "text": strProp(), "confidence": map[string]any{"type": "number"},
@@ -189,21 +189,21 @@ func transcriptionSchema() anthropic.ToolInputSchemaParam {
 
 // TranscribeHandwriting lê o manuscrito literalmente (MS-11, MS-12). Prompt
 // só de transcrição, separado da correção.
-func (c *Claude) TranscribeHandwriting(ctx context.Context, pages []ports.HandwritingPage, hints ports.TranscriptionHints) (ports.Transcription, error) {
+func (c *Engine) TranscribeHandwriting(ctx context.Context, pages []ports.HandwritingPage, hints ports.TranscriptionHints) (ports.Transcription, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	if len(pages) == 0 {
 		return ports.Transcription{}, lessonplan.Invalid("manuscrito sem páginas", lessonplan.FieldError{Field: "pages", Reason: "required"})
 	}
 	brief, _ := json.Marshal(map[string]string{"title": hints.Title, "grade": hints.Grade, "genre": hints.Genre})
-	blocks := []anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(quoteUser("dados_da_atividade", string(brief)) +
+	blocks := []llm.Part{llm.Text(quoteUser("dados_da_atividade", string(brief)) +
 		"\n\nAs páginas vêm a seguir, na ordem. Transcreva literalmente.")}
 	for _, p := range pages {
 		ct := strings.ToLower(strings.TrimSpace(p.MediaType))
 		if ct != "image/jpeg" && ct != "image/png" {
 			return ports.Transcription{}, lessonplan.Invalid("página precisa ser JPEG ou PNG", lessonplan.FieldError{Field: "pages", Reason: "invalid"})
 		}
-		blocks = append(blocks, anthropic.NewImageBlockBase64(ct, base64.StdEncoding.EncodeToString(p.Data)))
+		blocks = append(blocks, llm.Image(ct, base64.StdEncoding.EncodeToString(p.Data)))
 	}
 	payload, err := c.callToolBlocks(ctx, literacyTranscribeTask, blocks, "emitir_transcricao",
 		"Emite a transcrição literal, linha por linha. Use sempre esta ferramenta.", transcriptionSchema())
@@ -230,9 +230,9 @@ func (c *Claude) TranscribeHandwriting(ctx context.Context, pages []ports.Handwr
 
 // ----------------------------------------------------------- correção ----
 
-func evaluationSchema() anthropic.ToolInputSchemaParam {
+func evaluationSchema() llm.Schema {
 	evidence := map[string]any{"type": "array", "items": obj(map[string]any{"quote": strProp(), "comment": strProp()}, "quote", "comment")}
-	return anthropic.ToolInputSchemaParam{
+	return llm.Schema{
 		Properties: map[string]any{
 			"criteria": map[string]any{"type": "array", "items": obj(map[string]any{
 				"criterion_key":            strProp(),
@@ -256,7 +256,7 @@ func evaluationSchema() anthropic.ToolInputSchemaParam {
 }
 
 // EvaluateWriting sugere o nível de cada critério com evidências (AV-01..04).
-func (c *Claude) EvaluateWriting(ctx context.Context, in ports.EvaluationInput) (ports.EvaluationOutput, error) {
+func (c *Engine) EvaluateWriting(ctx context.Context, in ports.EvaluationInput) (ports.EvaluationOutput, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	activity, _ := json.Marshal(map[string]any{"grade": in.Grade, "stage": in.Stage, "genre": in.Genre, "title": in.Title,

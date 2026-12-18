@@ -13,9 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/anthropics/anthropic-sdk-go/option"
 	"golang.org/x/sync/errgroup"
+
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai/anthropicllm"
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai/llm"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -25,19 +26,24 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
-// Claude implementa ports.PlanAI sobre a API da Anthropic.
+// Engine é o motor das tarefas de IA do Didax: monta prompts e esquemas,
+// valida a saída e decide novas tentativas, sem saber de provedor. Cada ida ao
+// modelo passa por um llm.Provider, escolhido por tarefa (DIDAX-RF-001).
 //
-// A saída estruturada usa **strict tool use**: uma ferramenta cujo input_schema é
-// o esquema do plano, com strict: true e tool_choice forçado (ou auto, nos
-// modelos que rejeitam tool_choice forçado; ver rejectsForcedToolChoice). O tool_use.input
-// chega validado contra o esquema, o que dispensa extrair JSON de dentro de prosa
-// e tratar variações de formatação (plan.md D5).
-type Claude struct {
-	client    anthropic.Client
-	model     anthropic.Model
+// A saída estruturada usa uma ferramenta com o esquema da resposta (strict),
+// obrigatória; o tool_use chega validado contra o esquema, o que dispensa
+// extrair JSON de dentro de prosa (plan.md D5).
+type Engine struct {
+	providers *llm.Registry
+	// provider é o provedor padrão; model, effort e maxTokens, os valores
+	// padrão (AI_MODEL, AI_EFFORT, AI_MAX_TOKENS).
+	provider  string
+	model     string
 	timeout   time.Duration
-	effort    anthropic.OutputConfigEffort
+	effort    string
 	maxTokens int64
+	routes    RouteSource
+	pricer    Pricer
 	usage     ports.AIUsageRecorder
 	log       *slog.Logger
 	bncc      ports.BNCCSearcher // consulta do chat ao catálogo; nil desliga
@@ -46,9 +52,12 @@ type Claude struct {
 	openBatchModel string
 }
 
+// Claude é o nome antigo do motor, mantido para quem já o usa.
+type Claude = Engine
+
 // SetUsageRecorder liga a contagem de chamadas ao modelo por escola,
 // funcionalidade e modelo (painel do backoffice, BO-15).
-func (c *Claude) SetUsageRecorder(rec ports.AIUsageRecorder, log *slog.Logger) *Claude {
+func (c *Engine) SetUsageRecorder(rec ports.AIUsageRecorder, log *slog.Logger) *Engine {
 	c.usage, c.log = rec, log
 	return c
 }
@@ -56,7 +65,12 @@ func (c *Claude) SetUsageRecorder(rec ports.AIUsageRecorder, log *slog.Logger) *
 // recordCall registra uma chamada ao modelo com os tokens consumidos e o custo
 // estimado. A escola, o usuário e a funcionalidade vêm do contexto marcado
 // pela rota HTTP. Falha aqui não derruba a geração: é medição, não cota.
-func (c *Claude) recordCall(ctx context.Context, model string, u anthropic.Usage, ok bool, cutBytes int) {
+func (c *Engine) recordCall(ctx context.Context, provider, model string, u llm.Usage, ok bool, cutBytes int) {
+	c.record(ctx, provider, model, u, ok, cutBytes, 1)
+}
+
+// record grava a chamada com o custo multiplicado por factor (fila de lote).
+func (c *Engine) record(ctx context.Context, provider, model string, u llm.Usage, ok bool, cutBytes int, factor float64) {
 	if c.usage == nil {
 		return
 	}
@@ -64,23 +78,23 @@ func (c *Claude) recordCall(ctx context.Context, model string, u anthropic.Usage
 	if !marked {
 		origin.Feature = usage.FeatureUnknown
 	}
-	tokens := usage.Tokens{
-		Input: u.InputTokens, Output: u.OutputTokens,
-		CacheRead: u.CacheReadInputTokens, CacheWrite: u.CacheCreationInputTokens,
-	}
-	// Stream cortado antes do message_delta final: a API cobra a saída já
-	// gerada, mas o uso que chegou só tem a do message_start. Estima pelo que
-	// foi recebido para o saldo não ficar abaixo do real.
+	tokens := usage.Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite}
+	// Stream cortado antes do fim: o provedor cobra a saída já gerada, mas o
+	// uso que chegou pode não contá-la. Estima pelo que foi recebido para o
+	// saldo não ficar abaixo do real.
 	partial := false
 	if est := estimateOutputTokens(cutBytes); est > tokens.Output {
 		tokens.Output, partial = est, true
 	}
-	cost, priced := usage.CostMicroUSD(model, tokens)
+	cost, priced := c.cost(ctx, provider, model, tokens)
 	if !priced && c.log != nil {
-		c.log.WarnContext(ctx, "ia: modelo sem preço na tabela; custo não somado", slog.String("model", model))
+		c.log.WarnContext(ctx, "ia: modelo sem preço cadastrado; custo não somado", slog.String("provider", provider), slog.String("model", model))
+	}
+	if factor != 1 {
+		cost = int64(float64(cost) * factor)
 	}
 	call := ports.AICall{
-		TenantID: origin.TenantID, UserID: origin.UserID, Feature: origin.Feature, Model: model,
+		TenantID: origin.TenantID, UserID: origin.UserID, Feature: origin.Feature, Provider: provider, Model: model,
 		OK: ok, At: time.Now(), Tokens: tokens, CostMicroUSD: cost, Priced: priced, Partial: partial,
 	}
 	// WithoutCancel: a chamada pode ter falhado justamente por tempo esgotado.
@@ -99,7 +113,7 @@ func estimateOutputTokens(streamedBytes int) int64 {
 	return int64((streamedBytes + bytesPerOutputToken - 1) / bytesPerOutputToken)
 }
 
-// ClaudeOptions configura o adaptador.
+// ClaudeOptions configura o motor com só a Anthropic (testes e o caso de um provedor).
 type ClaudeOptions struct {
 	APIKey string
 	// Model é o ID do modelo. Vazio usa claude-sonnet-5.
@@ -114,56 +128,96 @@ type ClaudeOptions struct {
 	BaseURL string
 }
 
-// NewClaude monta o adaptador.
-func NewClaude(opts ClaudeOptions) *Claude {
-	model := opts.Model
+// NewClaude monta o motor com a Anthropic como único provedor.
+func NewClaude(opts ClaudeOptions) *Engine {
+	reg := llm.NewRegistry(anthropicllm.New(anthropicllm.Options{APIKey: opts.APIKey, BaseURL: opts.BaseURL, Timeout: opts.Timeout}))
+	return NewEngine(EngineOptions{
+		Providers: reg, DefaultProvider: anthropicllm.ID,
+		Model: opts.Model, Timeout: opts.Timeout, Effort: opts.Effort, MaxTokens: opts.MaxTokens,
+	})
+}
+
+// EngineOptions configura o motor.
+type EngineOptions struct {
+	// Providers são os provedores configurados; DefaultProvider, o usado
+	// quando a tarefa não tem rota própria.
+	Providers       *llm.Registry
+	DefaultProvider string
+	// Model é o modelo padrão (AI_MODEL). Vazio usa claude-sonnet-5.
+	Model string
+	// Timeout limita cada chamada. Zero usa 120s.
+	Timeout time.Duration
+	// Effort é o esforço padrão. Vazio usa medium.
+	Effort string
+	// MaxTokens limita a saída. Zero usa 8192.
+	MaxTokens int
+}
+
+// NewEngine monta o motor.
+func NewEngine(o EngineOptions) *Engine {
+	model := o.Model
 	if model == "" {
 		model = "claude-sonnet-5"
 	}
-	timeout := opts.Timeout
+	timeout := o.Timeout
 	if timeout <= 0 {
 		timeout = 120 * time.Second
 	}
-	effort := anthropic.OutputConfigEffort(strings.ToLower(strings.TrimSpace(opts.Effort)))
+	effort := strings.ToLower(strings.TrimSpace(o.Effort))
 	if effort == "" {
-		effort = anthropic.OutputConfigEffortMedium
+		effort = "medium"
 	}
-	maxTokens := int64(opts.MaxTokens)
+	maxTokens := int64(o.MaxTokens)
 	if maxTokens <= 0 {
 		maxTokens = 8192
 	}
-	clientOpts := []option.RequestOption{option.WithAPIKey(opts.APIKey)}
-	if opts.BaseURL != "" {
-		clientOpts = append(clientOpts, option.WithBaseURL(opts.BaseURL))
+	reg := o.Providers
+	if reg == nil {
+		reg = llm.NewRegistry()
 	}
-	return &Claude{
-		client:    anthropic.NewClient(clientOpts...),
-		model:     anthropic.Model(model),
-		timeout:   timeout,
-		effort:    effort,
-		maxTokens: maxTokens,
+	return &Engine{
+		providers: reg, provider: o.DefaultProvider,
+		model: model, timeout: timeout, effort: effort, maxTokens: maxTokens,
 	}
 }
 
 const toolName = "emitir_plano_de_aula"
 
-// settingsFor aplica o cabeçalho do prompt sobre os valores globais.
-func (c *Claude) settingsFor(task taskPrompt) (anthropic.Model, anthropic.OutputConfigEffort, int64) {
+// settingsFor aplica a rota da tarefa (backoffice) e o cabeçalho do prompt
+// sobre os valores globais. A rota vence o cabeçalho: é a escolha explícita
+// de quem opera; o cabeçalho é o padrão do código.
+func (c *Engine) settingsFor(task taskPrompt) (string, string, int64) {
 	model, effort, maxTokens := c.model, c.effort, c.maxTokens
 	if task.model != "" {
-		model = anthropic.Model(task.model)
+		model = task.model
 	}
 	if task.effort != "" {
-		effort = anthropic.OutputConfigEffort(task.effort)
+		effort = task.effort
 	}
 	if task.maxTokens > 0 {
 		maxTokens = int64(task.maxTokens)
 	}
+	if r, ok := c.route(task.name); ok && r.Model != "" {
+		model = r.Model
+	}
 	return model, effort, maxTokens
 }
 
+// providerFor é o provedor da tarefa: o da rota ou o padrão.
+func (c *Engine) providerFor(task taskPrompt) (llm.Provider, error) {
+	id := c.provider
+	if r, ok := c.route(task.name); ok && r.Provider != "" {
+		id = r.Provider
+	}
+	p, ok := c.providers.Get(id)
+	if !ok {
+		return nil, lessonplan.AIUnavailable(fmt.Errorf("provedor de IA %q não configurado para a tarefa %s", id, task.name))
+	}
+	return p, nil
+}
+
 // Generate produz um plano a partir do wizard — FR-02.
-func (c *Claude) Generate(ctx context.Context, in lessonplan.WizardInput) (lessonplan.Generated, error) {
+func (c *Engine) Generate(ctx context.Context, in lessonplan.WizardInput) (lessonplan.Generated, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
@@ -225,7 +279,7 @@ func errInvalidTheme() error {
 }
 
 // Transform reescreve ou acrescenta conteúdo — FR-31, FR-32.
-func (c *Claude) Transform(ctx context.Context, in lessonplan.TransformInput) (lessonplan.Transformed, error) {
+func (c *Engine) Transform(ctx context.Context, in lessonplan.TransformInput) (lessonplan.Transformed, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
@@ -258,118 +312,64 @@ func (c *Claude) Transform(ctx context.Context, in lessonplan.TransformInput) (l
 }
 
 // call faz a requisição e devolve o input bruto da chamada de ferramenta.
-func (c *Claude) call(ctx context.Context, task taskPrompt, user string) (json.RawMessage, error) {
+func (c *Engine) call(ctx context.Context, task taskPrompt, user string) (json.RawMessage, error) {
 	return c.callTool(ctx, task, user, toolName, "Emite o plano de aula estruturado. Use sempre esta ferramenta.", planInputSchema())
 }
 
-func (c *Claude) callTool(ctx context.Context, task taskPrompt, user, name, description string, schema anthropic.ToolInputSchemaParam) (json.RawMessage, error) {
-	return c.callToolBlocks(ctx, task, []anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(user)}, name, description, schema)
+func (c *Engine) callTool(ctx context.Context, task taskPrompt, user, name, description string, schema llm.Schema) (json.RawMessage, error) {
+	return c.callToolBlocks(ctx, task, []llm.Part{llm.Text(user)}, name, description, schema)
 }
 
-func (c *Claude) callToolBlocks(ctx context.Context, task taskPrompt, blocks []anthropic.ContentBlockParamUnion, name, description string, schema anthropic.ToolInputSchemaParam) (out json.RawMessage, err error) {
-	tool := anthropic.ToolParam{
-		Name:        name,
-		Description: anthropic.String(description),
-		Strict:      anthropic.Bool(!task.loose),
-		InputSchema: orderedSchema(schema),
+func (c *Engine) callToolBlocks(ctx context.Context, task taskPrompt, blocks []llm.Part, name, description string, schema llm.Schema) (out json.RawMessage, err error) {
+	tool := llm.Tool{
+		Name: name, Description: description, Strict: !task.loose, Schema: orderedSchema(schema),
+		// Sem isto o provedor segura o parâmetro "items" inteiro e manda todas
+		// as questões de uma vez no fim: o progresso por questão pularia de 0
+		// a N. Com o stream eager o provedor pode não validar a entrada;
+		// parseQuestionsPayload (json.Unmarshal estrito), validateGeneratedQuestions
+		// e a checagem de truncamento/recusa cobrem isso.
+		EagerStreaming: name == questionsToolName || name == quizToolName,
 	}
-	if name == questionsToolName || name == quizToolName {
-		// Sem isto a API segura o parâmetro "items" inteiro e manda todas as
-		// questões de uma vez no fim: o progresso por questão pularia de 0 a N.
-		// Com o stream eager a API não valida a entrada; parseQuestionsPayload
-		// (json.Unmarshal estrito), validateGeneratedQuestions e a checagem de
-		// max_tokens/recusa do streamTurn cobrem isso.
-		tool.EagerInputStreaming = anthropic.Bool(true)
-	}
-
 	model, effort, maxTokens := c.settingsFor(task)
-	msg, err := c.streamTurn(ctx, turn{
-		model: model, effort: effort, maxTokens: maxTokens, system: task.system,
-		messages: []anthropic.MessageParam{anthropic.NewUserMessage(blocks...)},
-		tools:    []anthropic.ToolUnionParam{{OfTool: &tool}},
-		choice:   forcedChoice(model, name),
+	resp, err := c.complete(ctx, task, llm.Request{
+		Model: model, Effort: effort, MaxTokens: maxTokens, System: task.system,
+		Messages: []llm.Message{llm.User(blocks...)},
+		Tools:    []llm.Tool{tool},
+		Choice:   llm.ChoiceForce, ChoiceTool: name,
 	})
 	if c.log != nil {
 		// Uma linha por chamada: qual modelo respondeu, como parou e quanto
 		// escreveu. Sem conteúdo do professor.
 		c.log.InfoContext(ctx, "ia: chamada",
 			slog.String("tarefa", task.name),
-			slog.String("model", string(model)),
+			slog.String("model", model),
 			slog.Bool("strict", !task.loose),
-			slog.String("stop_reason", string(msg.StopReason)),
-			slog.Int64("tokens_saida", msg.Usage.OutputTokens),
+			slog.String("stop_reason", resp.RawStopReason),
+			slog.Int64("tokens_saida", resp.Usage.Output),
 			slog.Bool("ok", err == nil),
 		)
 	}
-	c.dumpCall(ctx, task, model, name, blocks, msg, err)
+	c.dumpCall(ctx, task, model, name, blocks, resp, err)
 	if err != nil {
 		return nil, err
 	}
-
-	for _, block := range msg.Content {
-		if tu, ok := block.AsAny().(anthropic.ToolUseBlock); ok && tu.Name == name {
-			return json.RawMessage(tu.JSON.Input.Raw()), nil
-		}
+	if raw, ok := resp.Tool(name); ok {
+		return raw, nil
 	}
 	return nil, lessonplan.AIInvalidOutput("o modelo não emitiu a saída estruturada", nil)
 }
 
-// turn é uma requisição ao modelo: uma ida e volta da conversa.
-type turn struct {
-	model     anthropic.Model
-	effort    anthropic.OutputConfigEffort
-	maxTokens int64
-	system    string
-	messages  []anthropic.MessageParam
-	tools     []anthropic.ToolUnionParam
-	choice    anthropic.ToolChoiceUnionParam
-}
-
-// forcedChoice obriga a ferramenta name, ou deixa auto nos modelos que
-// rejeitam tool_choice forçado. No auto, uma chamada só: o Sonnet 5.5
-// chamava a ferramenta uma vez por critério da rubrica, em paralelo, e só a
-// primeira era lida ("faltou o critério estrutura"; 6 de 6 com esforço high,
-// QA IA-PROFESSOR A-42).
-func forcedChoice(model anthropic.Model, name string) anthropic.ToolChoiceUnionParam {
-	if rejectsForcedToolChoice(string(model)) {
-		return anthropic.ToolChoiceUnionParam{OfAuto: &anthropic.ToolChoiceAutoParam{DisableParallelToolUse: anthropic.Bool(true)}}
+// complete faz uma ida ao modelo pelo provedor da tarefa, com o aviso de
+// progresso na tela e o registro do uso (cobrado mesmo quando falha).
+func (c *Engine) complete(ctx context.Context, task taskPrompt, req llm.Request) (resp llm.Response, err error) {
+	p, err := c.providerFor(task)
+	if err != nil {
+		return llm.Response{}, err
 	}
-	return anthropic.ToolChoiceUnionParam{OfTool: &anthropic.ToolChoiceToolParam{Name: name}}
-}
-
-// streamTurn faz uma requisição em streaming, registra o uso e devolve a
-// mensagem completa. Recusa e truncamento viram erro antes de o conteúdo ser lido.
-func (c *Claude) streamTurn(ctx context.Context, t turn) (msg anthropic.Message, err error) {
-	// msg é retorno nomeado antes do defer: uma chamada que falha no meio do
-	// stream já consumiu tokens (o message_start traz a entrada) e é cobrada.
-	// streamed conta os bytes de conteúdo recebidos: se o stream cair antes do
-	// message_delta, é a base da estimativa da saída cobrada.
-	streamed := 0
 	defer func() {
-		// Com stop_reason o message_delta chegou e o uso é o final: nada a estimar.
-		cut := 0
-		if msg.StopReason == "" {
-			cut = streamed
-		}
-		c.recordCall(ctx, string(t.model), msg.Usage, err == nil, cut)
+		c.recordCall(ctx, p.ID(), req.Model, resp.Usage, err == nil, resp.StreamedBytes)
 	}()
-
-	stream := c.client.Messages.NewStreaming(ctx, anthropic.MessageNewParams{
-		Model:     t.model,
-		MaxTokens: t.maxTokens,
-		// Cache de prompt (calibração de dez/2026): ferramentas e sistema são
-		// iguais para todo professor; a partir da 2ª chamada da mesma tarefa
-		// em 5 minutos, esse prefixo é cobrado a 10%. Abaixo do tamanho mínimo
-		// de cache do modelo, a API ignora a marca sem erro.
-		System:       []anthropic.TextBlockParam{{Text: t.system, CacheControl: anthropic.NewCacheControlEphemeralParam()}},
-		Messages:     t.messages,
-		Tools:        t.tools,
-		ToolChoice:   t.choice,
-		OutputConfig: anthropic.OutputConfigParam{Effort: t.effort},
-	})
-
-	// O SDK Go não tem GetFinalMessage: acumulamos os eventos. No caminho,
-	// cada seção nova do JSON da ferramenta vira um aviso de progresso (P2.4).
+	// Cada seção nova do JSON da ferramenta vira um aviso de progresso (P2.4).
 	// Nas questões, a abertura de "items" avisa 0 (a 1ª questão está sendo
 	// escrita) e cada item fechado avisa o total até ali.
 	scan := keyScanner{
@@ -385,72 +385,23 @@ func (c *Claude) streamTurn(ctx context.Context, t turn) (msg anthropic.Message,
 			}
 		},
 	}
-	// accErr guarda a falha do SDK ao montar o JSON da ferramenta. Com o
-	// stream eager (sem validação da API) um JSON quebrado falha no
-	// content_block_stop ou no message_stop. O stream segue até o fim para o
-	// stop_reason chegar: JSON cortado por max_tokens é truncamento (repetir
-	// o mesmo pedido corta de novo), não JSON malformado.
-	var accErr error
-	for stream.Next() {
-		ev := stream.Current()
-		if accErr != nil {
-			// Depois da falha só o message_delta importa: stop_reason e uso final.
-			if _, ok := ev.AsAny().(anthropic.MessageDeltaEvent); ok {
-				_ = msg.Accumulate(ev)
-			}
-			continue
-		}
-		if aerr := msg.Accumulate(ev); aerr != nil {
-			accErr = aerr
-			continue
-		}
-		if d, ok := ev.AsAny().(anthropic.ContentBlockDeltaEvent); ok {
-			switch dd := d.Delta.AsAny().(type) {
-			case anthropic.InputJSONDelta:
-				streamed += len(dd.PartialJSON)
-				scan.feed(dd.PartialJSON)
-			case anthropic.TextDelta:
-				streamed += len(dd.Text)
-			case anthropic.ThinkingDelta:
-				streamed += len(dd.Thinking)
-			}
-		}
-	}
-	if err = stream.Err(); err != nil {
-		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-			return msg, lessonplan.AIUnavailable(fmt.Errorf("tempo esgotado: %w", err))
-		}
-		return msg, lessonplan.AIUnavailable(err)
-	}
-
-	// Uma recusa dos classificadores volta como HTTP 200 com stop_reason
-	// "refusal": é preciso checar antes de ler o conteúdo.
-	if msg.StopReason == anthropic.StopReasonRefusal {
-		return msg, lessonplan.AIInvalidOutput("a solicitação foi recusada pelo provedor", nil)
-	}
-	if msg.StopReason == anthropic.StopReasonMaxTokens {
-		return msg, lessonplan.AIInvalidOutput("a resposta foi truncada por limite de tokens", errTruncated)
-	}
-	if accErr != nil {
-		// Saída inválida do modelo, não indisponibilidade.
-		return msg, lessonplan.AIInvalidOutput("a IA emitiu dados malformados", fmt.Errorf("acumular stream: %w: %w", errMalformedToolJSON, accErr))
-	}
-	return msg, nil
+	req.OnToolJSON = scan.feed
+	return p.Complete(ctx, req)
 }
 
 // ------------------------------------------------------------------ esquema --
 
 // planInputSchema é o esquema do plano. additionalProperties: false é exigido por
 // strict tool use e vai em ExtraFields, porque o tipo do SDK não tem esse campo.
-func planInputSchema() anthropic.ToolInputSchemaParam { return planSchema(false) }
+func planInputSchema() llm.Schema { return planSchema(false) }
 
 // planGenerateInputSchema é o esquema da geração: exige ao menos um objetivo,
 // uma competência, uma habilidade e uma etapa. A transformação usa
 // planInputSchema, sem mínimo, porque um plano feito à mão pode não ter BNCC e
 // a IA não deve inventá-la para simplificar um texto.
-func planGenerateInputSchema() anthropic.ToolInputSchemaParam { return planSchema(true) }
+func planGenerateInputSchema() llm.Schema { return planSchema(true) }
 
-func planSchema(generation bool) anthropic.ToolInputSchemaParam {
+func planSchema(generation bool) llm.Schema {
 	refSchema := map[string]any{
 		"type": "array",
 		"items": map[string]any{
@@ -479,7 +430,7 @@ func planSchema(generation bool) anthropic.ToolInputSchemaParam {
 		return cp
 	}
 
-	return anthropic.ToolInputSchemaParam{
+	return llm.Schema{
 		Properties: map[string]any{
 			"title":        map[string]any{"type": "string", "description": "Título do plano de aula"},
 			"summary":      map[string]any{"type": "string", "description": "Resumo em uma frase do que foi produzido ou alterado"},
@@ -628,13 +579,11 @@ func trimAll(in []string) []string {
 	return out
 }
 
-// errMalformedToolJSON marca o JSON da ferramenta que o SDK não conseguiu
-// montar no fim do stream (só acontece com o stream eager).
-var errMalformedToolJSON = errors.New("json da ferramenta malformado")
-
-// errTruncated marca a resposta cortada por max_tokens. Não ganha nova
-// tentativa: o mesmo pedido seria cortado de novo.
-var errTruncated = errors.New("stop_reason max_tokens")
+// errMalformedToolJSON e errTruncated: ver llm.ErrMalformedToolJSON e llm.ErrTruncated.
+var (
+	errMalformedToolJSON = llm.ErrMalformedToolJSON
+	errTruncated         = llm.ErrTruncated
+)
 
 // questionsToolName é a ferramenta das questões, a única com stream eager.
 const questionsToolName = "emitir_questoes"
@@ -649,7 +598,7 @@ const questionsBatchSize = 10
 // GenerateQuestions produz questões estruturadas a partir de um briefing.
 // Até questionsBatchSize vai numa chamada; acima disso, em lotes paralelos
 // que dividem a quantidade e a distribuição por tipo.
-func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGeneration) ([]question.Input, error) {
+func (c *Engine) GenerateQuestions(ctx context.Context, in ports.QuestionGeneration) ([]question.Input, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
@@ -669,7 +618,7 @@ func (c *Claude) GenerateQuestions(ctx context.Context, in ports.QuestionGenerat
 }
 
 // generateQuestionsAll faz a chamada única ou os lotes paralelos.
-func (c *Claude) generateQuestionsAll(ctx context.Context, in ports.QuestionGeneration) ([]question.Input, error) {
+func (c *Engine) generateQuestionsAll(ctx context.Context, in ports.QuestionGeneration) ([]question.Input, error) {
 	batches := splitQuestionBatches(in, questionsBatchSize)
 	if len(batches) == 1 {
 		return c.generateQuestionsBatch(ctx, in, "")
@@ -702,7 +651,7 @@ func (c *Claude) generateQuestionsAll(ctx context.Context, in ports.QuestionGene
 // recuperação "começar mais fácil" (fáceis e médias) saía com uma difícil
 // (QA IA-PROFESSOR A-35). Se a troca falhar, fica a geração como veio: a
 // questão aparece com a dificuldade no cartão e o professor decide.
-func (c *Claude) replaceOffDifficulty(ctx context.Context, in ports.QuestionGeneration, items []question.Input) ([]question.Input, error) {
+func (c *Engine) replaceOffDifficulty(ctx context.Context, in ports.QuestionGeneration, items []question.Input) ([]question.Input, error) {
 	off := in.OutsideDifficulties(items)
 	if len(off) == 0 {
 		return items, nil
@@ -739,7 +688,7 @@ const maxDuplicateRounds = 2
 // que faltam, com o mesmo tipo e dificuldade, e a lista do que não repetir.
 // Sem resolver em maxDuplicateRounds, devolve erro em vez de gravar questão
 // repetida (QA IA-PROFESSOR A-20).
-func (c *Claude) replaceDuplicates(ctx context.Context, in ports.QuestionGeneration, items []question.Input) ([]question.Input, error) {
+func (c *Engine) replaceDuplicates(ctx context.Context, in ports.QuestionGeneration, items []question.Input) ([]question.Input, error) {
 	// As trocas não mexem na barra de progresso: as questões já contaram.
 	quiet := lessonplan.WithItemProgress(lessonplan.WithProgress(ctx, nil), nil)
 	for round := 0; round < maxDuplicateRounds; round++ {
@@ -906,7 +855,7 @@ func interleaveTypes(types []ports.QuestionTypeCount, total int) []question.Type
 // generateQuestionsBatch faz uma chamada de questões, com uma nova tentativa
 // para saída fora do pedido. note vai ao fim da mensagem do professor nas duas
 // tentativas (orientação do lote; vazio numa chamada única).
-func (c *Claude) generateQuestionsBatch(ctx context.Context, in ports.QuestionGeneration, note string) ([]question.Input, error) {
+func (c *Engine) generateQuestionsBatch(ctx context.Context, in ports.QuestionGeneration, note string) ([]question.Input, error) {
 	user, err := json.Marshal(in)
 	if err != nil {
 		return nil, lessonplan.AIInvalidOutput("briefing de questões inválido", err)
@@ -1051,7 +1000,7 @@ func typesSummary(types []ports.QuestionTypeCount) string {
 // conteúdo (enunciados e tema são do professor): só quantidades, tipos e tamanho,
 // o bastante para saber se o modelo devolveu menos itens, outra distribuição
 // ou itens em formato inválido.
-func (c *Claude) logQuestionsOff(ctx context.Context, attempt int, in ports.QuestionGeneration, items []question.Input, payloadBytes int, verr error) {
+func (c *Engine) logQuestionsOff(ctx context.Context, attempt int, in ports.QuestionGeneration, items []question.Input, payloadBytes int, verr error) {
 	if c.log == nil {
 		return
 	}
@@ -1172,7 +1121,7 @@ func itoa(n int) string {
 }
 
 // GenerateMaterials produz um material didático estruturado.
-func (c *Claude) GenerateMaterials(ctx context.Context, in ports.MaterialGeneration) (material.Input, error) {
+func (c *Engine) GenerateMaterials(ctx context.Context, in ports.MaterialGeneration) (material.Input, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
@@ -1253,7 +1202,7 @@ var answerKeyRe = regexp.MustCompile(`(?im)^[\s\-–—=*#]*gabarito( do profess
 // texto e conclusão contraditória (QA IA-PROFESSOR A-23). Sem gabarito no
 // body, ou se a revisão falhar, o material segue como veio: a revisão melhora,
 // não bloqueia (o professor é cobrado uma vez, pela rota).
-func (c *Claude) reviewAnswerKey(ctx context.Context, body string) (string, bool) {
+func (c *Engine) reviewAnswerKey(ctx context.Context, body string) (string, bool) {
 	loc := answerKeyRe.FindStringIndex(body)
 	if loc == nil {
 		return "", false
@@ -1290,8 +1239,8 @@ func (c *Claude) reviewAnswerKey(ctx context.Context, body string) (string, bool
 	return activities + "\n\n" + answerKeyMarker + "\n" + strings.TrimSpace(out.Gabarito), true
 }
 
-func answerKeyInputSchema() anthropic.ToolInputSchemaParam {
-	return anthropic.ToolInputSchemaParam{
+func answerKeyInputSchema() llm.Schema {
+	return llm.Schema{
 		Properties: map[string]any{
 			"gabarito":  map[string]any{"type": "string", "description": "Gabarito completo e certo, uma linha por atividade"},
 			"correcoes": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Uma frase por item corrigido"},
@@ -1302,7 +1251,7 @@ func answerKeyInputSchema() anthropic.ToolInputSchemaParam {
 }
 
 // SuggestFeedback produz uma sugestão estruturada de feedback.
-func (c *Claude) SuggestFeedback(ctx context.Context, in ports.FeedbackInput) (string, error) {
+func (c *Engine) SuggestFeedback(ctx context.Context, in ports.FeedbackInput) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
@@ -1334,7 +1283,7 @@ func (c *Claude) SuggestFeedback(ctx context.Context, in ports.FeedbackInput) (s
 }
 
 // Chat responde como o Tuco, o mesmo assistente dos planos.
-func (c *Claude) Chat(ctx context.Context, in ports.ChatInput) (string, error) {
+func (c *Engine) Chat(ctx context.Context, in ports.ChatInput) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
@@ -1375,7 +1324,7 @@ func (c *Claude) Chat(ctx context.Context, in ports.ChatInput) (string, error) {
 
 // GradeFromScan lê as respostas de um scan (foto/PDF) e pontua as questões
 // abertas. A nota é calculada pelo serviço (correction.ScoreItems).
-func (c *Claude) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (ports.ScanGradeResult, error) {
+func (c *Engine) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (ports.ScanGradeResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
@@ -1405,16 +1354,16 @@ func (c *Claude) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (po
 		return ports.ScanGradeResult{}, lessonplan.AIInvalidOutput("briefing de scan inválido", err)
 	}
 
-	blocks := []anthropic.ContentBlockParamUnion{
-		anthropic.NewTextBlock(scanGradeUserPrompt(string(briefing))),
+	blocks := []llm.Part{
+		llm.Text(scanGradeUserPrompt(string(briefing))),
 	}
 	encoded := base64.StdEncoding.EncodeToString(in.Data)
 	ct := strings.ToLower(strings.TrimSpace(in.ContentType))
 	switch {
 	case ct == "application/pdf" || strings.HasSuffix(strings.ToLower(in.Filename), ".pdf"):
-		blocks = append(blocks, anthropic.NewDocumentBlock(anthropic.Base64PDFSourceParam{Data: encoded}))
+		blocks = append(blocks, llm.PDF(encoded))
 	case strings.HasPrefix(ct, "image/"):
-		blocks = append(blocks, anthropic.NewImageBlockBase64(ct, encoded))
+		blocks = append(blocks, llm.Image(ct, encoded))
 	default:
 		return ports.ScanGradeResult{}, lessonplan.Invalid("tipo de arquivo não suportado", lessonplan.FieldError{Field: "content_type", Reason: "invalid"})
 	}
@@ -1460,7 +1409,7 @@ func (c *Claude) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (po
 
 // GradeOpenAnswers pontua as discursivas respondidas online. A nota é
 // calculada pelo serviço (correction.ScoreWithOpen).
-func (c *Claude) GradeOpenAnswers(ctx context.Context, in ports.OpenGradeInput) (ports.OpenGradeResult, error) {
+func (c *Engine) GradeOpenAnswers(ctx context.Context, in ports.OpenGradeInput) (ports.OpenGradeResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
@@ -1521,8 +1470,8 @@ func (c *Claude) GradeOpenAnswers(ctx context.Context, in ports.OpenGradeInput) 
 	return ports.OpenGradeResult{OpenPoints: open, Comments: comments}, nil
 }
 
-func openGradeInputSchema() anthropic.ToolInputSchemaParam {
-	return anthropic.ToolInputSchemaParam{
+func openGradeInputSchema() llm.Schema {
+	return llm.Schema{
 		Properties: map[string]any{
 			"open_points": map[string]any{
 				"type":        "array",
@@ -1548,8 +1497,8 @@ func openGradeInputSchema() anthropic.ToolInputSchemaParam {
 	}
 }
 
-func scanGradeInputSchema() anthropic.ToolInputSchemaParam {
-	return anthropic.ToolInputSchemaParam{
+func scanGradeInputSchema() llm.Schema {
+	return llm.Schema{
 		Properties: map[string]any{
 			"answers": map[string]any{
 				"type": "array",
@@ -1570,9 +1519,9 @@ func scanGradeInputSchema() anthropic.ToolInputSchemaParam {
 	}
 }
 
-func questionsInputSchema() anthropic.ToolInputSchemaParam {
+func questionsInputSchema() llm.Schema {
 	stringList := map[string]any{"type": "array", "items": map[string]any{"type": "string"}}
-	return anthropic.ToolInputSchemaParam{
+	return llm.Schema{
 		Properties: map[string]any{
 			"items": map[string]any{
 				"type": "array",
@@ -1601,8 +1550,8 @@ func questionsInputSchema() anthropic.ToolInputSchemaParam {
 	}
 }
 
-func materialInputSchema() anthropic.ToolInputSchemaParam {
-	return anthropic.ToolInputSchemaParam{
+func materialInputSchema() llm.Schema {
+	return llm.Schema{
 		Properties: map[string]any{
 			"title":   map[string]any{"type": "string"},
 			"type":    map[string]any{"type": "string", "enum": []string{"slides", "worksheet", "other"}},
@@ -1646,8 +1595,8 @@ func materialInputSchema() anthropic.ToolInputSchemaParam {
 	}
 }
 
-func feedbackInputSchema() anthropic.ToolInputSchemaParam {
-	return anthropic.ToolInputSchemaParam{
+func feedbackInputSchema() llm.Schema {
+	return llm.Schema{
 		Properties: map[string]any{
 			"feedback": map[string]any{"type": "string"},
 		},
@@ -1656,8 +1605,8 @@ func feedbackInputSchema() anthropic.ToolInputSchemaParam {
 	}
 }
 
-func chatInputSchema() anthropic.ToolInputSchemaParam {
-	return anthropic.ToolInputSchemaParam{
+func chatInputSchema() llm.Schema {
+	return llm.Schema{
 		Properties: map[string]any{
 			"content": map[string]any{"type": "string"},
 		},

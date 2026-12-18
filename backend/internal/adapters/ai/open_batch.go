@@ -8,12 +8,10 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
-	"time"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai/llm"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
-	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -30,12 +28,12 @@ const openBatchToolName = "emitir_correcao_aberta_lote"
 // WithOpenBatchModel troca o modelo da correção por questão (teste do Haiku
 // 5.5, pendência 18.5). Vazio mantém o do prompt. A nota da IA no cache vale
 // só para o modelo que a deu (RN-P3-14).
-func (c *Claude) WithOpenBatchModel(model string) *Claude {
+func (c *Engine) WithOpenBatchModel(model string) *Engine {
 	c.openBatchModel = strings.TrimSpace(model)
 	return c
 }
 
-func (c *Claude) openBatchTask() taskPrompt {
+func (c *Engine) openBatchTask() taskPrompt {
 	t := openGradeBatchTask
 	if c.openBatchModel != "" {
 		t.model = c.openBatchModel
@@ -45,10 +43,10 @@ func (c *Claude) openBatchTask() taskPrompt {
 
 // OpenBatchVersion devolve o modelo e a versão do prompt: o hash do prompt de
 // sistema, que muda sozinho quando o arquivo do prompt muda.
-func (c *Claude) OpenBatchVersion() (string, string) {
+func (c *Engine) OpenBatchVersion() (string, string) {
 	t := c.openBatchTask()
 	model, _, _ := c.settingsFor(t)
-	return string(model), promptVersion(t)
+	return model, promptVersion(t)
 }
 
 func promptVersion(t taskPrompt) string {
@@ -74,7 +72,7 @@ func openBatchQuestionBlock(in ports.OpenBatchInput) (string, error) {
 
 // openBatchMessages monta a mensagem: o bloco da questão com cache_control e,
 // depois dele, as respostas numeradas.
-func openBatchMessages(in ports.OpenBatchInput) ([]anthropic.MessageParam, error) {
+func openBatchMessages(in ports.OpenBatchInput) ([]llm.Message, error) {
 	block, err := openBatchQuestionBlock(in)
 	if err != nil {
 		return nil, lessonplan.AIInvalidOutput("bloco da questão inválido", err)
@@ -91,23 +89,37 @@ func openBatchMessages(in ports.OpenBatchInput) ([]anthropic.MessageParam, error
 	if err != nil {
 		return nil, lessonplan.AIInvalidOutput("respostas inválidas", err)
 	}
-	return []anthropic.MessageParam{anthropic.NewUserMessage(
-		anthropic.ContentBlockParamUnion{OfText: &anthropic.TextBlockParam{Text: block, CacheControl: anthropic.NewCacheControlEphemeralParam()}},
-		anthropic.NewTextBlock("Pontue cada resposta.\n"+quoteUser("respostas", string(list))),
+	return []llm.Message{llm.User(
+		llm.CachedText(block),
+		llm.Text("Pontue cada resposta.\n"+quoteUser("respostas", string(list))),
 	)}, nil
 }
 
-func (c *Claude) openBatchTool(task taskPrompt) anthropic.ToolParam {
-	return anthropic.ToolParam{
+func (c *Engine) openBatchTool(task taskPrompt) llm.Tool {
+	return llm.Tool{
 		Name:        openBatchToolName,
-		Description: anthropic.String("Emite a pontuação de cada resposta da questão. Use sempre esta ferramenta."),
-		Strict:      anthropic.Bool(!task.loose),
-		InputSchema: orderedSchema(openBatchInputSchema()),
+		Description: "Emite a pontuação de cada resposta da questão. Use sempre esta ferramenta.",
+		Strict:      !task.loose,
+		Schema:      orderedSchema(openBatchInputSchema()),
 	}
 }
 
+// openBatchRequest é a requisição de uma parte, igual na hora e na fila.
+func (c *Engine) openBatchRequest(task taskPrompt, in ports.OpenBatchInput) (llm.Request, error) {
+	messages, err := openBatchMessages(in)
+	if err != nil {
+		return llm.Request{}, err
+	}
+	m, effort, maxTokens := c.settingsFor(task)
+	return llm.Request{
+		Model: m, Effort: effort, MaxTokens: maxTokens, System: task.system,
+		Messages: messages, Tools: []llm.Tool{c.openBatchTool(task)},
+		Choice: llm.ChoiceForce, ChoiceTool: openBatchToolName,
+	}, nil
+}
+
 // GradeOpenBatch corrige uma parte de uma questão na hora.
-func (c *Claude) GradeOpenBatch(ctx context.Context, in ports.OpenBatchInput) (ports.OpenBatchResult, error) {
+func (c *Engine) GradeOpenBatch(ctx context.Context, in ports.OpenBatchInput) (ports.OpenBatchResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
@@ -116,32 +128,25 @@ func (c *Claude) GradeOpenBatch(ctx context.Context, in ports.OpenBatchInput) (p
 		return ports.OpenBatchResult{Grades: map[int]ports.OpenBatchGrade{}, Model: model, PromptVersion: version}, nil
 	}
 	task := c.openBatchTask()
-	messages, err := openBatchMessages(in)
+	req, err := c.openBatchRequest(task, in)
 	if err != nil {
 		return ports.OpenBatchResult{}, err
 	}
-	tool := c.openBatchTool(task)
-	m, effort, maxTokens := c.settingsFor(task)
-	msg, err := c.streamTurn(ctx, turn{
-		model: m, effort: effort, maxTokens: maxTokens, system: task.system,
-		messages: messages,
-		tools:    []anthropic.ToolUnionParam{{OfTool: &tool}},
-		choice:   forcedChoice(m, openBatchToolName),
-	})
+	resp, err := c.complete(ctx, task, req)
 	if c.log != nil {
 		c.log.InfoContext(ctx, "ia: chamada",
-			slog.String("tarefa", task.name), slog.String("model", string(m)),
+			slog.String("tarefa", task.name), slog.String("model", req.Model),
 			slog.Int("respostas", len(in.Answers)),
-			slog.Int64("tokens_saida", msg.Usage.OutputTokens),
-			slog.Int64("cache_lido", msg.Usage.CacheReadInputTokens),
-			slog.Int64("cache_gravado", msg.Usage.CacheCreationInputTokens),
+			slog.Int64("tokens_saida", resp.Usage.Output),
+			slog.Int64("cache_lido", resp.Usage.CacheRead),
+			slog.Int64("cache_gravado", resp.Usage.CacheWrite),
 			slog.Bool("ok", err == nil),
 		)
 	}
 	if err != nil {
 		return ports.OpenBatchResult{}, err
 	}
-	raw, err := toolInput(msg, openBatchToolName)
+	raw, err := toolInput(resp, openBatchToolName)
 	if err != nil {
 		return ports.OpenBatchResult{}, err
 	}
@@ -152,11 +157,9 @@ func (c *Claude) GradeOpenBatch(ctx context.Context, in ports.OpenBatchInput) (p
 	return ports.OpenBatchResult{Grades: grades, Model: model, PromptVersion: version}, nil
 }
 
-func toolInput(msg anthropic.Message, name string) (json.RawMessage, error) {
-	for _, block := range msg.Content {
-		if tu, ok := block.AsAny().(anthropic.ToolUseBlock); ok && tu.Name == name {
-			return json.RawMessage(tu.JSON.Input.Raw()), nil
-		}
+func toolInput(resp llm.Response, name string) (json.RawMessage, error) {
+	if raw, ok := resp.Tool(name); ok {
+		return raw, nil
 	}
 	return nil, lessonplan.AIInvalidOutput("o modelo não emitiu a saída estruturada", nil)
 }
@@ -187,8 +190,8 @@ func parseOpenBatch(raw json.RawMessage) (map[int]ports.OpenBatchGrade, error) {
 	return grades, nil
 }
 
-func openBatchInputSchema() anthropic.ToolInputSchemaParam {
-	return anthropic.ToolInputSchemaParam{
+func openBatchInputSchema() llm.Schema {
+	return llm.Schema{
 		Properties: map[string]any{
 			"pede": map[string]any{
 				"type": "array", "items": map[string]any{"type": "string"},
@@ -218,117 +221,92 @@ func openBatchInputSchema() anthropic.ToolInputSchemaParam {
 
 // ------------------------------------------------------- fila de lote (fase 2)
 
-// SubmitOpenBatches envia as partes para a fila de lote da Anthropic (Message
-// Batches, metade do preço). Cada parte é a mesma requisição da correção na
-// hora, com o mesmo prefixo em cache.
-func (c *Claude) SubmitOpenBatches(ctx context.Context, reqs []ports.OpenBatchRequest) (string, error) {
+// batcher é o provedor da correção por questão, se ele tiver fila de lote.
+func (c *Engine) batcher(task taskPrompt) (llm.Provider, llm.Batcher, error) {
+	p, err := c.providerFor(task)
+	if err != nil {
+		return nil, nil, err
+	}
+	b, ok := p.(llm.Batcher)
+	if !ok {
+		return nil, nil, lessonplan.AIUnavailable(fmt.Errorf("o provedor %s não tem fila de lote", p.ID()))
+	}
+	return p, b, nil
+}
+
+// SubmitOpenBatches envia as partes para a fila de lote do provedor (na
+// Anthropic, Message Batches, metade do preço). Cada parte é a mesma
+// requisição da correção na hora, com o mesmo prefixo em cache.
+func (c *Engine) SubmitOpenBatches(ctx context.Context, reqs []ports.OpenBatchRequest) (string, error) {
 	if len(reqs) == 0 {
 		return "", lessonplan.Invalid("nada para enviar à fila", lessonplan.FieldError{Field: "items", Reason: "empty"})
 	}
 	task := c.openBatchTask()
-	tool := c.openBatchTool(task)
-	m, effort, maxTokens := c.settingsFor(task)
-	params := make([]anthropic.MessageBatchNewParamsRequest, 0, len(reqs))
+	_, b, err := c.batcher(task)
+	if err != nil {
+		return "", err
+	}
+	items := make([]llm.BatchItem, 0, len(reqs))
 	for _, r := range reqs {
-		messages, err := openBatchMessages(r.Input)
+		req, err := c.openBatchRequest(task, r.Input)
 		if err != nil {
 			return "", err
 		}
-		params = append(params, anthropic.MessageBatchNewParamsRequest{
-			CustomID: r.CustomID,
-			Params: anthropic.MessageBatchNewParamsRequestParams{
-				Model: m, MaxTokens: maxTokens,
-				System:       []anthropic.TextBlockParam{{Text: task.system, CacheControl: anthropic.NewCacheControlEphemeralParam()}},
-				Messages:     messages,
-				Tools:        []anthropic.ToolUnionParam{{OfTool: &tool}},
-				ToolChoice:   forcedChoice(m, openBatchToolName),
-				OutputConfig: anthropic.OutputConfigParam{Effort: effort},
-			},
-		})
+		items = append(items, llm.BatchItem{CustomID: r.CustomID, Request: req})
 	}
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-	batch, err := c.client.Messages.Batches.New(ctx, anthropic.MessageBatchNewParams{Requests: params})
-	if err != nil {
-		return "", lessonplan.AIUnavailable(fmt.Errorf("fila de lote: %w", err))
-	}
-	return batch.ID, nil
+	return b.SubmitBatch(ctx, items)
 }
 
 // OpenBatchEnded diz se a fila terminou de processar o lote.
-func (c *Claude) OpenBatchEnded(ctx context.Context, batchID string) (bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	batch, err := c.client.Messages.Batches.Get(ctx, batchID)
+func (c *Engine) OpenBatchEnded(ctx context.Context, batchID string) (bool, error) {
+	_, b, err := c.batcher(c.openBatchTask())
 	if err != nil {
-		return false, lessonplan.AIUnavailable(fmt.Errorf("fila de lote: %w", err))
+		return false, err
 	}
-	return batch.ProcessingStatus == anthropic.MessageBatchProcessingStatusEnded, nil
+	return b.BatchEnded(ctx, batchID)
 }
 
 // OpenBatchResults lê o resultado de cada parte do lote. Cada resposta com
-// sucesso é registrada no uso com o desconto da fila (metade do preço).
-func (c *Claude) OpenBatchResults(ctx context.Context, batchID string, inputs map[string]ports.OpenBatchInput) (map[string]ports.OpenBatchOutcome, error) {
+// sucesso é registrada no uso com o desconto da fila.
+func (c *Engine) OpenBatchResults(ctx context.Context, batchID string, inputs map[string]ports.OpenBatchInput) (map[string]ports.OpenBatchOutcome, error) {
 	model, version := c.OpenBatchVersion()
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-	stream := c.client.Messages.Batches.ResultsStreaming(ctx, batchID)
+	p, b, err := c.batcher(c.openBatchTask())
+	if err != nil {
+		return nil, err
+	}
+	results, err := b.BatchResults(ctx, batchID)
+	if err != nil {
+		return nil, err
+	}
 	out := make(map[string]ports.OpenBatchOutcome, len(inputs))
-	for stream.Next() {
-		res := stream.Current()
-		if _, known := inputs[res.CustomID]; !known {
+	for id, res := range results {
+		if _, known := inputs[id]; !known {
 			continue
 		}
-		switch res.Result.Type {
-		case "succeeded":
-			msg := res.Result.Message
-			c.recordBatchCall(ctx, string(msg.Model), msg.Usage)
-			if msg.StopReason == anthropic.StopReasonRefusal || msg.StopReason == anthropic.StopReasonMaxTokens {
-				out[res.CustomID] = ports.OpenBatchOutcome{Err: lessonplan.AIInvalidOutput("parte da fila sem resposta completa: "+string(msg.StopReason), nil)}
-				continue
+		if res.Response.Final {
+			m := res.Response.Model
+			if m == "" {
+				m = model
 			}
-			raw, err := toolInput(msg, openBatchToolName)
-			if err != nil {
-				out[res.CustomID] = ports.OpenBatchOutcome{Err: err}
-				continue
-			}
-			grades, err := parseOpenBatch(raw)
-			if err != nil {
-				out[res.CustomID] = ports.OpenBatchOutcome{Err: err}
-				continue
-			}
-			out[res.CustomID] = ports.OpenBatchOutcome{Result: ports.OpenBatchResult{Grades: grades, Model: model, PromptVersion: version}}
-		default:
-			// errored, canceled ou expired: a parte volta como falha e o
-			// débito dela é devolvido (RN-P3-30).
-			out[res.CustomID] = ports.OpenBatchOutcome{Err: lessonplan.AIUnavailable(fmt.Errorf("parte da fila: %s", res.Result.Type))}
+			c.record(ctx, p.ID(), m, res.Response.Usage, true, 0, b.BatchPriceFactor())
 		}
-	}
-	if err := stream.Err(); err != nil {
-		return nil, lessonplan.AIUnavailable(fmt.Errorf("resultado da fila: %w", err))
+		if res.Err != nil {
+			// errored, canceled, expired, recusa ou truncamento: a parte volta
+			// como falha e o débito dela é devolvido (RN-P3-30).
+			out[id] = ports.OpenBatchOutcome{Err: res.Err}
+			continue
+		}
+		raw, err := toolInput(res.Response, openBatchToolName)
+		if err != nil {
+			out[id] = ports.OpenBatchOutcome{Err: err}
+			continue
+		}
+		grades, err := parseOpenBatch(raw)
+		if err != nil {
+			out[id] = ports.OpenBatchOutcome{Err: err}
+			continue
+		}
+		out[id] = ports.OpenBatchOutcome{Result: ports.OpenBatchResult{Grades: grades, Model: model, PromptVersion: version}}
 	}
 	return out, nil
-}
-
-// recordBatchCall registra uma resposta da fila com metade do preço.
-func (c *Claude) recordBatchCall(ctx context.Context, model string, u anthropic.Usage) {
-	if c.usage == nil {
-		return
-	}
-	origin, marked := usage.OriginFrom(ctx)
-	if !marked {
-		origin.Feature = usage.FeatureUnknown
-	}
-	tokens := usage.Tokens{
-		Input: u.InputTokens, Output: u.OutputTokens,
-		CacheRead: u.CacheReadInputTokens, CacheWrite: u.CacheCreationInputTokens,
-	}
-	cost, priced := usage.CostMicroUSD(model, tokens)
-	call := ports.AICall{
-		TenantID: origin.TenantID, UserID: origin.UserID, Feature: origin.Feature, Model: model,
-		OK: true, At: time.Now(), Tokens: tokens, CostMicroUSD: cost / 2, Priced: priced,
-	}
-	if err := c.usage.RecordAICall(context.WithoutCancel(ctx), call); err != nil && c.log != nil {
-		c.log.WarnContext(ctx, "ia: contador de uso falhou", slog.String("error", err.Error()))
-	}
 }

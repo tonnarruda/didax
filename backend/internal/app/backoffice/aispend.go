@@ -2,6 +2,7 @@ package backoffice
 
 import (
 	"context"
+	"github.com/tonnarruda/didax/backend/internal/domain/modelprice"
 	"sort"
 	"strings"
 	"time"
@@ -243,6 +244,10 @@ func (s *Service) AISpend(ctx context.Context, period, schoolID string) (*AISpen
 		m[k][f] += v
 	}
 
+	book, err := s.PriceBook(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if s.usage != nil {
 		rows, err := s.usage.AIUsageSince(ctx, period+"-01")
 		if err != nil {
@@ -263,7 +268,7 @@ func (s *Service) AISpend(ctx context.Context, period, schoolID string) (*AISpen
 				models[d.Model] = m
 			}
 			m.add(d, r)
-			if saving, ok := usage.CacheSavingMicroUSD(d.Model, d.Tokens); ok {
+			if saving, ok := cacheSaving(book, d); ok {
 				m.CacheSavingMicroUSD += saving
 				m.CacheSavingCents += costCents(saving, r)
 			}
@@ -380,4 +385,17 @@ func topFeature(m map[usage.Feature]int64) usage.Feature {
 		}
 	}
 	return top
+}
+
+// cacheSaving é a economia do cache pelo preço do dia no cadastro; sem
+// cadastro (testes), pela tabela do código.
+func cacheSaving(book modelprice.Book, d ports.AIUsageDay) (int64, bool) {
+	if book.Empty() {
+		return usage.CacheSavingMicroUSD(d.Model, d.Tokens)
+	}
+	provider := d.Provider
+	if provider == "" {
+		provider = DefaultAIProvider
+	}
+	return book.CacheSaving(provider, d.Model, d.Day, d.Tokens)
 }

@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai/llm"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 )
@@ -39,7 +39,7 @@ func debugTask(name string) bool {
 var debugSeq atomic.Uint64
 
 // SetDebugDir liga a gravação das chamadas do Letramento em dir. Vazio desliga.
-func (c *Claude) SetDebugDir(dir string) error {
+func (c *Engine) SetDebugDir(dir string) error {
 	dir = strings.TrimSpace(dir)
 	if dir == "" {
 		c.debugDir = ""
@@ -72,14 +72,14 @@ type debugRecord struct {
 }
 
 // dumpCall grava uma chamada do Letramento. Falha aqui só vira aviso no log.
-func (c *Claude) dumpCall(ctx context.Context, task taskPrompt, model anthropic.Model, tool string,
-	blocks []anthropic.ContentBlockParamUnion, msg anthropic.Message, callErr error) {
+func (c *Engine) dumpCall(ctx context.Context, task taskPrompt, model string, tool string,
+	blocks []llm.Part, resp llm.Response, callErr error) {
 	if c.debugDir == "" || !debugTask(task.name) {
 		return
 	}
 	now := time.Now()
-	rec := debugRecord{At: now, Task: task.name, Model: string(model), PromptHash: promptHash(task), Tool: tool,
-		OK: callErr == nil, StopReason: string(msg.StopReason), TokensIn: msg.Usage.InputTokens, TokensOut: msg.Usage.OutputTokens}
+	rec := debugRecord{At: now, Task: task.name, Model: model, PromptHash: promptHash(task), Tool: tool,
+		OK: callErr == nil, StopReason: resp.RawStopReason, TokensIn: resp.Usage.Input, TokensOut: resp.Usage.Output}
 	if callErr != nil {
 		rec.Error = callErr.Error()
 	}
@@ -88,20 +88,16 @@ func (c *Claude) dumpCall(ctx context.Context, task taskPrompt, model anthropic.
 	}
 	var texts []string
 	for _, b := range blocks {
-		switch {
-		case b.OfText != nil:
-			texts = append(texts, b.OfText.Text)
-		case b.OfImage != nil:
+		switch b.Kind {
+		case llm.PartText:
+			texts = append(texts, b.Text)
+		case llm.PartImage:
 			rec.Images++
 		}
 	}
 	rec.Input = strings.Join(texts, "\n\n")
-	for _, block := range msg.Content {
-		if tu, ok := block.AsAny().(anthropic.ToolUseBlock); ok && tu.Name == tool {
-			if raw := tu.JSON.Input.Raw(); json.Valid([]byte(raw)) {
-				rec.Output = json.RawMessage(raw)
-			}
-		}
+	if raw, ok := resp.Tool(tool); ok && json.Valid(raw) {
+		rec.Output = raw
 	}
 	b, err := json.MarshalIndent(rec, "", "  ")
 	if err == nil {

@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai/llm"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/quiz"
@@ -107,7 +107,7 @@ func quizDraftFrom(p quizPayload) ports.QuizDraft {
 
 // GenerateQuiz escreve o quiz do briefing (QZ-06). Saída fora do formato tem
 // uma nova tentativa que diz o que veio errado.
-func (c *Claude) GenerateQuiz(ctx context.Context, in ports.QuizGeneration) (ports.QuizDraft, error) {
+func (c *Engine) GenerateQuiz(ctx context.Context, in ports.QuizGeneration) (ports.QuizDraft, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	briefing, err := json.Marshal(in)
@@ -116,13 +116,13 @@ func (c *Claude) GenerateQuiz(ctx context.Context, in ports.QuizGeneration) (por
 	}
 	user := quoteUser("dados_do_professor", string(briefing))
 	call := func(text string) (quizPayload, error) {
-		blocks := []anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(text)}
+		blocks := []llm.Part{llm.Text(text)}
 		if f := in.Reference; f != nil && len(f.Data) > 0 {
 			encoded := base64.StdEncoding.EncodeToString(f.Data)
 			if f.ContentType == "application/pdf" {
-				blocks = append(blocks, anthropic.NewDocumentBlock(anthropic.Base64PDFSourceParam{Data: encoded}))
+				blocks = append(blocks, llm.PDF(encoded))
 			} else {
-				blocks = append(blocks, anthropic.NewImageBlockBase64(f.ContentType, encoded))
+				blocks = append(blocks, llm.Image(f.ContentType, encoded))
 			}
 		}
 		raw, err := c.callToolBlocks(ctx, quizTask, blocks, quizToolName,
@@ -206,7 +206,7 @@ func joinInts(ns []int) string {
 // conta certa. Resposta certa fora das alternativas: a marcada passa a ser o
 // valor certo (se não duplicar outra). Enquete não tem correta. Se a revisão
 // falhar, o quiz segue como veio.
-func (c *Claude) reviewQuizAnswers(ctx context.Context, d ports.QuizDraft) ports.QuizDraft {
+func (c *Engine) reviewQuizAnswers(ctx context.Context, d ports.QuizDraft) ports.QuizDraft {
 	type item struct {
 		N       int      `json:"n"`
 		Prompt  string   `json:"pergunta"`
@@ -307,8 +307,8 @@ func matchChoice(choices []string, answer string) int {
 	return found
 }
 
-func quizAnswersInputSchema() anthropic.ToolInputSchemaParam {
-	return anthropic.ToolInputSchemaParam{
+func quizAnswersInputSchema() llm.Schema {
+	return llm.Schema{
 		Properties: map[string]any{
 			"respostas": map[string]any{
 				"type": "array",
@@ -331,7 +331,7 @@ func quizAnswersInputSchema() anthropic.ToolInputSchemaParam {
 }
 
 // EditQuiz aplica o pedido do professor ao quiz inteiro (QZ-07).
-func (c *Claude) EditQuiz(ctx context.Context, in ports.QuizEdit) (ports.QuizDraft, error) {
+func (c *Engine) EditQuiz(ctx context.Context, in ports.QuizEdit) (ports.QuizDraft, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	current, err := json.Marshal(struct {
@@ -382,9 +382,9 @@ func isInvalidOutput(err error) bool {
 	return errors.As(err, &e) && e.Code == lessonplan.CodeAIInvalidOutput
 }
 
-func quizInputSchema() anthropic.ToolInputSchemaParam {
+func quizInputSchema() llm.Schema {
 	stringList := map[string]any{"type": "array", "items": map[string]any{"type": "string"}}
-	return anthropic.ToolInputSchemaParam{
+	return llm.Schema{
 		Properties: map[string]any{
 			"title": map[string]any{"type": "string"},
 			"items": map[string]any{

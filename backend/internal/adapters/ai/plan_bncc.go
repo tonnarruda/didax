@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai/llm"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -26,14 +26,14 @@ const (
 // bnccScopeBlock monta o bloco com as habilidades oficiais do recorte do
 // wizard. ok = false quando não há catálogo ou o recorte não casa com nada
 // (disciplina ou série fora do catálogo): aí o plano segue como antes.
-func (c *Claude) bnccScopeBlock(in lessonplan.WizardInput) (anthropic.ContentBlockParamUnion, bool) {
+func (c *Engine) bnccScopeBlock(in lessonplan.WizardInput) (llm.Part, bool) {
 	infantil := in.SchoolStage == lessonplan.SchoolStageInfantil
 	if c.bncc == nil || (!infantil && (strings.TrimSpace(in.Subject) == "" || strings.TrimSpace(in.Grade) == "")) {
-		return anthropic.ContentBlockParamUnion{}, false
+		return llm.Part{}, false
 	}
 	all := c.bncc.SearchSkills("", string(in.SchoolStage), in.Subject, in.Grade, scopeAllLimit)
 	if len(all) == 0 {
-		return anthropic.ContentBlockParamUnion{}, false
+		return llm.Part{}, false
 	}
 	var related []string
 	seen := map[string]bool{}
@@ -85,17 +85,17 @@ func (c *Claude) bnccScopeBlock(in lessonplan.WizardInput) (anthropic.ContentBlo
 	// ("Competência Geral 2") em vez do código curto (QA HAIKU-PROMPTS R3).
 	b.WriteString("\nEsta lista traz só habilidades. Competências gerais e específicas não estão nela e continuam com o código curto de sempre (ex.: CG02, CE-MAT-3).\n")
 	b.WriteString("</habilidades_bncc_do_recorte>")
-	return anthropic.NewTextBlock(b.String()), true
+	return llm.Text(b.String()), true
 }
 
 // withBNCCScope põe a lista do recorte logo depois do briefing, antes de
 // anexos (PDF do livro, material de referência).
-func (c *Claude) withBNCCScope(in lessonplan.WizardInput, blocks []anthropic.ContentBlockParamUnion) []anthropic.ContentBlockParamUnion {
+func (c *Engine) withBNCCScope(in lessonplan.WizardInput, blocks []llm.Part) []llm.Part {
 	scope, ok := c.bnccScopeBlock(in)
 	if !ok || len(blocks) == 0 {
 		return blocks
 	}
-	out := make([]anthropic.ContentBlockParamUnion, 0, len(blocks)+1)
+	out := make([]llm.Part, 0, len(blocks)+1)
 	out = append(out, blocks[0], scope)
 	return append(out, blocks[1:]...)
 }

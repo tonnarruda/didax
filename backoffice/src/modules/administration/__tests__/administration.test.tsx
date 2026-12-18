@@ -1,3 +1,4 @@
+import { ACTION_LABELS } from '../types'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
@@ -146,6 +147,17 @@ describe('auditoria', () => {
 
     await userEvent.selectOptions(screen.getByLabelText('Ação'), 'escola.editar')
     await waitFor(() => expect(api.calls.filter((c) => c.path === '/audit').at(-1)!.url.searchParams.get('action')).toBe('escola.editar'))
+  })
+
+  // Falsificação do achado do QA RF-001 (TC-08): ação nova no backend sem
+  // rótulo aparecia como código cru e ficava fora do filtro "Ação".
+  it('toda ação auditada pelo backend tem rótulo e entra no filtro', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const go = readFileSync(resolve(__dirname, '../../../../../backend/internal/domain/operator/operator.go'), 'utf8')
+    const consts = [...go.matchAll(/^\s+Action\w+\s*=\s*"([^"]+)"/gm)].map((m) => m[1])
+    expect(consts.length).toBeGreaterThan(30)
+    expect(consts.filter((a) => !ACTION_LABELS[a])).toEqual([])
   })
 
   it('erro da API mostra ErrorState', async () => {

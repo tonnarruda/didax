@@ -129,6 +129,9 @@ const (
 	ActionOperatorDisable = "administrador.desativar"
 	ActionOperatorEnable  = "administrador.reativar"
 	ActionOperatorRole    = "administrador.perfil"
+	// Configuração de IA (DIDAX-RF-001).
+	ActionAIRoutes   = "ia.rotas"
+	ActionModelPrice = "ia.preco"
 	// ActionFXRate: cotação de câmbio cadastrada (§3.6).
 	ActionFXRate = "cambio.cadastrar"
 	// ActionAccessDenied: tentativa de rota sem permissão (§6, §9 fluxo 9).

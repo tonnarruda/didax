@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai/llm"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
@@ -18,19 +18,19 @@ const annualToolName = "emitir_plano_anual"
 
 // generateBlocks monta a mensagem do professor: o briefing em texto e, se
 // houver, o PDF do livro como documento (o mesmo caminho da correção por scan).
-func generateBlocks(in lessonplan.WizardInput) []anthropic.ContentBlockParamUnion {
-	blocks := []anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(generateUserPrompt(in))}
+func generateBlocks(in lessonplan.WizardInput) []llm.Part {
+	blocks := []llm.Part{llm.Text(generateUserPrompt(in))}
 	if f := in.BookFile; f != nil && len(f.Data) > 0 {
 		encoded := base64.StdEncoding.EncodeToString(f.Data)
-		blocks = append(blocks, anthropic.NewDocumentBlock(anthropic.Base64PDFSourceParam{Data: encoded}))
+		blocks = append(blocks, llm.PDF(encoded))
 	}
 	// P2.3: material de referência do plano de aula.
 	if f := in.RefFile; f != nil && len(f.Data) > 0 {
 		encoded := base64.StdEncoding.EncodeToString(f.Data)
 		if f.ContentType == "application/pdf" {
-			blocks = append(blocks, anthropic.NewDocumentBlock(anthropic.Base64PDFSourceParam{Data: encoded}))
+			blocks = append(blocks, llm.PDF(encoded))
 		} else {
-			blocks = append(blocks, anthropic.NewImageBlockBase64(f.ContentType, encoded))
+			blocks = append(blocks, llm.Image(f.ContentType, encoded))
 		}
 	}
 	return blocks
@@ -108,7 +108,7 @@ func refs(in []toolRef) []lessonplan.BNCCRef {
 }
 
 // annualInputSchema é o esquema estrito da ferramenta do plano anual.
-func annualInputSchema() anthropic.ToolInputSchemaParam {
+func annualInputSchema() llm.Schema {
 	ref := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -141,7 +141,7 @@ func annualInputSchema() anthropic.ToolInputSchemaParam {
 		"required":             []string{"name", "units", "assessment"},
 		"additionalProperties": false,
 	}
-	return anthropic.ToolInputSchemaParam{
+	return llm.Schema{
 		Properties: map[string]any{
 			"title":        map[string]any{"type": "string"},
 			"summary":      map[string]any{"type": "string", "description": "Uma frase sobre como o ano foi organizado"},
@@ -159,7 +159,7 @@ func annualInputSchema() anthropic.ToolInputSchemaParam {
 // transformAnnual revisa o plano anual inteiro (FR-47). A estrutura do ano
 // (tipo de período, aulas por semana, nomes e datas dos períodos) volta igual:
 // a IA mexe no conteúdo, não no calendário.
-func (c *Claude) transformAnnual(ctx context.Context, in lessonplan.TransformInput) (lessonplan.Transformed, error) {
+func (c *Engine) transformAnnual(ctx context.Context, in lessonplan.TransformInput) (lessonplan.Transformed, error) {
 	raw, err := c.callTool(ctx, planAnnualReview, annualTransformPrompt(in), annualToolName,
 		"Emite o plano anual revisado. Use sempre esta ferramenta.", annualInputSchema())
 	if err != nil {

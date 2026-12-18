@@ -2,8 +2,9 @@
 export function ScopeLimits() {
   return (
     <p className="notice" role="note">
-      Nesta versão não há roteamento inteligente, escolha automática do modelo mais barato, fallback automático, balanceamento de chamadas nem comparação
-      automática de qualidade. Cada funcionalidade usa um modelo fixo, definido na configuração da API.
+      Cada funcionalidade usa um único provedor e modelo: o escolhido em Configuração de funcionalidades ou, sem escolha, o padrão da API. Não há troca
+      automática de provedor nem fallback (se o provedor falhar, a funcionalidade falha), nem roteamento inteligente, escolha automática do modelo mais barato,
+      balanceamento de chamadas ou comparação automática de qualidade.
     </p>
   )
 }

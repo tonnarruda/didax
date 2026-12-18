@@ -1,14 +1,14 @@
+import { Link } from 'react-router-dom'
 import { Card, DataTable, ErrorState, LoadingState, MetricCard, PageHeader, StatusBadge, type Column } from '@/components'
 import { useAsync } from '@/hooks/useAsync'
 import { formatNumber } from '@/utils/format'
-import { RF001Pending } from '../components/RF001Pending'
 import { ScopeLimits } from '../components/ScopeLimits'
 import { aiApi } from '../services/api'
-import type { AIProvider } from '../types'
+import type { AICatalog, AIProvider } from '../types'
 import { formatMicroUSD } from '../utils/format'
 import { providerOf } from '../utils/labels'
 
-const columns: Column<AIProvider>[] = [
+const columns = (catalog: AICatalog | undefined): Column<AIProvider>[] => [
   { key: 'name', header: 'Provedor', render: (p) => p.name, sortValue: (p) => p.name.toLowerCase() },
   {
     key: 'integration',
@@ -30,9 +30,21 @@ const columns: Column<AIProvider>[] = [
         '—'
       ),
   },
+  {
+    key: 'tasks',
+    header: 'Funcionalidades usando',
+    render: (p) => {
+      const n = (catalog?.tasks ?? []).filter((t) => t.provider === p.id).length
+      return p.integrated ? formatNumber(n) : '—'
+    },
+    align: 'right',
+  },
 ]
 
-/** Provedores de IA (§3.5): catálogo somente leitura e uso real do integrado. */
+/**
+ * Provedores de IA (§3.5, DIDAX-RF-001). Provedor não se cadastra por tela:
+ * é código (adapter) + credencial no ambiente do servidor.
+ */
 export function ProvidersPage() {
   const catalog = useAsync(() => aiApi.catalog(), [])
   const usage = useAsync(() => aiApi.dashboard(), [])
@@ -42,7 +54,7 @@ export function ProvidersPage() {
 
   return (
     <>
-      <PageHeader title="Provedores" subtitle="Provedores de IA do DIDAX. Estar no catálogo não significa estar integrado." />
+      <PageHeader title="Provedores" subtitle="Provedores de IA do DIDAX: os integrados (com código no servidor) e os previstos. Estar no catálogo não significa estar integrado." />
       <ScopeLimits />
       <Card title="Catálogo">
         {catalog.loading && !catalog.data ? (
@@ -50,7 +62,7 @@ export function ProvidersPage() {
         ) : catalog.error ? (
           <ErrorState message={catalog.error} onRetry={catalog.reload} />
         ) : (
-          <DataTable columns={columns} rows={catalog.data?.providers} rowKey={(p) => p.id} empty="Nenhum provedor no catálogo." />
+          <DataTable columns={columns(catalog.data)} rows={catalog.data?.providers} rowKey={(p) => p.id} empty="Nenhum provedor no catálogo." />
         )}
       </Card>
       <Card title="Uso da Anthropic nos últimos 30 dias">
@@ -67,7 +79,21 @@ export function ProvidersPage() {
           </div>
         ) : null}
       </Card>
-      <RF001Pending title="Cadastrar, editar, ativar e desativar provedores; configurar credenciais" what="Não há API de escrita para provedores nem cofre de credenciais no backoffice." />
+      <Card title="Como entra um provedor novo">
+        <p>
+          Cadastrar um provedor é trabalho de desenvolvimento, não de tela: é preciso implementar no código da API o adaptador do provedor (a interface comum
+          que o motor de tarefas usa) e configurar a credencial no ambiente do servidor. A tela mostra só se a credencial está configurada, nunca o valor.
+        </p>
+        <p>Com o provedor integrado, o resto é feito aqui no backoffice, sem deploy:</p>
+        <ul>
+          <li>
+            <Link to="/ia/precos">Preços dos modelos</Link>: cadastre o preço dos modelos do provedor; só modelo com preço vigente pode ser escolhido.
+          </li>
+          <li>
+            <Link to="/ia/funcionalidades">Configuração de funcionalidades</Link>: escolha o provedor e o modelo de cada funcionalidade.
+          </li>
+        </ul>
+      </Card>
     </>
   )
 }

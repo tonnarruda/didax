@@ -11,10 +11,12 @@ import (
 // AIUsageDay é o total de chamadas ao modelo de um usuário de uma escola num
 // dia, por funcionalidade e modelo (BO-15).
 type AIUsageDay struct {
-	TenantID     string
-	UserID       string // vazio em chamada sem usuário marcado
-	Day          string // AAAA-MM-DD, horário de Brasília
-	Feature      usage.Feature
+	TenantID string
+	UserID   string // vazio em chamada sem usuário marcado
+	Day      string // AAAA-MM-DD, horário de Brasília
+	Feature  usage.Feature
+	// Provider é o provedor; vazio nos registros antigos (Anthropic).
+	Provider     string
 	Model        string
 	Count        int // chamadas ao modelo, com ou sem sucesso
 	Errors       int // das quais falharam (timeout, recusa, limite, saída inválida)
@@ -29,9 +31,12 @@ type AIUsageDay struct {
 
 // AICall é uma chamada real ao modelo de IA.
 type AICall struct {
-	TenantID     string
-	UserID       string
-	Feature      usage.Feature
+	TenantID string
+	UserID   string
+	Feature  usage.Feature
+	// Provider é o provedor de IA que atendeu (DIDAX-RF-001); vazio em
+	// registros anteriores, que eram todos da Anthropic.
+	Provider     string
 	Model        string
 	OK           bool
 	At           time.Time

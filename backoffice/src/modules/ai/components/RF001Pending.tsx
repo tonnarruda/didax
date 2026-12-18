@@ -1,11 +1,11 @@
 import { PendingFeature } from '@/components'
 
-/** Tudo o que é cadastro/edição de IA depende da refatoração multi-provedor. */
+/** O que ficou fora da entrega multi-provedor (DIDAX-RF-001). */
 export function RF001Pending({ title, what }: { title: string; what: string }) {
   return (
     <PendingFeature
       title={title}
-      reason={`${what} Depende da refatoração de múltiplos provedores (DIDAX-RF-001), que ainda não existe no backend nem no repositório. Hoje a configuração vem do código e das variáveis de ambiente da API e muda só com novo deploy.`}
+      reason={`${what} Ficou fora da entrega de múltiplos provedores (DIDAX-RF-001), que trouxe só a escolha de provedor e modelo por funcionalidade e o cadastro de preços.`}
       phase="Fase 4 — Inteligência Artificial"
     />
   )

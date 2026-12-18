@@ -72,6 +72,10 @@ type Deps struct {
 	// FX é o cadastro de câmbio (DIDAX-BACKOFFICE-001 §3.6). Opcional: sem ele,
 	// vale o câmbio do contrato ou da tabela, como antes.
 	FX ports.FXRateStore
+	// AIRoutes e ModelPrices: configuração de IA por funcionalidade e preços
+	// dos modelos (DIDAX-RF-001). Opcionais.
+	AIRoutes    ports.AIRouteStore
+	ModelPrices ports.ModelPriceStore
 }
 
 // LiveSessionEnder encerra as partidas ao vivo abertas de uma escola.
@@ -108,6 +112,10 @@ type Service struct {
 	contracts     ports.ContractStore
 	schoolAudit   ports.AuditRecorder
 	fx            ports.FXRateStore
+	routes        ports.AIRouteStore
+	prices        ports.ModelPriceStore
+	aiTasks       map[string]bool
+	aiProviders   map[string]bool
 }
 
 // New monta o serviço.
@@ -127,6 +135,7 @@ func New(d Deps) *Service {
 		modules: d.Modules, modCounts: d.ModuleCounts, live: d.LiveSessions, notifications: d.Notifications,
 		fairUse: d.FairUse, proposals: d.Proposals, letramento: d.Letramento, litResults: d.LiteracyResults,
 		contracts: d.Contracts, schoolAudit: d.SchoolAudit, fx: d.FX,
+		routes: d.AIRoutes, prices: d.ModelPrices,
 	}
 }
 

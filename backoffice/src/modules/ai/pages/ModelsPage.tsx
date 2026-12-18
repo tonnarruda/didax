@@ -63,7 +63,7 @@ const columns: Column<ModelRow>[] = [
       ),
     sortValue: (r) => r.tasks.length,
   },
-  { key: 'price', header: 'Preço', render: (r) => (r.priced ? <StatusBadge tone="info">Na tabela</StatusBadge> : <StatusBadge tone="warn">Sem preço</StatusBadge>) },
+  { key: 'price', header: 'Preço', render: (r) => (r.priced ? <StatusBadge tone="info">Com preço vigente</StatusBadge> : <StatusBadge tone="warn">Sem preço</StatusBadge>) },
   { key: 'calls', header: 'Chamadas (30 dias)', render: (r) => (r.calls30d == null ? '—' : formatNumber(r.calls30d)), sortValue: (r) => r.calls30d ?? -1, align: 'right' },
 ]
 

@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai/anthropicllm"
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai/llm"
 	"github.com/tonnarruda/didax/backend/internal/adapters/analytics"
 	"github.com/tonnarruda/didax/backend/internal/adapters/bncc"
 	"github.com/tonnarruda/didax/backend/internal/adapters/localstore"
@@ -128,12 +130,12 @@ func runWithContext(rootCtx context.Context) error {
 	// Painel do backoffice: cada chamada real ao modelo, por escola,
 	// funcionalidade e modelo (BO-15).
 	if rec, ok := repo.(ports.AIUsageRecorder); ok {
-		if c, ok := contentAI.(*ai.Claude); ok {
+		if c, ok := contentAI.(*ai.Engine); ok {
 			c.SetUsageRecorder(rec, log)
 		}
 	}
 	// Calibração dos prompts do Letramento: chamadas gravadas em disco.
-	if c, ok := contentAI.(*ai.Claude); ok && cfg.AIDebugDir != "" {
+	if c, ok := contentAI.(*ai.Engine); ok && cfg.AIDebugDir != "" {
 		if err := c.SetDebugDir(cfg.AIDebugDir); err != nil {
 			return err
 		}
@@ -145,7 +147,7 @@ func runWithContext(rootCtx context.Context) error {
 		return err
 	}
 	// O Tuco consulta o catálogo oficial antes de citar habilidade.
-	if c, ok := contentAI.(*ai.Claude); ok && bnccCatalog.Len() > 0 {
+	if c, ok := contentAI.(*ai.Engine); ok && bnccCatalog.Len() > 0 {
 		c.SetBNCC(bnccCatalog)
 	}
 
@@ -467,7 +469,7 @@ func runWithContext(rootCtx context.Context) error {
 	// Correção de discursiva por questão (P3): IA por lote, cache de
 	// resultado da escola e correção em segundo plano pela fila de lote.
 	if batchAI, ok := contentAI.(ports.OpenBatchAI); ok {
-		if c, ok := contentAI.(*ai.Claude); ok && cfg.OpenBatchModel != "" {
+		if c, ok := contentAI.(*ai.Engine); ok && cfg.OpenBatchModel != "" {
 			c.WithOpenBatchModel(cfg.OpenBatchModel)
 		}
 		cache, _ := repo.(ports.OpenGradeCache)
@@ -574,6 +576,8 @@ func runWithContext(rootCtx context.Context) error {
 			Proposals:       proposalStore(repo),
 			Contracts:       contractStore(repo),
 			FX:              fxRateStore(repo),
+			AIRoutes:        aiRouteStore(repo),
+			ModelPrices:     modelPriceStore(repo),
 			Letramento:      letramentoSvc,
 			LiteracyResults: literacyResults(repo),
 			Credits:         creditsSvc, Topups: anthropicTopups(repo),
@@ -592,7 +596,15 @@ func runWithContext(rootCtx context.Context) error {
 		if err := backofficeSvc.EnsureFXSeed(seedCtx); err != nil {
 			log.Warn("câmbio: não foi possível criar a cotação inicial", slog.String("erro", err.Error()))
 		}
+		// Preços dos modelos (DIDAX-RF-001): na primeira subida, nascem da
+		// tabela de lista do código; dali em diante, valem os do backoffice.
+		if err := backofficeSvc.EnsureModelPriceSeed(seedCtx); err != nil {
+			log.Warn("ia: não foi possível criar o cadastro inicial de preços", slog.String("erro", err.Error()))
+		}
 		cancelSeed()
+		if c, ok := contentAI.(*ai.Engine); ok {
+			wireAIConfig(c, backofficeSvc, repo, log)
+		}
 		// Aviso de mensalidade em atraso no sino da direção (SPEC-026 AV).
 		notificationsSvc.WithBilling(backofficeSvc, cfg.DidaxWhatsApp)
 	}
@@ -806,19 +818,31 @@ func buildAI(cfg config.Config, log *slog.Logger) (contentAI, error) {
 	if cfg.AIProvider != config.AIClaude {
 		return nil, fmt.Errorf("apenas AI_PROVIDER=claude é suportado (recebido %q)", cfg.AIProvider)
 	}
-	log.Info("ia: claude",
+	reg := aiProviders(cfg)
+	log.Info("ia: motor",
+		slog.Any("provedores", reg.IDs()),
+		slog.String("provedor_padrao", anthropicllm.ID),
 		slog.String("default_model", cfg.AIModel),
 		slog.String("default_effort", cfg.AIEffort),
 		slog.Int("default_max_tokens", cfg.AIMaxTokens),
 		slog.Any("models_por_prompt", ai.TaskModels(cfg.AIModel)),
 	)
-	return ai.NewClaude(ai.ClaudeOptions{
-		APIKey:    cfg.AnthropicAPIKey,
-		Model:     cfg.AIModel,
-		Timeout:   cfg.AITimeout,
-		Effort:    cfg.AIEffort,
-		MaxTokens: cfg.AIMaxTokens,
+	return ai.NewEngine(ai.EngineOptions{
+		Providers: reg, DefaultProvider: anthropicllm.ID,
+		Model: cfg.AIModel, Timeout: cfg.AITimeout, Effort: cfg.AIEffort, MaxTokens: cfg.AIMaxTokens,
 	}), nil
+}
+
+// aiProviders monta os provedores de IA com credencial configurada
+// (DIDAX-RF-001). Somar um provedor: implementar llm.Provider num pacote
+// próprio, ler a chave dele no config e registrá-lo aqui. A credencial nunca
+// sai do ambiente do servidor.
+func aiProviders(cfg config.Config) *llm.Registry {
+	reg := llm.NewRegistry()
+	if cfg.AnthropicAPIKey != "" {
+		reg.Add(anthropicllm.New(anthropicllm.Options{APIKey: cfg.AnthropicAPIKey, Timeout: cfg.AITimeout}))
+	}
+	return reg
 }
 
 func loadBNCC(log *slog.Logger) (*bncc.Catalog, error) {
@@ -1156,6 +1180,47 @@ func proposalStore(repo ports.Repository) ports.ProposalStore {
 	return p
 }
 
+// aiRouteStore e modelPriceStore: configuração de IA do backoffice (DIDAX-RF-001).
+func aiRouteStore(repo ports.Repository) ports.AIRouteStore {
+	s, _ := repo.(ports.AIRouteStore)
+	return s
+}
+
+func modelPriceStore(repo ports.Repository) ports.ModelPriceStore {
+	s, _ := repo.(ports.ModelPriceStore)
+	return s
+}
+
+// aiConfigTTL é quanto o motor guarda rotas e preços em memória: uma troca no
+// backoffice vale em até esse tempo, sem deploy.
+const aiConfigTTL = 30 * time.Second
+
+// wireAIConfig liga o motor às rotas e aos preços do backoffice e informa ao
+// backoffice as tarefas e os provedores configurados.
+func wireAIConfig(e *ai.Engine, bo *backoffice.Service, repo ports.Repository, log *slog.Logger) {
+	tasks := make([]string, 0)
+	for _, t := range ai.TaskModelList("") {
+		tasks = append(tasks, t.Task)
+	}
+	bo.SetAIOptions(tasks, e.ProviderIDs())
+	if store := aiRouteStore(repo); store != nil {
+		e.SetRoutes(ai.NewCachedRoutes(func(ctx context.Context) (map[string]ai.Route, error) {
+			t, err := store.LatestAIRoutes(ctx)
+			if err != nil || t == nil {
+				return map[string]ai.Route{}, err
+			}
+			out := make(map[string]ai.Route, len(t.Routes))
+			for task, a := range t.Routes {
+				out[task] = ai.Route{Provider: a.Provider, Model: a.Model}
+			}
+			return out, nil
+		}, aiConfigTTL, log))
+	}
+	if store := modelPriceStore(repo); store != nil {
+		e.SetPricer(ai.NewCachedPricer(store.ListModelPrices, aiConfigTTL, log))
+	}
+}
+
 // fxRateStore: cadastro de câmbio do backoffice (§3.6).
 func fxRateStore(repo ports.Repository) ports.FXRateStore {
 	f, _ := repo.(ports.FXRateStore)
@@ -1272,8 +1337,9 @@ func aiCatalogInfo(cfg config.Config) httpapi.AICatalogInfo {
 		tasks = append(tasks, httpapi.AITaskModelInfo{Task: t.Task, Model: t.Model, Default: t.Default})
 	}
 	return httpapi.AICatalogInfo{
-		DefaultModel: cfg.AIModel,
-		Tasks:        tasks,
+		DefaultProvider: anthropicllm.ID,
+		DefaultModel:    cfg.AIModel,
+		Tasks:           tasks,
 		Providers: []httpapi.AIProviderInfo{
 			{ID: "anthropic", Name: "Anthropic", Integrated: true, Active: cfg.AIProvider == config.AIClaude,
 				CredentialEnv: "ANTHROPIC_API_KEY", CredentialConfigured: cfg.AnthropicAPIKey != ""},

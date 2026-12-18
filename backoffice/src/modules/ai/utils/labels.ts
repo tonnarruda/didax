@@ -34,3 +34,16 @@ export const featureLabel = (key: string | null | undefined) => (key ? (AI_FEATU
 export function providerOf(model: string): string {
   return /^(anthropic\.)?claude-/.test(model) ? 'Anthropic' : 'Não identificado'
 }
+
+// Nome de exibição dos provedores pelo id que o backend usa. Id
+// desconhecido aparece cru: um provedor novo funciona sem mexer aqui.
+const PROVIDER_LABEL: Record<string, string> = {
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  google: 'Google',
+  gemini: 'Google Gemini',
+  mistral: 'Mistral',
+  bedrock: 'AWS Bedrock',
+}
+
+export const providerLabel = (id: string | null | undefined) => (id ? (PROVIDER_LABEL[id] ?? id) : '—')

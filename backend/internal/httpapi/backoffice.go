@@ -192,6 +192,7 @@ func (s *Server) registerBackoffice(mux *http.ServeMux) {
 	s.registerBackofficeAdmin(mux)
 	s.registerBackofficeAICatalog(mux)
 	s.registerBackofficeFX(mux)
+	s.registerBackofficeAIConfig(mux)
 	mux.HandleFunc("GET /v1/backoffice/dashboard", s.operatorCan(operator.PermDashboard, s.boDashboard))
 	mux.HandleFunc("GET /v1/backoffice/ai-quality", s.operatorCan(operator.PermSupport, s.boAIQuality))
 	// A lista de escolas serve também ao comercial e ao financeiro (aplicar
@@ -320,7 +321,9 @@ func (s *Server) operatorLogin(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	sess, err := s.backoffice.OperatorLogin(r.Context(), req.Email, req.Password)
+	// O login não passa por operatorOnly: a origem (IP) entra aqui, para a
+	// auditoria do "Entrou no backoffice" (§3.7).
+	sess, err := s.backoffice.OperatorLogin(backoffice.WithOrigin(r.Context(), s.clientIP(r)), req.Email, req.Password)
 	if err != nil {
 		if backoffice.IsOperatorUnauthorized(err) {
 			s.writeError(w, r, errUnauthenticated("e-mail ou senha inválidos"))

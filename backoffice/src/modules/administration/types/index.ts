@@ -113,6 +113,10 @@ export const ACTION_LABELS: Record<string, string> = {
   'administrador.reativar': 'Reativou administrador',
   'administrador.perfil': 'Trocou o perfil de administrador',
   'acesso.negado': 'Tentou acessar área sem permissão',
+  // Câmbio e configuração de IA (DIDAX-BACKOFFICE-001 §3.6, DIDAX-RF-001).
+  'cambio.cadastrar': 'Cadastrou cotação de câmbio',
+  'ia.rotas': 'Mudou provedor/modelo das funcionalidades de IA',
+  'ia.preco': 'Cadastrou preço de modelo de IA',
 }
 
 export const actionLabel = (a: string) => ACTION_LABELS[a] ?? a

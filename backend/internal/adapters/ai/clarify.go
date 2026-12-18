@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai/llm"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
@@ -12,7 +12,7 @@ import (
 const clarifyToolName = "emitir_perguntas"
 
 // Clarify pede à IA as perguntas que faltam no briefing (P2.1).
-func (c *Claude) Clarify(ctx context.Context, in lessonplan.WizardInput) (lessonplan.ClarifyOutput, error) {
+func (c *Engine) Clarify(ctx context.Context, in lessonplan.WizardInput) (lessonplan.ClarifyOutput, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	raw, err := c.callTool(ctx, planClarifyTask, generateUserPrompt(in), clarifyToolName,
@@ -36,7 +36,7 @@ func (c *Claude) Clarify(ctx context.Context, in lessonplan.WizardInput) (lesson
 	return res.Clean(), nil
 }
 
-func clarifyInputSchema() anthropic.ToolInputSchemaParam {
+func clarifyInputSchema() llm.Schema {
 	q := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -46,7 +46,7 @@ func clarifyInputSchema() anthropic.ToolInputSchemaParam {
 		"required":             []string{"question", "options"},
 		"additionalProperties": false,
 	}
-	return anthropic.ToolInputSchemaParam{
+	return llm.Schema{
 		Properties:  map[string]any{"questions": map[string]any{"type": "array", "items": q, "description": "De 0 a 3 perguntas"}},
 		Required:    []string{"questions"},
 		ExtraFields: map[string]any{"additionalProperties": false},

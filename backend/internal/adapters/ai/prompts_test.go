@@ -2,6 +2,7 @@ package ai
 
 import (
 	"encoding/json"
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai/llm"
 	"strings"
 	"testing"
 
@@ -441,7 +442,7 @@ func TestGenerateBlocksWithReferenceFile(t *testing.T) {
 	img := base
 	img.RefFile, img.RefFileName = &lessonplan.BookFile{ContentType: "image/png", Data: []byte("png")}, "lista.png"
 	blocks := generateBlocks(img)
-	if len(blocks) != 2 || blocks[1].OfImage == nil {
+	if len(blocks) != 2 || blocks[1].Kind != llm.PartImage {
 		t.Fatalf("imagem: blocos = %d, 2º não é imagem", len(blocks))
 	}
 	if !strings.Contains(generateUserPrompt(img), "Material de referência anexado (lista.png)") {
@@ -450,7 +451,7 @@ func TestGenerateBlocksWithReferenceFile(t *testing.T) {
 
 	pdf := base
 	pdf.RefFile = &lessonplan.BookFile{ContentType: "application/pdf", Data: []byte("%PDF")}
-	if b := generateBlocks(pdf); len(b) != 2 || b[1].OfDocument == nil {
+	if b := generateBlocks(pdf); len(b) != 2 || b[1].Kind != llm.PartPDF {
 		t.Fatalf("PDF: 2º bloco não é documento")
 	}
 	// Falsificação: sem anexo, só o texto vai e o prompt não fala de anexo.

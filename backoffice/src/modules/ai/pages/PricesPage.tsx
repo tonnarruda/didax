@@ -1,65 +1,120 @@
-import { Card, DataTable, ErrorState, LoadingState, PageHeader, type Column } from '@/components'
+import { Link } from 'react-router-dom'
+import { Card, DataTable, ErrorState, LoadingState, PageHeader, StatusBadge, type Column } from '@/components'
 import { useAsync } from '@/hooks/useAsync'
-import { RF001Pending } from '../components/RF001Pending'
+import { formatDateTime } from '@/utils/format'
+import { PriceForm } from '../components/PriceForm'
 import { aiApi } from '../services/api'
-import type { AICatalog, ModelPrice } from '../types'
-import { formatPrice } from '../utils/format'
+import type { ModelPrice, PriceRates } from '../types'
+import { formatDay, formatPrice, todayBRT } from '../utils/format'
+import { providerLabel } from '../utils/labels'
 
-function columns(catalog: AICatalog): Column<ModelPrice>[] {
-  const provider = (id: string) => catalog.providers.find((p) => p.id === id)?.name ?? id
-  const price = (k: 'input' | 'output' | 'cache_read' | 'cache_write', header: string): Column<ModelPrice> => ({
-    key: k,
-    header,
-    render: (p) => formatPrice(p[k], p.currency),
-    sortValue: (p) => p[k],
-    align: 'right',
-  })
-  return [
-    { key: 'provider', header: 'Provedor', render: (p) => provider(p.provider) },
-    {
-      key: 'model',
-      header: 'Modelo',
-      render: (p) => (
-        <>
-          <code>{p.model}</code>
-          {p.tier && <div className="cell-sub">{p.tier}</div>}
-        </>
-      ),
-      sortValue: (p) => p.model,
-    },
-    { key: 'unit', header: 'Unidade', render: (p) => `${p.currency} por ${p.unit}` },
-    price('input', 'Entrada'),
-    price('output', 'Saída'),
-    price('cache_read', 'Leitura em cache'),
-    price('cache_write', 'Escrita em cache'),
-  ]
-}
+const rate = (k: keyof PriceRates, header: string): Column<ModelPrice> => ({
+  key: k,
+  header,
+  render: (p) => formatPrice(p.rates[k], p.currency),
+  sortValue: (p) => p.rates[k],
+  align: 'right',
+})
 
-/** Preços dos modelos (§3.5), somente leitura: a tabela que a API usa hoje. */
-export function PricesPage() {
-  const catalog = useAsync(() => aiApi.catalog(), [])
-  const d = catalog.data
+function LongTier({ p }: { p: ModelPrice }) {
+  if (!p.long_prompt || !p.long_prompt_above) return <span className="muted">—</span>
+  const r = p.long_prompt
   return (
     <>
-      <PageHeader title="Preços dos modelos" subtitle="Preço de lista usado para estimar o custo de cada chamada. Somente leitura." />
-      {catalog.loading && !d ? (
+      Acima de {p.long_prompt_above.toLocaleString('pt-BR')} tokens
+      <div className="cell-sub">
+        Entrada {formatPrice(r.input, p.currency)} · Saída {formatPrice(r.output, p.currency)} · Cache {formatPrice(r.cache_read, p.currency)} / {formatPrice(r.cache_write, p.currency)}
+      </div>
+    </>
+  )
+}
+
+const modelCell: Column<ModelPrice> = { key: 'model', header: 'Modelo', render: (p) => <code>{p.model}</code>, sortValue: (p) => p.model }
+const providerCell: Column<ModelPrice> = { key: 'provider', header: 'Provedor', render: (p) => providerLabel(p.provider), sortValue: (p) => providerLabel(p.provider) }
+
+const currentColumns: Column<ModelPrice>[] = [
+  providerCell,
+  modelCell,
+  rate('input', 'Entrada'),
+  rate('output', 'Saída'),
+  rate('cache_read', 'Leitura em cache'),
+  rate('cache_write', 'Escrita em cache'),
+  { key: 'long', header: 'Faixa longa', render: (p) => <LongTier p={p} /> },
+  { key: 'from', header: 'Vigente desde', render: (p) => formatDay(p.valid_from), sortValue: (p) => p.valid_from },
+]
+
+/** Situação de uma versão do histórico, só a partir do que a API devolve. */
+function status(p: ModelPrice, currentIds: Set<string>, today: string) {
+  if (currentIds.has(p.id)) return <StatusBadge tone="ok">Vigente</StatusBadge>
+  if (p.valid_from > today) return <StatusBadge tone="info">Agendado</StatusBadge>
+  return <StatusBadge>Substituído</StatusBadge>
+}
+
+/** Preços dos modelos (DIDAX-RF-001): versões com início de vigência, cadastradas aqui. */
+export function PricesPage() {
+  const prices = useAsync(() => aiApi.prices(), [])
+  const d = prices.data
+  const today = todayBRT()
+  const currentIds = new Set((d?.current ?? []).map((p) => p.id))
+
+  const historyColumns: Column<ModelPrice>[] = [
+    providerCell,
+    modelCell,
+    { key: 'from', header: 'Vigência a partir de', render: (p) => formatDay(p.valid_from), sortValue: (p) => p.valid_from },
+    { key: 'status', header: 'Situação', render: (p) => status(p, currentIds, today) },
+    {
+      key: 'rates',
+      header: 'Entrada / Saída',
+      render: (p) => (
+        <>
+          {formatPrice(p.rates.input, p.currency)} / {formatPrice(p.rates.output, p.currency)}
+          {p.long_prompt_above ? <div className="cell-sub">com faixa longa acima de {p.long_prompt_above.toLocaleString('pt-BR')} tokens</div> : null}
+        </>
+      ),
+    },
+    {
+      key: 'by',
+      header: 'Cadastrado por',
+      render: (p) => (
+        <>
+          {p.created_by || '—'}
+          <div className="cell-sub">{formatDateTime(p.created_at)}</div>
+        </>
+      ),
+      sortValue: (p) => p.created_at,
+    },
+    { key: 'note', header: 'Observação', render: (p) => p.note || '—' },
+  ]
+
+  return (
+    <>
+      <PageHeader title="Preços dos modelos" subtitle="Preço de lista (US$ por milhão de tokens) usado para calcular o custo de cada chamada de IA." />
+      <div className="notice" role="note">
+        <p style={{ margin: 0 }}>
+          {d?.note ?? 'O custo de cada chamada é gravado na hora, pelo preço em vigor.'} Um preço novo só vale da vigência em diante; custos já gravados não
+          mudam.
+        </p>
+        <p style={{ margin: '6px 0 0' }}>
+          Cadastrar o preço de um modelo é o que o torna escolhível em <Link to="/ia/funcionalidades">Configuração de funcionalidades</Link>.
+        </p>
+      </div>
+      {prices.loading && !d ? (
         <LoadingState />
-      ) : catalog.error ? (
-        <ErrorState message={catalog.error} onRetry={catalog.reload} />
+      ) : prices.error ? (
+        <ErrorState message={prices.error} onRetry={prices.reload} />
       ) : d ? (
         <>
-          <p className="notice" role="note">
-            <strong>Origem:</strong> {d.prices_source}
-          </p>
-          <Card>
-            <DataTable columns={columns(d)} rows={d.prices} rowKey={(p) => `${p.provider}:${p.model}:${p.tier ?? ''}`} empty="Nenhum preço na tabela." pageSize={50} />
+          <Card title="Preços vigentes">
+            <DataTable columns={currentColumns} rows={d.current} rowKey={(p) => p.id} empty="Nenhum preço vigente: nenhum modelo pode ser escolhido." pageSize={50} />
+          </Card>
+          <Card title="Novo preço">
+            <PriceForm data={d} onSaved={prices.reload} />
+          </Card>
+          <Card title="Histórico de versões">
+            <DataTable columns={historyColumns} rows={d.history} rowKey={(p) => p.id} empty="Nenhuma versão cadastrada." pageSize={25} />
           </Card>
         </>
       ) : null}
-      <RF001Pending
-        title="Preços versionados com início e fim de vigência"
-        what="A tabela de preços está no código da API, sem vigência nem histórico de versões, e não há API para editá-la."
-      />
     </>
   )
 }

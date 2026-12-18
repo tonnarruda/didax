@@ -32,6 +32,7 @@ type aiCallLogDoc struct {
 	TenantID     string             `bson:"tenant_id"`
 	UserID       string             `bson:"user_id,omitempty"`
 	Feature      string             `bson:"feature"`
+	Provider     string             `bson:"provider,omitempty"`
 	Model        string             `bson:"model"`
 	OK           bool               `bson:"ok"`
 	Partial      bool               `bson:"partial,omitempty"`
@@ -50,6 +51,7 @@ type aiUsageDoc struct {
 	TenantID string `bson:"tenant_id"`
 	Day      string `bson:"day"`
 	Feature  string `bson:"feature"`
+	Provider string `bson:"provider,omitempty"`
 	Model    string `bson:"model"`
 	UserID   string `bson:"user_id"`
 	Count    int    `bson:"count"`
@@ -80,7 +82,7 @@ func (r *Repo) ensureUsageIndexes(ctx context.Context) error {
 func (r *Repo) RecordAICall(ctx context.Context, call ports.AICall) error {
 	if _, err := r.aiCallLog.InsertOne(ctx, aiCallLogDoc{
 		ID: primitive.NewObjectID(), At: call.At.UTC(), TenantID: call.TenantID, UserID: call.UserID,
-		Feature: string(call.Feature), Model: call.Model, OK: call.OK, Partial: call.Partial, Priced: call.Priced,
+		Feature: string(call.Feature), Provider: call.Provider, Model: call.Model, OK: call.OK, Partial: call.Partial, Priced: call.Priced,
 		InputTokens: call.Tokens.Input + call.Tokens.CacheRead + call.Tokens.CacheWrite, OutputTokens: call.Tokens.Output,
 		CostMicroUSD: call.CostMicroUSD, CacheReadTokens: call.Tokens.CacheRead, CacheWriteTokens: call.Tokens.CacheWrite,
 	}); err != nil {
@@ -105,7 +107,7 @@ func (r *Repo) RecordAICall(ctx context.Context, call ports.AICall) error {
 	_, err := r.aiUsage.UpdateOne(ctx,
 		bson.M{"_id": call.TenantID + "|" + call.UserID + "|" + day + "|" + string(call.Feature) + "|" + call.Model},
 		bson.M{"$inc": inc, "$setOnInsert": bson.M{
-			"tenant_id": call.TenantID, "user_id": call.UserID, "day": day, "feature": string(call.Feature), "model": call.Model,
+			"tenant_id": call.TenantID, "user_id": call.UserID, "day": day, "feature": string(call.Feature), "model": call.Model, "provider": call.Provider,
 		}},
 		options.Update().SetUpsert(true),
 	)
@@ -130,7 +132,7 @@ func (r *Repo) AIUsageSince(ctx context.Context, fromDay string) ([]ports.AIUsag
 			return nil, err
 		}
 		out = append(out, ports.AIUsageDay{
-			TenantID: d.TenantID, UserID: d.UserID, Day: d.Day, Feature: usage.Feature(d.Feature), Model: d.Model,
+			TenantID: d.TenantID, UserID: d.UserID, Day: d.Day, Feature: usage.Feature(d.Feature), Provider: d.Provider, Model: d.Model,
 			Count: d.Count, Errors: d.Errors, Unpriced: d.Unpriced, CostMicroUSD: d.CostMicroUSD, ErrorCostMicroUSD: d.ErrorCostMicroUSD,
 			Tokens: usage.Tokens{
 				Input: d.InputTokens, Output: d.OutputTokens,

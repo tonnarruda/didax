@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai/llm"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -31,13 +31,13 @@ const (
 
 // SetBNCC liga a ferramenta de consulta ao catálogo no chat. Sem ela, o chat
 // faz uma chamada só, como antes.
-func (c *Claude) SetBNCC(s ports.BNCCSearcher) *Claude {
+func (c *Engine) SetBNCC(s ports.BNCCSearcher) *Engine {
 	c.bncc = s
 	return c
 }
 
-func lookupInputSchema() anthropic.ToolInputSchemaParam {
-	return anthropic.ToolInputSchemaParam{
+func lookupInputSchema() llm.Schema {
+	return llm.Schema{
 		Properties: map[string]any{
 			"termo": map[string]any{
 				"type":        "string",
@@ -66,55 +66,50 @@ type lookupInput struct {
 // chatWithLookup conduz a conversa com as duas ferramentas: o modelo consulta
 // o catálogo quantas vezes precisar (até maxLookupRounds) e responde pela
 // ferramenta de saída. Cada ida ao modelo é registrada no uso.
-func (c *Claude) chatWithLookup(ctx context.Context, prompt string) (string, error) {
+func (c *Engine) chatWithLookup(ctx context.Context, prompt string) (string, error) {
 	model, effort, maxTokens := c.settingsFor(chatTask)
-	emit := anthropic.ToolParam{
-		Name:        chatToolName,
-		Description: anthropic.String("Emite a resposta do Tuco ao professor. Use para responder, depois de consultar a BNCC quando for citar habilidades."),
-		Strict:      anthropic.Bool(true),
-		InputSchema: orderedSchema(chatInputSchema()),
+	tools := []llm.Tool{
+		{
+			Name:        chatToolName,
+			Description: "Emite a resposta do Tuco ao professor. Use para responder, depois de consultar a BNCC quando for citar habilidades.",
+			Strict:      true,
+			Schema:      orderedSchema(chatInputSchema()),
+		},
+		{
+			Name:        lookupToolName,
+			Description: "Consulta o catálogo oficial de habilidades da BNCC. Use antes de citar qualquer habilidade: devolve código, ano, componente e o texto oficial.",
+			Strict:      true,
+			Schema:      orderedSchema(lookupInputSchema()),
+		},
 	}
-	lookup := anthropic.ToolParam{
-		Name:        lookupToolName,
-		Description: anthropic.String("Consulta o catálogo oficial de habilidades da BNCC. Use antes de citar qualquer habilidade: devolve código, ano, componente e o texto oficial."),
-		Strict:      anthropic.Bool(true),
-		InputSchema: orderedSchema(lookupInputSchema()),
-	}
-	tools := []anthropic.ToolUnionParam{{OfTool: &emit}, {OfTool: &lookup}}
-	messages := []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(prompt))}
+	messages := []llm.Message{llm.User(llm.Text(prompt))}
 
 	for round := 0; ; round++ {
-		choice := anthropic.ToolChoiceUnionParam{OfAuto: &anthropic.ToolChoiceAutoParam{}}
+		req := llm.Request{
+			Model: model, Effort: effort, MaxTokens: maxTokens, System: chatTask.system,
+			Messages: messages, Tools: tools, Choice: llm.ChoiceAuto,
+		}
 		last := round >= maxLookupRounds
 		if last {
-			choice = forcedChoice(model, chatToolName)
+			req.Choice, req.ChoiceTool = llm.ChoiceForce, chatToolName
 		}
-		msg, err := c.streamTurn(ctx, turn{
-			model: model, effort: effort, maxTokens: maxTokens, system: chatTask.system,
-			messages: messages, tools: tools, choice: choice,
-		})
+		resp, err := c.complete(ctx, chatTask, req)
 		if err != nil {
 			return "", err
 		}
 
-		var lookups []anthropic.ToolUseBlock
-		var text strings.Builder
-		for _, block := range msg.Content {
-			switch b := block.AsAny().(type) {
-			case anthropic.ToolUseBlock:
-				switch b.Name {
-				case chatToolName:
-					return chatContent(json.RawMessage(b.JSON.Input.Raw()))
-				case lookupToolName:
-					lookups = append(lookups, b)
-				}
-			case anthropic.TextBlock:
-				text.WriteString(b.Text)
+		var lookups []llm.ToolCall
+		for _, tc := range resp.ToolCalls {
+			switch tc.Name {
+			case chatToolName:
+				return chatContent(tc.Input)
+			case lookupToolName:
+				lookups = append(lookups, tc)
 			}
 		}
 		if len(lookups) == 0 {
-			// Com tool_choice auto o modelo pode responder em texto puro.
-			if s := strings.TrimSpace(text.String()); s != "" {
+			// Com escolha automática o modelo pode responder em texto puro.
+			if s := strings.TrimSpace(resp.Text); s != "" {
 				return s, nil
 			}
 			return "", lessonplan.AIInvalidOutput("o modelo não emitiu a resposta", nil)
@@ -123,20 +118,20 @@ func (c *Claude) chatWithLookup(ctx context.Context, prompt string) (string, err
 			return "", lessonplan.AIInvalidOutput("o modelo seguiu consultando a BNCC sem responder", nil)
 		}
 
-		// A mensagem do assistente volta inteira (inclusive blocos de
-		// raciocínio), seguida de um tool_result para cada consulta.
-		messages = append(messages, msg.ToParam())
-		results := make([]anthropic.ContentBlockParamUnion, 0, len(lookups))
-		for _, tu := range lookups {
-			out, isErr := c.runLookup(ctx, json.RawMessage(tu.JSON.Input.Raw()))
-			results = append(results, anthropic.NewToolResultBlock(tu.ID, out, isErr))
+		// A resposta do modelo volta inteira (inclusive blocos de raciocínio),
+		// seguida de um resultado para cada consulta.
+		messages = append(messages, llm.Message{Role: llm.RoleAssistant, Continuation: resp.Continuation})
+		results := make([]llm.ToolResult, 0, len(lookups))
+		for _, tc := range lookups {
+			out, isErr := c.runLookup(ctx, tc.Input)
+			results = append(results, llm.ToolResult{CallID: tc.ID, Content: out, IsError: isErr})
 		}
-		messages = append(messages, anthropic.NewUserMessage(results...))
+		messages = append(messages, llm.Message{Role: llm.RoleUser, ToolResults: results})
 	}
 }
 
 // runLookup executa uma consulta e devolve o texto do tool_result.
-func (c *Claude) runLookup(ctx context.Context, raw json.RawMessage) (string, bool) {
+func (c *Engine) runLookup(ctx context.Context, raw json.RawMessage) (string, bool) {
 	var in lookupInput
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return "Consulta inválida: envie termo, disciplina e ano (podem ser vazios).", true

@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
@@ -32,9 +34,10 @@ type AITaskModelInfo struct {
 
 // AICatalogInfo é o que a API sabe da IA ao subir.
 type AICatalogInfo struct {
-	Providers    []AIProviderInfo
-	DefaultModel string
-	Tasks        []AITaskModelInfo
+	Providers       []AIProviderInfo
+	DefaultProvider string
+	DefaultModel    string
+	Tasks           []AITaskModelInfo
 }
 
 type aiProviderJSON struct {
@@ -63,6 +66,8 @@ type aiTaskJSON struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
 	Default  bool   `json:"default"`
+	// Routed: o modelo vem da configuração do backoffice.
+	Routed bool `json:"routed"`
 }
 
 // SetAICatalog registra o que a API sabe da IA, para o backoffice.
@@ -75,7 +80,7 @@ func (s *Server) registerBackofficeAICatalog(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/backoffice/ai/catalog", s.operatorCan(operator.PermAIConfig, s.boAICatalog))
 }
 
-func (s *Server) boAICatalog(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) boAICatalog(w http.ResponseWriter, r *http.Request) {
 	providers := make([]aiProviderJSON, 0, len(s.aiCatalog.Providers))
 	for _, p := range s.aiCatalog.Providers {
 		providers = append(providers, aiProviderJSON{
@@ -83,22 +88,44 @@ func (s *Server) boAICatalog(w http.ResponseWriter, _ *http.Request) {
 			CredentialEnv: p.CredentialEnv, CredentialConfigured: p.CredentialConfigured,
 		})
 	}
+	// Preços e rotas vêm do cadastro do backoffice; a tarefa mostra o modelo
+	// efetivo (rota, se houver; senão o padrão do código).
+	book, err := s.backoffice.PriceBook(r.Context())
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
 	prices := make([]aiModelPriceJSON, 0)
-	for _, p := range usage.PriceList() {
+	for _, p := range book.Current(usage.Day(time.Now())) {
 		prices = append(prices, aiModelPriceJSON{
-			Provider: "anthropic", Model: p.Model, Tier: p.Tier, Unit: "1M tokens", Currency: "USD",
+			Provider: p.Provider, Model: p.Model, Unit: "1M tokens", Currency: "USD",
 			Input: p.Input, Output: p.Output, CacheRead: p.CacheRead, CacheWrite: p.CacheWrite,
 		})
+		if p.LongPrompt != nil {
+			prices = append(prices, aiModelPriceJSON{
+				Provider: p.Provider, Model: p.Model, Tier: "prompt>" + strconv.FormatInt(p.LongPromptAbove/1000, 10) + "k", Unit: "1M tokens", Currency: "USD",
+				Input: p.LongPrompt.Input, Output: p.LongPrompt.Output, CacheRead: p.LongPrompt.CacheRead, CacheWrite: p.LongPrompt.CacheWrite,
+			})
+		}
+	}
+	cur, _, err := s.backoffice.AIRoutes(r.Context())
+	if err != nil {
+		s.writeError(w, r, err)
+		return
 	}
 	tasks := make([]aiTaskJSON, 0, len(s.aiCatalog.Tasks))
 	for _, t := range s.aiCatalog.Tasks {
-		tasks = append(tasks, aiTaskJSON{Task: t.Task, Provider: "anthropic", Model: t.Model, Default: t.Default})
+		j := aiTaskJSON{Task: t.Task, Provider: s.aiCatalog.DefaultProvider, Model: t.Model, Default: t.Default}
+		if rt, ok := cur.Routes[t.Task]; ok {
+			j.Provider, j.Model, j.Default, j.Routed = rt.Provider, rt.Model, false, true
+		}
+		tasks = append(tasks, j)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"providers":     providers,
 		"default_model": s.aiCatalog.DefaultModel,
 		"prices":        prices,
-		"prices_source": "Tabela de preços de lista da Anthropic no código da API (consulta de " + usage.PriceListDate + "). O custo de cada chamada é gravado na hora; mudar a tabela não recalcula o histórico.",
+		"prices_source": "Cadastro de preços do backoffice (IA › Preços dos modelos). O custo de cada chamada é gravado na hora, pelo preço em vigor; um preço novo não recalcula o histórico.",
 		"tasks":         tasks,
 	})
 }

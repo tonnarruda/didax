@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai/llm"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
@@ -14,7 +14,7 @@ import (
 const sequenceToolName = "emitir_sequencia_de_aulas"
 
 // Sequence monta a sequência de aulas de uma unidade do plano anual (P1.2).
-func (c *Claude) Sequence(ctx context.Context, in lessonplan.SequenceInput) (lessonplan.SequenceOutline, error) {
+func (c *Engine) Sequence(ctx context.Context, in lessonplan.SequenceInput) (lessonplan.SequenceOutline, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
@@ -85,7 +85,7 @@ func sequenceUserPrompt(in lessonplan.SequenceInput) string {
 }
 
 // sequenceInputSchema é o esquema estrito da ferramenta da sequência.
-func sequenceInputSchema() anthropic.ToolInputSchemaParam {
+func sequenceInputSchema() llm.Schema {
 	ref := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -106,7 +106,7 @@ func sequenceInputSchema() anthropic.ToolInputSchemaParam {
 		"required":             []string{"title", "objectives", "skills", "summary"},
 		"additionalProperties": false,
 	}
-	return anthropic.ToolInputSchemaParam{
+	return llm.Schema{
 		Properties: map[string]any{
 			"lessons": map[string]any{"type": "array", "items": lesson, "description": "Aulas na ordem em que serão dadas"},
 		},

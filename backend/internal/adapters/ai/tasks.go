@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"embed"
 	"fmt"
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai/anthropicllm"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -188,19 +189,5 @@ func parseTask(name, raw string) (taskPrompt, error) {
 	return t, nil
 }
 
-// rejectsForcedToolChoice indica os modelos em que tool_choice "tool" devolve
-// 400. Neles a chamada usa "auto" com strict: true, e o prompt manda emitir
-// pela ferramenta; se o modelo responder sem ela, a chamada falha com
-// "o modelo não emitiu a saída estruturada".
-func rejectsForcedToolChoice(model string) bool {
-	for _, p := range []string{
-		"claude-opus-5-5", "claude-sonnet-5-5",
-		"claude-fable-5-1", "claude-fable-5-2",
-		"claude-mythos-5-1", "claude-mythos-5-2",
-	} {
-		if model == p || strings.HasPrefix(model, p+"-") || strings.HasPrefix(model, "anthropic."+p) {
-			return true
-		}
-	}
-	return false
-}
+// rejectsForcedToolChoice: ver anthropicllm.RejectsForcedToolChoice.
+func rejectsForcedToolChoice(model string) bool { return anthropicllm.RejectsForcedToolChoice(model) }

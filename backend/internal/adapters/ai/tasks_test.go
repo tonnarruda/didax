@@ -9,8 +9,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/anthropics/anthropic-sdk-go"
-
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -76,11 +74,11 @@ func TestSettingsForAppliesHeaderOverGlobals(t *testing.T) {
 
 	c := NewClaude(ClaudeOptions{APIKey: "k", Model: "claude-sonnet-5", Effort: "medium", MaxTokens: 8192})
 	model, effort, maxTokens := c.settingsFor(taskPrompt{model: "claude-haiku-5-5", effort: "low", maxTokens: 2048})
-	if model != "claude-haiku-5-5" || effort != anthropic.OutputConfigEffortLow || maxTokens != 2048 {
+	if model != "claude-haiku-5-5" || effort != "low" || maxTokens != 2048 {
 		t.Fatalf("cabeçalho não aplicado: %s %s %d", model, effort, maxTokens)
 	}
 	model, effort, maxTokens = c.settingsFor(taskPrompt{})
-	if model != "claude-sonnet-5" || effort != anthropic.OutputConfigEffortMedium || maxTokens != 8192 {
+	if model != "claude-sonnet-5" || effort != "medium" || maxTokens != 8192 {
 		t.Fatalf("globais não aplicados: %s %s %d", model, effort, maxTokens)
 	}
 }

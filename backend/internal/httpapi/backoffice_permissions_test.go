@@ -201,6 +201,9 @@ func TestBackofficeUserSearch(t *testing.T) {
 // §3.5: catálogo de IA só para quem configura IA, sem expor a credencial.
 func TestBackofficeAICatalog(t *testing.T) {
 	h := newBOHarness(t)
+	if err := h.svc.EnsureModelPriceSeed(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	h.server.SetAICatalog(httpapi.AICatalogInfo{
 		DefaultModel: "claude-sonnet-5-5",
 		Tasks:        []httpapi.AITaskModelInfo{{Task: "plano", Model: "claude-sonnet-5-5", Default: true}},
@@ -275,5 +278,15 @@ func TestBackofficeDashboardRedactsFinance(t *testing.T) {
 		if m := s.(map[string]any); m["margin_month_cents"] != nil {
 			t.Fatalf("margem vazou: %v", m)
 		}
+	}
+}
+
+// Achado do QA RF-001 (TC-08): o login era auditado sem origem.
+func TestBackofficeLoginAuditHasOrigin(t *testing.T) {
+	h := newBOHarness(t)
+	h.login(t)
+	list, _ := h.repo.ListAudit(context.Background(), ports.AuditFilter{Action: operator.ActionLogin})
+	if len(list) == 0 || list[0].Origin == "" {
+		t.Fatalf("login sem origem na auditoria: %+v", list)
 	}
 }

@@ -56,36 +56,63 @@ const haiku55LongPrompt = 100_000
 
 var haiku55Long = price{0.50, 2.50, 0.05, 0.625}
 
-// CostMicroUSD é o custo estimado da chamada em micro-dólares (1e-6 US$),
-// pelo preço de lista. ok é false quando o modelo não está na tabela.
-func CostMicroUSD(model string, t Tokens) (cost int64, ok bool) {
-	p, ok := prices[model]
-	if !ok {
-		return 0, false
-	}
-	if model == "claude-haiku-5-5" && t.Input+t.CacheRead+t.CacheWrite > haiku55LongPrompt {
-		p = haiku55Long
-	}
-	c := float64(t.Input)*p.input + float64(t.Output)*p.output +
-		float64(t.CacheRead)*p.cacheRead + float64(t.CacheWrite)*p.cacheWrite
-	return int64(math.Round(c)), true
+// Rates são preços em US$ por milhão de tokens (= µUS$ por token).
+type Rates struct {
+	Input, Output, CacheRead, CacheWrite float64
 }
 
-// CacheSavingMicroUSD é quanto o cache de prompt poupou na chamada: o que a
-// leitura em cache custaria como entrada comum, menos o que custou, menos o
-// sobrepreço pago para gravar no cache. Negativo quando gravar custou mais
-// do que as leituras pouparam. ok é false quando o modelo não tem preço.
-func CacheSavingMicroUSD(model string, t Tokens) (saving int64, ok bool) {
+// Cost é o custo do consumo nas taxas dadas, em micro-dólares (1e-6 US$).
+func Cost(r Rates, t Tokens) int64 {
+	c := float64(t.Input)*r.Input + float64(t.Output)*r.Output +
+		float64(t.CacheRead)*r.CacheRead + float64(t.CacheWrite)*r.CacheWrite
+	return int64(math.Round(c))
+}
+
+// CacheSaving é quanto o cache de prompt poupou: o que a leitura em cache
+// custaria como entrada comum, menos o que custou, menos o sobrepreço pago
+// para gravar no cache. Negativo quando gravar custou mais do que as leituras
+// pouparam.
+func CacheSaving(r Rates, t Tokens) int64 {
+	s := float64(t.CacheRead)*(r.Input-r.CacheRead) - float64(t.CacheWrite)*(r.CacheWrite-r.Input)
+	return int64(math.Round(s))
+}
+
+// PromptTokens é o tamanho do prompt: entrada com e sem cache.
+func (t Tokens) PromptTokens() int64 { return t.Input + t.CacheRead + t.CacheWrite }
+
+func codeRates(model string, t Tokens) (Rates, bool) {
 	p, ok := prices[model]
+	if !ok {
+		return Rates{}, false
+	}
+	if model == "claude-haiku-5-5" && t.PromptTokens() > haiku55LongPrompt {
+		p = haiku55Long
+	}
+	return Rates{Input: p.input, Output: p.output, CacheRead: p.cacheRead, CacheWrite: p.cacheWrite}, true
+}
+
+// CostMicroUSD é o custo pela tabela de lista do código. Só para quem não tem
+// o cadastro de preços (testes, CLI): em produção vale o cadastro do
+// backoffice (DIDAX-RF-001), que nasce desta tabela.
+func CostMicroUSD(model string, t Tokens) (cost int64, ok bool) {
+	r, ok := codeRates(model, t)
 	if !ok {
 		return 0, false
 	}
-	if model == "claude-haiku-5-5" && t.Input+t.CacheRead+t.CacheWrite > haiku55LongPrompt {
-		p = haiku55Long
-	}
-	s := float64(t.CacheRead)*(p.input-p.cacheRead) - float64(t.CacheWrite)*(p.cacheWrite-p.input)
-	return int64(math.Round(s)), true
+	return Cost(r, t), true
 }
+
+// CacheSavingMicroUSD é CacheSaving pela tabela do código.
+func CacheSavingMicroUSD(model string, t Tokens) (saving int64, ok bool) {
+	r, ok := codeRates(model, t)
+	if !ok {
+		return 0, false
+	}
+	return CacheSaving(r, t), true
+}
+
+// LongPromptTokens é o limite da faixa de prompt longo do Haiku 5.5.
+const LongPromptTokens = haiku55LongPrompt
 
 // PriceListDate é a data da consulta da tabela de preços de lista acima.
 const PriceListDate = "2026-11-03"

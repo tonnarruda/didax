@@ -7,11 +7,13 @@ package memrepo
 
 import (
 	"context"
+	"github.com/tonnarruda/didax/backend/internal/domain/airoute"
 	"github.com/tonnarruda/didax/backend/internal/domain/audit"
 	"github.com/tonnarruda/didax/backend/internal/domain/contract"
 	"github.com/tonnarruda/didax/backend/internal/domain/fx"
 	"github.com/tonnarruda/didax/backend/internal/domain/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/domain/guardian"
+	"github.com/tonnarruda/didax/backend/internal/domain/modelprice"
 	"github.com/tonnarruda/didax/backend/internal/domain/notification"
 	"github.com/tonnarruda/didax/backend/internal/domain/proposal"
 	"github.com/tonnarruda/didax/backend/internal/domain/term"
@@ -81,6 +83,8 @@ type Repo struct {
 	schools           map[string]*school.School
 	operators         map[string]*operator.Operator
 	fxRates           []fx.Rate
+	aiRoutes          []airoute.Table
+	modelPrices       []modelprice.Price
 	audit             []operator.AuditEntry
 	aiUsage           map[aiUsageKey]aiUsageCount
 	aiCallLog         []ports.AICall

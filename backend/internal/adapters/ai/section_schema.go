@@ -1,7 +1,7 @@
 package ai
 
 import (
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai/llm"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
@@ -19,10 +19,10 @@ func sectionJSONField(s lessonplan.Section) (string, bool) {
 
 // sectionSchema é o esquema da revisão de uma seção só: o resumo e o campo da
 // seção, com a mesma definição do esquema completo.
-func sectionSchema(field string) anthropic.ToolInputSchemaParam {
+func sectionSchema(field string) llm.Schema {
 	full := planInputSchema()
 	props := full.Properties.(map[string]any)
-	return anthropic.ToolInputSchemaParam{
+	return llm.Schema{
 		Properties: map[string]any{
 			"summary": props["summary"],
 			field:     props[field],

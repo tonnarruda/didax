@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"sort"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai/llm"
 )
 
 // Com strict tool use o modelo escreve os campos na ordem em que o esquema os
@@ -48,7 +48,7 @@ func (o orderedProps) MarshalJSON() ([]byte, error) {
 
 // orderedSchema devolve uma cópia do esquema com as propriedades de todo
 // objeto, em qualquer nível, na ordem do seu required.
-func orderedSchema(s anthropic.ToolInputSchemaParam) anthropic.ToolInputSchemaParam {
+func orderedSchema(s llm.Schema) llm.Schema {
 	if props, ok := s.Properties.(map[string]any); ok {
 		s.Properties = orderProps(props, s.Required)
 	}

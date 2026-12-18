@@ -5,7 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 
-	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/tonnarruda/didax/backend/internal/adapters/ai/llm"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -19,7 +19,7 @@ import (
 const handwritingToolName = "emitir_transcricao_discursiva"
 
 // TranscribeAnswers transcreve os quadros da página.
-func (c *Claude) TranscribeAnswers(ctx context.Context, in ports.HandwritingInput) ([]ports.HandwritingAnswer, error) {
+func (c *Engine) TranscribeAnswers(ctx context.Context, in ports.HandwritingInput) ([]ports.HandwritingAnswer, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	if len(in.Questions) == 0 {
@@ -42,9 +42,9 @@ func (c *Claude) TranscribeAnswers(ctx context.Context, in ports.HandwritingInpu
 	if ct == "" {
 		ct = "image/jpeg"
 	}
-	blocks := []anthropic.ContentBlockParamUnion{
-		anthropic.NewTextBlock("Transcreva o que o aluno escreveu em cada quadro.\n" + quoteUser("quadros", string(list))),
-		anthropic.NewImageBlockBase64(ct, base64.StdEncoding.EncodeToString(in.Image)),
+	blocks := []llm.Part{
+		llm.Text("Transcreva o que o aluno escreveu em cada quadro.\n" + quoteUser("quadros", string(list))),
+		llm.Image(ct, base64.StdEncoding.EncodeToString(in.Image)),
 	}
 	payload, err := c.callToolBlocks(ctx, handwritingTask, blocks, handwritingToolName,
 		"Emite a transcrição de cada quadro. Use sempre esta ferramenta.", handwritingInputSchema())
@@ -79,8 +79,8 @@ func (c *Claude) TranscribeAnswers(ctx context.Context, in ports.HandwritingInpu
 	return res, nil
 }
 
-func handwritingInputSchema() anthropic.ToolInputSchemaParam {
-	return anthropic.ToolInputSchemaParam{
+func handwritingInputSchema() llm.Schema {
+	return llm.Schema{
 		Properties: map[string]any{
 			"respostas": map[string]any{
 				"type":        "array",
