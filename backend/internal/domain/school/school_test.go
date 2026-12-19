@@ -1,86 +1,47 @@
-package school_test
+package school
 
-import (
-	"strings"
-	"testing"
-	"time"
+import "testing"
 
-	"github.com/tonnarruda/didax/backend/internal/domain/school"
-)
+func TestValidSlug(t *testing.T) {
+	t.Parallel()
 
-var now = time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
-
-// SPEC-015 SC-01.
-func TestNewValidatesIDAndName(t *testing.T) {
-	s, err := school.New(" sch_colegio-x ", " Colégio X ", now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s.ID != "sch_colegio-x" || s.Name != "Colégio X" || s.Status != school.StatusActive {
-		t.Fatalf("escola = %+v", s)
-	}
-	if !s.Active() || !s.CreatedAt.Equal(now) {
-		t.Fatalf("estado inicial = %+v", s)
+	ok := []string{"demo", "colegio-alfa", "a1"}
+	for _, slug := range ok {
+		if !ValidSlug(slug) {
+			t.Fatalf("ValidSlug(%q) = false, quer true", slug)
+		}
 	}
 
-	bad := []struct{ id, name string }{
-		{"colegio", "X"},
-		{"sch_", "X"},
-		{"sch_Colegio", "X"},
-		{"sch_a b", "X"},
-		{"sch_" + strings.Repeat("a", 45), "X"},
-		{"sch_ok", ""},
-		{"sch_ok", strings.Repeat("n", 121)},
-	}
-	for _, b := range bad {
-		if _, err := school.New(b.id, b.name, now); err == nil {
-			t.Errorf("New(%q, %q) deveria falhar", b.id, b.name)
+	bad := []string{"", "Admin", "admin", "www", "api", "backoffice", "-x", "x-", "a b", "escola.a"}
+	for _, slug := range bad {
+		if ValidSlug(slug) {
+			t.Fatalf("ValidSlug(%q) = true, quer false", slug)
 		}
 	}
 }
 
-// SPEC-015 SC-02.
-func TestSetStatus(t *testing.T) {
-	s, _ := school.New("sch_a", "A", now)
-	later := now.Add(time.Hour)
-	if err := s.SetStatus(school.StatusSuspended, later); err != nil {
-		t.Fatal(err)
+func TestHasModule(t *testing.T) {
+	t.Parallel()
+
+	s := School{Modules: []Module{ModuleGestao}}
+	if !s.HasModule(ModuleEssencial) {
+		t.Fatal("essencial deve estar sempre ligado")
 	}
-	if s.Active() || !s.UpdatedAt.Equal(later) {
-		t.Fatalf("depois de suspender = %+v", s)
+	if !s.HasModule(ModuleGestao) {
+		t.Fatal("gestão contratada deveria estar ligada")
 	}
-	if err := s.SetStatus("fechada", later); err == nil {
-		t.Fatal("status desconhecido deveria falhar")
-	}
-	if err := s.SetStatus(school.StatusActive, later); err != nil || !s.Active() {
-		t.Fatalf("reativar: %v %+v", err, s)
+	if s.HasModule(ModuleFluencia) {
+		t.Fatal("letramento não contratado não pode aparecer")
 	}
 }
 
-// SPEC-018 CR-03: escola nova nasce em sombra e sem franquia.
-func TestCreditsConfig(t *testing.T) {
-	s, err := school.New("sch_cred", "Escola", now)
-	if err != nil {
-		t.Fatal(err)
+func TestActive(t *testing.T) {
+	t.Parallel()
+
+	if !(School{Status: StatusActive}).Active() {
+		t.Fatal("escola ativa")
 	}
-	if monthly, mode := s.Credits(); monthly != 0 || mode != school.CreditsShadow {
-		t.Fatalf("padrão = %d %s", monthly, mode)
-	}
-	for _, bad := range []school.School{
-		{ID: "sch_cred", Name: "E", Status: school.StatusActive, CreditsMode: school.CreditsActive, CreditsMonthly: -1},
-		{ID: "sch_cred", Name: "E", Status: school.StatusActive, CreditsMode: school.CreditsActive, CreditsMonthly: school.MaxCreditsMonthly + 1},
-		{ID: "sch_cred", Name: "E", Status: school.StatusActive, CreditsMode: "livre", CreditsMonthly: 100},
-	} {
-		if err := bad.Validate(); err == nil {
-			t.Errorf("Validate(%+v) deveria falhar", bad)
-		}
-	}
-	legacy := school.School{ID: "sch_cred", Name: "E", Status: school.StatusActive}
-	if monthly, mode := legacy.Credits(); monthly != 0 || mode != school.CreditsShadow {
-		t.Fatalf("registro antigo = %d %s", monthly, mode)
-	}
-	set := school.School{CreditsMode: school.CreditsActive, CreditsMonthly: 1500}
-	if monthly, _ := set.Credits(); monthly != 1500 {
-		t.Fatalf("franquia 1500 virou %d", monthly)
+	if (School{Status: StatusSuspended}).Active() {
+		t.Fatal("escola suspensa não está ativa")
 	}
 }
