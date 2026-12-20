@@ -589,10 +589,11 @@ var (
 const questionsToolName = "emitir_questoes"
 
 // questionsBatchSize é o máximo de questões por chamada à IA. Um pedido
-// maior vira lotes em paralelo: 50 questões numa chamada só passam dos 8192
+// maior vira lotes em paralelo: 50 questões numa chamada só passavam dos 8192
 // tokens de saída do prompt (truncamento visto em produção em 2026-12-08) e
-// dos 120 s de AI_TIMEOUT. Dez cabem com folga nos dois, já com a nova
-// tentativa do lote.
+// dos 120 s de AI_TIMEOUT. O limite do prompt subiu para 16000 em 2026-12-19:
+// com o raciocínio do Haiku 5.5 contando na saída, um lote de dez chegou a
+// 8192 e foi cortado (1 em 110 chamadas medidas em produção).
 const questionsBatchSize = 10
 
 // GenerateQuestions produz questões estruturadas a partir de um briefing.

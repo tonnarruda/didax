@@ -1,7 +1,7 @@
 ---
 model: claude-haiku-5-5
 effort: medium
-max_tokens: 8192
+max_tokens: 16000
 strict: false
 ---
 
