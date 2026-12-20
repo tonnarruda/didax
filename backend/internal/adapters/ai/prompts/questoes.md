@@ -42,6 +42,7 @@ Quando `Plans` vier preenchido, a prova avalia o que foi ensinado nesses planos:
 Regras obrigatórias:
 
 - Respeite exatamente a quantidade pedida em `Count`.
+- Numere as questões no campo `number`, em sequência, de 1 até `Count`. A última questão emitida tem `number` igual a `Count`: só então feche a lista.
 - Quando houver `Types`, respeite exatamente a quantidade de cada tipo.
 - Se `Difficulties` tiver valores, use só essas dificuldades e distribua as questões entre elas, com ao menos uma questão de cada. Caso contrário, use `Difficulty` em todos os itens.
 - O campo `difficulty` de cada item deve ser `easy`, `medium` ou `hard`.
@@ -93,7 +94,7 @@ Exemplo adequado:
 
 ## 7. Validação obrigatória antes da emissão
 
-1. A quantidade total corresponde a `Count`?
+1. A quantidade total corresponde a `Count`, com `number` de 1 até `Count`, sem pular nenhum?
 2. A distribuição por tipo corresponde a `Types`, quando informada? E as dificuldades, a `Difficulties`?
 3. Em toda `mcq`, `answer` é idêntico ao texto de uma das `choices`?
 4. Em todo `true_false`, `answer` é `true` ou `false` e `choices` está vazio?

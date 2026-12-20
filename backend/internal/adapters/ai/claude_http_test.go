@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -309,40 +310,29 @@ func TestClaudeHTTP_ChatSuccess(t *testing.T) {
 	}
 }
 
-func TestClaudeHTTP_GenerateQuestionsRetry(t *testing.T) {
+// Resposta curta com as questões em ordem: o complemento pede só a que falta
+// (lote de 50 em produção, 2026-12-19), com o que veio em Avoid, e a barra de
+// progresso continua de onde parou, sem passar do total.
+func TestClaudeHTTP_GenerateQuestionsTopUp(t *testing.T) {
 	t.Parallel()
 
 	var calls atomic.Int32
+	var topUpBody atomic.Value
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := calls.Add(1)
 		if n == 1 {
-			// Resposta inválida: quantidade divergente.
+			// 1 questão para um pedido de 2.
 			streamToolUse(w, "emitir_questoes", questionsToolInputJSON(), "tool_use")
 			return
 		}
-		// Segunda tentativa: duas questões válidas.
-		payload := map[string]any{
-			"items": []map[string]any{
-				{
-					"prompt": "Q1", "type": "open", "choices": []string{},
-					"answer": "A1", "difficulty": "medium",
-					"subject": "Mat", "grade": "5º", "skill_codes": []string{}, "tags": []string{},
-				},
-				{
-					"prompt": "Q2", "type": "open", "choices": []string{},
-					"answer": "A2", "difficulty": "medium",
-					"subject": "Mat", "grade": "5º", "skill_codes": []string{}, "tags": []string{},
-				},
-			},
-		}
-		b, _ := json.Marshal(payload)
-		streamToolUse(w, "emitir_questoes", string(b), "tool_use")
+		b, _ := io.ReadAll(r.Body)
+		topUpBody.Store(string(b))
+		// O complemento traz uma a mais: o corte deixa só a que falta.
+		streamToolUse(w, "emitir_questoes", openItemsJSON(2, "C"), "tool_use")
 	}))
 	t.Cleanup(srv.Close)
 
 	c := testClaude(t, srv.URL, 0)
-	// Progresso por questão: cada item fechado no stream avisa, e o recomeço
-	// avisa retry antes de a contagem voltar do zero.
 	var events []string
 	ctx := lessonplan.WithItemProgress(context.Background(), func(p lessonplan.ItemProgress) {
 		if p.Retry {
@@ -357,14 +347,76 @@ func TestClaudeHTTP_GenerateQuestionsRetry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateQuestions: %v", err)
 	}
-	if len(got) != 2 {
-		t.Fatalf("len = %d, want 2", len(got))
+	if len(got) != 2 || calls.Load() != 2 {
+		t.Fatalf("len = %d, chamadas = %d; quer 2 questões em 2 chamadas", len(got), calls.Load())
 	}
-	if calls.Load() != 2 {
-		t.Fatalf("calls = %d, want 2", calls.Load())
+	prompts := []string{got[0].Prompt, got[1].Prompt}
+	if !slices.Contains(prompts, "O que é uma fração?") || !slices.Contains(prompts, "C Q1") {
+		t.Fatalf("questões = %v; quer a que veio e a do complemento", prompts)
 	}
-	if strings.Join(events, ",") != "0,1,retry,0,1,2" {
-		t.Fatalf("progresso = %v, quer 0,1,retry,0,1,2", events)
+	body, _ := topUpBody.Load().(string)
+	for _, want := range []string{"faltam 1", `Count\":1`, "O que é uma fração?"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("complemento sem %q", want)
+		}
+	}
+	if strings.Contains(body, "Corrija a emissão anterior") {
+		t.Fatal("complemento não é a nova tentativa completa")
+	}
+	if strings.Join(events, ",") != "0,1,1,2,2" {
+		t.Fatalf("progresso = %v, quer 0,1,1,2,2", events)
+	}
+}
+
+// Sem complemento possível (o que veio já passa do tipo pedido), a resposta
+// curta ganha a nova tentativa completa, que recomeça a contagem.
+func TestClaudeHTTP_GenerateQuestionsRetry(t *testing.T) {
+	t.Parallel()
+
+	mcq := func(p string) map[string]any {
+		return map[string]any{
+			"prompt": p, "type": "mcq", "choices": []string{"a", "b", "c", "d"}, "answer": "a",
+			"difficulty": "medium", "subject": "Mat", "grade": "5º", "skill_codes": []string{}, "tags": []string{},
+		}
+	}
+	open := func(p string) map[string]any {
+		return map[string]any{
+			"prompt": p, "type": "open", "choices": []string{}, "answer": "R",
+			"difficulty": "medium", "subject": "Mat", "grade": "5º", "skill_codes": []string{}, "tags": []string{},
+		}
+	}
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		items := []map[string]any{open("A1"), open("A2")}
+		if calls.Add(1) > 1 {
+			items = []map[string]any{mcq("B1"), mcq("B2"), open("B3")}
+		}
+		b, _ := json.Marshal(map[string]any{"items": items})
+		streamToolUse(w, "emitir_questoes", string(b), "tool_use")
+	}))
+	t.Cleanup(srv.Close)
+
+	c := testClaude(t, srv.URL, 0)
+	var events []string
+	ctx := lessonplan.WithItemProgress(context.Background(), func(p lessonplan.ItemProgress) {
+		if p.Retry {
+			events = append(events, "retry")
+			return
+		}
+		events = append(events, itoa(p.Done))
+	})
+	got, err := c.GenerateQuestions(ctx, ports.QuestionGeneration{
+		Theme: "Tema", Subject: "Mat", Grade: "5º", Count: 3,
+		Types: []ports.QuestionTypeCount{{Type: question.TypeMCQ, Count: 2}, {Type: question.TypeOpen, Count: 1}},
+	})
+	if err != nil {
+		t.Fatalf("GenerateQuestions: %v", err)
+	}
+	if len(got) != 3 || calls.Load() != 2 {
+		t.Fatalf("len = %d, chamadas = %d; quer 3 questões em 2 chamadas", len(got), calls.Load())
+	}
+	if strings.Join(events, ",") != "0,1,2,retry,0,1,2,3" {
+		t.Fatalf("progresso = %v, quer 0,1,2,retry,0,1,2,3", events)
 	}
 }
 
@@ -375,9 +427,13 @@ func TestClaudeHTTP_GenerateQuestionsRetryStillShort(t *testing.T) {
 	t.Parallel()
 
 	var calls atomic.Int32
-	var retryBody atomic.Value
+	var topUpBody, retryBody atomic.Value
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if calls.Add(1) == 2 {
+		switch calls.Add(1) {
+		case 2:
+			b, _ := io.ReadAll(r.Body)
+			topUpBody.Store(string(b))
+		case 3:
 			b, _ := io.ReadAll(r.Body)
 			retryBody.Store(string(b))
 		}
@@ -394,8 +450,12 @@ func TestClaudeHTTP_GenerateQuestionsRetryStillShort(t *testing.T) {
 		Types: []ports.QuestionTypeCount{{Type: question.TypeMCQ, Count: 2}, {Type: question.TypeOpen, Count: 1}},
 	})
 	assertCode(t, err, lessonplan.CodeAIInvalidOutput)
-	if calls.Load() != 2 {
-		t.Fatalf("calls = %d, want 2", calls.Load())
+	// Curta, complemento (curto também) e a nova tentativa completa.
+	if calls.Load() != 3 {
+		t.Fatalf("calls = %d, want 3", calls.Load())
+	}
+	if tb, _ := topUpBody.Load().(string); !strings.Contains(tb, "faltam 2") || !strings.Contains(tb, "mcq") {
+		t.Fatal("complemento deveria pedir as 2 mcq que faltam")
 	}
 	body, _ := retryBody.Load().(string)
 	for _, want := range []string{"trouxe 1 itens", "exatamente 3 itens", "mcq=2 open=1"} {
@@ -404,8 +464,11 @@ func TestClaudeHTTP_GenerateQuestionsRetryStillShort(t *testing.T) {
 		}
 	}
 	out := logs.String()
-	if strings.Count(out, "ia: questões fora do pedido") != 2 {
-		t.Fatalf("esperava 2 logs de questões fora do pedido, got:\n%s", out)
+	if strings.Count(out, "ia: questões fora do pedido") != 3 {
+		t.Fatalf("esperava 3 logs de questões fora do pedido, got:\n%s", out)
+	}
+	if !strings.Contains(out, "complemento de questões não resolveu") {
+		t.Fatalf("esperava o log do complemento, got:\n%s", out)
 	}
 	for _, want := range []string{`"pedidas":3`, `"recebidas":1`, `"tipos_pedidos":"mcq=2 open=1"`, `"tipos_recebidos":"open=1"`} {
 		if !strings.Contains(out, want) {

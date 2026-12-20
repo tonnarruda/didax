@@ -676,6 +676,107 @@ func (c *Engine) replaceOffDifficulty(ctx context.Context, in ports.QuestionGene
 	return items, nil
 }
 
+// topUpShort completa uma resposta que veio com menos questões que o pedido:
+// uma chamada pede só as que faltam, com os tipos que faltam e a lista do que
+// não repetir. Vale só quando as questões que vieram estão em ordem (formato,
+// habilidade e dificuldade); senão, ok é falso e segue a nova tentativa
+// completa. O complemento é conferido junto com o que já veio.
+func (c *Engine) topUpShort(ctx context.Context, in ports.QuestionGeneration, note string, items []question.Input) ([]question.Input, bool) {
+	if len(items) == 0 || len(items) >= in.Count {
+		return nil, false
+	}
+	for _, it := range items {
+		if question.ValidateInput(it) != nil {
+			return nil, false
+		}
+	}
+	if len(in.MissingSkills(items)) > 0 || len(in.OutsideDifficulties(items)) > 0 {
+		return nil, false
+	}
+	req, ok := shortfallRequest(in, items)
+	if !ok {
+		return nil, false
+	}
+	if c.log != nil {
+		c.log.InfoContext(ctx, "ia: questões a menos, pedindo só as que faltam",
+			slog.Int("pedidas", in.Count), slog.Int("recebidas", len(items)))
+	}
+	extra, err := c.questionsBatch(offsetItemProgress(ctx, len(items), in.Count), req, note+shortfallNote(len(items), req.Count), true)
+	if err != nil || len(extra) != req.Count {
+		c.warnTopUp(ctx, in, len(items), len(extra), err)
+		return nil, false
+	}
+	full := append(append(make([]question.Input, 0, in.Count), items...), extra...)
+	if validateGeneratedQuestions(full, in.Count) != nil || len(in.MissingSkills(full)) > 0 || in.DifficultyMismatch(full) != "" {
+		c.warnTopUp(ctx, in, len(items), len(extra), nil)
+		return nil, false
+	}
+	return full, true
+}
+
+func (c *Engine) warnTopUp(ctx context.Context, in ports.QuestionGeneration, got, extra int, err error) {
+	if c.log == nil {
+		return
+	}
+	attrs := []any{slog.Int("pedidas", in.Count), slog.Int("recebidas", got), slog.Int("complemento", extra)}
+	if err != nil {
+		attrs = append(attrs, slog.String("erro", err.Error()))
+	}
+	c.log.WarnContext(ctx, "ia: complemento de questões não resolveu; refazendo todas", attrs...)
+}
+
+// shortfallRequest é o pedido das questões que faltam: mesmo briefing, só a
+// quantidade e os tipos que faltam, e Avoid com o que já veio. ok é falso
+// quando a distribuição por tipo do que veio já passa do pedido.
+func shortfallRequest(in ports.QuestionGeneration, items []question.Input) (ports.QuestionGeneration, bool) {
+	req := in
+	req.Count = in.Count - len(items)
+	if len(in.Types) > 0 {
+		have := map[question.Type]int{}
+		for _, it := range items {
+			have[it.Type]++
+		}
+		req.Types = nil
+		sum := 0
+		for _, t := range in.Types {
+			left := t.Count - have[t.Type]
+			if left < 0 {
+				return ports.QuestionGeneration{}, false
+			}
+			if left > 0 {
+				req.Types = append(req.Types, ports.QuestionTypeCount{Type: t.Type, Count: left})
+				sum += left
+			}
+		}
+		if sum != req.Count {
+			return ports.QuestionGeneration{}, false
+		}
+	}
+	req.Avoid = append([]string(nil), in.Avoid...)
+	for _, it := range items {
+		req.Avoid = append(req.Avoid, it.Prompt)
+	}
+	return req, true
+}
+
+func shortfallNote(got, missing int) string {
+	return "\n\nEste pedido completa uma geração que trouxe " + itoa(got) + " questão(ões): faltam " + itoa(missing) +
+		". Escreva só essas " + itoa(missing) + ", numeradas de 1 a " + itoa(missing) +
+		", sem repetir nem parafrasear os enunciados de `Avoid`."
+}
+
+// offsetItemProgress soma base ao progresso por item de ctx: o complemento
+// continua a contagem das questões que já vieram, em vez de voltar a zero, e
+// nunca passa de total (questão a mais no complemento é cortada depois).
+func offsetItemProgress(ctx context.Context, base, total int) context.Context {
+	return lessonplan.WithItemProgress(ctx, func(p lessonplan.ItemProgress) {
+		if p.Retry {
+			return
+		}
+		lessonplan.ReportItems(ctx, min(base+p.Done, total))
+	})
+}
+
 func offDifficultyNote(n int) string {
 	return "\n\nEste pedido substitui " + itoa(n) + " questão(ões) que saíram num nível de dificuldade que o professor não pediu. " +
 		"Use só as dificuldades pedidas e escreva questões novas, sem repetir os enunciados de `Avoid`."
@@ -857,6 +958,14 @@ func interleaveTypes(types []ports.QuestionTypeCount, total int) []question.Type
 // para saída fora do pedido. note vai ao fim da mensagem do professor nas duas
 // tentativas (orientação do lote; vazio numa chamada única).
 func (c *Engine) generateQuestionsBatch(ctx context.Context, in ports.QuestionGeneration, note string) ([]question.Input, error) {
+	return c.questionsBatch(ctx, in, note, false)
+}
+
+// questionsBatch é generateQuestionsBatch. complement marca a chamada que
+// completa uma resposta curta (topUpShort): uma chamada só, sem complemento
+// nem nova tentativa, para o pior caso não passar de três chamadas (curta,
+// complemento, nova tentativa completa).
+func (c *Engine) questionsBatch(ctx context.Context, in ports.QuestionGeneration, note string, complement bool) ([]question.Input, error) {
 	user, err := json.Marshal(in)
 	if err != nil {
 		return nil, lessonplan.AIInvalidOutput("briefing de questões inválido", err)
@@ -898,6 +1007,18 @@ func (c *Engine) generateQuestionsBatch(ctx context.Context, in ports.QuestionGe
 		return items, nil
 	}
 	c.logQuestionsOff(ctx, 1, in, items, len(payload), verr)
+
+	// Resposta curta com as questões que vieram em ordem: pede só as que
+	// faltam, em vez de refazer todas (lote de 50 em produção, 2026-12-19:
+	// a falha mais comum era "quantidade divergente").
+	if complement {
+		return nil, verr
+	}
+	if err == nil {
+		if full, ok := c.topUpShort(ctx, in, note, items); ok {
+			return full, nil
+		}
+	}
 
 	// Uma nova tentativa costuma resolver formatos inválidos (letra vs texto, V/F
 	// em português). Ela diz o que veio errado: quantidade e distribuição.
@@ -1529,6 +1650,8 @@ func questionsInputSchema() llm.Schema {
 				"items": map[string]any{
 					"type": "object",
 					"properties": map[string]any{
+						// number só ajuda a IA a contar (1 a Count); o app não grava.
+						"number":      map[string]any{"type": "integer", "minimum": 1},
 						"prompt":      map[string]any{"type": "string"},
 						"type":        map[string]any{"type": "string", "enum": []string{"mcq", "open", "true_false"}},
 						"choices":     stringList,
@@ -1540,7 +1663,7 @@ func questionsInputSchema() llm.Schema {
 						"tags":        stringList,
 					},
 					"required": []string{
-						"prompt", "type", "choices", "answer", "difficulty", "subject", "grade", "skill_codes", "tags",
+						"number", "prompt", "type", "choices", "answer", "difficulty", "subject", "grade", "skill_codes", "tags",
 					},
 					"additionalProperties": false,
 				},
