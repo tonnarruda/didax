@@ -4,6 +4,8 @@ package auth
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"strings"
@@ -22,8 +24,8 @@ const (
 	// KindSchool é a sessão no host da escola.
 	KindSchool Kind = "school"
 	// KindAdmin é a sessão no host do admin de suporte.
-	KindAdmin Kind = "admin"
-	sessionTTL     = 12 * time.Hour
+	KindAdmin  Kind = "admin"
+	sessionTTL      = 12 * time.Hour
 )
 
 var (
@@ -33,6 +35,14 @@ var (
 	ErrForbidden = errors.New("sem permissão")
 	// ErrNotFound é escola ou host inexistente.
 	ErrNotFound = errors.New("não encontrado")
+	// ErrSchoolSuspended é login ou sessão de escola suspensa, com a senha certa.
+	ErrSchoolSuspended = errors.New("escola suspensa")
+	// ErrAccountDisabled é login de conta desativada, com a senha certa.
+	ErrAccountDisabled = errors.New("conta desativada")
+	// ErrInvalidInvite é convite inválido, expirado, usado ou de outro host.
+	ErrInvalidInvite = errors.New("convite inválido ou expirado")
+	// ErrValidation é entrada recusada, como senha curta.
+	ErrValidation = errors.New("dados inválidos")
 )
 
 // Session é a sessão presa ao tipo de host e ao slug, não à porta.
@@ -58,19 +68,41 @@ type Me struct {
 	School   *school.School
 }
 
+// IssuedInvite é o convite recém-emitido. O token cru só existe aqui.
+type IssuedInvite struct {
+	Token     string
+	ExpiresAt time.Time
+}
+
+// InvitePreview é o que a tela mostra antes de definir a senha.
+type InvitePreview struct {
+	Name       string
+	Login      string
+	SchoolName string
+	ExpiresAt  time.Time
+}
+
 // Store é o repositório usado pela autenticação.
 type Store interface {
 	FindSchoolBySlug(ctx context.Context, slug string) (school.School, error)
 	FindSchoolByID(ctx context.Context, id string) (school.School, error)
 	ListSchools(ctx context.Context) ([]school.School, error)
 	FindUserByID(ctx context.Context, id string) (identity.User, error)
+	FindUserInTenant(ctx context.Context, tenantID, id string) (identity.User, error)
 	FindUserByTenantEmail(ctx context.Context, tenantID, email string) (identity.User, error)
+	FindUserByTenantLogin(ctx context.Context, tenantID, login string) (identity.User, error)
+	UpdateUser(ctx context.Context, value identity.User) error
 	FindOperatorByID(ctx context.Context, id string) (identity.Operator, error)
 	FindOperatorByEmail(ctx context.Context, email string) (identity.Operator, error)
 	InsertSession(ctx context.Context, value Session) error
 	FindSession(ctx context.Context, token string) (Session, error)
 	UpdateSession(ctx context.Context, value Session) error
 	DeleteSession(ctx context.Context, token string) error
+	DeleteSessionsByUser(ctx context.Context, userID string) error
+	InsertInvite(ctx context.Context, value identity.Invite) error
+	FindInviteByHash(ctx context.Context, tokenHash string) (identity.Invite, error)
+	UpdateInvite(ctx context.Context, value identity.Invite) error
+	RevokeUserInvites(ctx context.Context, userID string, at time.Time) error
 }
 
 // Service autentica e resolve a sessão.
@@ -102,14 +134,23 @@ func (s *Service) ResolveHost(ctx context.Context, rawHost string) (host.Result,
 }
 
 // LoginSchool autentica um usuário no host da escola.
-func (s *Service) LoginSchool(ctx context.Context, rawHost, email, password string) (Session, error) {
+func (s *Service) LoginSchool(ctx context.Context, rawHost, login, password string) (Session, error) {
 	parsed, sch, err := s.ResolveHost(ctx, rawHost)
-	if err != nil || parsed.Kind != host.KindSchool || sch == nil || !sch.Active() {
+	if err != nil || parsed.Kind != host.KindSchool || sch == nil {
 		return Session{}, ErrUnauthenticated
 	}
-	user, err := s.store.FindUserByTenantEmail(ctx, sch.ID, normalizeEmail(email))
-	if err != nil || !user.BelongsTo(sch.ID) || !identity.CheckPassword(user.PasswordHash, password) {
+	user, err := s.store.FindUserByTenantLogin(ctx, sch.ID, login)
+	if err != nil || user.TenantID != sch.ID || user.PasswordHash == "" || !identity.CheckPassword(user.PasswordHash, password) {
 		return Session{}, ErrUnauthenticated
+	}
+	if user.Status == identity.StatusDisabled {
+		return Session{}, ErrAccountDisabled
+	}
+	if !user.BelongsTo(sch.ID) {
+		return Session{}, ErrUnauthenticated
+	}
+	if !sch.Active() {
+		return Session{}, ErrSchoolSuspended
 	}
 	token, err := newToken()
 	if err != nil {
@@ -138,7 +179,7 @@ func (s *Service) LoginAdmin(ctx context.Context, rawHost, email, password strin
 	if parsed.Kind != host.KindAdmin {
 		return Session{}, ErrUnauthenticated
 	}
-	op, err := s.store.FindOperatorByEmail(ctx, normalizeEmail(email))
+	op, err := s.store.FindOperatorByEmail(ctx, identity.NormalizeEmail(email))
 	if err != nil || !op.Active() || !identity.CheckPassword(op.PasswordHash, password) {
 		return Session{}, ErrUnauthenticated
 	}
@@ -181,13 +222,9 @@ func (s *Service) Me(ctx context.Context, token, rawHost string) (Me, error) {
 	}
 	out := Me{Kind: sess.Kind, TenantID: sess.TenantID}
 	if sess.Kind == KindSchool {
-		user, err := s.store.FindUserByID(ctx, sess.UserID)
+		user, sch, err := s.liveSchoolSession(ctx, sess)
 		if err != nil {
-			return Me{}, ErrUnauthenticated
-		}
-		sch, err := s.store.FindSchoolByID(ctx, sess.TenantID)
-		if err != nil {
-			return Me{}, ErrUnauthenticated
+			return Me{}, err
 		}
 		out.User = &user
 		out.School = &sch
@@ -213,6 +250,11 @@ func (s *Service) Refresh(ctx context.Context, token, rawHost string) (Session, 
 	sess, err := s.sessionOnHost(ctx, token, rawHost)
 	if err != nil {
 		return Session{}, err
+	}
+	if sess.Kind == KindSchool {
+		if _, _, err := s.liveSchoolSession(ctx, sess); err != nil {
+			return Session{}, err
+		}
 	}
 	next, err := newToken()
 	if err != nil {
@@ -292,6 +334,119 @@ func (s *Service) SessionOnHost(ctx context.Context, token, rawHost string) (Ses
 	return s.sessionOnHost(ctx, token, rawHost)
 }
 
+// IssueInvite emite um convite novo e revoga os anteriores da pessoa.
+func (s *Service) IssueInvite(ctx context.Context, tenantID, userID string) (IssuedInvite, error) {
+	user, err := s.store.FindUserInTenant(ctx, tenantID, userID)
+	if err != nil {
+		return IssuedInvite{}, ErrNotFound
+	}
+	if user.Status == identity.StatusDisabled {
+		return IssuedInvite{}, ErrAccountDisabled
+	}
+	now := s.clock.Now()
+	if err := s.store.RevokeUserInvites(ctx, user.ID, now); err != nil {
+		return IssuedInvite{}, err
+	}
+	raw, err := randomInviteToken()
+	if err != nil {
+		return IssuedInvite{}, err
+	}
+	inv := identity.Invite{
+		TokenHash: hashInviteToken(raw),
+		UserID:    user.ID,
+		TenantID:  user.TenantID,
+		CreatedAt: now,
+		ExpiresAt: now.Add(identity.InviteTTLDefault),
+	}
+	if err := s.store.InsertInvite(ctx, inv); err != nil {
+		return IssuedInvite{}, err
+	}
+	return IssuedInvite{Token: raw, ExpiresAt: inv.ExpiresAt}, nil
+}
+
+// InspectInvite mostra a quem o convite pertence no host da escola.
+func (s *Service) InspectInvite(ctx context.Context, rawHost, token string) (InvitePreview, error) {
+	inv, user, sch, err := s.usableInvite(ctx, rawHost, token)
+	if err != nil {
+		return InvitePreview{}, err
+	}
+	return InvitePreview{
+		Name: user.Name, Login: user.Login(), SchoolName: sch.Name, ExpiresAt: inv.ExpiresAt,
+	}, nil
+}
+
+// AcceptInvite define a senha, consome o convite e ativa a conta.
+func (s *Service) AcceptInvite(ctx context.Context, rawHost, token, password string) error {
+	if err := identity.ValidatePassword(password); err != nil {
+		return errors.Join(ErrValidation, err)
+	}
+	inv, user, _, err := s.usableInvite(ctx, rawHost, token)
+	if err != nil {
+		return err
+	}
+	hash, err := identity.HashPassword(password)
+	if err != nil {
+		return err
+	}
+	now := s.clock.Now()
+	inv.UsedAt = &now
+	if err := s.store.UpdateInvite(ctx, inv); err != nil {
+		return ErrInvalidInvite
+	}
+	user.PasswordHash = hash
+	user.Status = identity.StatusActive
+	if err := s.store.UpdateUser(ctx, user); err != nil {
+		return err
+	}
+	return s.store.DeleteSessionsByUser(ctx, user.ID)
+}
+
+func (s *Service) usableInvite(ctx context.Context, rawHost, token string) (identity.Invite, identity.User, school.School, error) {
+	parsed, sch, err := s.ResolveHost(ctx, rawHost)
+	if err != nil || parsed.Kind != host.KindSchool || sch == nil || !sch.Active() {
+		return identity.Invite{}, identity.User{}, school.School{}, ErrInvalidInvite
+	}
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return identity.Invite{}, identity.User{}, school.School{}, ErrInvalidInvite
+	}
+	inv, err := s.store.FindInviteByHash(ctx, hashInviteToken(token))
+	if err != nil || !inv.Usable(s.clock.Now()) || inv.TenantID != sch.ID {
+		return identity.Invite{}, identity.User{}, school.School{}, ErrInvalidInvite
+	}
+	user, err := s.store.FindUserInTenant(ctx, sch.ID, inv.UserID)
+	if err != nil || user.Status == identity.StatusDisabled {
+		return identity.Invite{}, identity.User{}, school.School{}, ErrInvalidInvite
+	}
+	return inv, user, *sch, nil
+}
+
+func (s *Service) liveSchoolSession(ctx context.Context, sess Session) (identity.User, school.School, error) {
+	user, err := s.store.FindUserInTenant(ctx, sess.TenantID, sess.UserID)
+	if err != nil {
+		_ = s.store.DeleteSession(ctx, sess.Token)
+		return identity.User{}, school.School{}, ErrUnauthenticated
+	}
+	if user.Status == identity.StatusDisabled {
+		_ = s.store.DeleteSession(ctx, sess.Token)
+		return identity.User{}, school.School{}, ErrAccountDisabled
+	}
+	if !user.BelongsTo(sess.TenantID) {
+		_ = s.store.DeleteSession(ctx, sess.Token)
+		return identity.User{}, school.School{}, ErrUnauthenticated
+	}
+	sch, err := s.store.FindSchoolByID(ctx, sess.TenantID)
+	if err != nil {
+		_ = s.store.DeleteSession(ctx, sess.Token)
+		return identity.User{}, school.School{}, ErrUnauthenticated
+	}
+	if !sch.Active() {
+		_ = s.store.DeleteSession(ctx, sess.Token)
+		return identity.User{}, school.School{}, ErrSchoolSuspended
+	}
+	return user, sch, nil
+}
+
 func (s *Service) sessionOnHost(ctx context.Context, token, rawHost string) (Session, error) {
 	if token == "" {
 		return Session{}, ErrUnauthenticated
@@ -322,14 +477,23 @@ func hostKey(parsed host.Result) string {
 	}
 }
 
-func normalizeEmail(email string) string {
-	return strings.ToLower(strings.TrimSpace(email))
-}
-
 func newToken() (string, error) {
 	var buf [32]byte
 	if _, err := rand.Read(buf[:]); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(buf[:]), nil
+}
+
+func randomInviteToken() (string, error) {
+	var buf [32]byte
+	if _, err := rand.Read(buf[:]); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(buf[:]), nil
+}
+
+func hashInviteToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
 }

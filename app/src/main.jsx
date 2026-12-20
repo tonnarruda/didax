@@ -1,0 +1,56 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter } from 'react-router-dom'
+import App from './App.jsx'
+import { ConfirmProvider } from './components/Confirm.jsx'
+import './styles/tokens.css'
+import './styles/global.css'
+import './styles/ui.css'
+import './styles/AppShell.css'
+import './styles/Sidebar.css'
+import './styles/Topbar.css'
+import './styles/AuthLayout.css'
+import './styles/LoginPage.css'
+import './styles/PlanEditorPage.css'
+import './styles/PlansListPage.css'
+import './styles/AssessmentEditorPage.css'
+import './styles/AssessmentsListPage.css'
+import './styles/MaterialEditorPage.css'
+import './styles/MaterialsListPage.css'
+import './styles/ModulePages.css'
+import './styles/ClassesPages.css'
+import './styles/HomePage.css'
+import './styles/GreetingPanel.css'
+import './styles/Slides.css'
+import './styles/QuestionsListPage.css'
+import './styles/StudentsPage.css'
+import './styles/SettingsPage.css'
+import './styles/TermSettings.css'
+import './styles/HomeCoordinatorPage.css'
+import './styles/HomeStudentPage.css'
+import './styles/app.css'
+import './styles/LibraryPage.css'
+import './styles/CorrectionsPage.css'
+import './styles/CalendarPage.css'
+import './components/QuestionCard.css'
+import './components/WizardModal.css'
+import './styles/AssessmentCorrectionPage.css'
+import './styles/RolloverPage.css'
+import './styles/HistoryPage.css'
+import './styles/ReportsPage.css'
+import './styles/DiagnosisPage.css'
+import './styles/ManagementPage.css'
+import './styles/StudentReportCardPage.css'
+import './styles/Literacy.css'
+import './styles/Quiz.css'
+import './styles/InterventionsPage.css'
+
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <BrowserRouter>
+      <ConfirmProvider>
+        <App />
+      </ConfirmProvider>
+    </BrowserRouter>
+  </StrictMode>,
+)

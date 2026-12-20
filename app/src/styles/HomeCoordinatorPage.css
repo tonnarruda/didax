@@ -1,0 +1,137 @@
+.home--coordinator .home__row--mid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 1180px) {
+  .home--coordinator .home__row--mid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.home--coordinator {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.coord-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.coord-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 18px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.coord-stat__value {
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.coord-stat__label {
+  color: var(--text-muted, #64748b);
+  font-size: 0.88rem;
+}
+
+.coord-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.coord-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.coord-list a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.coord-list a:hover strong {
+  color: var(--accent, #0f766e);
+}
+
+.coord-list span {
+  color: var(--text-muted, #64748b);
+  font-size: 0.88rem;
+}
+
+.coord-analytics {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+
+.coord-analytics div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.coord-analytics dt {
+  color: var(--text-muted, #64748b);
+}
+
+.coord-analytics dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.coord-queue {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.coord-panel {
+  padding: 18px 20px;
+}
+
+.coord-panel__empty {
+  margin: 12px 0 0;
+  color: var(--text-muted, #64748b);
+  font-size: 0.92rem;
+}
+
+.coord-queue__item {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.coord-queue__item a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-decoration: none;
+  color: inherit;
+  min-width: 0;
+}
+
+.coord-queue__item span {
+  color: var(--text-muted, #64748b);
+  font-size: 0.88rem;
+}
+
+.coord-queue__actions {
+  flex: 0 0 auto;
+}

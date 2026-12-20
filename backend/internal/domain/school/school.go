@@ -39,11 +39,18 @@ var reservedSlugs = map[string]struct{}{
 
 // School é a escola no sistema novo.
 type School struct {
-	ID      string
-	Slug    string
-	Name    string
-	Status  Status
-	Modules []Module
+	ID               string
+	Slug             string
+	Name             string
+	Status           Status
+	Modules          []Module
+	LiteracyWriting   bool
+	LiteracyTeachers  []string
+	CreditQuota       int
+	CreditUsed        int
+	CreditMode        string
+	CreditCaps        map[string]int
+	CreditTeacherUsed map[string]int
 }
 
 // ValidSlug confere o slug usado no host da escola.
@@ -92,4 +99,17 @@ func (s School) ModuleNames() []string {
 // NormalizeSlug deixa o slug em minúsculas, sem espaço.
 func NormalizeSlug(slug string) string {
 	return strings.ToLower(strings.TrimSpace(slug))
+}
+
+// SlugFromLegacyID tira o slug do identificador do backoffice atual (sch_nome).
+func SlugFromLegacyID(id string) string {
+	id = NormalizeSlug(id)
+	rest, ok := strings.CutPrefix(id, "sch_")
+	if !ok || rest == "" {
+		return ""
+	}
+	if !ValidSlug(rest) {
+		return ""
+	}
+	return rest
 }

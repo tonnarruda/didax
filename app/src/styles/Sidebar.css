@@ -1,0 +1,233 @@
+.sidebar {
+  width: var(--sidebar-w);
+  flex: 0 0 var(--sidebar-w);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-right: 1px solid var(--border-soft);
+  /* Fica na altura da janela em vez de esticar com a página: em listas longas
+     o perfil e o "Sair" continuam à vista, e só a navegação rola se faltar
+     espaço. dvh desconta a barra de endereço do navegador no celular. */
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* ------------------------------------------------------------- marca ---- */
+
+.sidebar__brand {
+  height: var(--header-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 24px;
+  flex: 0 0 auto;
+}
+
+.sidebar__iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.sidebar__iconbtn:hover {
+  background: #f7f6fc;
+  color: var(--text-strong);
+}
+
+.sidebar__iconbtn svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Fechar só existe na gaveta. */
+.sidebar__close {
+  display: none;
+}
+
+.logo {
+  display: block;
+  height: 32px;
+  width: auto; /* a altura manda; largura segue o aspecto 320x96 */
+  user-select: none;
+}
+
+/* --------------------------------------------------------- navegação ---- */
+
+.sidebar__nav {
+  flex: 1 1 auto;
+  padding: 8px 12px 0;
+  overflow-y: auto;
+}
+
+.sidebar__nav ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-md);
+  color: var(--text-strong);
+  font-size: 14.5px;
+  font-weight: var(--w-medium);
+  text-align: left;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.nav-item:hover {
+  background: #f7f6fc;
+}
+
+.nav-item__icon {
+  display: inline-flex;
+  flex: 0 0 20px;
+}
+
+.nav-item__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.nav-item__label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-item--active,
+.nav-item--active:hover {
+  background: var(--didax-active-bg);
+  color: var(--didax-active);
+  font-weight: var(--w-semibold); /* item ativo ganha um passo de peso */
+}
+
+/* ------------------------------------------------------------ perfil ---- */
+
+.sidebar__footer {
+  flex: 0 0 auto;
+  padding: 16px 12px 22px;
+  margin: 0 12px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.profile {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+  text-align: left;
+}
+
+.profile__avatar {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border-radius: var(--r-pill);
+  object-fit: cover;
+  background: var(--didax-active-bg);
+}
+
+.profile__info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.profile__name {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: var(--w-medium);
+  color: var(--text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.profile__link {
+  font-size: 12px;
+  font-weight: var(--w-regular);
+  color: var(--text-muted);
+  background: none;
+  padding: 0;
+  text-align: left;
+}
+.profile__link:hover {
+  color: var(--didax-primary);
+}
+
+.profile__role {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: var(--w-regular);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Sair: ícone ao lado do perfil, alvo de 44px; o nome fica no title e no leitor de tela. */
+.profile__logout {
+  flex: 0 0 44px;
+}
+
+.profile__chevron {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  color: #a8adbe;
+}
+
+/* ------------------------------------------------- gaveta (≤ 900px) ---- */
+
+@media (max-width: 900px) {
+  .app > .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 60;
+    --sidebar-w: min(280px, 85vw);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.2s ease, visibility 0s linear 0.2s;
+  }
+
+  .app > .sidebar--open {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform 0.2s ease;
+    box-shadow: 0 24px 64px rgba(16, 23, 56, 0.28);
+  }
+
+  .app .sidebar__brand {
+    padding: 0 12px 0 24px;
+  }
+
+  .sidebar__close {
+    display: inline-flex;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app > .sidebar,
+  .app > .sidebar--open {
+    transition: none;
+  }
+}

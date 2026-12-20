@@ -1,0 +1,374 @@
+.correction-question {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.correction-student-answer {
+  margin: 0 4px 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #0f172a;
+}
+
+.correction-student-answer.is-right {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #166534;
+}
+
+.correction-student-answer.is-wrong {
+  background: #fef2f2;
+  border-color: #f87171;
+  color: #b91c1c;
+}
+
+.correction-student-answer.is-wrong strong,
+.correction-student-answer.is-wrong p {
+  color: #b91c1c;
+}
+
+.correction-student-answer.is-right strong,
+.correction-student-answer.is-right p {
+  color: #166534;
+}
+
+.correction-student-answer strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.85rem;
+}
+
+.correction-student-answer p {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+
+.correction-score-banner {
+  margin-bottom: 8px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.correction-score-banner strong {
+  display: block;
+  font-size: 1.15rem;
+}
+
+.correction-score-banner p {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  line-height: 1.5;
+  color: var(--text-muted, #64748b);
+}
+
+.correction-import-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+/* Valor de cada questão na correção. */
+.correction-item-score {
+  margin: 0 4px 4px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #0f172a;
+}
+
+.correction-item-score.is-full {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #166534;
+}
+
+.correction-item-score.is-partial {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.correction-item-score.is-zero {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.correction-item-score__value,
+.correction-item-score__edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+/* Campo e "de 0,5" ficam juntos: no celular o rótulo vai para a linha de
+   cima inteiro, em vez de "de 0,5" cair sozinho embaixo (QA 2026-11-29). */
+.correction-item-score__field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.correction-item-score__input {
+  width: 6rem;
+}
+
+.correction-item-score__input.is-invalid {
+  border-color: #f87171;
+}
+
+.correction-item-score__source {
+  font-size: 0.78rem;
+  color: var(--text-muted, #64748b);
+}
+
+.correction-item-score__comment {
+  margin: 6px 0 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.correction-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.correction-total__label {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.correction-total strong {
+  font-size: 1.25rem;
+}
+
+.correction-total__sum,
+.correction-total__pending,
+.correction-score-banner__sum {
+  font-size: 0.88rem;
+  color: var(--text-muted, #64748b);
+}
+
+/* ===== Correções no padrão das listas (`.pe .pl`), escopo `.co` ===== */
+
+/* O cartão abre a correção (modal), não uma página: o "link" é um botão. */
+.co .co-open {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.co .co-open:focus-visible {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+.co-score {
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  line-height: 20px;
+  color: var(--text-strong);
+}
+
+/* Rótulo da ação no rodapé: o cartão inteiro é clicável. */
+.co-action {
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  color: var(--didax-primary);
+}
+
+.co-action--todo {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--didax-active-bg);
+}
+
+/* Lote de folhas lidas: lista de páginas dentro do cartão de seção. */
+.co-pages {
+  padding: 8px 16px;
+}
+
+@media (min-width: 640px) {
+  .co-pages {
+    padding: 8px 24px;
+  }
+}
+
+.co-title {
+  font-size: 20px;
+  font-weight: var(--w-bold);
+  line-height: 28px;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .co-title {
+    font-size: 24px;
+    line-height: 32px;
+  }
+}
+
+/* Entradas da prova impressa (PRD correcao-impressa-sem-ia, RN-P1-06): a
+   folha com QR é o botão principal; a foto com IA, um link ao lado. No
+   celular, o principal fica em cima. */
+.co-create {
+  flex-direction: column;
+}
+
+@media (min-width: 640px) {
+  .co-create {
+    flex-direction: row-reverse;
+    gap: 14px;
+  }
+}
+
+.co-create__alt {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-muted, #64748b);
+}
+
+.co-create__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary, #2563eb);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.co-create__link:disabled {
+  color: var(--text-muted, #64748b);
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+/* Lista de avaliações para corrigir (PRD correcao-unificada, RN-U01). */
+.ch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ch-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.ch-card__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ch-card__title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 18px;
+  font-weight: var(--w-semibold);
+  overflow-wrap: anywhere;
+}
+
+.ch-card__meta {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.ch-turmas {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border-soft);
+}
+
+.ch-turma {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ch-turma:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.ch-turma__text {
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ch-turma__text strong {
+  color: var(--text-strong);
+}
+
+.ch-turma__text span {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.ch-badge {
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  background: var(--status-warn-bg);
+  color: var(--status-warn-fg);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+}
+
+.ch-turma .pe-btn {
+  min-height: 44px;
+}
+
+@media (min-width: 640px) {
+  .ch-card {
+    padding: 24px;
+  }
+}

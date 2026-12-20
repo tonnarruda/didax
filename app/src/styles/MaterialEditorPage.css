@@ -1,0 +1,20 @@
+/*
+ * Editor de material: mesmo esqueleto do editor de avaliação (`ae-`, dados na
+ * coluna lateral, conteúdo na principal) e do plano (`pe-`). Aqui só o que é
+ * do material: a ação de gerar dentro do quadro do Tuco.
+ */
+.ml-generate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  margin-top: 8px;
+}
+
+.ml-tuco-text,
+.pe-tuco__text {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text);
+}

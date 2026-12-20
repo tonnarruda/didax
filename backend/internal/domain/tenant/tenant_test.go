@@ -8,12 +8,12 @@ import (
 func TestRequire(t *testing.T) {
 	t.Parallel()
 
-	ctx := WithID(context.Background(), "sch_demo")
+	ctx := WithID(context.Background(), "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11")
 	id, err := Require(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id != "sch_demo" {
+	if id != "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11" {
 		t.Fatalf("tenant = %q", id)
 	}
 

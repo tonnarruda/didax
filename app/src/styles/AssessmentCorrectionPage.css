@@ -1,0 +1,128 @@
+/* Tela única de correção (PRD correcao-unificada, 5.2). Referência de
+   layout: o cabeçalho e a lista de folhas da ScanBatchPage. */
+
+.ac-head {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.ac-head__main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ac-head__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.ac-head__meta strong {
+  color: var(--text-strong);
+}
+
+.ac-class select {
+  min-width: 160px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+
+.ac-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ac-head__actions .pe-btn {
+  min-height: 44px;
+}
+
+@media (min-width: 900px) {
+  .ac-head {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+  .ac-head__actions {
+    flex-shrink: 0;
+  }
+}
+
+.ac-hint {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: var(--r-md);
+  background: var(--surface-tuco);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.ac-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ac-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ac-row:last-child {
+  border-bottom: 0;
+}
+
+.ac-row__who {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ac-row__who strong {
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.ac-row__who span {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.ac-row__score {
+  color: var(--text);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.ac-row__action .btn {
+  min-height: 44px;
+}
+
+@media (min-width: 760px) {
+  .ac-row {
+    grid-template-columns: minmax(0, 1fr) 190px 130px 88px;
+  }
+  .ac-row__action {
+    justify-self: end;
+  }
+}

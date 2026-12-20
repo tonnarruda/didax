@@ -9,6 +9,22 @@ import (
 	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/app/auth"
+	"github.com/tonnarruda/didax/backend/internal/app/campus"
+	"github.com/tonnarruda/didax/backend/internal/app/credits"
+	"github.com/tonnarruda/didax/backend/internal/app/guardians"
+	"github.com/tonnarruda/didax/backend/internal/app/desk"
+	"github.com/tonnarruda/didax/backend/internal/app/assessments"
+	"github.com/tonnarruda/didax/backend/internal/app/corrections"
+	"github.com/tonnarruda/didax/backend/internal/app/calendar"
+	"github.com/tonnarruda/didax/backend/internal/app/history"
+	"github.com/tonnarruda/didax/backend/internal/app/interventions"
+	"github.com/tonnarruda/didax/backend/internal/app/library"
+	"github.com/tonnarruda/didax/backend/internal/app/literacy"
+	"github.com/tonnarruda/didax/backend/internal/app/quizzes"
+	"github.com/tonnarruda/didax/backend/internal/app/reports"
+	"github.com/tonnarruda/didax/backend/internal/app/materials"
+	"github.com/tonnarruda/didax/backend/internal/app/plans"
+	"github.com/tonnarruda/didax/backend/internal/app/questions"
 	"github.com/tonnarruda/didax/backend/internal/domain/host"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/domain/tenant"
@@ -24,9 +40,38 @@ type SchoolStore interface {
 
 // Server é a API HTTP.
 type Server struct {
-	auth  *auth.Service
-	store SchoolStore
-	mux   *http.ServeMux
+	auth   *auth.Service
+	campus *campus.Service
+	desk   *desk.Service
+	plans       *plans.Service
+	questions   *questions.Service
+	assessments *assessments.Service
+	corrections *corrections.Service
+	materials   *materials.Service
+	library     *library.Service
+	calendar    *calendar.Service
+	history     *history.Service
+	reports     *reports.Service
+	interventions *interventions.Service
+	literacy    *literacy.Service
+	quizzes     *quizzes.Service
+	credits     *credits.Service
+	guardians   *guardians.Service
+	store       SchoolStore
+	mux    *http.ServeMux
+}
+
+// Extra reúne serviços das fases seguintes, para o New das fases anteriores continuar igual.
+type Extra struct {
+	Library        *library.Service
+	Calendar       *calendar.Service
+	History        *history.Service
+	Reports        *reports.Service
+	Interventions  *interventions.Service
+	Literacy       *literacy.Service
+	Quizzes        *quizzes.Service
+	Credits        *credits.Service
+	Guardians      *guardians.Service
 }
 
 type loginRequest struct {
@@ -35,18 +80,49 @@ type loginRequest struct {
 }
 
 // New monta o servidor.
-func New(svc *auth.Service, store SchoolStore) http.Handler {
-	s := &Server{auth: svc, store: store, mux: http.NewServeMux()}
+func New(svc *auth.Service, store SchoolStore, campusSvc *campus.Service, deskSvc *desk.Service, planSvc *plans.Service, questionSvc *questions.Service, assessmentSvc *assessments.Service, correctionSvc *corrections.Service, materialSvc *materials.Service, extras ...Extra) http.Handler {
+	s := &Server{auth: svc, campus: campusSvc, desk: deskSvc, plans: planSvc, questions: questionSvc, assessments: assessmentSvc, corrections: correctionSvc, materials: materialSvc, store: store, mux: http.NewServeMux()}
+	if len(extras) > 0 {
+		s.library = extras[0].Library
+		s.calendar = extras[0].Calendar
+		s.history = extras[0].History
+		s.reports = extras[0].Reports
+		s.interventions = extras[0].Interventions
+		s.literacy = extras[0].Literacy
+		s.quizzes = extras[0].Quizzes
+		s.credits = extras[0].Credits
+		s.guardians = extras[0].Guardians
+	}
 	s.mux.HandleFunc("GET /v1/healthz", s.health)
 	s.mux.HandleFunc("GET /v1/host", s.host)
 	s.mux.HandleFunc("POST /v1/auth/login", s.login)
 	s.mux.HandleFunc("POST /v1/auth/refresh", s.refresh)
 	s.mux.HandleFunc("POST /v1/auth/logout", s.logout)
 	s.mux.HandleFunc("GET /v1/auth/me", s.me)
+	s.mux.HandleFunc("POST /v1/auth/invites/inspect", s.inspectInvite)
+	s.mux.HandleFunc("POST /v1/auth/invites/accept", s.acceptInvite)
 	s.mux.HandleFunc("GET /v1/admin/schools", s.listSchools)
 	s.mux.HandleFunc("POST /v1/admin/schools/{id}/select", s.selectSchool)
 	s.mux.HandleFunc("GET /v1/school/context", s.schoolContext)
+	s.routeCampus()
+	s.routeDesk()
+	s.routePlans()
+	s.routeQuestions()
+	s.routeAssessments()
+	s.routeCorrections()
+	s.routeMaterials()
+	s.routePhase9()
+	s.routePhase10()
+	s.routePhase11()
+	s.routePhase12()
+	s.routePhase13()
+	s.routePhase14()
 	return s
+}
+
+// ServeHTTP encaminha o pedido ao mux.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mux.ServeHTTP(w, r)
 }
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
@@ -72,6 +148,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_json", "Não foi possível ler o pedido.")
 		return
 	}
+	if strings.TrimSpace(req.Login) == "" || strings.TrimSpace(req.Password) == "" {
+		writeError(w, http.StatusUnprocessableEntity, "validation_failed", "Informe o login e a senha.")
+		return
+	}
 	sess, err := s.auth.Login(r.Context(), requestHost(r), req.Login, req.Password)
 	if err != nil {
 		writeAuthError(w, err)
@@ -79,6 +159,40 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	setSessionCookie(w, sess.Token)
 	writeJSON(w, http.StatusOK, sessionBody(sess))
+}
+
+func (s *Server) inspectInvite(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token string `json:"token"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "Não foi possível ler o pedido.")
+		return
+	}
+	preview, err := s.auth.InspectInvite(r.Context(), requestHost(r), req.Token)
+	if err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"name": preview.Name, "login": preview.Login, "school_name": preview.SchoolName, "expires_at": preview.ExpiresAt.UTC(),
+	})
+}
+
+func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token    string `json:"token"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "Não foi possível ler o pedido.")
+		return
+	}
+	if err := s.auth.AcceptInvite(r.Context(), requestHost(r), req.Token, req.Password); err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
@@ -223,12 +337,20 @@ func schoolBody(sch school.School) map[string]any {
 
 func writeAuthError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, auth.ErrInvalidInvite):
+		writeError(w, http.StatusNotFound, "not_found", "convite inválido ou expirado")
+	case errors.Is(err, auth.ErrValidation):
+		writeError(w, http.StatusUnprocessableEntity, "validation_failed", "A senha precisa ter pelo menos 8 caracteres.")
+	case errors.Is(err, auth.ErrSchoolSuspended):
+		writeError(w, http.StatusForbidden, "school_suspended", "O acesso da sua escola está desativado no momento. Procure a escola.")
+	case errors.Is(err, auth.ErrAccountDisabled):
+		writeError(w, http.StatusForbidden, "account_disabled", "Sua conta está desativada. Procure a escola.")
 	case errors.Is(err, auth.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", "Não encontrado.")
 	case errors.Is(err, auth.ErrForbidden):
 		writeError(w, http.StatusForbidden, "forbidden", "Sem permissão.")
 	default:
-		writeError(w, http.StatusUnauthorized, "unauthenticated", "Não autenticado.")
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "Login ou senha incorretos.")
 	}
 }
 

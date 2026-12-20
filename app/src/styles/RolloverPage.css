@@ -1,0 +1,180 @@
+/* Virada do ano letivo (F1-18). */
+.rollover__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px 24px;
+}
+
+.rollover__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  min-width: 0;
+}
+
+.rollover__copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rollover__copy legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.rollover__summary {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.rollover__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rollover__item {
+  display: grid;
+  grid-template-columns: 28px minmax(180px, 1fr) minmax(0, 1.4fr);
+  gap: 12px 16px;
+  align-items: start;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.rollover__item:last-child {
+  border-bottom: 0;
+}
+
+.rollover__item--done .rollover__from strong {
+  color: var(--text-muted);
+}
+
+.rollover__pick {
+  padding-top: 2px;
+}
+
+.rollover__from {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.rollover__meta {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.rollover__note {
+  font-size: 12.5px;
+  color: var(--warning-strong, #8a5a00);
+}
+
+.rollover__to {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.rollover__to--done {
+  display: block;
+  font-size: 13.5px;
+  color: var(--text-muted);
+  padding-top: 2px;
+}
+
+.rollover__to .select,
+.rollover__to .input {
+  width: 100%;
+}
+
+.rollover__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 16px;
+}
+
+.rollover__warn {
+  font-size: 13px;
+  color: var(--negative-strong, #b01818);
+}
+
+.rollover__end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.rollover__end-title {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+/* Tablet e celular: a turma nova desce para baixo da antiga. */
+@media (max-width: 900px) {
+  .rollover__item {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+
+  .rollover__to {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 560px) {
+  .rollover__to {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Link para a turma nova: cor do app, como o link solto em texto
+   (styles/global.css), e não o azul padrão do navegador. */
+.rollover__to--done a {
+  color: var(--didax-primary);
+  font-weight: var(--w-semibold);
+}
+
+/* Alunos a rematricular (SPEC-025 VA-02): desmarcado não vai para o ano novo. */
+.rollover__who {
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+.rollover__who summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--didax-link);
+  font-weight: var(--w-medium);
+  cursor: pointer;
+}
+
+.rollover__students {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 4px 16px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rollover__students .module-check {
+  min-height: 44px;
+}

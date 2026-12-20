@@ -1,0 +1,121 @@
+.greeting {
+  position: relative;
+  padding: 26px 28px 28px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.greeting__title {
+  font-size: 22px;
+  font-weight: var(--w-bold);
+  letter-spacing: -0.02em;
+  color: var(--text-strong);
+}
+
+.greeting__subtitle {
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: var(--w-regular);
+  color: var(--text-muted);
+}
+
+.greeting__question {
+  margin-top: 26px;
+  font-size: 15px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+
+/* -------------------------------------------------- ações rápidas ---- */
+
+.quick-actions {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.quick-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  padding: 20px 12px 22px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-lg);
+  background: var(--surface-soft);
+  transition: transform 0.16s ease, box-shadow 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.quick-action:hover {
+  transform: translateY(-2px);
+  border-color: var(--didax-active-bg);
+  box-shadow: var(--shadow-hover);
+}
+
+.quick-action__tile {
+  width: 48px;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+}
+
+.quick-action__tile svg {
+  width: 26px;
+  height: 26px;
+}
+
+.quick-action__tile--violet {
+  background: var(--tile-violet-bg);
+  color: var(--tile-violet-fg);
+}
+.quick-action__tile--teal {
+  background: var(--tile-teal-bg);
+  color: var(--tile-teal-fg);
+}
+.quick-action__tile--amber {
+  background: var(--tile-amber-bg);
+  color: var(--tile-amber-fg);
+}
+.quick-action__tile--pink {
+  background: var(--tile-pink-bg);
+  color: var(--tile-pink-fg);
+}
+
+.quick-action__label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 13.5px;
+  font-weight: var(--w-medium);
+  line-height: 1.35;
+  color: var(--text-strong);
+  text-align: center;
+}
+
+/* brilho lilás muito sutil no canto do card, como no mockup */
+.greeting__glow {
+  position: absolute;
+  top: -70px;
+  right: -60px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(117, 96, 221, 0.055),
+    rgba(117, 96, 221, 0)
+  );
+  pointer-events: none;
+}
+
+@media (max-width: 1180px) {
+  .quick-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

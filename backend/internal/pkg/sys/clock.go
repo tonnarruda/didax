@@ -13,3 +13,11 @@ type RealClock struct{}
 
 // Now devolve o instante atual.
 func (RealClock) Now() time.Time { return time.Now() }
+
+// FixedClock devolve um instante fixo. Usado em teste.
+type FixedClock struct {
+	T time.Time
+}
+
+// Now devolve o instante fixo.
+func (c FixedClock) Now() time.Time { return c.T }
