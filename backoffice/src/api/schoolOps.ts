@@ -175,6 +175,13 @@ export interface SchoolContractVersion {
   starts_on: string
   ends_on: string
   billing_day: number
+  months: number
+  franchise: number
+  brl_per_usd_cents: number
+  /** Custo de IA de referência da franquia (teto reservado), em µUS$. */
+  ai_reference_monthly_micro_usd: number
+  ai_reference_total_micro_usd: number
+  ai_reference_per_credit_micro_usd: number
 }
 
 /** contractViewJSON (parcial): GET /schools/{id}/contract. */
