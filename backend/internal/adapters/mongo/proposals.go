@@ -34,15 +34,18 @@ func (r *Repo) proposalsColl() *mongo.Collection {
 }
 
 type priceTableDoc struct {
-	Levels            map[string]int64 `bson:"levels"`
-	Letramento        int64            `bson:"letramento"`
-	CreditsPerTeacher int              `bson:"credits_per_teacher"`
-	BRLPerUSDCents    int64            `bson:"brl_per_usd_cents"`
-	Version           int              `bson:"version"`
-	UpdatedAt         time.Time        `bson:"updated_at"`
+	// Levels só existe no documento da tabela antiga, por professor.
+	Levels             map[string]int64 `bson:"levels,omitempty"`
+	SetupFeeCents      int64            `bson:"setup_fee_cents"`
+	UpfrontDiscountPct int              `bson:"upfront_discount_pct"`
+	PilotMonths        int              `bson:"pilot_months"`
+	PilotDiscountPct   int              `bson:"pilot_discount_pct"`
+	Version            int              `bson:"version"`
+	UpdatedAt          time.Time        `bson:"updated_at"`
 }
 
-// PriceTable devolve a tabela de preços; a padrão se nunca configurada.
+// PriceTable devolve as condições comerciais; as padrão se nunca configuradas
+// (ou se o documento é da tabela antiga, por professor).
 func (r *Repo) PriceTable(ctx context.Context) (proposal.PriceTable, error) {
 	var d priceTableDoc
 	err := r.settingsColl().FindOne(ctx, bson.M{"_id": priceTableDocID}).Decode(&d)
@@ -52,26 +55,31 @@ func (r *Repo) PriceTable(ctx context.Context) (proposal.PriceTable, error) {
 	if err != nil {
 		return proposal.PriceTable{}, err
 	}
-	if d.Levels == nil {
-		d.Levels = map[string]int64{}
+	if d.Levels != nil {
+		// Tabela antiga (por professor): valem as condições padrão, com a
+		// versão gravada para o próximo salvamento substituí-la.
+		t := proposal.DefaultTable()
+		t.Version = d.Version
+		return t, nil
 	}
 	return proposal.PriceTable{
-		Levels: d.Levels, Letramento: d.Letramento, CreditsPerTeacher: d.CreditsPerTeacher,
-		BRLPerUSDCents: d.BRLPerUSDCents, Version: d.Version, UpdatedAt: d.UpdatedAt,
+		SetupFeeCents: d.SetupFeeCents, UpfrontDiscountPct: d.UpfrontDiscountPct,
+		PilotMonths: d.PilotMonths, PilotDiscountPct: d.PilotDiscountPct, Version: d.Version, UpdatedAt: d.UpdatedAt,
 	}, nil
 }
 
 // SavePriceTable grava se a versão gravada for base (0 = nunca gravada).
 func (r *Repo) SavePriceTable(ctx context.Context, t proposal.PriceTable, base int) error {
 	doc := priceTableDoc{
-		Levels: t.Levels, Letramento: t.Letramento, CreditsPerTeacher: t.CreditsPerTeacher,
-		BRLPerUSDCents: t.BRLPerUSDCents, Version: base + 1, UpdatedAt: t.UpdatedAt,
+		SetupFeeCents: t.SetupFeeCents, UpfrontDiscountPct: t.UpfrontDiscountPct,
+		PilotMonths: t.PilotMonths, PilotDiscountPct: t.PilotDiscountPct, Version: base + 1, UpdatedAt: t.UpdatedAt,
 	}
 	if base == 0 {
-		_, err := r.settingsColl().InsertOne(ctx, bson.M{"_id": priceTableDocID, "levels": doc.Levels, "letramento": doc.Letramento,
-			"credits_per_teacher": doc.CreditsPerTeacher, "brl_per_usd_cents": doc.BRLPerUSDCents, "version": doc.Version, "updated_at": doc.UpdatedAt})
+		_, err := r.settingsColl().InsertOne(ctx, bson.M{"_id": priceTableDocID, "setup_fee_cents": doc.SetupFeeCents,
+			"upfront_discount_pct": doc.UpfrontDiscountPct, "pilot_months": doc.PilotMonths, "pilot_discount_pct": doc.PilotDiscountPct,
+			"version": doc.Version, "updated_at": doc.UpdatedAt})
 		if mongo.IsDuplicateKeyError(err) {
-			return proposal.VersionConflict("a tabela de preços")
+			return proposal.VersionConflict("as condições comerciais")
 		}
 		return err
 	}
@@ -80,7 +88,7 @@ func (r *Repo) SavePriceTable(ctx context.Context, t proposal.PriceTable, base i
 		return err
 	}
 	if res.MatchedCount == 0 {
-		return proposal.VersionConflict("a tabela de preços")
+		return proposal.VersionConflict("as condições comerciais")
 	}
 	return nil
 }
@@ -119,21 +127,24 @@ type proposalDoc struct {
 	ContactEmail string `bson:"contact_email,omitempty"`
 	ContactPhone string `bson:"contact_phone,omitempty"`
 
-	Mode                 string `bson:"mode"`
-	Package              string `bson:"package"`
-	Fluency              bool   `bson:"fluency"`
-	LetramentoTeachers   int    `bson:"letramento_teachers,omitempty"`
-	Teachers             int    `bson:"teachers"`
-	LevelPriceCents      int64  `bson:"level_price_cents"`
-	LetramentoPriceCents int64  `bson:"letramento_price_cents"`
-	DiscountPct          int    `bson:"discount_pct"`
-	FixedCents           int64  `bson:"fixed_cents"`
-	FixedPeriod          string `bson:"fixed_period,omitempty"`
-	CreditsPerTeacher    int    `bson:"credits_per_teacher"`
-	BRLPerUSDCents       int64  `bson:"brl_per_usd_cents"`
-	Months               int    `bson:"months"`
-	ValidUntil           string `bson:"valid_until"`
-	Notes                string `bson:"notes,omitempty"`
+	Mode               string `bson:"mode"`
+	Package            string `bson:"package"`
+	PlanID             string `bson:"plan_id,omitempty"`
+	PlanVersion        int    `bson:"plan_version,omitempty"`
+	Students           int    `bson:"students"`
+	StudentPriceCents  int64  `bson:"student_price_cents"`
+	MinimumCents       int64  `bson:"minimum_cents"`
+	SetupFeeCents      int64  `bson:"setup_fee_cents"`
+	Upfront            bool   `bson:"upfront,omitempty"`
+	UpfrontDiscountPct int    `bson:"upfront_discount_pct,omitempty"`
+	Pilot              bool   `bson:"pilot,omitempty"`
+	PilotMonths        int    `bson:"pilot_months,omitempty"`
+	PilotDiscountPct   int    `bson:"pilot_discount_pct,omitempty"`
+	FixedCents         int64  `bson:"fixed_cents"`
+	FixedPeriod        string `bson:"fixed_period,omitempty"`
+	Months             int    `bson:"months"`
+	ValidUntil         string `bson:"valid_until"`
+	Notes              string `bson:"notes,omitempty"`
 }
 
 func toProposalDoc(p *proposal.Proposal) proposalDoc {
@@ -143,10 +154,10 @@ func toProposalDoc(p *proposal.Proposal) proposalDoc {
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, SentAt: p.SentAt, DecidedAt: p.DecidedAt, ContractID: p.ContractID, Direct: p.Direct,
 		SchoolID: c.SchoolID, Name: c.Name, LegalName: c.LegalName, CNPJ: c.CNPJ, City: c.City, UF: c.UF,
 		ContactName: c.ContactName, ContactEmail: c.ContactEmail, ContactPhone: c.ContactPhone,
-		Mode: t.Mode, Package: t.Package, Fluency: t.Fluency, LetramentoTeachers: t.LetramentoTeachers, Teachers: t.Teachers,
-		LevelPriceCents: t.LevelPriceCents, LetramentoPriceCents: t.LetramentoPriceCents, DiscountPct: t.DiscountPct,
-		FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, CreditsPerTeacher: t.CreditsPerTeacher, BRLPerUSDCents: t.BRLPerUSDCents,
-		Months: t.Months, ValidUntil: t.ValidUntil, Notes: t.Notes,
+		Mode: t.Mode, Package: t.Package, PlanID: t.PlanID, PlanVersion: t.PlanVersion, Students: t.Students,
+		StudentPriceCents: t.StudentPriceCents, MinimumCents: t.MinimumCents, SetupFeeCents: t.SetupFeeCents,
+		Upfront: t.Upfront, UpfrontDiscountPct: t.UpfrontDiscountPct, Pilot: t.Pilot, PilotMonths: t.PilotMonths, PilotDiscountPct: t.PilotDiscountPct,
+		FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, Months: t.Months, ValidUntil: t.ValidUntil, Notes: t.Notes,
 	}
 }
 
@@ -159,10 +170,10 @@ func (d proposalDoc) toDomain() proposal.Proposal {
 			ContactName: d.ContactName, ContactEmail: d.ContactEmail, ContactPhone: d.ContactPhone,
 		},
 		Terms: proposal.Terms{
-			Mode: d.Mode, Package: d.Package, Fluency: d.Fluency, LetramentoTeachers: d.LetramentoTeachers, Teachers: d.Teachers,
-			LevelPriceCents: d.LevelPriceCents, LetramentoPriceCents: d.LetramentoPriceCents, DiscountPct: d.DiscountPct,
-			FixedCents: d.FixedCents, FixedPeriod: d.FixedPeriod, CreditsPerTeacher: d.CreditsPerTeacher, BRLPerUSDCents: d.BRLPerUSDCents,
-			Months: d.Months, ValidUntil: d.ValidUntil, Notes: d.Notes,
+			Mode: d.Mode, Package: d.Package, PlanID: d.PlanID, PlanVersion: d.PlanVersion, Students: d.Students,
+			StudentPriceCents: d.StudentPriceCents, MinimumCents: d.MinimumCents, SetupFeeCents: d.SetupFeeCents,
+			Upfront: d.Upfront, UpfrontDiscountPct: d.UpfrontDiscountPct, Pilot: d.Pilot, PilotMonths: d.PilotMonths, PilotDiscountPct: d.PilotDiscountPct,
+			FixedCents: d.FixedCents, FixedPeriod: d.FixedPeriod, Months: d.Months, ValidUntil: d.ValidUntil, Notes: d.Notes,
 		},
 	}
 }

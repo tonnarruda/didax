@@ -2,19 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 
 import { searchBNCCSkills } from '../api/lessonPlans.js'
 
-import AICost from './AICost.jsx'
 import GenerateExamForm, { canSubmitGenerate } from './GenerateExamForm.jsx'
 import { IconClose, IconSparkles } from './icons/Icons.jsx'
 import Tuco from './Tuco.jsx'
 import { Banner, Spinner } from './ui.jsx'
-import { useAIBlocked } from '../hooks/useAICredits.jsx'
 import './WizardModal.css'
 import './GenerateAssessmentWizard.css'
 
 /**
  * Gerar avaliação com IA, na moldura do assistente de criação do plano
- * (WizardModal: cabeçalho, etapas, quadro do Tuco, rodapé com o custo colado
- * ao botão). São duas etapas, não três: a avaliação não tem o "Alinhamento com
+ * (WizardModal: cabeçalho, etapas, quadro do Tuco e rodapé). São duas etapas, não três: a avaliação não tem o "Alinhamento com
  * o Tuco" do plano (o backend não pergunta antes de gerar), e uma etapa vazia
  * só atrasaria o professor.
  *
@@ -24,7 +21,7 @@ import './GenerateAssessmentWizard.css'
 
 /**
  * O mesmo assistente gera uma prova (Avaliações) ou questões soltas para o
- * Banco de Questões: muda o texto, o custo e os campos de turma e rubrica,
+ * Banco de Questões: muda o texto e os campos de turma e rubrica,
  * que só servem à prova.
  */
 const COPY = {
@@ -34,7 +31,6 @@ const COPY = {
     steps: ['Briefing da prova', 'Geração da prova'],
     hello: 'Me conte a disciplina, a série e o assunto, ou escolha os planos de aula que a prova deve cobrir. Eu monto a prova com gabarito e habilidades da BNCC, e você revisa tudo antes de publicar.',
     noBNCC: 'A prova sai sem código BNCC; o resto funciona igual.',
-    feature: 'prova',
     submit: 'Gerar prova',
     generating: 'Gerando sua prova…',
     saving: 'Conferindo o gabarito e salvando a prova',
@@ -46,7 +42,6 @@ const COPY = {
     steps: ['Briefing das questões', 'Geração das questões'],
     hello: 'Me conte a disciplina, a série e o assunto. Eu escrevo as questões com gabarito e habilidades da BNCC, e elas vão para o seu banco, prontas para usar nas avaliações.',
     noBNCC: 'As questões saem sem código BNCC; o resto funciona igual.',
-    feature: 'questoes',
     submit: 'Gerar questões',
     generating: 'Gerando suas questões…',
     saving: 'Conferindo o gabarito e salvando no banco',
@@ -67,7 +62,6 @@ export default function GenerateAssessmentWizard({
   onClose,
   onSubmit,
 }) {
-  const aiBlocked = useAIBlocked()
   const copy = COPY[variant]
   const STEPS = copy.steps.map((label, i) => ({ id: i === 0 ? 'briefing' : 'generate', label }))
   const step = busy ? 1 : 0
@@ -172,12 +166,11 @@ export default function GenerateAssessmentWizard({
             <button type="button" className="btn btn--secondary" onClick={onClose}>
               Cancelar
             </button>
-            <AICost feature={copy.feature} quantity={form.count} className="ai-cost--push" />
             <button
               type="submit"
               form={formId}
               className="btn btn--primary"
-              disabled={aiBlocked || !canSubmitGenerate(form)}
+              disabled={!canSubmitGenerate(form)}
             >
               {copy.submit}
               <IconSparkles />

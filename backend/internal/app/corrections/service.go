@@ -28,11 +28,10 @@ type Service struct {
 	lock        GradeLock
 	audit       ports.AuditRecorder
 	// Correção por questão (P3).
-	batchAI  ports.OpenBatchAI
-	cache    ports.OpenGradeCache
-	jobs     ports.OpenGradeJobRepository
-	notes    ports.NotificationStore
-	refunder OpenGradeRefunder
+	batchAI ports.OpenBatchAI
+	cache   ports.OpenGradeCache
+	jobs    ports.OpenGradeJobRepository
+	notes   ports.NotificationStore
 }
 
 // GradeLock recusa corrigir nota de período fechado (SPEC-017 BL-07).

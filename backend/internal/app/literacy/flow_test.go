@@ -10,34 +10,30 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	lit "github.com/tonnarruda/didax/backend/internal/domain/literacy"
-	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
-// fakeCredits cobra e devolve por chave; Broke simula escola sem saldo.
-type fakeCredits struct {
+// fakePacks consome e devolve correções por chave; Broke simula escola sem
+// pacote de correções válido.
+type fakePacks struct {
 	Broke    bool
 	Charged  map[string]bool
 	Refunded map[string]bool
-	// Features guarda a funcionalidade cobrada por chave.
-	Features map[string]usage.Feature
 }
 
-func (f *fakeCredits) Charge(_ context.Context, _, _ string, feature usage.Feature, key string) error {
+func (f *fakePacks) Charge(_ context.Context, _, _, key string) error {
 	if f.Broke {
-		return &lessonplan.Error{Code: lessonplan.CodeAIQuotaExhausted, Message: "sem saldo"}
+		return lessonplan.LiteracyNoCorrections()
 	}
 	if f.Charged == nil {
 		f.Charged = map[string]bool{}
-		f.Features = map[string]usage.Feature{}
 	}
 	f.Charged[key] = true
-	f.Features[key] = feature
 	return nil
 }
 
-func (f *fakeCredits) Refund(_ context.Context, _, _ string, _ usage.Feature, key string) error {
+func (f *fakePacks) Refund(_ context.Context, _, key string) error {
 	if f.Refunded == nil {
 		f.Refunded = map[string]bool{}
 	}
@@ -45,20 +41,23 @@ func (f *fakeCredits) Refund(_ context.Context, _, _ string, _ usage.Feature, ke
 	return nil
 }
 
+func (f *fakePacks) Available(context.Context, string) (bool, error) { return !f.Broke, nil }
+
 type flow struct {
 	s       *Service
 	repo    *memrepo.Repo
 	clock   *sys.FixedClock
 	ai      *ai.Fake
-	credits *fakeCredits
+	packs   *fakePacks
 	act     *lit.Activity
+	lastSub string
 }
 
 func newFlow(t *testing.T) *flow {
 	t.Helper()
 	ctx := context.Background()
 	s, repo, clock := fullSvc(t)
-	f := &flow{s: s, repo: repo, clock: clock, ai: s.ai.(*ai.Fake), credits: s.credits.(*fakeCredits)}
+	f := &flow{s: s, repo: repo, clock: clock, ai: s.ai.(*ai.Fake), packs: s.packs.(*fakePacks)}
 	p := approved(t, s, prof)
 	res, err := s.CreateActivity(ctx, prof, lit.ActivityInput{PromptID: p.ID, ClassIDs: []string{"cls_5a"}, MaxRewrites: 1})
 	if err != nil {
@@ -132,8 +131,8 @@ func TestSubmitEvaluateFlow(t *testing.T) {
 	if res.RubricVersion != f.act.RubricVersion || res.Model.Model != "fake" || res.Score <= 0 {
 		t.Fatalf("resultado = %+v", res)
 	}
-	if !f.credits.Charged["lit:evaluate:"+res.VersionID] {
-		t.Fatalf("crédito não cobrado: %v", f.credits.Charged)
+	if !f.packs.Charged["lit:evaluate:"+res.VersionID] {
+		t.Fatalf("correção não consumida do pacote: %v", f.packs.Charged)
 	}
 	student, _ := f.s.GetSubmission(ctx, student("al1"), sub.ID)
 	if len(student.Results) != 0 {
@@ -146,7 +145,7 @@ func TestSubmitEvaluateFlow(t *testing.T) {
 }
 
 // JB-05 + JB-04: citação inventada conta tentativa; na segunda, morre,
-// produção vai a failed e o crédito volta. O professor tenta de novo.
+// produção vai a failed e a correção volta ao pacote. O professor tenta de novo.
 func TestInvalidEvaluationDiesAndRefunds(t *testing.T) {
 	ctx := context.Background()
 	f := newFlow(t)
@@ -159,8 +158,8 @@ func TestInvalidEvaluationDiesAndRefunds(t *testing.T) {
 	if view.Submission.Status != lit.SubmissionFailed || view.Job.Status != lit.JobDead || len(view.Results) != 0 {
 		t.Fatalf("depois de duas respostas inválidas = %s %s", view.Submission.Status, view.Job.Status)
 	}
-	if !f.credits.Refunded["lit:evaluate:"+view.Submission.CurrentVersionID] {
-		t.Fatal("crédito não devolvido")
+	if !f.packs.Refunded["lit:evaluate:"+view.Submission.CurrentVersionID] {
+		t.Fatal("correção não devolvida ao pacote")
 	}
 	if f.ai.Literacy.EvaluateCalls != 2 {
 		t.Fatalf("chamadas à IA = %d, quer 2", f.ai.Literacy.EvaluateCalls)
@@ -175,22 +174,22 @@ func TestInvalidEvaluationDiesAndRefunds(t *testing.T) {
 	}
 }
 
-// AV-09: sem saldo a correção espera; voltando o saldo, ela anda.
-func TestWaitingCredits(t *testing.T) {
+// Sem pacote de correções a correção espera; com pacote novo, ela anda.
+func TestWaitingPack(t *testing.T) {
 	ctx := context.Background()
 	f := newFlow(t)
-	f.credits.Broke = true
+	f.packs.Broke = true
 	sub := f.submit(t, "al1")
 	f.drain(t)
 	view, _ := f.s.GetSubmission(ctx, prof, sub.ID)
-	if view.Job.Status != lit.JobWaitingCredits || f.ai.Literacy.EvaluateCalls != 0 || view.Submission.Status != lit.SubmissionSubmitted {
-		t.Fatalf("sem saldo = %s %d %s", view.Job.Status, f.ai.Literacy.EvaluateCalls, view.Submission.Status)
+	if view.Job.Status != lit.JobWaitingPack || f.ai.Literacy.EvaluateCalls != 0 || view.Submission.Status != lit.SubmissionSubmitted {
+		t.Fatalf("sem pacote = %s %d %s", view.Job.Status, f.ai.Literacy.EvaluateCalls, view.Submission.Status)
 	}
-	f.credits.Broke = false
-	f.clock.T = f.clock.T.Add(lit.CreditsRetry + time.Second)
+	f.packs.Broke = false
+	f.clock.T = f.clock.T.Add(lit.PackRetry + time.Second)
 	f.drain(t)
 	if view, _ = f.s.GetSubmission(ctx, prof, sub.ID); view.Submission.Status != lit.SubmissionCompleted {
-		t.Fatalf("com saldo de volta = %s", view.Submission.Status)
+		t.Fatalf("com pacote novo = %s", view.Submission.Status)
 	}
 }
 

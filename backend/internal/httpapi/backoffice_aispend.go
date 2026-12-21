@@ -7,8 +7,8 @@ import (
 )
 
 // Gastos de IA em reais (aba Gastos da página IA do backoffice). Custo em
-// centavos de real, convertido pelo câmbio do contrato de cada escola; o
-// valor em micro-dólares vai junto para conferir com o Console da Anthropic.
+// centavos de real, convertido pela cotação do cadastro em cada dia; o valor
+// em micro-dólares vai junto para conferir com o Console da Anthropic.
 
 type spendLineJSON struct {
 	Calls             int   `json:"calls"`
@@ -22,8 +22,6 @@ type spendLineJSON struct {
 	ErrorCostMicroUSD int64 `json:"error_cost_micro_usd"`
 	ErrorCostCents    int64 `json:"error_cost_cents"`
 	Unpriced          int   `json:"unpriced"`
-	Refunds           int   `json:"refunds"`
-	RefundedCredits   int   `json:"refunded_credits"`
 }
 
 func toSpendLine(l backoffice.SpendLine) spendLineJSON {
@@ -31,7 +29,7 @@ func toSpendLine(l backoffice.SpendLine) spendLineJSON {
 		Calls: l.Calls, Errors: l.Errors, InputTokens: l.Tokens.Input, OutputTokens: l.Tokens.Output,
 		CacheReadTokens: l.Tokens.CacheRead, CacheWriteTokens: l.Tokens.CacheWrite,
 		CostMicroUSD: l.CostMicroUSD, CostCents: l.CostCents, ErrorCostMicroUSD: l.ErrorCostMicroUSD,
-		ErrorCostCents: l.ErrorCostCents, Unpriced: l.Unpriced, Refunds: l.Refunds, RefundedCredits: l.RefundedCredits,
+		ErrorCostCents: l.ErrorCostCents, Unpriced: l.Unpriced,
 	}
 }
 
@@ -56,9 +54,9 @@ func (s *Server) boAISpend(w http.ResponseWriter, r *http.Request) {
 		SchoolID   string `json:"school_id"`
 		SchoolName string `json:"school_name"`
 		spendLineJSON
-		RevenueCents   int64  `json:"revenue_cents"`
-		BRLPerUSDCents int64  `json:"brl_per_usd_cents"`
-		TopFeature     string `json:"top_feature"`
+		RevenueCents int64  `json:"revenue_cents"`
+		SharePct     int    `json:"share_pct"`
+		TopFeature   string `json:"top_feature"`
 	}
 	type person struct {
 		UserID string `json:"user_id"`
@@ -104,7 +102,7 @@ func (s *Server) boAISpend(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, sc := range v.Schools {
 		out.Schools = append(out.Schools, school{SchoolID: sc.SchoolID, SchoolName: sc.SchoolName, spendLineJSON: toSpendLine(sc.SpendLine),
-			RevenueCents: sc.RevenueCents, BRLPerUSDCents: sc.BRLPerUSDCents, TopFeature: string(sc.TopFeature)})
+			RevenueCents: sc.RevenueCents, SharePct: sc.SharePct, TopFeature: string(sc.TopFeature)})
 	}
 	for _, p := range v.People {
 		out.People = append(out.People, person{UserID: p.UserID, Name: p.Name, Role: p.Role, spendLineJSON: toSpendLine(p.SpendLine),

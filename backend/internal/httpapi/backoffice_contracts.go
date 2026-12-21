@@ -1,19 +1,14 @@
 package httpapi
 
 import (
-	"encoding/csv"
-	"fmt"
-	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"net/http"
-	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/operator"
+
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
 	"github.com/tonnarruda/didax/backend/internal/domain/contract"
-	"github.com/tonnarruda/didax/backend/internal/domain/credits"
-	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
 
 // Contrato da escola, mensalidades (SPEC-026) e extrato em CSV (SPEC-024).
@@ -31,7 +26,6 @@ func (s *Server) registerBackofficeContracts(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/backoffice/schools/{id}/payments/{entryId}/reverse", s.operatorCan(operator.PermFinanceWrite, s.boReversePayment))
 	mux.HandleFunc("POST /v1/backoffice/schools/{id}/charges/{chargeId}/adjustments", s.operatorCan(operator.PermFinanceWrite, s.boAdjustment))
 	mux.HandleFunc("POST /v1/backoffice/schools/{id}/adjustments/{entryId}/reverse", s.operatorCan(operator.PermFinanceWrite, s.boReverseAdjustment))
-	mux.HandleFunc("GET /v1/backoffice/schools/{id}/credits/statement.csv", s.operatorCan(operator.PermFinanceRead, s.boSchoolStatementCSV))
 	mux.HandleFunc("GET /v1/backoffice/billing", s.operatorCan(operator.PermFinanceRead, s.boBilling))
 }
 
@@ -64,16 +58,20 @@ type contractJSON struct {
 	Status             string    `json:"status"`
 	Mode               string    `json:"mode"`
 	Package            string    `json:"package"`
-	Fluency            bool      `json:"fluency"`
-	LetramentoTeachers int       `json:"letramento_teachers"`
-	Teachers           int       `json:"teachers"`
-	CreditsPerTeacher  int       `json:"credits_per_teacher"`
-	Franchise          int       `json:"franchise"`
+	PlanID             string    `json:"plan_id"`
+	PlanVersion        int       `json:"plan_version"`
+	Students           int       `json:"students"`
+	StudentPriceCents  int64     `json:"student_price_cents"`
+	MinimumCents       int64     `json:"minimum_cents"`
 	MonthlyCents       int64     `json:"monthly_cents"`
 	AnnualCents        int64     `json:"annual_cents"`
-	BRLPerUSDCents     int64     `json:"brl_per_usd_cents"`
+	UpfrontDiscountPct int       `json:"upfront_discount_pct"`
+	SetupFeeCents      int64     `json:"setup_fee_cents"`
+	PilotMonths        int       `json:"pilot_months"`
+	PilotDiscountPct   int       `json:"pilot_discount_pct"`
 	StartsOn           string    `json:"starts_on"`
 	EndsOn             string    `json:"ends_on"`
+	Months             int       `json:"months"`
 	BillingDay         int       `json:"billing_day"`
 	Notes              string    `json:"notes"`
 	EndedOn            string    `json:"ended_on"`
@@ -81,24 +79,17 @@ type contractJSON struct {
 	RenewedFrom        string    `json:"renewed_from"`
 	CreatedBy          string    `json:"created_by"`
 	CreatedAt          time.Time `json:"created_at"`
-	// Custo de IA de referência da franquia (teto na Anthropic), em µUS$.
-	Months                    int   `json:"months"`
-	AIReferenceMonthlyMicro   int64 `json:"ai_reference_monthly_micro_usd"`
-	AIReferenceTotalMicro     int64 `json:"ai_reference_total_micro_usd"`
-	AIReferencePerCreditMicro int64 `json:"ai_reference_per_credit_micro_usd"`
 }
 
 func toContractJSON(c contract.Contract) contractJSON {
-	monthly, total := c.AIReferenceMicroUSD()
 	return contractJSON{
-		Months: c.Months(), AIReferenceMonthlyMicro: monthly, AIReferenceTotalMicro: total,
-		AIReferencePerCreditMicro: credits.MicroUSDPerCredit,
-		ID:                        c.ID, SchoolID: c.SchoolID, ProposalID: c.ProposalID, Version: c.Version, Status: c.Status, Mode: c.Mode,
-		Package: c.Package, Fluency: c.Fluency, LetramentoTeachers: c.LetramentoTeachers, Teachers: c.Teachers,
-		CreditsPerTeacher: c.CreditsPerTeacher, Franchise: c.Franchise(), MonthlyCents: c.MonthlyCents,
-		AnnualCents: c.AnnualCents, BRLPerUSDCents: c.BRLPerUSDCents, StartsOn: c.StartsOn, EndsOn: c.EndsOn,
-		BillingDay: c.BillingDay, Notes: c.Notes, EndedOn: c.EndedOn, EndReason: c.EndReason, RenewedFrom: c.RenewedFrom,
-		CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt.UTC(),
+		ID: c.ID, SchoolID: c.SchoolID, ProposalID: c.ProposalID, Version: c.Version, Status: c.Status, Mode: c.Mode,
+		Package: c.Package, PlanID: c.PlanID, PlanVersion: c.PlanVersion, Students: c.Students,
+		StudentPriceCents: c.StudentPriceCents, MinimumCents: c.MinimumCents, MonthlyCents: c.MonthlyCents,
+		AnnualCents: c.AnnualCents, UpfrontDiscountPct: c.UpfrontDiscountPct, SetupFeeCents: c.SetupFeeCents,
+		PilotMonths: c.PilotMonths, PilotDiscountPct: c.PilotDiscountPct, StartsOn: c.StartsOn, EndsOn: c.EndsOn,
+		Months: c.Months(), BillingDay: c.BillingDay, Notes: c.Notes, EndedOn: c.EndedOn, EndReason: c.EndReason,
+		RenewedFrom: c.RenewedFrom, CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt.UTC(),
 	}
 }
 
@@ -160,29 +151,31 @@ type divergenceJSON struct {
 }
 
 type contractViewJSON struct {
-	SchoolID           string           `json:"school_id"`
-	Current            *contractJSON    `json:"current"`
-	Versions           []contractJSON   `json:"versions"`
-	Charges            []chargeJSON     `json:"charges"`
-	Entries            []entryJSON      `json:"entries"`
-	Summary            summaryJSON      `json:"summary"`
-	LedgerVersion      int              `json:"ledger_version"`
-	CanRenew           bool             `json:"can_renew"`
-	Finance            string           `json:"finance"`
-	Expired            bool             `json:"expired"`
-	Expiring           bool             `json:"expiring"`
-	Divergences        []divergenceJSON `json:"divergences"`
-	CreditsMonthly     int              `json:"credits_monthly"`
-	CreditsMonthlyNext int              `json:"credits_monthly_next"`
-	CreditsNextPeriod  string           `json:"credits_next_period"`
-	Today              string           `json:"today"`
+	SchoolID       string           `json:"school_id"`
+	Current        *contractJSON    `json:"current"`
+	Versions       []contractJSON   `json:"versions"`
+	Charges        []chargeJSON     `json:"charges"`
+	Entries        []entryJSON      `json:"entries"`
+	Summary        summaryJSON      `json:"summary"`
+	LedgerVersion  int              `json:"ledger_version"`
+	CanRenew       bool             `json:"can_renew"`
+	Finance        string           `json:"finance"`
+	Expired        bool             `json:"expired"`
+	Expiring       bool             `json:"expiring"`
+	Divergences    []divergenceJSON `json:"divergences"`
+	ActiveStudents int              `json:"active_students"`
+	AIReserve      *aiReserveJSON   `json:"ai_reserve"`
+	Today          string           `json:"today"`
 }
 
 func toContractView(v *backoffice.ContractView) contractViewJSON {
 	out := contractViewJSON{SchoolID: v.SchoolID, Versions: []contractJSON{}, Charges: []chargeJSON{}, Divergences: []divergenceJSON{},
 		Entries: []entryJSON{}, Summary: summaryJSON(v.Summary), LedgerVersion: v.LedgerVersion, CanRenew: v.CanRenew,
-		Finance: v.Finance, Expired: v.Expired, Expiring: v.Expiring, CreditsMonthly: v.CreditsMonthly,
-		CreditsMonthlyNext: v.CreditsMonthlyNext, CreditsNextPeriod: v.CreditsNextPeriod, Today: v.Today}
+		Finance: v.Finance, Expired: v.Expired, Expiring: v.Expiring, ActiveStudents: v.ActiveStudents, Today: v.Today}
+	if v.AIReserve != nil {
+		r := toAIReserveJSON(*v.AIReserve)
+		out.AIReserve = &r
+	}
 	if v.Current != nil {
 		c := toContractJSON(*v.Current)
 		out.Current = &c
@@ -223,17 +216,26 @@ func (s *Server) boApplyProposal(w http.ResponseWriter, r *http.Request) {
 		SchoolID   string `json:"school_id"`
 		StartsOn   string `json:"starts_on"`
 		BillingDay int    `json:"billing_day"`
+		// NewSchool: cliente ainda não cadastrado (lead); a escola nasce com
+		// este cadastro (id vazio é gerado do nome).
+		NewSchool *schoolProfileRequest `json:"new_school"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	v, err := s.backoffice.ApplyProposal(r.Context(), r.PathValue("id"), req.Version, req.SchoolID, req.StartsOn, req.BillingDay)
+	var v *backoffice.ContractView
+	var err error
+	if req.NewSchool != nil {
+		v, err = s.backoffice.ApplyProposalToNewSchool(r.Context(), r.PathValue("id"), req.Version, req.NewSchool.ID, req.NewSchool.profile(), req.StartsOn, req.BillingDay)
+	} else {
+		v, err = s.backoffice.ApplyProposal(r.Context(), r.PathValue("id"), req.Version, req.SchoolID, req.StartsOn, req.BillingDay)
+	}
 	if err != nil {
 		s.writeError(w, r, err)
 		return
 	}
-	s.schoolGate.Invalidate(req.SchoolID) // o contrato pode trocar os módulos
+	s.schoolGate.Invalidate(v.SchoolID) // o contrato pode trocar os módulos
 	writeJSON(w, http.StatusCreated, toContractView(v))
 }
 
@@ -265,14 +267,13 @@ func (s *Server) boRegisterContract(w http.ResponseWriter, r *http.Request) {
 // (SPEC-026 ED-01); com ?preview=1 devolve o efeito sem gravar (ED-03).
 func (s *Server) boUpdateContract(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Version           int     `json:"version"`
-		Teachers          *int    `json:"teachers"`
-		CreditsPerTeacher *int    `json:"credits_per_teacher"`
-		MonthlyCents      *int64  `json:"monthly_cents"`
-		EndsOn            *string `json:"ends_on"`
-		BillingDay        *int    `json:"billing_day"`
-		Notes             *string `json:"notes"`
-		EffectiveFrom     string  `json:"effective_from"`
+		Version       int     `json:"version"`
+		Students      *int    `json:"students"`
+		MonthlyCents  *int64  `json:"monthly_cents"`
+		EndsOn        *string `json:"ends_on"`
+		BillingDay    *int    `json:"billing_day"`
+		Notes         *string `json:"notes"`
+		EffectiveFrom string  `json:"effective_from"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		s.writeError(w, r, err)
@@ -281,7 +282,7 @@ func (s *Server) boUpdateContract(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	preview := r.URL.Query().Get("preview") == "1"
 	v, plan, err := s.backoffice.UpdateContract(r.Context(), id, req.Version, contract.Edit{
-		Teachers: req.Teachers, CreditsPerTeacher: req.CreditsPerTeacher, MonthlyCents: req.MonthlyCents,
+		Students: req.Students, MonthlyCents: req.MonthlyCents,
 		EndsOn: req.EndsOn, BillingDay: req.BillingDay, Notes: req.Notes,
 	}, strings.TrimSpace(req.EffectiveFrom), preview)
 	if err != nil {
@@ -328,13 +329,12 @@ func (s *Server) boEndContract(w http.ResponseWriter, r *http.Request) {
 // boRenewContract cria o contrato que sucede o vigente (SPEC-026 RV).
 func (s *Server) boRenewContract(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Version           int     `json:"version"`
-		Teachers          *int    `json:"teachers"`
-		CreditsPerTeacher *int    `json:"credits_per_teacher"`
-		MonthlyCents      *int64  `json:"monthly_cents"`
-		BillingDay        *int    `json:"billing_day"`
-		Notes             *string `json:"notes"`
-		Months            int     `json:"months"`
+		Version      int     `json:"version"`
+		Students     *int    `json:"students"`
+		MonthlyCents *int64  `json:"monthly_cents"`
+		BillingDay   *int    `json:"billing_day"`
+		Notes        *string `json:"notes"`
+		Months       int     `json:"months"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		s.writeError(w, r, err)
@@ -342,7 +342,7 @@ func (s *Server) boRenewContract(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	v, err := s.backoffice.RenewContract(r.Context(), id, req.Version, contract.RenewInput{Months: req.Months, Edit: contract.Edit{
-		Teachers: req.Teachers, CreditsPerTeacher: req.CreditsPerTeacher, MonthlyCents: req.MonthlyCents,
+		Students: req.Students, MonthlyCents: req.MonthlyCents,
 		BillingDay: req.BillingDay, Notes: req.Notes,
 	}})
 	if err != nil {
@@ -451,53 +451,4 @@ func (s *Server) boReversePayment(w http.ResponseWriter, r *http.Request) {
 // boReverseAdjustment estorna um ajuste (AJ-03).
 func (s *Server) boReverseAdjustment(w http.ResponseWriter, r *http.Request) {
 	s.boReverse(contract.EntryAdjustment)(w, r)
-}
-
-var entryKindLabel = map[credits.Kind]string{
-	credits.KindDebit: "uso", credits.KindRefund: "devolução", credits.KindGrant: "pacote",
-	credits.KindAdjust: "ajuste", credits.KindOverage: "uso sem saldo",
-}
-
-// safeFileID é o id que pode entrar no nome do arquivo do CSV.
-var safeFileID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-
-// boSchoolStatementCSV exporta o extrato do mês (EX-01): `;` e BOM, para o
-// Excel em português abrir com acentos. Mesmas linhas da tela; com `pessoa`
-// (id do usuário), só os usos dela, como o filtro da tela.
-func (s *Server) boSchoolStatementCSV(w http.ResponseWriter, r *http.Request) {
-	sc, st, err := s.backoffice.SchoolStatement(r.Context(), r.PathValue("id"), r.URL.Query().Get("period"))
-	if err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	person := strings.TrimSpace(r.URL.Query().Get("pessoa"))
-	if person != "" && !safeFileID.MatchString(person) {
-		s.writeError(w, r, lessonplan.Invalid("pessoa inválida"))
-		return
-	}
-	name := fmt.Sprintf("extrato-%s-%s", sc.ID, st.Period)
-	if person != "" {
-		name += "-" + person
-	}
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.csv"`, name))
-	_, _ = w.Write([]byte{0xEF, 0xBB, 0xBF})
-	cw := csv.NewWriter(w)
-	cw.Comma = ';'
-	_ = cw.Write([]string{"data", "tipo", "pessoa", "funcionalidade", "creditos", "origem", "motivo", "observacao"})
-	zone := time.FixedZone("BRT", -3*3600)
-	for _, e := range st.Entries {
-		if person != "" && e.UserID != person {
-			continue
-		}
-		kind := entryKindLabel[e.Kind]
-		if kind == "" {
-			kind = string(e.Kind)
-		}
-		_ = cw.Write([]string{
-			e.At.In(zone).Format("2006-01-02 15:04"), kind, csvSafe(st.Names[e.UserID]), string(e.Feature),
-			strconv.Itoa(e.Credits), e.Source, string(e.Reason), csvSafe(e.Note),
-		})
-	}
-	cw.Flush()
 }

@@ -7,8 +7,6 @@ import '../components/literacy/Literacy.css'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { TabPanel, Tabs } from '../components/Tabs.jsx'
 import { Banner, Chip, Modal } from '../components/ui.jsx'
-import AICost from '../components/AICost.jsx'
-import { useAIBlocked } from '../hooks/useAICredits.jsx'
 import PendingPanel from '../components/literacy/PendingPanel.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useCorrectionQueue } from '../hooks/useCorrectionQueue.js'
@@ -460,7 +458,6 @@ function NewTopicModal({ withAI = false, onClose, onDone }) {
   const [idea, setIdea] = useState('')
   const [generating, setGenerating] = useState(false)
   const [generated, setGenerated] = useState(false)
-  const aiBlocked = useAIBlocked()
   const errors = topicErrors(form)
   const toggleGrade = (g) => setForm({ ...form, grades: form.grades.includes(g) ? form.grades.filter((x) => x !== g) : [...form.grades, g] })
   const setText = (i, patch) => setForm({ ...form, texts: form.texts.map((t, j) => (j === i ? { ...t, ...patch } : t)) })
@@ -529,11 +526,10 @@ function NewTopicModal({ withAI = false, onClose, onDone }) {
             />
             <span className="field__hint">A IA usa também a área, as séries e a dificuldade escolhidas abaixo.</span>
           </label>
-          <div className="ai-cost-row">
-            <button type="button" className="btn btn--ai" onClick={generate} disabled={locked || aiBlocked}>
+          <div>
+            <button type="button" className="btn btn--ai" onClick={generate} disabled={locked}>
               {generating ? 'Gerando…' : generated ? 'Gerar outro' : 'Gerar rascunho'}
             </button>
-            <AICost feature="letramento_proposta" />
           </div>
           {generated && (
             <p className="lit-muted">

@@ -28,7 +28,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
-	"github.com/tonnarruda/didax/backend/internal/domain/credits"
+	"github.com/tonnarruda/didax/backend/internal/domain/correctionpack"
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/intervention"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -106,19 +106,13 @@ type Repo struct {
 	proposalSeq int
 	priceTable  *proposal.PriceTable
 	// Contratos e cobranças (SPEC-024), preenchidos sob demanda.
-	contracts     []contract.Contract
-	charges       map[string]contract.Charge
-	ledger        []contract.Entry
-	creditPeriods map[string]*credits.PeriodState // chave: tenantID + "|" + período
-	creditGrants  map[string]credits.Grant
-	creditEntries map[string]credits.Entry
-	creditOrder   []string              // IDs do extrato na ordem de gravação
-	creditWeights []credits.WeightTable // versões da tabela de pesos, a mais antiga primeiro
-	topups        []ports.AnthropicTopup
-	teacherCaps   map[string]credits.TeacherCaps // chave: tenantID
-	transferLog   map[string][]credits.Transfer  // chave: tenantID
-	userPeriods   map[string]int                 // chave: tenant|período|usuário
-	blockUses     map[string]int                 // chave: tenant|período|usuário|funcionalidade
+	contracts []contract.Contract
+	charges   map[string]contract.Charge
+	ledger    []contract.Entry
+	topups    []ports.AnthropicTopup
+	// Pacotes de correções do Letramento.
+	packs    map[string]correctionpack.Pack // chave: ID do pacote
+	packUses map[string]correctionpack.Use  // chave: tenant|chave
 }
 
 // New cria um repositório vazio.
@@ -149,13 +143,8 @@ func New() *Repo {
 		schools:           map[string]*school.School{},
 		operators:         map[string]*operator.Operator{},
 		aiUsage:           map[aiUsageKey]aiUsageCount{},
-		creditPeriods:     map[string]*credits.PeriodState{},
-		creditGrants:      map[string]credits.Grant{},
-		creditEntries:     map[string]credits.Entry{},
-		teacherCaps:       map[string]credits.TeacherCaps{},
-		transferLog:       map[string][]credits.Transfer{},
-		userPeriods:       map[string]int{},
-		blockUses:         map[string]int{},
+		packs:             map[string]correctionpack.Pack{},
+		packUses:          map[string]correctionpack.Use{},
 		refresh:           map[string]ports.RefreshSession{},
 		refreshFamily:     map[string][]string{},
 		accessDeny:        map[string]time.Time{},

@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"sync"
 	"syscall"
 	"time"
 
@@ -32,8 +31,8 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/correctionpacks"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
-	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	appguardians "github.com/tonnarruda/didax/backend/internal/app/guardians"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
@@ -61,7 +60,6 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/domain/student"
-	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/blobcrypt"
 	"github.com/tonnarruda/didax/backend/internal/pkg/edjwt"
@@ -434,37 +432,16 @@ func runWithContext(rootCtx context.Context) error {
 			log.Info("módulos unificados no Gestão", slog.Int("escolas", len(migrated)), slog.Any("ids", migrated))
 		}
 	}
-	// Créditos de IA por escola (SPEC-018). Escola nova nasce em modo sombra:
-	// a rota debita e registra, mas só bloqueia no modo ativo.
-	creditStore, okStore := repo.(ports.CreditStore)
-	teacherDir, okTeachers := repo.(ports.TeacherDirectory)
-	if !okStore || !okTeachers {
-		return fmt.Errorf("repositório sem suporte a créditos de IA")
+	// Pacotes de correções do Letramento (DIDAX-COM-002): a correção de
+	// produção textual consome do pacote da escola. O resto da IA não é
+	// cobrado por ação: o custo é acompanhado no backoffice.
+	packStore, ok := repo.(ports.CorrectionPackStore)
+	if !ok {
+		return fmt.Errorf("repositório sem suporte a pacotes de correções")
 	}
-	creditsSvc := appcredits.New(schoolRepo, teacherDir, creditStore, clock, ids, log).WithUsers(userDir)
+	packsSvc := correctionpacks.New(packStore, clock, ids)
 	if literacySvc != nil {
-		literacySvc.WithCredits(literacyCredits{svc: creditsSvc})
-	}
-	// Nome de exibição das configurações (o professor escolhe como aparece).
-	displayNames, _ := repo.(ports.DisplayNameDirectory)
-	if displayNames != nil {
-		creditsSvc.WithDisplayNames(displayNames)
-	}
-	// Teto mensal por professor definido pela coordenação (SPEC-018 CR-18).
-	if caps, ok := repo.(ports.TeacherCapStore); ok {
-		creditsSvc.WithTeacherCaps(caps)
-	}
-	// Tabela de pesos editável pelo backoffice (CR-21); sem ela, a do código.
-	if weights, ok := repo.(ports.CreditWeightsStore); ok {
-		creditsSvc.WithWeights(weights)
-		// Revisão de dez/2026 (prd/revisao-precos-ia.md): a tabela do código passa
-		// a valer como versão nova, uma vez só. Falha não derruba a API: segue a
-		// tabela gravada.
-		if v, err := creditsSvc.ApplyCodeWeights(rootCtx, "Revisão de dez/2026: pesos pelo custo medido, questões por lote de 10, correções por bloco"); err != nil {
-			log.Error("tabela de pesos da revisão não aplicada", slog.Any("err", err))
-		} else if v != "" {
-			log.Info("tabela de pesos da revisão aplicada", slog.String("versao", v))
-		}
+		literacySvc.WithPacks(packsSvc)
 	}
 	// Correção de discursiva por questão (P3): IA por lote, cache de
 	// resultado da escola e correção em segundo plano pela fila de lote.
@@ -475,17 +452,17 @@ func runWithContext(rootCtx context.Context) error {
 		cache, _ := repo.(ports.OpenGradeCache)
 		jobs, _ := repo.(ports.OpenGradeJobRepository)
 		notes, _ := repo.(ports.NotificationStore)
-		correctionsSvc.WithOpenGrading(batchAI, cache, jobs, notes).WithOpenGradeRefunder(creditsSvc)
+		correctionsSvc.WithOpenGrading(batchAI, cache, jobs, notes)
 		if cache != nil {
 			assessmentsSvc.WithOpenGradeCache(cache)
 		}
 	}
-	// Página de respostas discursivas do caderno: a IA lê a letra do aluno,
-	// cobrada por página (PRD correcao-unificada, RN-U05 e U10).
+	// Página de respostas discursivas do caderno: a IA lê a letra do aluno
+	// (PRD correcao-unificada, RN-U05).
 	if hw, ok := contentAI.(ports.HandwritingAI); ok && scansSvc != nil {
-		scansSvc.WithHandwriting(hw, transcriptionCredits{svc: creditsSvc, reserved: &sync.Map{}})
+		scansSvc.WithHandwriting(hw)
 	}
-	notificationsSvc.WithCredits(creditsSvc)
+	notificationsSvc.WithPacks(packsSvc)
 	// Notificações gravadas e alertas novos (F4-01).
 	if st, ok := repo.(ports.NotificationStore); ok {
 		notificationsSvc.WithStore(st).WithAlerts(analyticsSvc, userDir, classRepo, log)
@@ -509,7 +486,7 @@ func runWithContext(rootCtx context.Context) error {
 			Clock:    clock,
 			IDs:      ids,
 		})
-		if displayNames != nil {
+		if displayNames, ok := repo.(ports.DisplayNameDirectory); ok {
 			idsvc.WithDisplayNames(displayNames)
 		}
 		// O acesso do aluno (conta pendente e convite) é dado pela gestão
@@ -583,7 +560,7 @@ func runWithContext(rootCtx context.Context) error {
 			Enrollments:     enrollmentRepo(repo),
 			Letramento:      letramentoSvc,
 			LiteracyResults: literacyResults(repo),
-			Credits:         creditsSvc, Topups: anthropicTopups(repo),
+			Packs:           packsSvc, Topups: anthropicTopups(repo),
 			Auth: &backoffice.OperatorAuth{
 				Signer: appidentity.NewSigner(priv, cfg.JWTIssuer, backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, ids),
 				Public: pub,
@@ -594,7 +571,7 @@ func runWithContext(rootCtx context.Context) error {
 
 	if backofficeSvc != nil {
 		// Cadastro de câmbio (DIDAX-BACKOFFICE-001 §3.6): na primeira subida,
-		// nasce com a cotação da tabela de preços, vigente a partir de hoje.
+		// nasce com a cotação padrão, vigente a partir de hoje.
 		seedCtx, cancelSeed := context.WithTimeout(context.Background(), 10*time.Second)
 		if err := backofficeSvc.EnsureFXSeed(seedCtx); err != nil {
 			log.Warn("câmbio: não foi possível criar a cotação inicial", slog.String("erro", err.Error()))
@@ -608,6 +585,9 @@ func runWithContext(rootCtx context.Context) error {
 		// organização ganha uma com o nome dela.
 		if err := backofficeSvc.EnsurePlanSeed(seedCtx); err != nil {
 			log.Warn("planos comerciais: não foi possível criar os planos iniciais", slog.String("erro", err.Error()))
+		}
+		if err := backofficeSvc.EnsurePackOfferSeed(seedCtx); err != nil {
+			log.Warn("letramento: não foi possível criar o catálogo inicial de pacotes", slog.String("erro", err.Error()))
 		}
 		if n, err := backofficeSvc.EnsureOrganizations(seedCtx); err != nil {
 			log.Warn("organizações: backfill falhou", slog.String("erro", err.Error()))
@@ -685,7 +665,7 @@ func runWithContext(rootCtx context.Context) error {
 		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
 		Backoffice: backofficeSvc, Terms: termsSvc, Gradebook: gradebookSvc,
-		Credits: creditsSvc, History: historySvc, Privacy: privacySvc, Observations: observationsSvc,
+		Packs: packsSvc, History: historySvc, Privacy: privacySvc, Observations: observationsSvc,
 		Recovery: recoverySvc, Interventions: interventionsSvc, Guardians: guardiansSvc,
 		Ops: opsSvc, OpsRecorder: opsRecorder, Ping: ping,
 	}, auth, log, bnccCatalog)
@@ -1266,61 +1246,6 @@ func contractStore(repo ports.Repository) ports.ContractStore {
 func fairUseSettings(repo ports.Repository) ports.FairUseSettings {
 	f, _ := repo.(ports.FairUseSettings)
 	return f
-}
-
-// literacyCredits liga a cobrança da correção do Letramento aos créditos da
-// escola (SPEC-018). Reserve com a mesma chave devolve a reserva já feita, e
-// é ela que a devolução usa.
-// transcriptionCredits cobra a transcrição da página de respostas
-// discursivas: 1 crédito a cada 10 páginas do professor no mês (bloco). A
-// reserva fica guardada até a IA responder: se ela falha, a página sai do
-// contador do bloco e o crédito do bloco que deixou de existir volta.
-type transcriptionCredits struct {
-	svc      *appcredits.Service
-	reserved *sync.Map // chave da página → appcredits.Reservation
-}
-
-func (t transcriptionCredits) ChargeTranscription(ctx context.Context, tenantID, userID, key string) error {
-	res, err := t.svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenantID, UserID: userID, Feature: usage.FeatureTranscription, Key: key})
-	if err == nil {
-		t.reserved.Store(key, res)
-	}
-	return err
-}
-
-func (t transcriptionCredits) RefundTranscription(ctx context.Context, tenantID, key string) {
-	v, ok := t.reserved.LoadAndDelete(key)
-	if !ok {
-		return
-	}
-	res := v.(appcredits.Reservation)
-	ctx = context.WithoutCancel(ctx)
-	amount := res.Credits
-	if res.BlockSize > 1 {
-		released, err := t.svc.ReleaseBlockUses(ctx, res, 1)
-		if err != nil {
-			return
-		}
-		amount = min(released, res.Credits)
-	}
-	if amount > 0 {
-		_ = t.svc.Refund(ctx, res, amount, "")
-	}
-}
-
-type literacyCredits struct{ svc *appcredits.Service }
-
-func (l literacyCredits) Charge(ctx context.Context, tenantID, userID string, feature usage.Feature, key string) error {
-	_, err := l.svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenantID, UserID: userID, Feature: feature, Key: key})
-	return err
-}
-
-func (l literacyCredits) Refund(ctx context.Context, tenantID, userID string, feature usage.Feature, key string) error {
-	res, err := l.svc.Reserve(ctx, appcredits.ReserveInput{TenantID: tenantID, UserID: userID, Feature: feature, Key: key})
-	if err != nil || res.Credits < 1 {
-		return err
-	}
-	return l.svc.Refund(ctx, res, res.Credits, "")
 }
 
 // runHandwritingPurgeJob apaga as fotos das redações manuscritas no fim do ano

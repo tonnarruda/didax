@@ -9,12 +9,7 @@ import (
 	"testing"
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
-	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
-	"github.com/tonnarruda/didax/backend/internal/domain/credits"
-	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
-	"github.com/tonnarruda/didax/backend/internal/domain/school"
-	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -54,7 +49,7 @@ func (f *openBatchStub) OpenBatchResults(context.Context, string, map[string]por
 }
 
 type openGradingAPI struct {
-	*creditsAPI
+	*aiAPI
 	stub    *openBatchStub
 	asmID   string
 	classID string
@@ -62,35 +57,13 @@ type openGradingAPI struct {
 
 // newOpenGradingAPI monta uma prova só discursiva (2 pontos) com três
 // envios na 9º A: dois iguais depois da normalização e um diferente.
-func newOpenGradingAPI(t *testing.T, monthly int) *openGradingAPI {
+func newOpenGradingAPI(t *testing.T) *openGradingAPI {
 	t.Helper()
 	stub := &openBatchStub{}
-	c := &creditsAPI{}
-	c.api = newAPIWithDeps(t, nil, func(repo *memrepo.Repo, clock *sys.FixedClock, deps *httpapi.Deps) {
-		ctx := context.Background()
-		sc, err := school.New("sch_a", "Escola A", clock.Now())
-		if err != nil {
-			t.Fatal(err)
-		}
-		sc.CreditsMonthly, sc.CreditsMode = monthly, school.CreditsActive
-		if err := repo.InsertSchool(ctx, sc); err != nil {
-			t.Fatal(err)
-		}
-		c.repo = repo
-		for _, u := range []*identity.User{
-			{ID: "usr_ana", Username: "ana", Name: "Prof. Ana", Role: lessonplan.RoleProfessor, TenantID: "sch_a", Status: identity.StatusActive},
-			{ID: "usr_coord", Username: "coord", Name: "Coord", Role: lessonplan.RoleCoordinator, TenantID: "sch_a", Status: identity.StatusActive},
-		} {
-			u.CreatedAt = clock.Now()
-			if err := repo.InsertUser(ctx, u); err != nil {
-				t.Fatal(err)
-			}
-		}
-		c.svc = appcredits.New(repo, repo, repo, clock, &sys.SeqIDGen{}, nil).WithUsers(repo).WithTeacherCaps(repo)
-		deps.Credits = c.svc
-		deps.Corrections.WithOpenGrading(stub, repo, repo, repo).WithOpenGradeRefunder(c.svc)
+	c := newAIAPI(t, func(repo *memrepo.Repo, _ *sys.FixedClock, deps *httpapi.Deps) {
+		deps.Corrections.WithOpenGrading(stub, repo, repo, repo)
 	})
-	o := &openGradingAPI{creditsAPI: c, stub: stub}
+	o := &openGradingAPI{aiAPI: c, stub: stub}
 	o.classID = decode(t, c.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"}))["id"].(string)
 	var students []string
 	for _, name := range []string{"Maria", "João", "Bia"} {
@@ -123,21 +96,10 @@ func newOpenGradingAPI(t *testing.T, monthly int) *openGradingAPI {
 	return o
 }
 
-func (o *openGradingAPI) debits(t *testing.T) (n, total int) {
-	t.Helper()
-	for _, e := range o.entries(t) {
-		if e.Kind == credits.KindDebit && e.Feature == usage.FeatureOpenGradeBatch {
-			n++
-			total += e.Credits
-		}
-	}
-	return n, total
-}
-
-// RF-01 a RF-03: a estimativa aparece antes do clique; corrigir cobra só os
-// blocos das respostas novas; repetir não cobra; concluir fecha a correção.
-func TestOpenGradingFlowChargesOnlyNewAnswers(t *testing.T) {
-	o := newOpenGradingAPI(t, 10)
+// RF-01 a RF-03: a estimativa aparece antes do clique; corrigir manda à IA
+// só as respostas novas; repetir não chama a IA; concluir fecha a correção.
+func TestOpenGradingFlowSendsOnlyNewAnswers(t *testing.T) {
+	o := newOpenGradingAPI(t)
 	path := "/v1/assessments/" + o.asmID
 	rec := o.do(http.MethodGet, path+"/open-answers?class_id="+o.classID, nil)
 	if rec.Code != http.StatusOK {
@@ -145,7 +107,7 @@ func TestOpenGradingFlowChargesOnlyNewAnswers(t *testing.T) {
 	}
 	view := decode(t, rec)
 	est := view["estimate"].(map[string]any)
-	if est["answers"] != 3.0 || est["groups"] != 2.0 || est["new"] != 2.0 || est["blocks"] != 1.0 || est["credits"] != 1.0 {
+	if est["answers"] != 3.0 || est["groups"] != 2.0 || est["new"] != 2.0 || est["blocks"] != 1.0 || est["credits"] != nil {
 		t.Fatalf("estimativa = %v", est)
 	}
 	q := view["questions"].([]any)[0].(map[string]any)
@@ -158,19 +120,13 @@ func TestOpenGradingFlowChargesOnlyNewAnswers(t *testing.T) {
 		t.Fatalf("ai = %d %s", rec.Code, rec.Body)
 	}
 	out := decode(t, rec)
-	if out["credits"] != 1.0 || out["from_ai"] != 2.0 || o.stub.answers != 2 {
+	if out["blocks"] != 1.0 || out["from_ai"] != 2.0 || o.stub.answers != 2 || out["credits"] != nil {
 		t.Fatalf("ai = %v, respostas enviadas %d", out, o.stub.answers)
 	}
-	if n, total := o.debits(t); n != 1 || total != 1 {
-		t.Fatalf("débitos = %d/%d, quer 1 de 1 crédito", n, total)
-	}
-	// Repetir não chama a IA nem cobra: tudo tem sugestão.
+	// Repetir não chama a IA: tudo tem sugestão.
 	rec = o.do(http.MethodPost, path+"/open-grades/ai", map[string]any{"class_id": o.classID})
-	if out := decode(t, rec); rec.Code != http.StatusOK || out["credits"] != 0.0 || o.stub.calls != 1 {
+	if out := decode(t, rec); rec.Code != http.StatusOK || out["blocks"] != 0.0 || o.stub.calls != 1 {
 		t.Fatalf("repetir = %d %v, chamadas %d", rec.Code, out, o.stub.calls)
-	}
-	if n, _ := o.debits(t); n != 1 {
-		t.Fatalf("repetir cobrou: %d débitos", n)
 	}
 
 	view = decode(t, o.do(http.MethodGet, path+"/open-answers?class_id="+o.classID, nil))
@@ -200,9 +156,9 @@ func TestOpenGradingFlowChargesOnlyNewAnswers(t *testing.T) {
 	}
 }
 
-// RN-P3-28: a parte que a IA não corrigiu devolve os blocos dela.
-func TestOpenGradingRefundsFailedPart(t *testing.T) {
-	o := newOpenGradingAPI(t, 10)
+// RN-P3-28: a parte que a IA não corrigiu volta como falha, para a correção na hora.
+func TestOpenGradingReportsFailedPart(t *testing.T) {
+	o := newOpenGradingAPI(t)
 	o.stub.fail = true
 	rec := o.do(http.MethodPost, "/v1/assessments/"+o.asmID+"/open-grades/ai", map[string]any{"class_id": o.classID})
 	if rec.Code != http.StatusOK {
@@ -213,30 +169,18 @@ func TestOpenGradingRefundsFailedPart(t *testing.T) {
 	if len(fails) != 1 || fails[0].(map[string]any)["units"] != 1.0 {
 		t.Fatalf("falhas = %v", fails)
 	}
-	if b := o.balance(t); b.Used != 0 {
-		t.Fatalf("usado = %d, quer 0 (a parte com falha devolve)", b.Used)
-	}
 }
 
-// Sem saldo: recusa antes da IA, como as outras ações de IA.
-func TestOpenGradingWithoutCredits(t *testing.T) {
-	o := newOpenGradingAPI(t, 0)
-	rec := o.do(http.MethodPost, "/v1/assessments/"+o.asmID+"/open-grades/ai", map[string]any{"class_id": o.classID})
-	if rec.Code != http.StatusPaymentRequired || o.stub.calls != 0 {
-		t.Fatalf("sem saldo = %d %s, chamadas %d", rec.Code, rec.Body, o.stub.calls)
-	}
-}
-
-// Fase 2: o modo em segundo plano cobra no envio e devolve 202 com o job.
+// Fase 2: o modo em segundo plano devolve 202 com o job.
 func TestOpenGradingBackgroundQueues(t *testing.T) {
-	o := newOpenGradingAPI(t, 10)
+	o := newOpenGradingAPI(t)
 	rec := o.do(http.MethodPost, "/v1/assessments/"+o.asmID+"/open-grades/ai", map[string]any{"class_id": o.classID, "mode": "background"})
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("segundo plano = %d %s", rec.Code, rec.Body)
 	}
 	out := decode(t, rec)
 	job := out["job"].(map[string]any)
-	if job["status"] != "running" || o.stub.queued != 1 || o.stub.calls != 0 || out["credits"] != 1.0 {
+	if job["status"] != "running" || o.stub.queued != 1 || o.stub.calls != 0 || out["blocks"] != 1.0 {
 		t.Fatalf("job = %v, na fila %d, na hora %d", out, o.stub.queued, o.stub.calls)
 	}
 	view := decode(t, o.do(http.MethodGet, "/v1/assessments/"+o.asmID+"/open-answers?class_id="+o.classID, nil))
@@ -250,7 +194,7 @@ func TestOpenGradingBackgroundQueues(t *testing.T) {
 
 // Critério 11: quem não é dono não vê nem corrige; a coordenação lê.
 func TestOpenGradingAccessHTTP(t *testing.T) {
-	o := newOpenGradingAPI(t, 10)
+	o := newOpenGradingAPI(t)
 	path := "/v1/assessments/" + o.asmID
 	bia := map[string]string{httpapi.HeaderUser: "usr_bia", httpapi.HeaderName: "Bia", httpapi.HeaderRole: "professor", httpapi.HeaderTenant: "sch_a"}
 	if rec := o.doAs(http.MethodGet, path+"/open-answers?class_id="+o.classID, nil, bia); rec.Code != http.StatusNotFound {
@@ -269,8 +213,8 @@ func TestOpenGradingAccessHTTP(t *testing.T) {
 	if rec := o.doAs(http.MethodPost, path+"/open-grades/ai", map[string]any{"class_id": o.classID}, crCoord); rec.Code != http.StatusForbidden {
 		t.Fatalf("coordenação pedindo IA = %d", rec.Code)
 	}
-	if n, _ := o.debits(t); n != 0 || o.stub.calls != 0 {
-		t.Fatal("tentativa negada não pode cobrar nem chamar a IA")
+	if o.stub.calls != 0 {
+		t.Fatal("tentativa negada não pode chamar a IA")
 	}
 	if !strings.Contains(path, o.asmID) {
 		t.Fatal()

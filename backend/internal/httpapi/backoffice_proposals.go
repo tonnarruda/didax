@@ -26,21 +26,20 @@ func (s *Server) registerBackofficeProposals(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/backoffice/proposals/{id}/pdf", s.operatorCan(operator.PermContractsRead, s.boProposalPDF))
 }
 
+// boPriceTableJSON são as condições comerciais (implantação, desconto à
+// vista e piloto). Preço por aluno e mínimo ficam nos planos comerciais.
 type boPriceTableJSON struct {
-	Levels            map[string]int64 `json:"levels"`
-	Letramento        int64            `json:"letramento"`
-	CreditsPerTeacher int              `json:"credits_per_teacher"`
-	BRLPerUSDCents    int64            `json:"brl_per_usd_cents"`
-	Version           int              `json:"version"`
-	UpdatedAt         *time.Time       `json:"updated_at"`
+	SetupFeeCents      int64      `json:"setup_fee_cents"`
+	UpfrontDiscountPct int        `json:"upfront_discount_pct"`
+	PilotMonths        int        `json:"pilot_months"`
+	PilotDiscountPct   int        `json:"pilot_discount_pct"`
+	Version            int        `json:"version"`
+	UpdatedAt          *time.Time `json:"updated_at"`
 }
 
 func toBOPriceTable(t proposal.PriceTable) boPriceTableJSON {
-	out := boPriceTableJSON{Levels: t.Levels, Letramento: t.Letramento, CreditsPerTeacher: t.CreditsPerTeacher,
-		BRLPerUSDCents: t.BRLPerUSDCents, Version: t.Version}
-	if out.Levels == nil {
-		out.Levels = map[string]int64{}
-	}
+	out := boPriceTableJSON{SetupFeeCents: t.SetupFeeCents, UpfrontDiscountPct: t.UpfrontDiscountPct,
+		PilotMonths: t.PilotMonths, PilotDiscountPct: t.PilotDiscountPct, Version: t.Version}
 	if !t.UpdatedAt.IsZero() {
 		out.UpdatedAt = &t.UpdatedAt
 	}
@@ -63,7 +62,8 @@ func (s *Server) boSavePriceTable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := s.backoffice.SavePriceTable(r.Context(), proposal.PriceTable{
-		Levels: req.Levels, Letramento: req.Letramento, CreditsPerTeacher: req.CreditsPerTeacher, BRLPerUSDCents: req.BRLPerUSDCents,
+		SetupFeeCents: req.SetupFeeCents, UpfrontDiscountPct: req.UpfrontDiscountPct,
+		PilotMonths: req.PilotMonths, PilotDiscountPct: req.PilotDiscountPct,
 	}, req.Version)
 	if err != nil {
 		s.writeError(w, r, err)
@@ -85,35 +85,37 @@ type boProposalCustomerJSON struct {
 }
 
 type boProposalTermsJSON struct {
-	Mode               string `json:"mode"`
-	Package            string `json:"package"`
-	Fluency            bool   `json:"fluency"`
-	LetramentoTeachers int    `json:"letramento_teachers"`
-	Teachers           int    `json:"teachers"`
-	DiscountPct        int    `json:"discount_pct"`
-	FixedCents         int64  `json:"fixed_cents"`
-	FixedPeriod        string `json:"fixed_period"`
-	CreditsPerTeacher  int    `json:"credits_per_teacher"`
-	Months             int    `json:"months"`
-	ValidUntil         string `json:"valid_until"`
-	Notes              string `json:"notes"`
-	// Só na resposta: preços copiados da tabela.
-	LevelPriceCents      int64 `json:"level_price_cents"`
-	LetramentoPriceCents int64 `json:"letramento_price_cents"`
-	BRLPerUSDCents       int64 `json:"brl_per_usd_cents"`
+	Mode        string `json:"mode"`
+	Package     string `json:"package"`
+	Students    int    `json:"students"`
+	Upfront     bool   `json:"upfront"`
+	Pilot       bool   `json:"pilot"`
+	FixedCents  int64  `json:"fixed_cents"`
+	FixedPeriod string `json:"fixed_period"`
+	Months      int    `json:"months"`
+	ValidUntil  string `json:"valid_until"`
+	Notes       string `json:"notes"`
+	// Só na resposta: preço do plano e condições copiados.
+	PlanID             string `json:"plan_id"`
+	PlanVersion        int    `json:"plan_version"`
+	StudentPriceCents  int64  `json:"student_price_cents"`
+	MinimumCents       int64  `json:"minimum_cents"`
+	SetupFeeCents      int64  `json:"setup_fee_cents"`
+	UpfrontDiscountPct int    `json:"upfront_discount_pct"`
+	PilotMonths        int    `json:"pilot_months"`
+	PilotDiscountPct   int    `json:"pilot_discount_pct"`
 }
 
 type boProposalTotalsJSON struct {
-	UnitCents       int64 `json:"unit_cents"`
-	LetramentoCents int64 `json:"letramento_cents"`
-	GrossCents      int64 `json:"gross_cents"`
-	DiscountCents   int64 `json:"discount_cents"`
-	MonthlyCents    int64 `json:"monthly_cents"`
-	TotalCents      int64 `json:"total_cents"`
-	AnnualCents     int64 `json:"annual_cents"`
-	MonthlyCredits  int   `json:"monthly_credits"`
-	AICostCents     int64 `json:"ai_cost_cents"`
-	AISharePct      int   `json:"ai_share_pct"`
+	GrossCents           int64 `json:"gross_cents"`
+	MinimumApplied       bool  `json:"minimum_applied"`
+	MonthlyCents         int64 `json:"monthly_cents"`
+	AnnualCents          int64 `json:"annual_cents"`
+	UpfrontDiscountCents int64 `json:"upfront_discount_cents"`
+	PilotMonths          int   `json:"pilot_months"`
+	PilotDiscountCents   int64 `json:"pilot_discount_cents"`
+	SetupFeeCents        int64 `json:"setup_fee_cents"`
+	TotalCents           int64 `json:"total_cents"`
 }
 
 type boProposalJSON struct {
@@ -149,14 +151,15 @@ func toBOProposal(v backoffice.ProposalView) boProposalJSON {
 		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, SentAt: timePtr(v.SentAt), DecidedAt: timePtr(v.DecidedAt), ContractID: v.ContractID, Direct: v.Direct,
 		Customer: boProposalCustomerJSON(c),
 		Terms: boProposalTermsJSON{
-			Mode: t.Mode, Package: t.Package, Fluency: t.Fluency, LetramentoTeachers: t.LetramentoTeachers, Teachers: t.Teachers, DiscountPct: t.DiscountPct,
-			FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, CreditsPerTeacher: t.CreditsPerTeacher, Months: t.Months,
-			ValidUntil: t.ValidUntil, Notes: t.Notes, LevelPriceCents: t.LevelPriceCents,
-			LetramentoPriceCents: t.LetramentoPriceCents, BRLPerUSDCents: t.BRLPerUSDCents,
+			Mode: t.Mode, Package: t.Package, Students: t.Students, Upfront: t.Upfront, Pilot: t.Pilot,
+			FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, Months: t.Months, ValidUntil: t.ValidUntil, Notes: t.Notes,
+			PlanID: t.PlanID, PlanVersion: t.PlanVersion, StudentPriceCents: t.StudentPriceCents, MinimumCents: t.MinimumCents,
+			SetupFeeCents: t.SetupFeeCents, UpfrontDiscountPct: t.UpfrontDiscountPct, PilotMonths: t.PilotMonths, PilotDiscountPct: t.PilotDiscountPct,
 		},
 		Totals: boProposalTotalsJSON{
-			UnitCents: x.UnitCents, LetramentoCents: x.LetramentoCents, GrossCents: x.GrossCents, DiscountCents: x.DiscountCents, MonthlyCents: x.MonthlyCents,
-			TotalCents: x.TotalCents, AnnualCents: x.AnnualCents, MonthlyCredits: x.MonthlyCredits, AICostCents: x.AICostCents, AISharePct: x.AISharePct,
+			GrossCents: x.GrossCents, MinimumApplied: x.MinimumApplied, MonthlyCents: x.MonthlyCents, AnnualCents: x.AnnualCents,
+			UpfrontDiscountCents: x.UpfrontDiscountCents, PilotMonths: x.PilotMonths, PilotDiscountCents: x.PilotDiscountCents,
+			SetupFeeCents: x.SetupFeeCents, TotalCents: x.TotalCents,
 		},
 	}
 }
@@ -172,9 +175,8 @@ func (req boProposalRequest) input() backoffice.ProposalInput {
 	return backoffice.ProposalInput{
 		Customer: proposal.Customer(req.Customer),
 		Terms: proposal.Terms{
-			Mode: t.Mode, Package: t.Package, Fluency: t.Fluency, LetramentoTeachers: t.LetramentoTeachers, Teachers: t.Teachers, DiscountPct: t.DiscountPct,
-			FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, CreditsPerTeacher: t.CreditsPerTeacher, Months: t.Months,
-			ValidUntil: t.ValidUntil, Notes: t.Notes,
+			Mode: t.Mode, Package: t.Package, Students: t.Students, Upfront: t.Upfront, Pilot: t.Pilot,
+			FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, Months: t.Months, ValidUntil: t.ValidUntil, Notes: t.Notes,
 		},
 	}
 }

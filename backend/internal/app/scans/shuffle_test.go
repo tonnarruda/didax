@@ -187,7 +187,7 @@ func TestShuffledDiscPageUsesStudentOrder(t *testing.T) {
 	}
 	e := newEnv(t, items)
 	hw := &handwritingRecorder{}
-	e.svc.WithHandwriting(hw, nil)
+	e.svc.WithHandwriting(hw)
 	asm := e.setShuffle(t, true)
 	sh := e.sheets(t)["Bruno Dias"]
 	stu := e.students["Bruno Dias"]

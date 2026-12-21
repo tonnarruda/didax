@@ -110,6 +110,7 @@ var moduleRoutes = map[string]string{
 	"POST /v1/literacy/writing/submissions/{id}/leave":                  "fluencia",
 	"POST /v1/literacy/writing/submissions/{id}/presence":               "fluencia",
 	"POST /v1/literacy/writing/submissions/correct":                     "fluencia",
+	"GET /v1/literacy/packs":                                            "fluencia",
 	"GET /v1/literacy/writing/submissions/{id}/manual":                  "fluencia",
 	"POST /v1/literacy/writing/submissions/{id}/manual":                 "fluencia",
 	"GET /v1/literacy/writing/submissions/waiting":                      "fluencia",

@@ -18,8 +18,6 @@ import {
   IconTrash,
 } from './icons/Icons.jsx'
 import './WizardModal.css'
-import { useAICredits } from '../hooks/useAICredits.jsx'
-import AICost from './AICost.jsx'
 
 /**
  * Criação assistida do plano — Briefing → Refinamento (Tuco) → Geração → Edição.
@@ -308,22 +306,6 @@ const initialForm = {
 }
 
 export default function WizardModal() {
-  const { blocked: aiBlocked, reason: aiReason, checkCredits } = useAICredits()
-  // Falta de crédito vista no clique: a IA nem é chamada.
-  const [creditMsg, setCreditMsg] = useState('')
-  // Trava durante a conferência: um segundo clique não dispara outra cobrança.
-  const checkingRef = useRef(false)
-  const confirmCredits = async (steps) => {
-    if (checkingRef.current) return false
-    checkingRef.current = true
-    try {
-      const short = await checkCredits(steps)
-      setCreditMsg(short)
-      return !short
-    } finally {
-      checkingRef.current = false
-    }
-  }
   const navigate = useNavigate()
   const [step, setStep] = useState(0)
   const [form, setForm] = useState(initialForm)
@@ -620,10 +602,6 @@ export default function WizardModal() {
       startGeneration()
       return
     }
-    // Confere o fluxo inteiro (perguntas + plano) antes da primeira cobrança:
-    // com saldo só para as perguntas, o crédito seria gasto e o plano não sairia.
-    const steps = questionsReused(buildWizardPayload()) ? [] : [{ feature: 'plano_perguntas' }]
-    if (!(await confirmCredits([...steps, { feature: 'plano_gerar' }]))) return
     setStep(1)
     loadQuestions()
   }
@@ -653,8 +631,7 @@ export default function WizardModal() {
   }
 
   const startGeneration = async () => {
-    if (aiBlocked || genActive) return
-    if (!(await confirmCredits([{ feature: annual ? 'plano_anual' : 'plano_gerar' }]))) return
+    if (genActive) return
     setStep(2)
     setGenActive(true)
     setGenFailed(false)
@@ -846,36 +823,21 @@ export default function WizardModal() {
                 <button type="button" className="btn btn--secondary" onClick={close}>
                   Salvar rascunho
                 </button>
-                {aiBlocked && <span className="ai-quota-hint">{aiReason === 'teacher' ? 'Você atingiu o seu limite mensal de IA.' : 'A cota de IA da escola acabou este mês.'}</span>}
-                {!aiBlocked && creditMsg && <span className="ai-quota-hint" role="alert">{creditMsg}</span>}
-                {annual ? (
-                  <AICost feature="plano_anual" className="ai-cost--push" />
-                ) : (
-                  <AICost
-                    feature="plano_perguntas"
-                    next="plano_gerar"
-                    charged={!questionsReused(buildWizardPayload())}
-                    className="ai-cost--push"
-                  />
-                )}
-                <button type="button" className="btn btn--primary" onClick={goRefine} disabled={aiBlocked}>
+                <button type="button" className="btn btn--primary" onClick={goRefine}>
                   {annual ? 'Gerar plano' : 'Avançar para o Tuco'}
                   <IconArrowRight />
                 </button>
               </>
             ) : step === 1 ? (
               <>
-                <button type="button" className="btn btn--ghost" onClick={() => { setCreditMsg(''); setStep(0) }}>
+                <button type="button" className="btn btn--ghost" onClick={() => setStep(0)}>
                   <IconChevronLeft /> Voltar ao briefing
                 </button>
-                {!aiBlocked && creditMsg && <span className="ai-quota-hint" role="alert">{creditMsg}</span>}
-                <AICost feature="plano_gerar" className="ai-cost--push" />
                 <button
                   type="button"
                   className="btn btn--primary"
                   onClick={startGeneration}
                   disabled={
-                    aiBlocked ||
                     form.conducts.length === 0 ||
                     clarify.loading ||
                     // O foco fixo só existe no modo de reserva (a IA não perguntou).
@@ -888,12 +850,10 @@ export default function WizardModal() {
               </>
             ) : (
               <>
-                <button type="button" className="btn btn--ghost" onClick={() => { setCreditMsg(''); setStep(annual ? 0 : 1) }}>
+                <button type="button" className="btn btn--ghost" onClick={() => setStep(annual ? 0 : 1)}>
                   {annual ? 'Voltar ao briefing' : 'Voltar ao refinamento'}
                 </button>
-                {!aiBlocked && creditMsg && <span className="ai-quota-hint" role="alert">{creditMsg}</span>}
-                <AICost feature={annual ? 'plano_anual' : 'plano_gerar'} className="ai-cost--push" />
-                <button type="button" className="btn btn--primary" onClick={startGeneration} disabled={aiBlocked}>
+                <button type="button" className="btn btn--primary" onClick={startGeneration}>
                   Tentar novamente
                   <IconArrowRight />
                 </button>
@@ -1571,8 +1531,8 @@ function GenerateStep({ done, pct, waiting, failed = false, steps = GEN_STEPS, i
               novo daria o mesmo resultado; o caminho é corrigir o assunto. */}
           <p className="ac-gen__sub">
             {invalidTheme
-              ? 'O assunto informado não é um tema de aula. Nenhum crédito foi descontado. Volte ao briefing e escreva o conteúdo que a aula vai trabalhar.'
-              : 'O Tuco não conseguiu montar um plano completo desta vez. Nenhum crédito foi descontado. Use Tentar novamente ou volte ao refinamento para ajustar o pedido.'}
+              ? 'O assunto informado não é um tema de aula. Volte ao briefing e escreva o conteúdo que a aula vai trabalhar.'
+              : 'O Tuco não conseguiu montar um plano completo desta vez. Use Tentar novamente ou volte ao refinamento para ajustar o pedido.'}
           </p>
         </div>
         <aside className="ac-gen__tip">

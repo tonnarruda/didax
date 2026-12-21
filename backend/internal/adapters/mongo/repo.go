@@ -72,13 +72,9 @@ type Repo struct {
 	notificationReads *mongo.Collection
 	notifications     *mongo.Collection
 	guardianLinks     *mongo.Collection
-	creditPeriods     *mongo.Collection
-	creditGrants      *mongo.Collection
-	creditLedger      *mongo.Collection
 	topups            *mongo.Collection
-	teacherCaps       *mongo.Collection
-	userPeriods       *mongo.Collection
-	creditWeights     *mongo.Collection
+	packs             *mongo.Collection
+	packUses          *mongo.Collection
 }
 
 // NewRepo monta o repositório a partir de um banco já conectado.
@@ -131,13 +127,9 @@ func NewRepo(db *mongo.Database) *Repo {
 		notificationReads: db.Collection(CollNotificationReads),
 		notifications:     db.Collection(CollNotifications),
 		guardianLinks:     db.Collection(CollGuardianLinks),
-		creditPeriods:     db.Collection(CollCreditPeriods),
-		creditGrants:      db.Collection(CollCreditGrants),
-		creditLedger:      db.Collection(CollCreditLedger),
 		topups:            db.Collection(CollAnthropicTopups),
-		teacherCaps:       db.Collection(CollTeacherCaps),
-		userPeriods:       db.Collection(CollCreditUserPeriods),
-		creditWeights:     db.Collection(CollCreditWeights),
+		packs:             db.Collection(CollLiteracyPacks),
+		packUses:          db.Collection(CollLiteracyPackUses),
 	}
 }
 
@@ -356,7 +348,7 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	if err := r.ensureUsageIndexes(ctx); err != nil {
 		return err
 	}
-	if err := r.ensureCreditIndexes(ctx); err != nil {
+	if err := r.ensurePackIndexes(ctx); err != nil {
 		return err
 	}
 	if err := r.ensureStudentIndexes(ctx); err != nil {

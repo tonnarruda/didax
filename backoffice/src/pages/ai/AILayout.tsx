@@ -2,7 +2,7 @@ import { Outlet } from 'react-router-dom'
 import { PageHeader, Tabs } from '@/ui'
 import './ai.css'
 
-/** IA e consumo (RF-007): consumo, limites, créditos e uso justo. */
+/** IA e consumo (RF-007): consumo, custo por escola, limites e uso justo. */
 export function AILayout() {
   return (
     <>
@@ -11,8 +11,8 @@ export function AILayout() {
         label="Seções de IA e consumo"
         items={[
           { key: 'consumo', label: 'Consumo', to: '/ia' },
+          { key: 'escolas', label: 'Custo por escola', to: '/ia/escolas' },
           { key: 'limites', label: 'Limites', to: '/ia/limites' },
-          { key: 'creditos', label: 'Créditos', to: '/ia/creditos' },
           { key: 'uso-justo', label: 'Uso justo', to: '/ia/uso-justo' },
         ]}
       />

@@ -36,7 +36,6 @@ const reasons = {
   already_graded: 'Esta página já foi lançada, ou a correção do aluno já está concluída: não foi lançada de novo.',
   processing_error: 'Falha ao ler a página. Tente reprocessar.',
   illegible: 'Há resposta escrita difícil de ler: confira com a foto e digite o que o aluno escreveu.',
-  no_credits: 'Sem crédito de IA para ler as respostas escritas desta página.',
 }
 
 // Motivos em que o detalhe do servidor só repete o texto acima.

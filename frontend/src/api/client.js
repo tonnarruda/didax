@@ -30,15 +30,8 @@ export const ErrorCode = {
   unsupportedExport: 'unsupported_export_format',
   internal: 'internal',
   rateLimited: 'rate_limited',
-  /** A escola não tem créditos de IA para a ação (SPEC-018 CR-08, HTTP 402). */
-  aiQuotaExhausted: 'ai_quota_exhausted',
-  /** O professor atingiu o teto mensal definido pela coordenação (CR-18, HTTP 402). */
-  aiTeacherLimit: 'ai_teacher_limit_reached',
-  /**
-   * Há saldo, mas menos do que a ação custa (HTTP 402). Não desliga os botões
-   * de IA: uma ação mais barata ainda pode caber no saldo.
-   */
-  aiCreditsInsufficient: 'ai_credits_insufficient',
+  /** A escola está sem pacote válido de correções do Letramento (HTTP 402). */
+  literacyNoCorrections: 'literacy_no_corrections',
   /** Recurso de módulo fora do plano da escola (SPEC-022 MD-11, HTTP 403). */
   moduleDisabled: 'module_disabled',
   /** Escola suspensa: vale em qualquer rota, não só no login (MD-16, HTTP 403). */
@@ -47,14 +40,10 @@ export const ErrorCode = {
   offline: 'offline',
 }
 
-/** Mensagem da cota esgotada, a mesma do servidor (SPEC-018 CR-08). */
-export const AI_QUOTA_MESSAGE = 'A cota de IA da escola acabou este mês. Fale com a coordenação.'
+/** Mensagem do Letramento sem pacote de correções, a mesma do servidor. */
+export const LITERACY_NO_CORRECTIONS_MESSAGE =
+  'A correção do Letramento está indisponível para a escola no momento. Fale com a coordenação.'
 
-/** Mensagem do teto do professor, a mesma do servidor (SPEC-018 CR-18). */
-export const AI_TEACHER_LIMIT_MESSAGE = 'Você atingiu o seu limite mensal de IA. Fale com a coordenação.'
-
-const quotaListeners = new Set()
-const creditsListeners = new Set()
 const moduleListeners = new Set()
 
 /**
@@ -79,39 +68,6 @@ function emitAll(listeners, arg) {
   })
 }
 
-/**
- * Avisa quando alguma chamada voltou com a cota de IA esgotada (402). O
- * provider de créditos usa para desativar os botões de IA na hora, sem esperar
- * a próxima consulta de saldo.
- *
- * @param {(code: string) => void} listener recebe o código: cota da escola ou teto do professor
- * @returns {() => void} cancela a inscrição
- */
-export function onAIQuotaExhausted(listener) {
-  quotaListeners.add(listener)
-  return () => quotaListeners.delete(listener)
-}
-
-/** Cabeçalho da resposta que cobrou crédito de IA (o servidor marca ao cobrar). */
-const CREDITS_CHANGED_HEADER = 'X-Didax-Credits-Changed'
-
-/**
- * Avisa quando uma resposta mexeu no saldo de créditos de IA. O provider de
- * créditos recarrega o saldo na hora: sem isso, o selo do topo só mudava na
- * próxima consulta periódica (até 5 min).
- *
- * @param {() => void} listener
- * @returns {() => void} cancela a inscrição
- */
-export function onCreditsChanged(listener) {
-  creditsListeners.add(listener)
-  return () => creditsListeners.delete(listener)
-}
-
-function noticeCredits(response) {
-  if (response.ok && response.headers?.get?.(CREDITS_CHANGED_HEADER)) emitAll(creditsListeners)
-}
-
 export class ApiError extends Error {
   constructor({ code, message, retryable = false, details = [], status = 0, module = '', candidates = [] }) {
     super(message)
@@ -124,9 +80,6 @@ export class ApiError extends Error {
     // Homônimos do cadastro de aluno (SPEC-025 AL-03, código possible_duplicate).
     this.candidates = candidates
     // Ponto único: request(), o SSE do plano e os uploads criam ApiError.
-    if (code === ErrorCode.aiQuotaExhausted || code === ErrorCode.aiTeacherLimit) {
-      emitAll(quotaListeners, code)
-    }
     if (code === ErrorCode.moduleDisabled) {
       emitAll(moduleListeners, module)
       // Responsável cuja escola desligou a Família: o portal inteiro some,
@@ -166,17 +119,12 @@ export class ApiError extends Error {
         return 'Algo deu errado do nosso lado. Tente novamente em instantes.'
       case ErrorCode.rateLimited:
         return 'Muitas gerações com IA. Aguarde um instante e tente de novo.'
-      case ErrorCode.aiQuotaExhausted:
-        return AI_QUOTA_MESSAGE
-      case ErrorCode.aiTeacherLimit:
-        return AI_TEACHER_LIMIT_MESSAGE
+      case ErrorCode.literacyNoCorrections:
+        return LITERACY_NO_CORRECTIONS_MESSAGE
       case ErrorCode.moduleDisabled:
         return MODULE_DISABLED_MESSAGE
       case ErrorCode.schoolSuspended:
         return 'O acesso da sua escola está desativado no momento. Procure a escola.'
-      case ErrorCode.aiCreditsInsufficient:
-        // O servidor manda o custo e o saldo: "Esta ação custa 8 créditos e você tem 1 crédito disponível."
-        return this.message || 'Seus créditos não cobrem o custo desta ação. Fale com a coordenação.'
       default:
         return this.message || 'Não foi possível completar a ação.'
     }
@@ -317,7 +265,6 @@ export async function request(path, options = {}) {
   }
 
   if (response.ok) attempt?.settle()
-  noticeCredits(response)
 
   if (response.status === 204) return null
 
@@ -369,7 +316,6 @@ export async function authFetch(url, init = {}) {
   if (response.status === 401 && (await rotateRefresh())) {
     response = await run()
   }
-  noticeCredits(response)
   if (attempt && response.ok) {
     // Stream só conta como sucesso no evento final (readEventStream).
     if ((response.headers.get('Content-Type') ?? '').startsWith('text/event-stream')) trackStream(response, attempt)

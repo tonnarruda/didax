@@ -7,12 +7,11 @@ package backoffice
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
 
-	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
+	"github.com/tonnarruda/didax/backend/internal/app/correctionpacks"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	appletramento "github.com/tonnarruda/didax/backend/internal/app/letramento"
 	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
@@ -40,9 +39,11 @@ type Deps struct {
 	// Painel (BO-15). Opcionais: sem eles o painel mostra zero nessas métricas.
 	Usage    ports.AIUsageReader
 	Expiring ports.ExpiringInvites
-	// Créditos de IA (SPEC-018). Opcionais: sem eles as rotas de créditos falham.
-	Credits *appcredits.Service
-	Topups  ports.AnthropicTopups
+	// Saldo pré-pago na Anthropic. Opcional.
+	Topups ports.AnthropicTopups
+	// Pacotes de correções do Letramento (DIDAX-COM-002). Opcional: sem ele
+	// as rotas de pacotes falham.
+	Packs *correctionpacks.Service
 	// Qualidade da IA (F2-10). Opcional: sem ele a rota falha.
 	AIContent ports.AIContentReader
 	// Módulos por escola (SPEC-022). Opcionais: sem Modules a troca falha;
@@ -107,7 +108,7 @@ type Service struct {
 	auth          *OperatorAuth
 	usage         ports.AIUsageReader
 	expiring      ports.ExpiringInvites
-	credits       *appcredits.Service
+	packs         *correctionpacks.Service
 	topups        ports.AnthropicTopups
 	aiContent     ports.AIContentReader
 	modules       ports.SchoolModulesWriter
@@ -145,7 +146,7 @@ func New(d Deps) *Service {
 		identity: d.Identity, clock: d.Clock, ids: d.IDs,
 		operators: d.Operators, audit: d.Audit, sessions: d.Sessions, auth: d.Auth,
 		usage: d.Usage, expiring: d.Expiring, aiContent: d.AIContent,
-		credits: d.Credits, topups: d.Topups,
+		packs: d.Packs, topups: d.Topups,
 		modules: d.Modules, modCounts: d.ModuleCounts, live: d.LiveSessions, notifications: d.Notifications,
 		fairUse: d.FairUse, proposals: d.Proposals, letramento: d.Letramento, litResults: d.LiteracyResults,
 		contracts: d.Contracts, schoolAudit: d.SchoolAudit, fx: d.FX,
@@ -305,22 +306,6 @@ func (s *Service) SetUserStatusByID(ctx context.Context, userID string, status d
 	detail := string(u.Status)
 	if status == domainid.StatusDisabled {
 		action = operator.ActionUserDisable
-		// Professor desativado perde a liberação de IA: o crédito volta a
-		// ficar livre para a escola liberar a outros professores.
-		if u.Role == lessonplan.RoleProfessor && s.credits != nil {
-			by := "backoffice"
-			if op := OperatorFrom(ctx); op.Email != "" {
-				by = "backoffice:" + op.Email
-			}
-			freed, err := s.credits.ReleaseTeacher(ctx, u.TenantID, u.ID, by)
-			if err != nil {
-				_ = s.record(ctx, action, u.TenantID, u.Login(), detail)
-				return nil, fmt.Errorf("usuário desativado, mas zerar os créditos de IA falhou: %w", err)
-			}
-			if freed > 0 {
-				detail += fmt.Sprintf("; %d créditos de IA por mês liberados para a escola", freed)
-			}
-		}
 	}
 	return u, s.record(ctx, action, u.TenantID, u.Login(), detail)
 }

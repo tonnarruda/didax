@@ -58,29 +58,3 @@ func TestSetStatus(t *testing.T) {
 }
 
 // SPEC-018 CR-03: escola nova nasce em sombra e sem franquia.
-func TestCreditsConfig(t *testing.T) {
-	s, err := school.New("sch_cred", "Escola", now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if monthly, mode := s.Credits(); monthly != 0 || mode != school.CreditsShadow {
-		t.Fatalf("padrão = %d %s", monthly, mode)
-	}
-	for _, bad := range []school.School{
-		{ID: "sch_cred", Name: "E", Status: school.StatusActive, CreditsMode: school.CreditsActive, CreditsMonthly: -1},
-		{ID: "sch_cred", Name: "E", Status: school.StatusActive, CreditsMode: school.CreditsActive, CreditsMonthly: school.MaxCreditsMonthly + 1},
-		{ID: "sch_cred", Name: "E", Status: school.StatusActive, CreditsMode: "livre", CreditsMonthly: 100},
-	} {
-		if err := bad.Validate(); err == nil {
-			t.Errorf("Validate(%+v) deveria falhar", bad)
-		}
-	}
-	legacy := school.School{ID: "sch_cred", Name: "E", Status: school.StatusActive}
-	if monthly, mode := legacy.Credits(); monthly != 0 || mode != school.CreditsShadow {
-		t.Fatalf("registro antigo = %d %s", monthly, mode)
-	}
-	set := school.School{CreditsMode: school.CreditsActive, CreditsMonthly: 1500}
-	if monthly, _ := set.Credits(); monthly != 1500 {
-		t.Fatalf("franquia 1500 virou %d", monthly)
-	}
-}

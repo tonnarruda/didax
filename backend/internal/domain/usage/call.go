@@ -1,6 +1,9 @@
 package usage
 
-import "context"
+import (
+	"context"
+	"strings"
+)
 
 // Feature é a funcionalidade do produto que originou uma chamada de IA. É o
 // "onde" do painel do backoffice: a rota HTTP marca a funcionalidade no
@@ -46,8 +49,7 @@ const (
 )
 
 // Features lista as funcionalidades de IA do produto, sem FeatureUnknown. Toda
-// funcionalidade nova entra aqui; o teste da tabela de créditos (SPEC-018 CR-01)
-// falha se alguma ficar sem peso.
+// funcionalidade nova entra aqui.
 func Features() []Feature {
 	return []Feature{
 		FeaturePlanGenerate, FeaturePlanTransform, FeaturePlanAnnual, FeaturePlanSequence,
@@ -76,3 +78,7 @@ func OriginFrom(ctx context.Context) (Origin, bool) {
 	o, ok := ctx.Value(callKey{}).(Origin)
 	return o, ok
 }
+
+// Literacy diz se a funcionalidade é do Letramento, vendido à parte em
+// pacotes de correções: o custo dela não pesa contra o valor do contrato.
+func (f Feature) Literacy() bool { return strings.HasPrefix(string(f), "letramento_") }

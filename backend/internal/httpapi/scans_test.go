@@ -197,7 +197,7 @@ func TestCadernoWithDiscursivePage(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		svc = scans.New(r, r, r, r, store, deps.Corrections, clock, &sys.SeqIDGen{}, key).WithHandwriting(hw, nil)
+		svc = scans.New(r, r, r, r, store, deps.Corrections, clock, &sys.SeqIDGen{}, key).WithHandwriting(hw)
 		deps.Scans = svc
 	})
 

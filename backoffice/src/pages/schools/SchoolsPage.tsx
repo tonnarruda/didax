@@ -95,7 +95,7 @@ export function SchoolsPage() {
     <>
       <PageHeader
         title="Escolas e unidades"
-        subtitle="Cadastro, organização, pessoas, módulos e créditos de IA de cada escola."
+        subtitle="Cadastro, organização, pessoas, módulos e pacotes do Letramento de cada escola."
         actions={
           <>
             <Button variant="ghost" disabled={!rows?.length} onClick={() => downloadCSV('escolas', rows ?? [], CSV)}>

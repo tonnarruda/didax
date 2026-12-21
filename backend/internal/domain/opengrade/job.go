@@ -36,16 +36,10 @@ type Job struct {
 	Status       JobStatus
 	BatchID      string
 	Parts        []JobPart
-	// ChargeKey e ChargedCredits ligam o job ao débito, para devolver o que
-	// a fila não completar (RN-P3-30). UnitWeight é o peso por bloco cobrado.
-	ChargeKey      string
-	ChargedCredits int
-	UnitWeight     int
-	RefundedUnits  int
-	Error          string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	FinishedAt     time.Time
+	Error        string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	FinishedAt   time.Time
 }
 
 // FailedUnits soma os blocos das partes com falha.

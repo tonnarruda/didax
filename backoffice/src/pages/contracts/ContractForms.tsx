@@ -4,7 +4,7 @@ import { errorMessage } from '@/services/errors'
 import { Button, Field, FormGrid, Modal, useToast } from '@/ui'
 import { formatCents, formatDate } from '@/utils/format'
 import { centsToInput, isISODate, isMonth, monthShort, parseMoney, plural, toInt } from '../finance/money'
-import { LETRAMENTO_LABEL, PACKAGES, planLevelLabel } from './labels'
+import { PACKAGES, packageLabel } from './labels'
 
 /**
  * Formulários do contrato da escola (SPEC-024/026): cadastrar, editar com
@@ -23,15 +23,20 @@ const digits = (v: string) => v.replace(/\D/g, '')
 /** Contrato com valor digitado por mês (valor fechado mensal). */
 export const fixedMonthly = (c: Pick<Contract, 'mode' | 'annual_cents'>) => c.mode === 'valor_fechado' && !(c.annual_cents > 0)
 
-function checkCommon(e: Errors, f: { teachers: string; credits: string; day: string }) {
-  const teachers = toInt(f.teachers)
-  const credits = toInt(f.credits)
+const MAX_STUDENTS = 1_000_000
+
+/** Alunos: obrigatório por aluno (1 a 1.000.000); no valor fechado, vazio = 0. */
+function checkCommon(e: Errors, f: { students: string; day: string }, perStudent: boolean) {
+  const students = !perStudent && !f.students.trim() ? 0 : toInt(f.students)
   const day = toInt(f.day)
-  if (!(teachers >= 1 && teachers <= 5000)) e.teachers = 'Use de 1 a 5.000 professores.'
-  if (!(credits >= 0 && credits <= 10000)) e.credits = 'Use de 0 a 10.000 créditos.'
+  if (perStudent ? !(students >= 1 && students <= MAX_STUDENTS) : !(students >= 0 && students <= MAX_STUDENTS)) {
+    e.students = perStudent ? 'Use de 1 a 1.000.000 alunos.' : 'Use até 1.000.000 alunos (ou deixe vazio).'
+  }
   if (!(day >= 1 && day <= 28)) e.day = 'Use um dia de 1 a 28.'
-  return { teachers, credits, day }
+  return { students, day }
 }
+
+const STUDENTS_HINT = 'Mudar os alunos recalcula o mensal: preço por aluno × alunos, nunca abaixo do mínimo do plano.'
 
 function useAction() {
   const toast = useToast()
@@ -107,7 +112,7 @@ function TwoStep({ title, confirming, busy, onBack, onClose, onReview, onConfirm
 export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
   const { run, busy } = useAction()
   const [f, setF] = useState({
-    mode: 'valor_fechado' as ContractMode, package: 'core', fluency: false, teachers: '', letramento: '', credits: '100',
+    mode: 'por_aluno' as ContractMode, package: 'core', students: '', upfront: false, pilot: false,
     value: '', fixed_period: 'mes' as 'mes' | 'ano', starts_on: view.today, months: '12', day: '10', notes: '',
   })
   const [errors, setErrors] = useState<Errors>({})
@@ -117,20 +122,22 @@ export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
 
   function review() {
     const e: Errors = {}
-    const { teachers, credits, day } = checkCommon(e, f)
+    const { students, day } = checkCommon(e, f, !fixed)
     const months = toInt(f.months)
     if (!(months >= 1 && months <= 60)) e.months = 'Use de 1 a 60 meses.'
     if (!isISODate(f.starts_on)) e.starts_on = 'Informe o início.'
-    const lt = f.fluency && f.letramento.trim() ? toInt(f.letramento) : f.fluency ? teachers : 0
-    if (f.fluency && !(lt >= 1 && lt <= teachers)) e.letramento = 'De 1 até o total de professores.'
     const cents = fixed ? parseMoney(f.value) : 0
     if (fixed && !(cents > 0)) e.value = 'Informe o valor combinado, como 3.500,00.'
+    const upfront = !fixed && f.upfront
+    if (upfront && months % 12 !== 0) e.upfront = 'À vista só com duração em anos completos (12, 24, 36… meses).'
+    if (f.pilot && upfront) e.pilot = 'Escola-piloto não combina com pagamento anual à vista.'
+    else if (f.pilot && fixed && f.fixed_period === 'ano') e.pilot = 'Escola-piloto não combina com valor fechado por ano.'
     if (f.notes.length > 2000) e.notes = 'Até 2.000 caracteres.'
     setErrors(e)
     if (Object.keys(e).length) return
     setBody({
       terms: {
-        mode: f.mode, package: f.package, fluency: f.fluency, letramento_teachers: lt, teachers, credits_per_teacher: credits,
+        mode: f.mode, package: f.package, students, upfront, pilot: f.pilot,
         fixed_cents: cents, fixed_period: fixed ? f.fixed_period : '', months, notes: f.notes.trim(),
       },
       starts_on: f.starts_on,
@@ -158,9 +165,12 @@ export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
     >
       {body ? (
         <p className="notice">
-          {planLevelLabel(body.terms.package, body.terms.fluency)}, {plural(body.terms.teachers, 'vaga', 'vagas')} de professor, por {plural(body.terms.months, 'mês', 'meses')} a partir de{' '}
+          {packageLabel(body.terms.package)}
+          {body.terms.students ? `, ${plural(body.terms.students, 'aluno', 'alunos')}` : ''}, professores ilimitados, por {plural(body.terms.months, 'mês', 'meses')} a partir de{' '}
           {formatDate(body.starts_on)}, vencimento no dia {body.billing_day}
-          {fixed ? `, ${formatCents(body.terms.fixed_cents)} por ${body.terms.fixed_period === 'ano' ? 'ano' : 'mês'}` : ', preço da tabela'}. As mensalidades da vigência são criadas pelo sistema.
+          {fixed ? `, ${formatCents(body.terms.fixed_cents)} por ${body.terms.fixed_period === 'ano' ? 'ano' : 'mês'}` : ', preço por aluno do plano ativo do nível'}
+          {body.terms.upfront ? ', pagamento anual à vista' : ''}
+          {body.terms.pilot ? ', escola-piloto (implantação isenta)' : ''}. As mensalidades da vigência são criadas pelo sistema.
         </p>
       ) : (
         <>
@@ -168,8 +178,8 @@ export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
           <FormGrid>
             <Field label="Forma de cobrança">
               <select className="input" value={f.mode} onChange={(e) => set({ mode: e.target.value as ContractMode })}>
+                <option value="por_aluno">Por aluno (preço do plano)</option>
                 <option value="valor_fechado">Valor fechado</option>
-                <option value="por_professor">Por professor (preço da tabela)</option>
               </select>
             </Field>
             <Field label="Nível">
@@ -181,11 +191,8 @@ export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
                 ))}
               </select>
             </Field>
-            <Field label="Vagas de professor" required error={errors.teachers}>
-              <input className="input" inputMode="numeric" value={f.teachers} onChange={(e) => set({ teachers: digits(e.target.value) })} />
-            </Field>
-            <Field label="Créditos de IA por professor/mês" error={errors.credits}>
-              <input className="input" inputMode="numeric" value={f.credits} onChange={(e) => set({ credits: digits(e.target.value) })} />
+            <Field label="Alunos" required={!fixed} error={errors.students} hint={fixed ? 'Opcional no valor fechado.' : 'Professores são ilimitados.'}>
+              <input className="input" inputMode="numeric" value={f.students} onChange={(e) => set({ students: digits(e.target.value) })} />
             </Field>
             {fixed && (
               <>
@@ -209,22 +216,35 @@ export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
             <Field label="Dia do vencimento" required error={errors.day} hint="De 1 a 28.">
               <input className="input" inputMode="numeric" value={f.day} onChange={(e) => set({ day: digits(e.target.value) })} />
             </Field>
-            <label className="check">
-              <input type="checkbox" checked={f.fluency} onChange={(e) => set({ fluency: e.target.checked })} />
-              <span>Incluir {LETRAMENTO_LABEL}</span>
-            </label>
-            {f.fluency && (
-              <Field label={`Professores com ${LETRAMENTO_LABEL}`} error={errors.letramento} hint="Vazio = todas as vagas.">
-                <input className="input" inputMode="numeric" value={f.letramento} onChange={(e) => set({ letramento: digits(e.target.value) })} />
-              </Field>
+            {!fixed && (
+              <CheckField label="Pagamento anual à vista" checked={f.upfront} onChange={(v) => set({ upfront: v })} error={errors.upfront} />
             )}
-            <Field label="Condições comerciais" error={errors.notes} wide>
+            <CheckField label="Escola-piloto" hint="Implantação isenta e desconto nos primeiros meses." checked={f.pilot} onChange={(v) => set({ pilot: v })} error={errors.pilot} />
+            <Field label="Observações" error={errors.notes} wide>
               <textarea className="input" rows={3} maxLength={2000} value={f.notes} onChange={(e) => set({ notes: e.target.value })} />
             </Field>
           </FormGrid>
         </>
       )}
     </TwoStep>
+  )
+}
+
+/** Caixa de seleção no grid do formulário, com dica e erro. */
+function CheckField({ label, hint, checked, onChange, error }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void; error?: string }) {
+  return (
+    <div className="field">
+      <label className="check">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span>{label}</span>
+      </label>
+      {hint && <span className="field__hint">{hint}</span>}
+      {error && (
+        <span className="field__error" role="alert">
+          {error}
+        </span>
+      )}
+    </div>
   )
 }
 
@@ -244,7 +264,7 @@ export function editPlanLines(plan: ContractEditPlan, from: string): string[] {
 export function EditContractForm({ view, contract: c, onClose, onSaved }: FormProps & { contract: Contract }) {
   const { run, busy } = useAction()
   const [f, setF] = useState({
-    teachers: String(c.teachers), credits: String(c.credits_per_teacher), day: String(c.billing_day), ends_on: c.ends_on, notes: c.notes ?? '',
+    students: c.students ? String(c.students) : '', day: String(c.billing_day), ends_on: c.ends_on, notes: c.notes ?? '',
     value: centsToInput(c.monthly_cents), effective_from: '',
   })
   const [errors, setErrors] = useState<Errors>({})
@@ -257,7 +277,7 @@ export function EditContractForm({ view, contract: c, onClose, onSaved }: FormPr
 
   async function review() {
     const e: Errors = {}
-    const { teachers, credits, day } = checkCommon(e, f)
+    const { students, day } = checkCommon(e, f, c.mode === 'por_aluno')
     if (!isISODate(f.ends_on)) e.ends_on = 'Informe a data de fim.'
     else if (f.ends_on < c.starts_on) e.ends_on = 'O fim não pode ser antes do início.'
     if (!isMonth(f.effective_from)) e.effective_from = 'Informe o mês a partir do qual a alteração vale.'
@@ -270,8 +290,7 @@ export function EditContractForm({ view, contract: c, onClose, onSaved }: FormPr
     setErrors(e)
     if (Object.keys(e).length) return
     const body: ContractEditBody = { version: c.version, effective_from: f.effective_from }
-    if (teachers !== c.teachers) body.teachers = teachers
-    if (credits !== c.credits_per_teacher) body.credits_per_teacher = credits
+    if (students !== c.students) body.students = students
     if (day !== c.billing_day) body.billing_day = day
     if (f.ends_on !== c.ends_on) body.ends_on = f.ends_on
     if (f.notes.trim() !== (c.notes ?? '')) body.notes = f.notes.trim()
@@ -329,11 +348,8 @@ export function EditContractForm({ view, contract: c, onClose, onSaved }: FormPr
             <Field label="Vale a partir de (mês)" required error={errors.effective_from}>
               <input className="input" type="month" value={f.effective_from} onChange={(e) => set({ effective_from: e.target.value })} />
             </Field>
-            <Field label="Vagas de professor" error={errors.teachers}>
-              <input className="input" inputMode="numeric" value={f.teachers} onChange={(e) => set({ teachers: digits(e.target.value) })} />
-            </Field>
-            <Field label="Créditos de IA por professor/mês" error={errors.credits}>
-              <input className="input" inputMode="numeric" value={f.credits} onChange={(e) => set({ credits: digits(e.target.value) })} />
+            <Field label="Alunos" error={errors.students} hint={c.mode === 'por_aluno' ? STUDENTS_HINT : 'Opcional no valor fechado.'}>
+              <input className="input" inputMode="numeric" value={f.students} onChange={(e) => set({ students: digits(e.target.value) })} />
             </Field>
             <Field label="Dia do vencimento" error={errors.day} hint="De 1 a 28.">
               <input className="input" inputMode="numeric" value={f.day} onChange={(e) => set({ day: digits(e.target.value) })} />
@@ -346,7 +362,7 @@ export function EditContractForm({ view, contract: c, onClose, onSaved }: FormPr
                 <input className="input" inputMode="decimal" value={f.value} onChange={(e) => set({ value: e.target.value })} />
               </Field>
             )}
-            <Field label="Condições comerciais" error={errors.notes} wide>
+            <Field label="Observações" error={errors.notes} wide>
               <textarea className="input" rows={3} maxLength={2000} value={f.notes} onChange={(e) => set({ notes: e.target.value })} />
             </Field>
           </FormGrid>
@@ -417,14 +433,14 @@ export function EndContractForm({ view, contract: c, onClose, onSaved }: FormPro
 
 export function RenewContractForm({ view, contract: c, onClose, onSaved }: FormProps & { contract: Contract }) {
   const { run, busy } = useAction()
-  const [f, setF] = useState({ months: '12', teachers: String(c.teachers), credits: String(c.credits_per_teacher), day: String(c.billing_day), value: centsToInput(c.monthly_cents), notes: c.notes ?? '' })
+  const [f, setF] = useState({ months: '12', students: c.students ? String(c.students) : '', day: String(c.billing_day), value: centsToInput(c.monthly_cents), notes: c.notes ?? '' })
   const [errors, setErrors] = useState<Errors>({})
   const [body, setBody] = useState<RenewBody | null>(null)
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }))
 
   function review() {
     const e: Errors = {}
-    const { teachers, credits, day } = checkCommon(e, f)
+    const { students, day } = checkCommon(e, f, c.mode === 'por_aluno')
     const months = toInt(f.months)
     if (!(months >= 1 && months <= 60)) e.months = 'Use de 1 a 60 meses.'
     let monthly: number | undefined
@@ -435,8 +451,7 @@ export function RenewContractForm({ view, contract: c, onClose, onSaved }: FormP
     setErrors(e)
     if (Object.keys(e).length) return
     const b: RenewBody = { version: c.version, months }
-    if (teachers !== c.teachers) b.teachers = teachers
-    if (credits !== c.credits_per_teacher) b.credits_per_teacher = credits
+    if (students !== c.students) b.students = students
     if (day !== c.billing_day) b.billing_day = day
     if (monthly !== undefined && monthly !== c.monthly_cents) b.monthly_cents = monthly
     if (f.notes.trim() !== (c.notes ?? '')) b.notes = f.notes.trim()
@@ -463,19 +478,17 @@ export function RenewContractForm({ view, contract: c, onClose, onSaved }: FormP
     >
       {body ? (
         <p className="notice">
-          Novo contrato de {plural(body.months, 'mês', 'meses')}, começando depois do fim do atual ({formatDate(c.ends_on)}), com {plural(body.teachers ?? c.teachers, 'vaga', 'vagas')}{' '}
-          de professor. O contrato atual fica como renovado.
+          Novo contrato de {plural(body.months, 'mês', 'meses')}, começando depois do fim do atual ({formatDate(c.ends_on)})
+          {(body.students ?? c.students) > 0 ? `, com ${plural(body.students ?? c.students, 'aluno', 'alunos')}` : ''}. A renovação não cobra implantação nem repete o desconto de
+          piloto. O contrato atual fica como renovado.
         </p>
       ) : (
         <FormGrid>
           <Field label="Duração (meses)" required error={errors.months}>
             <input className="input" inputMode="numeric" value={f.months} onChange={(e) => set({ months: digits(e.target.value) })} />
           </Field>
-          <Field label="Vagas de professor" error={errors.teachers}>
-            <input className="input" inputMode="numeric" value={f.teachers} onChange={(e) => set({ teachers: digits(e.target.value) })} />
-          </Field>
-          <Field label="Créditos de IA por professor/mês" error={errors.credits}>
-            <input className="input" inputMode="numeric" value={f.credits} onChange={(e) => set({ credits: digits(e.target.value) })} />
+          <Field label="Alunos" error={errors.students} hint={c.mode === 'por_aluno' ? STUDENTS_HINT : 'Opcional no valor fechado.'}>
+            <input className="input" inputMode="numeric" value={f.students} onChange={(e) => set({ students: digits(e.target.value) })} />
           </Field>
           <Field label="Dia do vencimento" error={errors.day}>
             <input className="input" inputMode="numeric" value={f.day} onChange={(e) => set({ day: digits(e.target.value) })} />
@@ -485,7 +498,7 @@ export function RenewContractForm({ view, contract: c, onClose, onSaved }: FormP
               <input className="input" inputMode="decimal" value={f.value} onChange={(e) => set({ value: e.target.value })} />
             </Field>
           )}
-          <Field label="Condições comerciais" wide>
+          <Field label="Observações" wide>
             <textarea className="input" rows={3} maxLength={2000} value={f.notes} onChange={(e) => set({ notes: e.target.value })} />
           </Field>
         </FormGrid>

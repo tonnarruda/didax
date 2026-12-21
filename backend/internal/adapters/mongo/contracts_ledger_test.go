@@ -16,7 +16,7 @@ func TestContractLedgerMongo(t *testing.T) {
 	repo := setup(t)
 	ctx := context.Background()
 	c := contract.Contract{ID: "ctr_1", SchoolID: "sch_a", ProposalID: "prp_1", Version: 1, Status: contract.StatusCurrent,
-		Mode: "por_professor", Package: "core", Teachers: 10, CreditsPerTeacher: 200, MonthlyCents: 240_000,
+		Mode: "por_aluno", Package: "core", Students: 100, StudentPriceCents: 2_400, MonthlyCents: 240_000,
 		StartsOn: "2026-02-15", EndsOn: "2027-02-14", BillingDay: 10, RenewedFrom: "ctr_0", CreatedAt: t0}
 	if err := repo.InsertContract(ctx, &c); err != nil {
 		t.Fatal(err)

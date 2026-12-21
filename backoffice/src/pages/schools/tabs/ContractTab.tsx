@@ -4,7 +4,7 @@ import type { School } from '@/api/schools'
 import { useAsync } from '@/hooks/useAsync'
 import { ApiError } from '@/services/errors'
 import { Badge, Card, EmptyState, ErrorState, Kpi, KpiGrid, LoadingState } from '@/ui'
-import { formatCents, formatDate } from '@/utils/format'
+import { formatCents, formatDate, formatNumber } from '@/utils/format'
 import { FinanceBadge } from '../../shared/labels'
 import { PACKAGES } from '../profile'
 import { CONTRACT_STATUS_LABELS } from '../labels'
@@ -51,12 +51,13 @@ export function ContractTab({ school }: { school: School }) {
             {formatDate(c.starts_on)} a {formatDate(c.ends_on)}
           </dd>
           <dt>Pacote</dt>
+          <dd>{PACKAGES.find((p) => p.id === c.package)?.label ?? (c.package || '—')}</dd>
+          <dt>Alunos</dt>
           <dd>
-            {PACKAGES.find((p) => p.id === c.package)?.label ?? (c.package || '—')}
-            {c.fluency ? ' + Letramento' : ''}
+            {c.students ? formatNumber(c.students) : '—'} contratados · {formatNumber(v.active_students)} ativos
           </dd>
-          <dt>Vagas de professor</dt>
-          <dd>{c.teachers || '—'}</dd>
+          <dt>Professores</dt>
+          <dd>Ilimitados</dd>
           <dt>Dia de cobrança</dt>
           <dd>{c.billing_day || '—'}</dd>
           <dt>Financeiro</dt>

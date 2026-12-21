@@ -11,9 +11,9 @@ import (
 var now = time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
 
 // contrato de V-01: 10 vagas × R$ 240, início 15/02/2026, vencimento dia 10.
-func tenSeats(t *testing.T) Contract {
+func hundredStudents(t *testing.T) Contract {
 	t.Helper()
-	c, err := FromProposal(perTeacher(10), "sch_a", "2026-02-15", 10, "2026-02-01")
+	c, err := FromProposal(perStudent(100), "sch_a", "2026-02-15", 10, "2026-02-01")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func (l *ledger) reverse(t *testing.T, today string, target Entry) error {
 }
 
 func TestScheduleWholeTerm(t *testing.T) {
-	c := tenSeats(t)
+	c := hundredStudents(t)
 	ch := c.Schedule(now)
 	if len(ch) != 12 {
 		t.Fatalf("12 mensalidades, veio %d", len(ch))
@@ -82,7 +82,7 @@ func TestScheduleWholeTerm(t *testing.T) {
 }
 
 func TestScheduleAnnualAndLong(t *testing.T) {
-	c := tenSeats(t)
+	c := hundredStudents(t)
 	c.EndsOn = "2028-02-14" // 24 meses, tocando 25 meses do calendário
 	if got := len(c.Schedule(now)); got != 24 {
 		t.Fatalf("24 meses de vigência: 24 mensalidades, veio %d", got)
@@ -104,7 +104,7 @@ func TestScheduleAnnualAndLong(t *testing.T) {
 }
 
 func TestPaymentExactAndPartial(t *testing.T) {
-	c := tenSeats(t)
+	c := hundredStudents(t)
 	l := &ledger{charges: c.Schedule(now)}
 	feb := "ctr_1:2026-02"
 
@@ -138,7 +138,7 @@ func TestPaymentExactAndPartial(t *testing.T) {
 }
 
 func TestPaymentSeveralMonthsInOrder(t *testing.T) {
-	c := tenSeats(t)
+	c := hundredStudents(t)
 	l := &ledger{charges: c.Schedule(now)}
 	// Fora de ordem: aloca fev → mar → abr.
 	e, err := l.pay(t, "2026-03-05", 720_000, "ctr_1:2026-04", "ctr_1:2026-02", "ctr_1:2026-03")
@@ -165,7 +165,7 @@ func TestPaymentSeveralMonthsInOrder(t *testing.T) {
 }
 
 func TestPaymentRejected(t *testing.T) {
-	c := tenSeats(t)
+	c := hundredStudents(t)
 	l := &ledger{charges: c.Schedule(now)}
 	feb, mar := "ctr_1:2026-02", "ctr_1:2026-03"
 	b := l.book("2026-03-05")
@@ -198,7 +198,7 @@ func TestPaymentRejected(t *testing.T) {
 }
 
 func TestAdjustmentAndReversal(t *testing.T) {
-	c := tenSeats(t)
+	c := hundredStudents(t)
 	l := &ledger{charges: c.Schedule(now)}
 	feb := "ctr_1:2026-02"
 	if err := l.book("2026-03-01").CheckAdjustment(feb, 10, " "); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
@@ -247,7 +247,7 @@ func TestAdjustmentAndReversal(t *testing.T) {
 }
 
 func TestNoticeAfterFiveDays(t *testing.T) {
-	c := tenSeats(t)
+	c := hundredStudents(t)
 	l := &ledger{charges: c.Schedule(now)}
 	// Fevereiro (vence 15/02) é a mais antiga.
 	st, ok := l.book("2026-03-14").OldestOverdue()
@@ -263,13 +263,13 @@ func TestNoticeAfterFiveDays(t *testing.T) {
 }
 
 func TestPlanEditRepricesFutureWithoutMovement(t *testing.T) {
-	c := tenSeats(t)
+	c := hundredStudents(t)
 	l := &ledger{charges: c.Schedule(now)}
 	if _, err := l.pay(t, "2026-05-02", 240_000, "ctr_1:2026-06"); err != nil { // junho adiantado
 		t.Fatal(err)
 	}
-	twelve := 12
-	next, err := c.Apply(Edit{Teachers: &twelve})
+	twelve := 120
+	next, err := c.Apply(Edit{Students: &twelve})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +286,7 @@ func TestPlanEditRepricesFutureWithoutMovement(t *testing.T) {
 }
 
 func TestPlanEditEndsOn(t *testing.T) {
-	c := tenSeats(t)
+	c := hundredStudents(t)
 	l := &ledger{charges: c.Schedule(now)}
 	longer := "2027-04-14"
 	next, _ := c.Apply(Edit{EndsOn: &longer})
@@ -315,7 +315,7 @@ func TestPlanEditEndsOn(t *testing.T) {
 }
 
 func TestPlanEnd(t *testing.T) {
-	c := tenSeats(t)
+	c := hundredStudents(t)
 	l := &ledger{charges: c.Schedule(now)}
 	cancel, err := l.book("2026-09-10").PlanEnd(c, EndInput{EndedOn: "2026-09-10", Reason: "escola fechou"})
 	if err != nil {
@@ -348,12 +348,12 @@ func TestPlanEnd(t *testing.T) {
 }
 
 func TestRenew(t *testing.T) {
-	c := tenSeats(t) // fim 2027-02-14
+	c := hundredStudents(t) // fim 2027-02-14
 	if c.CanRenew("2026-12-01") || !c.CanRenew("2027-01-20") || !c.CanRenew("2027-03-01") {
 		t.Fatal("renovar só vencido ou vencendo em 30 dias")
 	}
-	twelve := 12
-	n, err := c.Renew(RenewInput{Edit: Edit{Teachers: &twelve}})
+	twelve := 120
+	n, err := c.Renew(RenewInput{Edit: Edit{Students: &twelve}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +366,7 @@ func TestRenew(t *testing.T) {
 }
 
 func TestFinanceWithoutContractButDebt(t *testing.T) {
-	c := tenSeats(t)
+	c := hundredStudents(t)
 	l := &ledger{charges: c.Schedule(now)}
 	if l.book("2026-03-20").Finance(false) != FinanceOverdue {
 		t.Fatal("contrato encerrado com dívida: em atraso")
@@ -389,7 +389,7 @@ func TestFormatBRL(t *testing.T) {
 func TestLedgerInvariantRandom(t *testing.T) {
 	r := rand.New(rand.NewSource(26))
 	for round := 0; round < 300; round++ {
-		c := tenSeats(t)
+		c := hundredStudents(t)
 		l := &ledger{charges: c.Schedule(now)}
 		today := "2026-07-01"
 		for step := 0; step < 25; step++ {

@@ -29,7 +29,6 @@ import './PlanEditorPage.css'
 import './PlansListPage.css'
 import './AssessmentsListPage.css'
 import './QuestionsListPage.css'
-import { useCreditCheck } from '../hooks/useAICredits.jsx'
 import { useConfirm } from '../components/Confirm.jsx'
 import { bnccNotice } from '../lib/bnccNotice.js'
 
@@ -59,7 +58,6 @@ const TABS = [
 
 export default function QuestionsListPage() {
   const confirm = useConfirm()
-  const checkCredits = useCreditCheck()
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
   const subject = params.get('subject') ?? ''
@@ -143,15 +141,8 @@ export default function QuestionsListPage() {
     delete payload.class_ids
     delete payload.rubric
     setModalError(null)
-    // Ocupado já na conferência: um segundo clique não dispara outra geração.
+    // Ocupado já no clique: um segundo clique não dispara outra geração.
     setBusy(true)
-    // Sem crédito para a ação, não chama a IA.
-    const short = await checkCredits([{ feature: 'questoes', units: Number(generateForm.count) || 1 }])
-    if (short) {
-      setModalError({ tone: 'error', text: short })
-      setBusy(false)
-      return
-    }
     setProgress(null)
     try {
       const result = await questions.generate(payload, undefined, (p) => setProgress((prev) => mergeProgress(prev, p)))

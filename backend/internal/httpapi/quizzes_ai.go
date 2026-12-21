@@ -10,8 +10,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
 )
 
-// Quiz com IA (SPEC-020 QZ-06, QZ-07). Cobrança em limitAI (quiz = 5 créditos,
-// quiz_editar = 3); qualquer erro devolve o crédito (CR-07).
+// Quiz com IA (SPEC-020 QZ-06, QZ-07). Limites de volume em limitAI.
 
 type generateQuizRequest struct {
 	Theme      string              `json:"theme"`

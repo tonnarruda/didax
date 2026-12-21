@@ -11,7 +11,6 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	lit "github.com/tonnarruda/didax/backend/internal/domain/literacy"
-	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -32,8 +31,8 @@ type Deps struct {
 	Submissions   ports.LiteracySubmissionRepository
 	Jobs          ports.LiteracyJobRepository
 	Results       ports.LiteracyResultRepository
-	// Credits cobra a correção da franquia da escola (AV-09); nil = sem cobrança.
-	Credits CreditCharger
+	// Packs consome a correção do pacote da escola (DIDAX-COM-002); nil = sem cobrança.
+	Packs CorrectionCharger
 	// Audit registra as mudanças do professor na correção (RV-04); opcional.
 	Audit ports.AuditRecorder
 	// Blobs guarda as fotos dos manuscritos (Entrega F); opcional.
@@ -62,7 +61,7 @@ type Service struct {
 	subs       ports.LiteracySubmissionRepository
 	jobs       ports.LiteracyJobRepository
 	results    ports.LiteracyResultRepository
-	credits    CreditCharger
+	packs      CorrectionCharger
 	audit      ports.AuditRecorder
 	blobs      ports.BlobStorage
 	topics     ports.LiteracyTopicRepository
@@ -86,16 +85,18 @@ func New(d Deps) *Service {
 	}
 	return &Service{rubrics: d.Rubrics, prompts: d.Prompts, ai: d.AI, catalog: d.Catalog, classes: d.Classes,
 		activities: d.Activities, notify: d.Notifications, subs: d.Submissions, jobs: d.Jobs, results: d.Results,
-		credits: d.Credits, audit: d.Audit, blobs: d.Blobs, topics: d.Topics, reading: d.Reading, speech: d.Speech, raudio: d.ReadingAudio, interv: d.Interventions, wake: make(chan struct{}, 1), clock: d.Clock, ids: d.IDs}
+		packs: d.Packs, audit: d.Audit, blobs: d.Blobs, topics: d.Topics, reading: d.Reading, speech: d.Speech, raudio: d.ReadingAudio, interv: d.Interventions, wake: make(chan struct{}, 1), clock: d.Clock, ids: d.IDs}
 }
 
-// CreditCharger cobra e devolve créditos de IA por chave de idempotência
-// (a mesma chave nunca cobra duas vezes). O main liga aos créditos da escola
-// (SPEC-018). Erro com código ai_quota_exhausted ou ai_credits_insufficient
-// significa "sem saldo": a correção espera (AV-09).
-type CreditCharger interface {
-	Charge(ctx context.Context, tenantID, userID string, feature usage.Feature, key string) error
-	Refund(ctx context.Context, tenantID, userID string, feature usage.Feature, key string) error
+// CorrectionCharger consome e devolve correções do pacote do Letramento por
+// chave de idempotência (a mesma chave nunca consome duas vezes). Erro com
+// código literacy_no_corrections significa "sem pacote": a correção espera.
+// Available diz se a escola tem correção, sem consumir (a transcrição da foto
+// só roda se a correção que vem depois puder ser paga).
+type CorrectionCharger interface {
+	Charge(ctx context.Context, tenantID, userID, key string) error
+	Refund(ctx context.Context, tenantID, key string) error
+	Available(ctx context.Context, tenantID string) (bool, error)
 }
 
 // SeedDefaults grava as rubricas DIDAX que faltam (idempotente). Roda na
@@ -129,8 +130,8 @@ func canManage(actor lessonplan.Actor) error {
 	return nil
 }
 
-// WithCredits liga a cobrança da correção (criada depois do serviço no main).
-func (s *Service) WithCredits(c CreditCharger) *Service {
-	s.credits = c
+// WithPacks liga o consumo do pacote de correções (criado depois do serviço no main).
+func (s *Service) WithPacks(c CorrectionCharger) *Service {
+	s.packs = c
 	return s
 }

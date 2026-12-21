@@ -2,10 +2,8 @@ import { useId, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { generateRecovery } from '../api/diagnosis.js'
-import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import { RECOVERY_COUNTS, RECOVERY_DEFAULT_COUNT, RECOVERY_LEVELS, candidateLabel, levelOf } from '../lib/recovery.js'
-import AICost from './AICost.jsx'
 import { IconSparkles } from './icons/Icons.jsx'
 import { Banner, Modal, Spinner } from './ui.jsx'
 import './RecoveryDialog.css'
@@ -28,8 +26,6 @@ export default function RecoveryDialog({
 }) {
   const navigate = useNavigate()
   const { href } = useRole()
-  const aiBlocked = useAIBlocked()
-  const checkCredits = useCreditCheck()
   const ids = useId()
   // '' abre uma intervenção nova; um id põe a atividade naquela.
   const [target, setTarget] = useState(fixedIntervention?.id ?? '')
@@ -52,18 +48,12 @@ export default function RecoveryDialog({
   }
   const toggle = (id) => setChosen((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]))
   const needsSubject = !chosenItv && !subject && subjects.length > 1
-  const ready = chosen.length > 0 && (chosenItv || pickedSubject) && !busy && !aiBlocked
+  const ready = chosen.length > 0 && (chosenItv || pickedSubject) && !busy
 
   const submit = async () => {
     if (!ready) return
     setBusy(true)
     setError(null)
-    const short = await checkCredits([{ feature: 'recuperacao', units: count }])
-    if (short) {
-      setError(short)
-      setBusy(false)
-      return
-    }
     try {
       const asm = await generateRecovery(chosenItv
         ? { interventionId: chosenItv.id, skillCodes, studentIds: chosen, count, difficulties: levelOf(level).difficulties }
@@ -85,7 +75,6 @@ export default function RecoveryDialog({
       footer={
         <>
           <button type="button" className="btn btn--ghost" disabled={busy} onClick={onClose}>Cancelar</button>
-          <AICost feature="recuperacao" quantity={count} />
           <button type="button" className="btn btn--ai" disabled={!ready} onClick={submit}>
             {busy ? <Spinner /> : <IconSparkles />} {busy ? 'Gerando…' : 'Gerar rascunho'}
           </button>

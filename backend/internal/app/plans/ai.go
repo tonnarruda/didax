@@ -113,8 +113,7 @@ func (s *Service) ApplyAI(ctx context.Context, actor lessonplan.Actor, id string
 // maxRevisionAttempts: a revisão que as proteções recusam é pedida de novo. Na
 // rodada real de 2026-12-14 o Haiku 5.5 errou cerca de 1 em 3 respostas, de
 // forma independente; com três tentativas, a recusa chega ao professor em
-// cerca de 1 em 30 ações. Cada chamada custa frações de centavo e o crédito
-// do professor é cobrado uma vez só, pela requisição.
+// cerca de 1 em 30 ações. Cada chamada custa frações de centavo.
 const maxRevisionAttempts = 3
 
 // revision é a revisão da IA já conferida e pronta para gravar.

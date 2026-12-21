@@ -92,7 +92,7 @@ export function skillResults(id, classId = '', signal) {
 
 /**
  * Correção de discursiva por questão (PRD correcao-discursiva-por-questao,
- * P3): grupos de respostas iguais da turma, com a nota atual e o custo.
+ * P3): grupos de respostas iguais da turma, com a nota atual e quantas respostas vão para a IA.
  */
 export function openAnswers(id, classId, signal) {
   return request(`${base}/${encodeURIComponent(id)}/open-answers`, { query: { class_id: classId }, signal })

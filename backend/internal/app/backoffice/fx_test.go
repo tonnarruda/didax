@@ -7,8 +7,6 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
-	"github.com/tonnarruda/didax/backend/internal/domain/fx"
-	"github.com/tonnarruda/didax/backend/internal/domain/proposal"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -24,7 +22,7 @@ func fxService(t *testing.T, now time.Time) (*backoffice.Service, *memrepo.Repo)
 	return svc, repo
 }
 
-// A semente nasce da tabela de preços, vale de hoje em diante e só uma vez.
+// A semente nasce com R$ 6,00, vale de hoje em diante e só uma vez.
 func TestEnsureFXSeed(t *testing.T) {
 	now := time.Date(2026, 12, 18, 15, 0, 0, 0, time.UTC)
 	svc, repo := fxService(t, now)
@@ -35,31 +33,8 @@ func TestEnsureFXSeed(t *testing.T) {
 		}
 	}
 	list, _ := repo.ListFXRates(ctx)
-	if len(list) != 1 || list[0].BRLPerUSDCents != proposal.DefaultBRLPerUSDCents || list[0].ValidFrom != "2026-12-18" || list[0].CreatedBy != "migracao" {
+	if len(list) != 1 || list[0].BRLPerUSDCents != 600 || list[0].ValidFrom != "2026-12-18" || list[0].CreatedBy != "migracao" {
 		t.Fatalf("semente = %+v", list)
-	}
-}
-
-// Falsificação: a tabela de preços usa o câmbio do cadastro, não o salvo nela.
-func TestPriceTableUsesFXRegistry(t *testing.T) {
-	now := time.Date(2026, 12, 18, 15, 0, 0, 0, time.UTC)
-	svc, repo := fxService(t, now)
-	ctx := context.Background()
-	_ = repo.AppendFXRate(ctx, fx.Rate{ID: "fx_1", BRLPerUSDCents: 512, ValidFrom: "2026-12-01", CreatedAt: now})
-	tab, err := svc.PriceTable(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if tab.BRLPerUSDCents != 512 {
-		t.Fatalf("câmbio da tabela = %d, queria 512 do cadastro", tab.BRLPerUSDCents)
-	}
-	tab.BRLPerUSDCents = 999
-	saved, err := svc.SavePriceTable(ctx, tab, tab.Version)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if saved.BRLPerUSDCents != 512 {
-		t.Fatalf("salvar a tabela trocou o câmbio para %d", saved.BRLPerUSDCents)
 	}
 }
 
@@ -83,7 +58,7 @@ func TestAISpendUsesFXByDay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Sem cadastro: R$ 6,00 da tabela nos dois dias = R$ 12,00.
+	// Sem cadastro: R$ 6,00 nos dois dias = R$ 12,00.
 	if before.Total.CostCents != 1_200 {
 		t.Fatalf("antes do cadastro = %d", before.Total.CostCents)
 	}

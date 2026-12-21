@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"net/http"
+	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	lit "github.com/tonnarruda/didax/backend/internal/domain/literacy"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 
@@ -64,13 +66,15 @@ func (s *Server) registerLiteracyRoutes(mux *http.ServeMux) {
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/rewrite", ownFluencia, s.literacyHandler(s.submissionAction(func(s *Server, r *http.Request) (*lit.Submission, error) {
 		return s.literacy.StartRewrite(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
 	})))
-	// Tentar de novo e Corrigir com IA cobram ao enfileirar: a resposta avisa o app para recarregar o saldo.
-	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/retry", ownFluencia, s.literacyHandler(changesCredits(s.submissionAction(func(s *Server, r *http.Request) (*lit.Submission, error) {
+	// Tentar de novo e Corrigir com IA consomem o pacote de correções ao enfileirar.
+	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/retry", ownFluencia, s.literacyHandler((s.submissionAction(func(s *Server, r *http.Request) (*lit.Submission, error) {
 		return s.literacy.RetrySubmission(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
 	}))))
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/leave", ownFluencia, s.literacyHandler(s.leaveWritingSubmission))
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/presence", ownFluencia, s.literacyHandler(s.touchWritingSubmission))
-	s.route(mux, "POST /v1/literacy/writing/submissions/correct", ownFluencia, s.literacyHandler(changesCredits(s.correctWithAI)))
+	s.route(mux, "POST /v1/literacy/writing/submissions/correct", ownFluencia, s.literacyHandler(s.correctWithAI))
+	// Saldo do pacote de correções: só a gestão vê (DIDAX-COM-002).
+	s.route(mux, "GET /v1/literacy/packs", ownFluencia, s.getLiteracyPacks)
 	s.route(mux, "GET /v1/literacy/writing/submissions/{id}/manual", ownFluencia, s.literacyHandler(s.getManualForm))
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/manual", ownFluencia, s.literacyHandler(s.saveManualAssessment))
 	s.route(mux, "POST /v1/literacy/writing/submissions/{id}/upload", ownFluencia, s.literacyHandler(s.uploadHandwriting))
@@ -138,4 +142,24 @@ func (s *Server) literacyHandler(h http.HandlerFunc) http.HandlerFunc {
 		}
 		h(w, r)
 	}
+}
+
+// getLiteracyPacks é o saldo do pacote de correções para coordenação, direção
+// e administração. O professor nunca vê saldo.
+func (s *Server) getLiteracyPacks(w http.ResponseWriter, r *http.Request) {
+	actor := actorFrom(r.Context())
+	if !access.Allows(actor, access.LiteracyPacks, access.View) {
+		s.writeError(w, r, lessonplan.Forbidden("sem permissão para ver o pacote de correções"))
+		return
+	}
+	if s.packs == nil {
+		s.writeError(w, r, lessonplan.Internal("pacotes de correções indisponíveis", nil))
+		return
+	}
+	b, err := s.packs.Balance(r.Context(), actor.TenantID)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, packBalanceJSON(b, time.Now().UTC()))
 }

@@ -50,8 +50,8 @@ func TestSchoolModulesMongo(t *testing.T) {
 	defer client.Disconnect(ctx)
 	coll := db.Collection(mongoadapter.CollSchools)
 	if _, err := coll.InsertMany(ctx, []any{
-		bson.M{"_id": "sch_old", "name": "Antiga", "status": "active", "credits_monthly": 0, "created_at": t0, "updated_at": t0},
-		bson.M{"_id": "sch_null", "name": "Nula", "status": "active", "credits_monthly": 0, "modules": nil, "created_at": t0, "updated_at": t0},
+		bson.M{"_id": "sch_old", "name": "Antiga", "status": "active", "created_at": t0, "updated_at": t0},
+		bson.M{"_id": "sch_null", "name": "Nula", "status": "active", "modules": nil, "created_at": t0, "updated_at": t0},
 	}); err != nil {
 		t.Fatal(err)
 	}

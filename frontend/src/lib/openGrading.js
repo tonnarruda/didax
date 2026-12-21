@@ -33,8 +33,8 @@ export function originLabel(group) {
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 /**
- * Painel de custo (RN-P3-02): "33 respostas · 20 distintas · 8 já corrigidas
- * antes · 12 novas para a IA · 2 créditos".
+ * Painel da correção com IA (RN-P3-02): "33 respostas · 20 distintas · 8 já
+ * corrigidas antes · 12 novas para a IA".
  */
 export function estimateText(est) {
   if (!est || !est.answers) return 'Nenhuma resposta escrita nesta turma ainda'
@@ -43,14 +43,13 @@ export function estimateText(est) {
   if (est.suggested) parts.push(`${est.suggested} com nota`)
   if (est.cached) parts.push(`${est.cached} já ${est.cached === 1 ? 'corrigida' : 'corrigidas'} antes`)
   if (est.new) parts.push(`${est.new} ${est.new === 1 ? 'nova' : 'novas'} para a IA`)
-  parts.push(plural(est.credits ?? 0, 'crédito', 'créditos'))
   return parts.join(' · ')
 }
 
 /** Rótulo do botão da IA conforme o que falta (seção 13 do PRD). */
 export function aiButton(est) {
   if (!est || (!est.new && !est.cached)) return { label: 'Tudo já tem nota', disabled: true }
-  if (!est.new) return { label: 'Aplicar as notas já corrigidas · 0 crédito', disabled: false }
+  if (!est.new) return { label: 'Aplicar as notas já corrigidas', disabled: false }
   return { label: 'Corrigir a turma com IA', disabled: false }
 }
 
@@ -166,10 +165,10 @@ export function jobText(job) {
     return { tone: 'info', text: `A IA está corrigindo em segundo plano (enviado às ${at(job.created_at)}). Pode sair desta tela: um aviso chega quando terminar.` }
   }
   if (job.status === 'failed') {
-    return { tone: 'warning', text: `A correção em segundo plano não terminou: ${job.error || 'a fila não respondeu'}. O crédito voltou; corrija na hora.` }
+    return { tone: 'warning', text: `A correção em segundo plano não terminou: ${job.error || 'a fila não respondeu'}. Corrija na hora.` }
   }
   if (job.failed_units > 0) {
-    return { tone: 'warning', text: `Correção em segundo plano concluída às ${at(job.finished_at)}, mas parte das respostas ficou sem nota da IA (o crédito delas voltou).` }
+    return { tone: 'warning', text: `Correção em segundo plano concluída às ${at(job.finished_at)}, mas parte das respostas ficou sem nota da IA.` }
   }
   return { tone: 'success', text: `Correção em segundo plano concluída às ${at(job.finished_at)}.` }
 }
@@ -181,7 +180,6 @@ export function runSummary(out) {
   if (out.from_ai) parts.push(`${plural(out.from_ai, 'resposta corrigida', 'respostas corrigidas')} pela IA`)
   if (out.from_cache) parts.push(`${plural(out.from_cache, 'veio', 'vieram')} de correções anteriores`)
   if (!parts.length) parts.push('Nada novo para corrigir')
-  parts.push(`${plural(out.credits ?? 0, 'crédito', 'créditos')}`)
   return parts.join(' · ') + '.'
 }
 

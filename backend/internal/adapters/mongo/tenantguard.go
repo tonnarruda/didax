@@ -41,7 +41,6 @@ var globalCollections = map[string]string{
 	CollOperators:          "operadores da Didax, não pertencem a uma escola",
 	CollAnthropicTopups:    "recargas da conta Didax na Anthropic",
 	CollAccessDenylist:     "tokens revogados, chave é o jti",
-	CollCreditWeights:      "pesos de crédito por funcionalidade, iguais para todas as escolas",
 	CollBackofficeSettings: "configurações do backoffice iguais para todas as escolas (uso justo de IA, tabela de preços)",
 	CollProposals:          "propostas comerciais do backoffice, inclusive para escolas que ainda não estão no Didax",
 	CollContracts:          "contratos das escolas com o Didax: backoffice, lidos de todas as escolas no financeiro e no painel",
@@ -56,13 +55,12 @@ var globalCollections = map[string]string{
 	CollAppSecrets:         "segredos da própria API (chave do QR das folhas), iguais para todas as escolas",
 	// Autenticação: login, convite e renovação de sessão acham o usuário por
 	// e-mail, token ou ID antes de saber de que escola ele é. Quem usa o
-	// usuário depois confere a escola (ex.: credits, classes/accounts).
+	// usuário depois confere a escola (ex.: classes/accounts).
 	CollUsers:           "autenticação: busca por e-mail, token ou ID antes de saber a escola",
 	CollInvites:         "autenticação: o _id é o hash do token do convite",
 	CollRefreshSessions: "autenticação: o _id é o hash do token de renovação",
 	// Chave que já embute a escola.
 	CollIdempotentRequests: "o _id é sha256(escola+usuário+rota)",
-	CollTeacherCaps:        "o _id é a própria escola",
 }
 
 type crossTenantKey struct{}
@@ -79,13 +77,12 @@ func isCrossTenant(ctx context.Context) bool {
 }
 
 // tenantKeyed são coleções cuja chave (_id) começa pela escola, montada pelo
-// próprio repositório (ex.: creditPeriodID). Nelas o filtro por _id composto
+// próprio repositório (ex.: packUseID). Nelas o filtro por _id composto
 // já restringe a escola, e acrescentar tenant_id ao filtro de um upsert tira
 // do Mongo a repetição automática em chave duplicada (contadores perdiam
 // incrementos). O vigia aceita _id no formato "<escola><sep>…".
 var tenantKeyed = map[string]string{
-	CollCreditPeriods:     "|", // escola|período
-	CollCreditUserPeriods: "|", // escola|período|usuário
+	CollLiteracyPackUses:  "|", // escola|chave
 	CollAIUsage:           "|", // escola|usuário|dia|funcionalidade|modelo
 	CollHandoffs:          "/", // escola/dono/módulo
 	CollNotificationReads: "/", // escola/dono/aviso

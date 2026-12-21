@@ -31,7 +31,7 @@ export default function ManualCorrectionPage() {
   const { path, enem } = useLetramentoArea()
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const noCredit = params.get('motivo') === 'sem-credito'
+  const aiUnavailable = params.get('motivo') === 'ia-indisponivel'
   const { data, error, loading, reload } = useAsync((signal) => api.getManualForm(submissionId, signal), { deps: [submissionId] })
   const [levels, setLevels] = useState({})
   const [feedback, setFeedback] = useState({})
@@ -50,8 +50,8 @@ export default function ManualCorrectionPage() {
   const queueHref = path('?aba=pendentes')
   // Correção da matriz ENEM mora na seção Redação ENEM.
   useEffect(() => {
-    if (data && isEnemRubric(data.rubric) && !enem) navigate(path(`/correcoes/manual/${submissionId}${noCredit ? '?motivo=sem-credito' : ''}`, 'redacao-enem'), { replace: true })
-  }, [data, enem, navigate, path, submissionId, noCredit])
+    if (data && isEnemRubric(data.rubric) && !enem) navigate(path(`/correcoes/manual/${submissionId}${aiUnavailable ? '?motivo=ia-indisponivel' : ''}`, 'redacao-enem'), { replace: true })
+  }, [data, enem, navigate, path, submissionId, aiUnavailable])
 
   if (error) return <PanelError error={error} onRetry={reload} />
   if (loading || !data) return <PanelLoading rows={6} label="Abrindo a redação…" />
@@ -112,7 +112,7 @@ export default function ManualCorrectionPage() {
           </p>
         </div>
       </header>
-      {noCredit && <Banner tone="info">Você está sem créditos de IA, então esta correção é manual. Escolha o nível de cada critério e escreva o feedback.</Banner>}
+      {aiUnavailable && <Banner tone="info">A correção por IA está indisponível no momento, então esta correção é manual. Escolha o nível de cada critério e escreva o feedback. Em caso de dúvida, fale com a coordenação.</Banner>}
       {failure && (
         <Banner tone="error" onClose={() => setFailure('')}>
           {failure}

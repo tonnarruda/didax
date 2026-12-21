@@ -2,10 +2,8 @@ import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import * as api from '../../api/literacy.js'
-import { useAICredits } from '../../hooks/useAICredits.jsx'
 import { useLetramentoArea } from '../../hooks/useLetramentoArea.js'
-import { ROW_KINDS, canAffordAI, correctionOptions, correctionRows, queueActivities } from '../../lib/correctionQueue.js'
-import AICost from '../AICost.jsx'
+import { ROW_KINDS, correctionOptions, correctionRows, queueActivities } from '../../lib/correctionQueue.js'
 import { PanelError, PanelLoading } from '../PanelState.jsx'
 import { Banner, Chip, Modal } from '../ui.jsx'
 
@@ -21,11 +19,6 @@ export default function PendingPanel({ queue, scope = 'writing' }) {
   const { path } = useLetramentoArea()
   const navigate = useNavigate()
   const { waiting, pending } = queue
-  const credits = useAICredits()
-  // A leitura das fotos só é cobrada se ainda não foi feita ("foto difícil de ler" já foi lida).
-  const needsReading = (row) => row.submission.input_type === 'handwritten' && !row.submission.current_version_id && row.kind !== 'validate'
-  // Sem crédito de IA para esta correção (escola ou professor): "Corrigir" abre direto a manual.
-  const affords = (row) => !credits.blocked && canAffordAI(credits.data, { needsReading: needsReading(row), enem: row.enem })
   const [params, setParams] = useSearchParams()
   const activity = params.get('atividade') ?? ''
   const [choosing, setChoosing] = useState(null)
@@ -53,11 +46,9 @@ export default function PendingPanel({ queue, scope = 'writing' }) {
   const open = (row) => {
     setError('')
     if (row.kind === 'manual_draft') return navigate(`${base}/${row.result.id}`)
-    // Sem crédito, não há escolha a fazer: vai para a correção manual. A correção que a
-    // IA já fez continua com a escolha (ver não gasta crédito).
-    if (row.kind === 'no_credits' || (['correct', 'validate', 'failed'].includes(row.kind) && !affords(row))) {
-      return navigate(`${base}/manual/${row.submission.id}?motivo=sem-credito`)
-    }
+    // Escola sem pacote de correções do Letramento: não há escolha a fazer, vai
+    // para a correção manual, que explica que a IA está indisponível (sem saldo).
+    if (row.kind === 'no_pack') return navigate(`${base}/manual/${row.submission.id}?motivo=ia-indisponivel`)
     setChoosing(row)
   }
   const choose = async (row, option) => {
@@ -142,14 +133,6 @@ export default function PendingPanel({ queue, scope = 'writing' }) {
               >
                 <span className="cq-choice__title">{busy && i === 0 && o.id !== 'manual' ? 'Enviando…' : o.title}</span>
                 <span className="cq-choice__text">{o.text}</span>
-                {(o.id === 'ai' || o.id === 'retry') && (
-                  // Total da correção: a leitura das fotos entra na soma quando ainda falta.
-                  <AICost
-                    feature={choosing.enem ? 'letramento_enem' : 'letramento_correcao'}
-                    next={needsReading(choosing) ? 'letramento_transcricao' : undefined}
-                    title={needsReading(choosing) ? 'Leitura das fotos mais a correção: quanto desconta dos seus créditos de IA' : undefined}
-                  />
-                )}
               </button>
             ))}
           </div>

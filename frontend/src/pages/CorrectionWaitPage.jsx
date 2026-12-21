@@ -51,12 +51,13 @@ export default function CorrectionWaitPage() {
     load()
   }, [load])
   const status = view?.submission?.status
-  const noCredits = status === 'submitted' && view?.submission?.job_status === 'waiting_credits'
-  const working = !noCredits && (status === 'submitted' || status === 'processing' || status === 'evaluating')
-  // Sem crédito de IA: não fica esperando, abre a correção manual (D-19).
+  // A escola está sem pacote de correções do Letramento: a correção da IA fica
+  // na fila. O professor não espera: abre a correção manual (D-19), sem saldo.
+  const noPack = status === 'submitted' && view?.submission?.job_status === 'waiting_pack'
+  const working = !noPack && (status === 'submitted' || status === 'processing' || status === 'evaluating')
   useEffect(() => {
-    if (noCredits) navigate(`${base}/manual/${submissionId}?motivo=sem-credito`, { replace: true })
-  }, [noCredits, navigate, base, submissionId])
+    if (noPack) navigate(`${base}/manual/${submissionId}?motivo=ia-indisponivel`, { replace: true })
+  }, [noPack, navigate, base, submissionId])
   useEffect(() => {
     if (!working) return undefined
     const t = setInterval(load, POLL_MS)
@@ -112,7 +113,7 @@ export default function CorrectionWaitPage() {
       {status === 'failed' && (
         <section className="cq-step-box">
           <h2 className="lit-h3">A IA não conseguiu corrigir esta redação</h2>
-          <p className="lit-muted">Corrija você mesmo pela rubrica. O crédito de IA já foi devolvido.</p>
+          <p className="lit-muted">Corrija você mesmo pela rubrica.</p>
           <div className="lit-actions lit-actions--tight">
             <Link className="btn btn--primary" to={`${base}/manual/${s.id}`}>
               Corrigir manualmente
@@ -123,10 +124,10 @@ export default function CorrectionWaitPage() {
           </div>
         </section>
       )}
-      {noCredits && (
+      {noPack && (
         <section className="cq-step-box">
-          <h2 className="lit-h3">Sem créditos de IA</h2>
-          <p className="lit-muted">A correção da IA está parada até haver crédito, e continua sozinha quando houver. Se não quiser esperar, corrija você mesmo.</p>
+          <h2 className="lit-h3">Correção por IA indisponível no momento</h2>
+          <p className="lit-muted">A redação fica na fila e a IA corrige sozinha quando voltar. Se não quiser esperar, corrija você mesmo; em caso de dúvida, fale com a coordenação.</p>
           <div className="lit-actions lit-actions--tight">
             <Link className="btn btn--primary" to={`${base}/manual/${s.id}`}>
               Corrigir manualmente
@@ -134,7 +135,7 @@ export default function CorrectionWaitPage() {
           </div>
         </section>
       )}
-      {!working && !noCredits && !['awaiting_validation', 'failed'].includes(status) && (
+      {!working && !noPack && !['awaiting_validation', 'failed'].includes(status) && (
         <section className="cq-step-box">
           <p>Esta redação não está esperando correção.</p>
           <Link className="btn btn--ghost" to={queueHref}>

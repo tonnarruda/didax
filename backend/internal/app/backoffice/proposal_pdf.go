@@ -2,6 +2,7 @@ package backoffice
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,28 +29,52 @@ func phoneBR(d string) string {
 	return d
 }
 
-// ProposalLevelLabel: "Didax Engajamento + Letramento".
-func ProposalLevelLabel(t proposal.Terms) string {
-	l := "Didax " + proposal.PackageLabel(t.Package)
-	if t.Fluency {
-		l += " + Letramento"
-	}
-	return l
+// File é um arquivo gerado para download.
+type File struct {
+	Filename string
+	Body     []byte
 }
 
-// scopeLine: "Didax Engajamento para 30 professores, com Letramento para 8
-// deles." Letramento para todos dispensa o número.
+// ProposalLevelLabel: "Didax Gestão".
+func ProposalLevelLabel(t proposal.Terms) string {
+	return "Didax " + proposal.PackageLabel(t.Package)
+}
+
+// scopeLine: "Didax Gestão para 400 alunos, com professores ilimitados."
 func scopeLine(t proposal.Terms) string {
-	base := fmt.Sprintf("Didax %s para %d %s", proposal.PackageLabel(t.Package), t.Teachers, plural(t.Teachers, "professor", "professores"))
-	n := t.LetramentoTeachersOrAll()
-	switch {
-	case !t.Fluency:
-		return base + "."
-	case n >= t.Teachers:
-		return base + ", com Letramento para todos."
-	default:
-		return fmt.Sprintf("%s, com Letramento para %d deles.", base, n)
+	if t.Mode == proposal.ModeFixed {
+		return ProposalLevelLabel(t) + ", com professores ilimitados."
 	}
+	return fmt.Sprintf("%s para %s %s, com professores ilimitados.", ProposalLevelLabel(t), thousands(t.Students), plural(t.Students, "aluno", "alunos"))
+}
+
+func thousands(n int) string {
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "." + s[i:]
+	}
+	if neg {
+		return "−" + s
+	}
+	return s
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
+func cnpjLabel(c string) string {
+	if len(c) != 14 {
+		return ""
+	}
+	return fmt.Sprintf("CNPJ %s.%s.%s/%s-%s", c[:2], c[2:5], c[5:8], c[8:12], c[12:])
 }
 
 // RenderProposalPDF desenha a proposta que vai para a escola. Não traz o
@@ -111,34 +136,42 @@ func RenderProposalPDF(p proposal.Proposal, now time.Time) *pdfdoc.Doc {
 		pdfdoc.Para{Text: scopeLine(t), Size: 10, Before: 1.5},
 		pdfdoc.Space(1),
 	}
-	for _, f := range proposal.Features(t.Package, t.Fluency) {
+	for _, f := range proposal.Features(t.Package) {
 		includes = append(includes, pdfdoc.Para{Text: f, Size: 9.5, Hang: "•", HangW: 4, HangColor: violet, Before: 0.8})
 	}
 	d.Add(pdfdoc.Block{Items: includes, Keep: true, After: 6})
 
 	// Investimento.
 	invest := pdfdoc.Table{Size: 9.5, Wrap: true, Columns: []pdfdoc.TableColumn{
-		{Label: "Descrição", Weight: 4.5}, {Label: "Professores", Weight: 1.3, Right: true},
-		{Label: "Por professor/mês", Weight: 1.8, Right: true}, {Label: "Por mês", Weight: 1.6, Right: true},
+		{Label: "Descrição", Weight: 4.5}, {Label: "Alunos", Weight: 1.3, Right: true},
+		{Label: "Por aluno/mês", Weight: 1.8, Right: true}, {Label: "Por mês", Weight: 1.6, Right: true},
 	}}
 	annual := tot.AnnualCents > 0
-	if t.Mode == proposal.ModeFixed {
-		if annual {
-			// Valor por ano: a última coluna vira "Por ano", sem o mensal
-			// arredondado que a escola não contratou.
-			invest.Columns[3].Label = "Por ano"
-			invest.Rows = append(invest.Rows, []string{level, thousands(t.Teachers), "—", brl(tot.AnnualCents)})
-		} else {
-			invest.Rows = append(invest.Rows, []string{level, thousands(t.Teachers), "—", brl(tot.MonthlyCents)})
+	switch {
+	case t.Mode == proposal.ModeFixed && annual:
+		// Valor por ano: a última coluna vira "Por ano".
+		invest.Columns[3].Label = "Por ano"
+		invest.Rows = append(invest.Rows, []string{level, "—", "—", brl(tot.AnnualCents)})
+	case t.Mode == proposal.ModeFixed:
+		invest.Rows = append(invest.Rows, []string{level, "—", "—", brl(tot.MonthlyCents)})
+	default:
+		invest.Rows = append(invest.Rows, []string{level, thousands(t.Students), brl(t.StudentPriceCents), brl(tot.GrossCents)})
+		if tot.MinimumApplied {
+			invest.Rows = append(invest.Rows, []string{"Mínimo mensal do plano", "", "", brl(tot.MonthlyCents)})
 		}
-	} else {
-		invest.Rows = append(invest.Rows, []string{"Didax " + proposal.PackageLabel(t.Package), thousands(t.Teachers), brl(t.LevelPriceCents), brl(t.LevelPriceCents * int64(t.Teachers))})
-		if t.Fluency {
-			invest.Rows = append(invest.Rows, []string{"Letramento", thousands(t.LetramentoTeachersOrAll()), brl(t.LetramentoPriceCents), brl(tot.LetramentoCents)})
+		if t.Upfront {
+			invest.Rows = append(invest.Rows, []string{fmt.Sprintf("Pagamento anual à vista: %d%% de desconto por ano", t.UpfrontDiscountPct), "", "", "−" + brl(tot.UpfrontDiscountCents)})
 		}
-		if tot.DiscountCents > 0 {
-			invest.Rows = append(invest.Rows, []string{fmt.Sprintf("Desconto de %d%%", t.DiscountPct), "", "", "−" + brl(tot.DiscountCents)})
-		}
+	}
+	if tot.PilotMonths > 0 {
+		invest.Rows = append(invest.Rows, []string{fmt.Sprintf("Escola-piloto: %d%% nos %d primeiros meses (desconto total)", t.PilotDiscountPct, tot.PilotMonths), "", "", "−" + brl(tot.PilotDiscountCents)})
+	}
+	setup := "Implantação (uma vez, na primeira mensalidade)"
+	switch {
+	case t.Pilot:
+		invest.Rows = append(invest.Rows, []string{setup, "", "", "isenta"})
+	case tot.SetupFeeCents > 0:
+		invest.Rows = append(invest.Rows, []string{setup, "", "", brl(tot.SetupFeeCents)})
 	}
 	totalLine := fmt.Sprintf("%s por mês · contrato de %d %s · %s no total", brl(tot.MonthlyCents), t.Months, plural(t.Months, "mês", "meses"), brl(tot.TotalCents))
 	if annual {
@@ -148,21 +181,21 @@ func RenderProposalPDF(p proposal.Proposal, now time.Time) *pdfdoc.Doc {
 		pdfdoc.Para{Text: "Investimento", Size: 11, Style: pdfdoc.Bold, Color: navy},
 		pdfdoc.Space(1.5), invest,
 	}, Keep: true, After: 3})
+	note := "Valores em reais."
+	if t.Mode == proposal.ModePerStudent {
+		note += " A cobrança conta os alunos ativos no cadastro da escola."
+	}
 	d.Add(pdfdoc.Block{Items: []pdfdoc.Item{
 		pdfdoc.Para{Text: "Total", Size: 8.5, Color: muted},
 		pdfdoc.Para{Text: totalLine, Size: 11.5, Style: pdfdoc.Bold, Color: navy, Before: 0.5},
-		pdfdoc.Para{Text: "Valores em reais.", Size: 8.5, Color: muted, Before: 1},
+		pdfdoc.Para{Text: note, Size: 8.5, Color: muted, Before: 1},
 	}, Fill: pdfdoc.Ptr(pdfdoc.Soft), Bar: violet, Pad: 3, Keep: true, After: 6})
 
-	// Franquia de IA.
-	if tot.MonthlyCredits > 0 {
-		d.Add(pdfdoc.Block{Items: []pdfdoc.Item{
-			pdfdoc.Para{Text: "Inteligência artificial incluída", Size: 11, Style: pdfdoc.Bold, Color: navy},
-			pdfdoc.Para{Text: fmt.Sprintf("Franquia de %s créditos de IA por mês (%s por professor), num saldo único da escola. "+
-				"A franquia renova todo dia 1º e não acumula para o mês seguinte. Se acabar, a escola pode contratar pacotes de créditos extras; "+
-				"o restante do Didax continua funcionando.", thousands(tot.MonthlyCredits), thousands(t.CreditsPerTeacher)), Size: 9.5, Before: 1.5},
-		}, Keep: true, After: 6})
-	}
+	d.Add(pdfdoc.Block{Items: []pdfdoc.Item{
+		pdfdoc.Para{Text: "Inteligência artificial incluída", Size: 11, Style: pdfdoc.Bold, Color: navy},
+		pdfdoc.Para{Text: "Os professores usam a IA do Didax à vontade, sem limite nem contador por professor. " +
+			"O Letramento (produção textual) é contratado à parte, em pacotes de correções.", Size: 9.5, Before: 1.5},
+	}, Keep: true, After: 6})
 
 	if t.Notes != "" {
 		d.Add(pdfdoc.Block{Items: []pdfdoc.Item{

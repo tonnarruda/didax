@@ -210,37 +210,3 @@
   font-size: 11.5px;
   color: var(--text-muted);
 }
-
-/* Créditos de IA do professor: sempre à vista, leva ao detalhe em Configurações. */
-.ai-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-pill);
-  background: var(--surface-tuco);
-  color: var(--didax-primary);
-  font-size: 13px;
-  font-weight: var(--w-semibold);
-  white-space: nowrap;
-  cursor: default;
-  user-select: none;
-}
-
-.ai-chip svg {
-  width: 16px;
-  height: 16px;
-}
-
-.ai-chip--low {
-  background: var(--tile-amber-bg);
-  color: #6b4500;
-}
-
-@media (max-width: 640px) {
-  .ai-chip__label {
-    display: none;
-  }
-}

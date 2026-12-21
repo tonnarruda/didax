@@ -17,7 +17,7 @@ const (
 	KindEvent              Kind = "event"
 	KindPendingCorrections Kind = "pending_corrections"
 	KindPlanReturned       Kind = "plan_returned"
-	KindAICredits          Kind = "ai_credits"
+	KindLiteracyPack       Kind = "literacy_pack"
 	// Alertas novos da F4-01.
 	KindClassBelow          Kind = "class_below"
 	KindRecurrentDifficulty Kind = "recurrent_difficulty"
@@ -43,6 +43,7 @@ const (
 // núcleo; um aviso de módulo (ex.: frequência baixa, de Vida escolar) entra
 // aqui e some sozinho do sino da escola sem o módulo.
 var kindModules = map[Kind]school.Module{
+	KindLiteracyPack: school.ModuleFluencia,
 	// Levam ao diagnóstico e às intervenções, que são do Engajamento.
 	KindRecurrentDifficulty: school.ModuleGestao,
 	KindInterventionDone:    school.ModuleGestao,

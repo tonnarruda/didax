@@ -1,35 +1,43 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { commercialApi, type ContractRow } from '@/api/commercial'
-import { contractOpsApi, type Contract, type ContractView } from '@/api/contractOps'
+import { commercialApi } from '@/api/commercial'
+import { FINANCE_LABELS } from '@/api/schools'
+import { contractOpsApi, type AIReserve, type Contract, type ContractView } from '@/api/contractOps'
 import { useAsync } from '@/hooks/useAsync'
 import { useCan } from '@/permissions/RequirePermission'
-import { Async, Badge, Button, Card, DataTable, EmptyState, ErrorState, Kpi, KpiGrid, LoadingState, Meter, PageHeader } from '@/ui'
-import { formatCents, formatDate, formatDateTime, formatMicroUSD, formatMicroUSDUnit, formatNumber, microUSDToCents } from '@/utils/format'
+import { Async, Badge, Button, Card, DataTable, EmptyState, ErrorState, Kpi, KpiGrid, LoadingState, PageHeader } from '@/ui'
+import { formatCents, formatDate, formatDateTime, formatMicroUSD, formatNumber } from '@/utils/format'
 import { CONTRACT_VERSION_STATUS } from '../finance/labels'
 import { LedgerPanel } from '../finance/ledger/LedgerPanel'
 import { EditContractForm, EndContractForm, RegisterContractForm, RenewContractForm } from './ContractForms'
-import { ContractStatusBadge, LETRAMENTO_LABEL, MODE_LABEL, packageLabel } from './labels'
-import { TermsCard } from './TermsCard'
+import { ContractStatusBadge, MODE_LABEL, packageLabel } from './labels'
 
 type Action = 'register' | 'edit' | 'end' | 'renew' | null
 
 /**
- * Contrato da escola (RF-005): termos 2.0, licenciamento, contrato vigente
- * (SPEC-024) com versões e ações, e mensalidades (SPEC-026).
+ * Contrato da escola (RF-005, SPEC-024/026): uma fonte só. O resumo do
+ * topo (valor, alunos, vigência, financeiro), o contrato vigente com as
+ * condições, as versões e as mensalidades. Plano e alunos licenciados vêm do
+ * contrato (DIDAX-COM-002).
  */
 export function SchoolContractPage() {
   const { schoolId = '' } = useParams()
   const canFinance = useCan('financeiro.ler')
+  const canEdit = useCan('contratos.editar')
   const row = useAsync(() => commercialApi.contracts().then((r) => r.items.find((x) => x.school_id === schoolId) ?? null), [schoolId])
   const view = useAsync(() => contractOpsApi.contract(schoolId), [schoolId])
-  const terms = useAsync(() => commercialApi.terms(schoolId), [schoolId])
-  const plans = useAsync(() => commercialApi.plans().then((r) => r.items), [])
+  const [action, setAction] = useState<Action>(null)
 
   if (row.error && !row.data) return <ErrorState message={row.error} onRetry={row.reload} />
   if (row.data === undefined) return <LoadingState />
   const r = row.data
   const name = r?.school_name ?? schoolId
+  const v = view.data
+  const c = v?.current ?? null
+  const onSaved = (nv: ContractView) => {
+    view.setData(nv)
+    row.reload()
+  }
 
   return (
     <>
@@ -49,193 +57,148 @@ export function SchoolContractPage() {
             'Escola sem organização'
           )
         }
-      />
-      <div className="stack">
-        <div className="grid-2">
-          {terms.error || plans.error ? (
-            <Card title="Termos do contrato">
-              <ErrorState
-                message={terms.error || plans.error}
-                onRetry={() => {
-                  terms.reload()
-                  plans.reload()
-                }}
-              />
-            </Card>
-          ) : terms.data && plans.data ? (
-            <TermsCard
-              schoolId={schoolId}
-              terms={terms.data}
-              plans={plans.data}
-              onChange={(t) => {
-                terms.setData(t)
-                row.reload()
-              }}
-            />
-          ) : (
-            <Card title="Termos do contrato">
-              <LoadingState />
-            </Card>
-          )}
-          {r ? (
-            <LicensingCard row={r} />
-          ) : (
-            <Card title="Licenciamento">
-              <EmptyState title="Escola não encontrada na lista de contratos" />
-            </Card>
-          )}
-        </div>
-        <Async state={view}>
-          {(v) => (
-            <ContractSection
-              view={v}
-              onChange={(nv) => {
-                view.setData(nv)
-                row.reload()
-              }}
-              showLedger={canFinance}
-            />
-          )}
-        </Async>
-      </div>
-    </>
-  )
-}
-
-function LicensingCard({ row }: { row: ContractRow }) {
-  const l = row.licensing
-  const tone = l.over ? 'danger' : l.percent >= 90 ? 'warn' : 'ok'
-  return (
-    <Card title="Licenciamento" subtitle="Alunos licenciados no contrato × cadastrados × ativos.">
-      <div className="stack">
-        <KpiGrid>
-          <Kpi label="Licenciados" value={l.licensed ? formatNumber(l.licensed) : '—'} />
-          <Kpi label="Cadastrados" value={formatNumber(l.registered)} tone={l.over ? 'danger' : undefined} />
-          <Kpi label="Ativos" value={formatNumber(l.active)} hint="Com conta ativa" />
-          <Kpi label="Uso da licença" value={l.licensed ? `${l.percent}%` : '—'} tone={l.licensed ? tone : undefined} />
-        </KpiGrid>
-        {l.licensed > 0 && <Meter value={l.percent} tone={tone} label={`Uso da licença: ${l.percent}%`} />}
-        {!l.licensed && <p className="muted">Defina os alunos licenciados nos termos do contrato para acompanhar o uso.</p>}
-        {l.over && (
-          <p className="notice notice--danger" role="alert">
-            {formatNumber(l.registered - l.licensed)} aluno(s) acima da licença contratada. O sistema só alerta: bloqueio ou cobrança adicional dependem da política comercial.
-          </p>
-        )}
-      </div>
-    </Card>
-  )
-}
-
-function ContractSection({ view: v, onChange, showLedger }: { view: ContractView; onChange: (v: ContractView) => void; showLedger: boolean }) {
-  const canEdit = useCan('contratos.editar')
-  const [action, setAction] = useState<Action>(null)
-  const c = v.current
-  const props = { view: v, onClose: () => setAction(null), onSaved: onChange }
-
-  return (
-    <>
-      <Card
-        title="Contrato vigente"
-        subtitle={c ? `Versão ${c.version} · criada em ${formatDateTime(c.created_at)}` : undefined}
         actions={
           canEdit &&
+          v &&
           (c ? (
             <>
-              <Button size="sm" onClick={() => setAction('edit')}>
-                Editar
-              </Button>
-              {v.can_renew && (
-                <Button size="sm" onClick={() => setAction('renew')}>
-                  Renovar
-                </Button>
-              )}
-              <Button size="sm" variant="danger" onClick={() => setAction('end')}>
-                Encerrar
+              <Button onClick={() => setAction('edit')}>Editar contrato</Button>
+              {v.can_renew && <Button onClick={() => setAction('renew')}>Renovar</Button>}
+              <Button variant="ghost" onClick={() => setAction('end')}>
+                Encerrar contrato
               </Button>
             </>
           ) : (
-            <Button size="sm" variant="primary" onClick={() => setAction('register')}>
+            <Button variant="primary" onClick={() => setAction('register')}>
               Cadastrar contrato
             </Button>
           ))
         }
-      >
-        {c ? (
+      />
+      <Async state={view}>
+        {(v) => (
           <div className="stack">
-            {v.expired && <p className="notice notice--danger">O contrato venceu em {formatDate(c.ends_on)}. Renove ou encerre.</p>}
-            {!v.expired && v.expiring && <p className="notice notice--warn">O contrato vence em {formatDate(c.ends_on)}.</p>}
-            {v.divergences.length > 0 && (
-              <div className="notice notice--warn">
-                <p>O cadastro da escola diverge do contrato:</p>
-                <ul className="ledger-preview">
-                  {v.divergences.map((d) => (
-                    <li key={d.field}>
-                      {d.field}: contrato {d.contract}, escola {d.school}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+            {v.current ? <Summary view={v} c={v.current} /> : (
+              <Card>
+                <EmptyState
+                  title="Escola sem contrato vigente"
+                  message={canEdit ? 'Gere o contrato a partir de uma proposta aceita (Propostas) ou cadastre direto, se o cliente fechou fora do sistema.' : undefined}
+                />
+              </Card>
             )}
-            <ContractDetails c={c} view={v} />
+            {v.current && (
+              <Card title="Condições do contrato" subtitle={`Versão ${v.current.version} · criada em ${formatDateTime(v.current.created_at)}`}>
+                <ContractDetails c={v.current} reserve={v.ai_reserve} />
+              </Card>
+            )}
+            {canFinance ? <LedgerPanel view={v} onChange={onSaved} /> : <p className="muted small">Mensalidades e pagamentos ficam no Financeiro (sem acesso para o seu perfil).</p>}
+            {v.versions.length > 1 && <Versions versions={v.versions} />}
           </div>
-        ) : (
-          <EmptyState title="Escola sem contrato vigente" message={canEdit ? 'Cadastre o contrato ou aplique uma proposta aceita.' : undefined} />
         )}
-      </Card>
-      {v.versions.length > 0 && <Versions versions={v.versions} />}
-      {showLedger ? <LedgerPanel view={v} onChange={onChange} /> : <p className="muted small">Mensalidades e pagamentos ficam no Financeiro (sem acesso para o seu perfil).</p>}
-      {action === 'register' && <RegisterContractForm {...props} />}
-      {action === 'edit' && c && <EditContractForm {...props} contract={c} />}
-      {action === 'end' && c && <EndContractForm {...props} contract={c} />}
-      {action === 'renew' && c && <RenewContractForm {...props} contract={c} />}
+      </Async>
+      {v && action === 'register' && <RegisterContractForm view={v} onClose={() => setAction(null)} onSaved={onSaved} />}
+      {v && c && action === 'edit' && <EditContractForm view={v} onClose={() => setAction(null)} onSaved={onSaved} contract={c} />}
+      {v && c && action === 'end' && <EndContractForm view={v} onClose={() => setAction(null)} onSaved={onSaved} contract={c} />}
+      {v && c && action === 'renew' && <RenewContractForm view={v} onClose={() => setAction(null)} onSaved={onSaved} contract={c} />}
     </>
   )
 }
 
-function ContractDetails({ c, view }: { c: Contract; view: ContractView }) {
-  const st = CONTRACT_VERSION_STATUS[c.status]
+/** Resumo do topo: o que se cobra, de quantos alunos, até quando e como está o pagamento. */
+function Summary({ view: v, c }: { view: ContractView; c: Contract }) {
+  const over = c.students > 0 && v.active_students > c.students
+  const annual = c.annual_cents > 0
+  const finance = v.finance === 'em_atraso' ? 'danger' : v.finance === 'em_dia' ? 'ok' : undefined
+  return (
+    <div className="stack">
+      {v.expired && <p className="notice notice--danger">O contrato venceu em {formatDate(c.ends_on)}. Renove ou encerre.</p>}
+      {!v.expired && v.expiring && <p className="notice notice--warn">O contrato vence em {formatDate(c.ends_on)}: já pode renovar.</p>}
+      {v.divergences.length > 0 && (
+        <div className="notice notice--warn">
+          <p>O cadastro da escola diverge do contrato:</p>
+          <ul className="ledger-preview">
+            {v.divergences.map((d) => (
+              <li key={d.field}>
+                {DIVERGENCE_LABELS[d.field] ?? d.field}: contrato {d.contract}, escola {d.school}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <KpiGrid>
+        <Kpi
+          label={annual ? 'Valor anual' : 'Mensalidade'}
+          value={formatCents(annual ? c.annual_cents : c.monthly_cents)}
+          hint={c.mode === 'por_aluno' ? `${formatCents(c.student_price_cents)} por aluno · mínimo ${formatCents(c.minimum_cents)}` : 'Valor fechado'}
+        />
+        <Kpi
+          label="Alunos"
+          value={c.students ? formatNumber(c.students) : '—'}
+          hint={over ? `${formatNumber(v.active_students)} ativos hoje: acima do contratado` : `${formatNumber(v.active_students)} ativos hoje`}
+          tone={over ? 'warn' : undefined}
+        />
+        <Kpi label="Vigência até" value={formatDate(c.ends_on)} hint={`Desde ${formatDate(c.starts_on)} · vencimento dia ${c.billing_day}`} tone={v.expired ? 'danger' : v.expiring ? 'warn' : undefined} />
+        <Kpi label="Financeiro" value={FINANCE_LABELS[v.finance] ?? v.finance} hint={v.summary.overdue_cents > 0 ? `${formatCents(v.summary.overdue_cents)} em atraso` : `${formatCents(v.summary.received_cents)} recebidos`} tone={finance} />
+      </KpiGrid>
+    </div>
+  )
+}
+
+/** Campos que o backend compara entre contrato e cadastro da escola. */
+export const DIVERGENCE_LABELS: Record<string, string> = {
+  alunos: 'Alunos ativos acima dos contratados',
+  limite_professores: 'Limite de professores (o contrato libera ilimitados)',
+  modulos: 'Módulos do nível',
+}
+
+function ContractDetails({ c, reserve }: { c: Contract; reserve: AIReserve | null }) {
+  const perStudent = c.mode === 'por_aluno'
   return (
     <dl className="dl">
-      <dt>Situação</dt>
+      <dt>Plano</dt>
       <dd>
-        <Badge tone={st?.tone}>{st?.label ?? c.status}</Badge>
+        {packageLabel(c.package)} · {MODE_LABEL[c.mode] ?? c.mode}
+        <span className="cell-sub">Professores ilimitados. Letramento é vendido à parte, em pacotes de correções.</span>
       </dd>
-      <dt>Forma de cobrança</dt>
-      <dd>{MODE_LABEL[c.mode] ?? c.mode}</dd>
-      <dt>Nível</dt>
-      <dd>
-        {packageLabel(c.package)}
-        {c.fluency ? ` + ${LETRAMENTO_LABEL} (${formatNumber(c.letramento_teachers || c.teachers)} professores)` : ''}
-      </dd>
-      <dt>Valor negociado</dt>
-      <dd className="strong">
-        {formatCents(c.monthly_cents)}/mês{c.annual_cents > 0 ? ` · ${formatCents(c.annual_cents)}/ano` : ''}
-      </dd>
+      {perStudent && (
+        <>
+          <dt>Preço por aluno</dt>
+          <dd>
+            {formatCents(c.student_price_cents)}/mês · mínimo {formatCents(c.minimum_cents)}/mês
+          </dd>
+        </>
+      )}
+      <dt>Pagamento</dt>
+      <dd>{c.upfront_discount_pct > 0 ? `Anual à vista, com ${c.upfront_discount_pct}% de desconto` : c.annual_cents > 0 ? 'Anual' : 'Mensal'}</dd>
+      <dt>Implantação</dt>
+      <dd>{c.setup_fee_cents > 0 ? `${formatCents(c.setup_fee_cents)}, somada à 1ª mensalidade` : c.pilot_months > 0 ? 'Isenta (escola-piloto)' : 'Sem implantação'}</dd>
+      {c.pilot_months > 0 && (
+        <>
+          <dt>Escola-piloto</dt>
+          <dd>
+            {c.pilot_months} primeiros meses com {c.pilot_discount_pct}% de desconto
+          </dd>
+        </>
+      )}
       <dt>Vigência</dt>
       <dd>
-        {formatDate(c.starts_on)} a {formatDate(c.ends_on)} ({formatNumber(c.months)} meses) · vencimento dia {c.billing_day}
+        {formatDate(c.starts_on)} a {formatDate(c.ends_on)} ({formatNumber(c.months)} meses)
       </dd>
-      <dt>Vagas de professor</dt>
-      <dd>{formatNumber(c.teachers)}</dd>
-      <dt>Créditos de IA</dt>
+      <dt>Reserva de IA (Anthropic)</dt>
       <dd>
-        {formatNumber(c.credits_per_teacher)} por professor/mês · franquia {formatNumber(view.credits_monthly)}/mês
-        {view.credits_monthly_next && view.credits_monthly_next !== view.credits_monthly ? ` (${formatNumber(view.credits_monthly_next)} a partir de ${view.credits_next_period})` : ''}
-      </dd>
-      <dt>IA reservada (referência)</dt>
-      <dd>
-        {c.ai_reference_monthly_micro_usd > 0 ? (
+        {reserve ? (
           <>
-            <span className="strong">{formatMicroUSD(c.ai_reference_monthly_micro_usd)}/mês</span>
-            {c.brl_per_usd_cents > 0 && ` (${formatCents(microUSDToCents(c.ai_reference_monthly_micro_usd, c.brl_per_usd_cents))} pelo câmbio do contrato)`}
-            {' · '}
-            {formatMicroUSD(c.ai_reference_total_micro_usd)} nos {formatNumber(c.months)} meses
+            <span className="strong">
+              {formatMicroUSD(reserve.monthly_micro_usd)}/mês ({formatCents(reserve.monthly_cents)}) · {formatMicroUSD(reserve.term_micro_usd)} na vigência
+            </span>
             <span className="cell-sub">
-              Franquia de {formatNumber(c.franchise)} créditos × {formatMicroUSDUnit(c.ai_reference_per_credit_micro_usd)} por crédito. É o teto de custo de IA que o contrato prevê, não cobrança.
+              Uso pesado: {formatNumber(reserve.students)} alunos × {formatCents(reserve.correction_cents / Math.max(reserve.students, 1))} de correção +{' '}
+              {formatNumber(reserve.teachers_estimated)} professores estimados × {formatCents(reserve.planning_cents / Math.max(reserve.teachers_estimated, 1))} de
+              planejamento. Interno: a escola não vê. Letramento fora (pago pelo pacote).
             </span>
           </>
         ) : (
-          '— (contrato sem franquia de créditos)'
+          <span className="muted">Sem estimativa: o contrato não tem alunos (valor fechado).</span>
         )}
       </dd>
       {c.ended_on && (
@@ -246,8 +209,12 @@ function ContractDetails({ c, view }: { c: Contract; view: ContractView }) {
           </dd>
         </>
       )}
-      <dt>Condições comerciais</dt>
-      <dd className="pre">{c.notes || '—'}</dd>
+      {c.notes && (
+        <>
+          <dt>Observações</dt>
+          <dd className="pre">{c.notes}</dd>
+        </>
+      )}
     </dl>
   )
 }
@@ -264,7 +231,7 @@ function Versions({ versions }: { versions: Contract[] }) {
           { key: 'status', header: 'Situação', render: (c) => <Badge tone={CONTRACT_VERSION_STATUS[c.status]?.tone}>{CONTRACT_VERSION_STATUS[c.status]?.label ?? c.status}</Badge> },
           { key: 'monthly', header: 'Mensal', align: 'right', render: (c) => formatCents(c.monthly_cents) },
           { key: 'term', header: 'Vigência', render: (c) => `${formatDate(c.starts_on)} a ${formatDate(c.ends_on)}` },
-          { key: 'teachers', header: 'Professores', align: 'right', render: (c) => formatNumber(c.teachers), hideOnMobile: true },
+          { key: 'students', header: 'Alunos', align: 'right', render: (c) => (c.students ? formatNumber(c.students) : '—'), hideOnMobile: true },
           { key: 'by', header: 'Criada', render: (c) => <span className="cell-sub">{formatDateTime(c.created_at)} · {c.created_by || 'sistema'}</span>, hideOnMobile: true },
         ]}
       />

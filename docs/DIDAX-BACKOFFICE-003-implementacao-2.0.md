@@ -13,7 +13,7 @@
 |---|---|---|
 | T-1 | O que descartar | **Front novo, backend aproveitado.** `backoffice/` é refeito na navegação e nas telas do 2.0. No backend fica o que o motor de IA lê (`ai_routes`, `model_prices`, `fx_rates`) e o que já serve; o que falta é criado. |
 | T-2 | Onde vive a Organização | **Só no backoffice.** Entidade comercial acima da escola. O app da escola não muda; a escola continua sendo o tenant. |
-| T-3 | Créditos por professor | **Mantidos por ora.** O 2.0 e o DIDAX-COM-001 falam em licença por aluno; os créditos continuam até nova decisão. |
+| T-3 | Créditos por professor | ~~Mantidos por ora.~~ **Revogado em 21/12/2026:** créditos retirados; cobrança por aluno e Letramento por pacote de correções. Ver [DIDAX-COM-002](DIDAX-COM-002-implementacao-cobranca-por-aluno.md). |
 | T-4 | Execução | Por fases, sem parar; decisões registradas aqui; teste no final. |
 
 # 2. Decisões de implementação (lacunas do PRD)

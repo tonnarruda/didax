@@ -8,12 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 )
 
 // Proteção contra geração duplicada: a mesma Idempotency-Key não chama a IA
-// nem cobra de novo; devolve a mesma resposta.
+// de novo; devolve a mesma resposta.
 
 func anaWithKey(key string) map[string]string {
 	return map[string]string{
@@ -22,16 +21,16 @@ func anaWithKey(key string) map[string]string {
 	}
 }
 
-func newIdemAPI(t *testing.T) *creditsAPI {
+func newIdemAPI(t *testing.T) *aiAPI {
 	t.Helper()
-	c := newCreditsAPI(t, 100, school.CreditsActive)
+	c := newAIAPI(t, nil)
 	c.srv.SetIdempotencyStore(c.repo)
 	return c
 }
 
 // O caso da prova duplicada: a conexão caiu, o professor reenviou o mesmo
-// pedido. Uma geração, uma cobrança, a mesma resposta.
-func TestIdempotentRetryReturnsSameResultWithoutChargingAgain(t *testing.T) {
+// pedido. Uma geração, a mesma resposta.
+func TestIdempotentRetryReturnsSameResultWithoutCallingAIAgain(t *testing.T) {
 	c := newIdemAPI(t)
 	first := c.doAs(http.MethodPost, "/v1/lesson-plans/generate", planBody, anaWithKey("k1"))
 	if first.Code != http.StatusCreated {
@@ -47,9 +46,6 @@ func TestIdempotentRetryReturnsSameResultWithoutChargingAgain(t *testing.T) {
 	if c.fake.GenerateCalls != 1 {
 		t.Fatalf("chamadas à IA = %d", c.fake.GenerateCalls)
 	}
-	if b := c.balance(t); b.Used != 6 {
-		t.Fatalf("usado = %d, a repetição cobrou", b.Used)
-	}
 }
 
 // No SSE a repetição recebe o stream guardado, com o evento final.
@@ -63,8 +59,8 @@ func TestIdempotentRetryReplaysStream(t *testing.T) {
 	if !strings.HasPrefix(second.Header().Get("Content-Type"), "text/event-stream") {
 		t.Fatalf("content-type = %q", second.Header().Get("Content-Type"))
 	}
-	if c.fake.GenerateCalls != 1 || c.balance(t).Used != 6 {
-		t.Fatalf("chamadas = %d, usado = %d", c.fake.GenerateCalls, c.balance(t).Used)
+	if c.fake.GenerateCalls != 1 {
+		t.Fatalf("chamadas = %d", c.fake.GenerateCalls)
 	}
 }
 
@@ -79,9 +75,6 @@ func TestIdempotentFailureAllowsRetry(t *testing.T) {
 		rec := c.doAs(http.MethodPost, path, planBody, anaWithKey("f1"))
 		if rec.Header().Get("Idempotent-Replayed") == "true" || c.fake.GenerateCalls != 2 {
 			t.Fatalf("%s: repetiu o erro em vez de rodar (chamadas = %d)", path, c.fake.GenerateCalls)
-		}
-		if b := c.balance(t); b.Used != 6 {
-			t.Fatalf("%s: usado = %d", path, b.Used)
 		}
 	}
 }
@@ -124,7 +117,7 @@ func TestIdempotentConcurrentDuplicateRunsOnce(t *testing.T) {
 	if codes[0] != http.StatusCreated || codes[1] != http.StatusCreated {
 		t.Fatalf("status = %v", codes)
 	}
-	if c.fake.GenerateCalls != 1 || c.balance(t).Used != 6 {
-		t.Fatalf("chamadas = %d, usado = %d", c.fake.GenerateCalls, c.balance(t).Used)
+	if c.fake.GenerateCalls != 1 {
+		t.Fatalf("chamadas = %d", c.fake.GenerateCalls)
 	}
 }

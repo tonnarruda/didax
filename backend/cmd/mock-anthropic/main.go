@@ -1,5 +1,5 @@
 // Command mock-anthropic imita a API de Mensagens da Anthropic para testar o
-// Letramento sem chamar a IA real (nem gastar crédito). Responde em streaming
+// Letramento sem chamar a IA real (nem gastar dinheiro). Responde em streaming
 // (SSE), como a API, às ferramentas:
 //
 //   - emitir_correcao: correção pela rubrica que veio no pedido, com níveis

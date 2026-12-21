@@ -12,8 +12,8 @@ import (
 )
 
 // Uso justo de IA (SPEC-022 UJ-02, UJ-03): custo real por pessoa e por
-// escola no mês, com alerta para quem passou do limite. Só informa: quem
-// bloqueia é o modo de créditos da escola (UJ-01, piloto em sombra).
+// escola no mês, com alerta para quem passou do limite. Só informa: a IA não
+// bloqueia por custo (DIDAX-COM-001 §8).
 
 // FairUseFeature é o custo de uma funcionalidade para uma pessoa.
 type FairUseFeature struct {

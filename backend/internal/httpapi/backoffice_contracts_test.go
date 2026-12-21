@@ -23,7 +23,6 @@ func TestContractRoutesOperatorOnly(t *testing.T) {
 		{http.MethodPost, "/v1/backoffice/schools/sch_a/payments/pay_x/reverse"},
 		{http.MethodPost, "/v1/backoffice/schools/sch_a/charges/chg_x/adjustments"},
 		{http.MethodPost, "/v1/backoffice/schools/sch_a/adjustments/adj_x/reverse"},
-		{http.MethodGet, "/v1/backoffice/schools/sch_a/credits/statement.csv"},
 		{http.MethodGet, "/v1/backoffice/billing"},
 		{http.MethodGet, "/v1/backoffice/ai/spend"},
 	}

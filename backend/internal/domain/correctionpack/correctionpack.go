@@ -1,0 +1,161 @@
+// Package correctionpack é o pacote de correções do Letramento
+// (DIDAX-COM-002): a escola compra N correções válidas por alguns meses.
+// Uma correção é um texto de aluno corrigido pela IA, com a transcrição da
+// foto inclusa; gerar tema não consome, mas o custo dele entra no preço.
+package correctionpack
+
+import (
+	"sort"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+)
+
+// Limites de entrada.
+const (
+	MaxCorrections = 1_000_000
+	MaxMonths      = 36
+	MaxPriceCents  = 100_000_000_00
+	MaxName        = 80
+	MaxNote        = 300
+)
+
+// Offer é um item do catálogo de pacotes, editável no backoffice.
+type Offer struct {
+	ID             string    `json:"id"`
+	Name           string    `json:"name"`
+	Corrections    int       `json:"corrections"`
+	ValidityMonths int       `json:"validity_months"`
+	PriceCents     int64     `json:"price_cents"`
+	Active         bool      `json:"active"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+// Normalize limpa espaços.
+func (o Offer) Normalize() Offer {
+	o.Name = strings.TrimSpace(o.Name)
+	return o
+}
+
+// Validate confere o item do catálogo.
+func (o Offer) Validate() error {
+	var fe []lessonplan.FieldError
+	add := func(f, r string) { fe = append(fe, lessonplan.FieldError{Field: f, Reason: r}) }
+	if o.Name == "" {
+		add("name", "required")
+	} else if utf8.RuneCountInString(o.Name) > MaxName {
+		add("name", "too_long")
+	}
+	if o.Corrections < 1 || o.Corrections > MaxCorrections {
+		add("corrections", "out_of_range")
+	}
+	if o.ValidityMonths < 1 || o.ValidityMonths > MaxMonths {
+		add("validity_months", "out_of_range")
+	}
+	if o.PriceCents < 0 || o.PriceCents > MaxPriceCents {
+		add("price_cents", "out_of_range")
+	}
+	if len(fe) > 0 {
+		return lessonplan.Invalid("confira o pacote de correções", fe...)
+	}
+	return nil
+}
+
+// Defaults é o catálogo inicial. O preço nasce zerado: a Didax ainda não
+// definiu o valor e o backoffice mostra o custo medido para ajudar.
+func Defaults() []Offer {
+	return []Offer{{ID: "pack_1000_12", Name: "1.000 correções", Corrections: 1000, ValidityMonths: 12, Active: true}}
+}
+
+// Pack é um pacote lançado numa escola.
+type Pack struct {
+	ID          string
+	TenantID    string
+	OfferID     string
+	Name        string
+	Corrections int
+	Used        int
+	PriceCents  int64
+	// StartsAt é o lançamento; ExpiresAt, o fim da validade (exclusivo).
+	StartsAt  time.Time
+	ExpiresAt time.Time
+	Note      string
+	CreatedBy string
+	CreatedAt time.Time
+}
+
+// Remaining é o que sobra do pacote.
+func (p Pack) Remaining() int { return max(p.Corrections-p.Used, 0) }
+
+// Expired: a validade acabou.
+func (p Pack) Expired(now time.Time) bool { return !now.Before(p.ExpiresAt) }
+
+// Usable: ainda vale e tem correção.
+func (p Pack) Usable(now time.Time) bool { return !p.Expired(now) && p.Remaining() > 0 }
+
+// NewPack monta o pacote a partir do catálogo, valendo de now até
+// now + meses da oferta.
+func NewPack(id, tenantID string, o Offer, note, by string, now time.Time) (Pack, error) {
+	note = strings.TrimSpace(note)
+	if utf8.RuneCountInString(note) > MaxNote {
+		return Pack{}, lessonplan.Invalid("observação longa demais", lessonplan.FieldError{Field: "note", Reason: "too_long"})
+	}
+	if err := o.Validate(); err != nil {
+		return Pack{}, err
+	}
+	if !o.Active {
+		return Pack{}, lessonplan.Invalid("este pacote está inativo no catálogo", lessonplan.FieldError{Field: "offer_id", Reason: "inactive"})
+	}
+	return Pack{ID: id, TenantID: tenantID, OfferID: o.ID, Name: o.Name, Corrections: o.Corrections, PriceCents: o.PriceCents,
+		StartsAt: now, ExpiresAt: now.AddDate(0, o.ValidityMonths, 0), Note: note, CreatedBy: by, CreatedAt: now}, nil
+}
+
+// Use é o consumo de uma correção; Key é a chave de idempotência.
+type Use struct {
+	Key      string
+	TenantID string
+	PackID   string
+	UserID   string
+	At       time.Time
+	Refunded bool
+}
+
+// Balance é o saldo da escola num instante.
+type Balance struct {
+	// Remaining soma os pacotes válidos.
+	Remaining int
+	// NextExpiry é o vencimento do pacote válido que vence primeiro; zero sem pacote.
+	NextExpiry time.Time
+	// NextExpiryRemaining é o que vence em NextExpiry.
+	NextExpiryRemaining int
+	// Packs vem do lançamento mais recente para o mais antigo.
+	Packs []Pack
+}
+
+// Summarize monta o saldo.
+func Summarize(packs []Pack, now time.Time) Balance {
+	b := Balance{Packs: append([]Pack(nil), packs...)}
+	sort.SliceStable(b.Packs, func(i, j int) bool { return b.Packs[i].CreatedAt.After(b.Packs[j].CreatedAt) })
+	for _, p := range ConsumeOrder(packs, now) {
+		b.Remaining += p.Remaining()
+		if b.NextExpiry.IsZero() {
+			b.NextExpiry, b.NextExpiryRemaining = p.ExpiresAt, p.Remaining()
+		}
+	}
+	return b
+}
+
+// ConsumeOrder são os pacotes usáveis, o que vence primeiro antes.
+func ConsumeOrder(packs []Pack, now time.Time) []Pack {
+	var out []Pack
+	for _, p := range packs {
+		if p.Usable(now) {
+			out = append(out, p)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].ExpiresAt.Before(out[j].ExpiresAt) })
+	return out
+}

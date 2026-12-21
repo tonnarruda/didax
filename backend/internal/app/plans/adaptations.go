@@ -70,8 +70,7 @@ func (s *Service) CreateAdaptation(ctx context.Context, actor lessonplan.Actor, 
 
 // Adaptations lista as versões adaptadas do plano que o ator pode ver.
 // ExistingAdaptation devolve a versão adaptada que o ator já tem para a ação
-// no plano, ou nil. A rota HTTP usa antes de cobrar: devolver a versão
-// existente não chama a IA e não pode custar créditos.
+// no plano, ou nil. Devolver a versão existente não chama a IA.
 func (s *Service) ExistingAdaptation(ctx context.Context, actor lessonplan.Actor, planID string, action lessonplan.AIAction) (*lessonplan.Plan, error) {
 	existing, err := s.Adaptations(ctx, actor, planID)
 	if err != nil {

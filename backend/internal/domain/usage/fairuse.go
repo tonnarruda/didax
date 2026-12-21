@@ -1,7 +1,7 @@
 package usage
 
 // Uso justo de IA (SPEC-022 UJ-02): o backoffice avisa quando uma pessoa passa
-// de um custo real no mês. Só avisa: quem bloqueia é o modo de créditos.
+// de um custo real no mês. Só avisa: a IA não bloqueia por custo (DIDAX-COM-001 §8).
 
 // DefaultFairUseMicroUSD é o limite padrão do alerta: US$ 15 por mês.
 const DefaultFairUseMicroUSD int64 = 15_000_000

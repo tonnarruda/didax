@@ -223,17 +223,19 @@ func Defaults() []Plan {
 	return []Plan{
 		{
 			ID: "plan_core", Name: "Core", Package: school.PackageCore,
-			Description: "Funcionalidades essenciais: planejamento de aulas, banco de questões, avaliações e correção.",
-			Features:    []string{"Planos de aula", "Banco de questões", "Avaliações", "Correção objetiva e discursiva", "Materiais e adaptação de atividades"},
-			Terms:       Terms{Pricing: PerStudent, PricePerStudentCents: 490, MinimumCents: 99_000, Periodicity: Monthly},
-			Status:      StatusActive,
+			Description: "Planejamento, avaliações e correção com IA, com professores ilimitados.",
+			Features: []string{"Planos de aula com IA (geração, revisão, sequência, plano anual)", "Banco de questões e avaliações com IA",
+				"Correção: caderno com QR, bolhas sem IA, discursivas transcritas e corrigidas pela IA", "Painel da coordenação e da direção"},
+			Terms:  Terms{Pricing: PerStudent, PricePerStudentCents: 490, MinimumCents: 99_000, Periodicity: Monthly},
+			Status: StatusActive,
 		},
 		{
 			ID: "plan_gestao", Name: "Gestão", Package: school.PackageGestao,
-			Description: "Core mais o painel de coordenação e direção.",
-			Features:    []string{"Tudo do Core", "Painel da coordenação", "Indicadores de aprendizagem", "Acompanhamento dos professores"},
-			Terms:       Terms{Pricing: PerStudent, PricePerStudentCents: 790, MinimumCents: 149_000, Periodicity: Monthly},
-			Status:      StatusActive,
+			Description: "Tudo do Core, mais materiais, quiz ao vivo, diagnóstico e o portal dos responsáveis.",
+			Features: []string{"Tudo do Core", "Materiais (slides e fichas) com IA", "Quiz ao vivo com IA",
+				"Diagnóstico por habilidade BNCC e intervenções", "Portal dos responsáveis, frequência e boletim"},
+			Terms:  Terms{Pricing: PerStudent, PricePerStudentCents: 790, MinimumCents: 149_000, Periodicity: Monthly},
+			Status: StatusActive,
 		},
 	}
 }

@@ -41,7 +41,7 @@ export const PERIODICITY_LABELS: Record<Periodicity, string> = {
 }
 
 export const MODE_LABEL: Record<string, string> = {
-  por_professor: 'Por professor',
+  por_aluno: 'Por aluno',
   valor_fechado: 'Valor fechado',
 }
 
@@ -71,12 +71,22 @@ export const PROPOSAL_STATUS: Record<ProposalStatus | 'vencida', { label: string
   recusada: { label: 'Recusada', tone: 'danger' },
 }
 
-export function shownProposalStatus(p: { status: ProposalStatus; expired: boolean }): ProposalStatus | 'vencida' {
+/** Situação mostrada nas listas: a aceita se divide em "falta contrato" e "contrato gerado" (próximo passo). */
+export type ShownProposalStatus = ProposalStatus | 'vencida' | 'contratada'
+
+export const SHOWN_PROPOSAL_STATUS: Record<ShownProposalStatus, { label: string; tone: Tone }> = {
+  ...PROPOSAL_STATUS,
+  aceita: { label: 'Aceita · falta contrato', tone: 'warn' },
+  contratada: { label: 'Contrato gerado', tone: 'ok' },
+}
+
+export function shownProposalStatus(p: { status: ProposalStatus; expired: boolean; contract_id?: string }): ShownProposalStatus {
+  if (p.status === 'aceita' && p.contract_id) return 'contratada'
   return p.status === 'enviada' && p.expired ? 'vencida' : p.status
 }
 
-export function ProposalStatusBadge({ p }: { p: { status: ProposalStatus; expired: boolean } }) {
-  const s = PROPOSAL_STATUS[shownProposalStatus(p)]
+export function ProposalStatusBadge({ p }: { p: { status: ProposalStatus; expired: boolean; contract_id?: string } }) {
+  const s = SHOWN_PROPOSAL_STATUS[shownProposalStatus(p)]
   return <Badge tone={s.tone}>{s.label}</Badge>
 }
 

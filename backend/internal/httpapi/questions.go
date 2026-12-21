@@ -1,8 +1,6 @@
 package httpapi
 
 import (
-	"github.com/tonnarruda/didax/backend/internal/domain/credits"
-	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"net/http"
 
 	"github.com/tonnarruda/didax/backend/internal/app/questions"
@@ -207,12 +205,6 @@ func (s *Server) generateQuestions(w http.ResponseWriter, r *http.Request) {
 	var req generateQuestionsRequest
 	if err := decodeJSON(r, &req); err != nil {
 		s.writeError(w, r, err)
-		return
-	}
-	// Cobra por lote de até 10 questões (revisão de dez/2026): a quantidade
-	// vem do pedido, antes de chamar a IA.
-	r, ok := s.chargeAI(w, r, actorFrom(r.Context()), usage.FeatureQuestions, credits.QuestionBatches(req.Count))
-	if !ok {
 		return
 	}
 	sse, r := itemStream(w, r, req.Count)

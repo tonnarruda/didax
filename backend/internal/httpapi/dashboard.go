@@ -251,11 +251,11 @@ func redactDashboard(d *dashboardResponse, ref backoffice.OperatorRef) {
 	kept := d.Attention[:0]
 	for _, a := range d.Attention {
 		switch a.Kind {
-		case backoffice.AttentionOverdue, backoffice.AttentionNegative, backoffice.AttentionCredits:
+		case backoffice.AttentionOverdue, backoffice.AttentionNegative, backoffice.AttentionAIShare, backoffice.AttentionAIExceptional:
 			if !finance {
 				continue
 			}
-		case backoffice.AttentionExpired, backoffice.AttentionExpiring:
+		case backoffice.AttentionExpired, backoffice.AttentionExpiring, backoffice.AttentionLiteracyPack:
 			if !commercial {
 				continue
 			}

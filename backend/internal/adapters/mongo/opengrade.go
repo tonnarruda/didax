@@ -52,22 +52,18 @@ type openGradeJobPartDoc struct {
 }
 
 type openGradeJobDoc struct {
-	ID             string                `bson:"_id"`
-	TenantID       string                `bson:"tenant_id"`
-	OwnerID        string                `bson:"owner_id"`
-	AssessmentID   string                `bson:"assessment_id"`
-	ClassID        string                `bson:"class_id"`
-	Status         string                `bson:"status"`
-	BatchID        string                `bson:"batch_id,omitempty"`
-	Parts          []openGradeJobPartDoc `bson:"parts"`
-	ChargeKey      string                `bson:"charge_key,omitempty"`
-	ChargedCredits int                   `bson:"charged_credits"`
-	UnitWeight     int                   `bson:"unit_weight"`
-	RefundedUnits  int                   `bson:"refunded_units"`
-	Error          string                `bson:"error,omitempty"`
-	CreatedAt      time.Time             `bson:"created_at"`
-	UpdatedAt      time.Time             `bson:"updated_at"`
-	FinishedAt     time.Time             `bson:"finished_at,omitempty"`
+	ID           string                `bson:"_id"`
+	TenantID     string                `bson:"tenant_id"`
+	OwnerID      string                `bson:"owner_id"`
+	AssessmentID string                `bson:"assessment_id"`
+	ClassID      string                `bson:"class_id"`
+	Status       string                `bson:"status"`
+	BatchID      string                `bson:"batch_id,omitempty"`
+	Parts        []openGradeJobPartDoc `bson:"parts"`
+	Error        string                `bson:"error,omitempty"`
+	CreatedAt    time.Time             `bson:"created_at"`
+	UpdatedAt    time.Time             `bson:"updated_at"`
+	FinishedAt   time.Time             `bson:"finished_at,omitempty"`
 }
 
 func (r *Repo) openGradeCache() *mongo.Collection {
@@ -181,8 +177,7 @@ func toOpenGradeJobDoc(j *opengrade.Job) openGradeJobDoc {
 	}
 	return openGradeJobDoc{
 		ID: j.ID, TenantID: j.TenantID, OwnerID: j.OwnerID, AssessmentID: j.AssessmentID, ClassID: j.ClassID,
-		Status: string(j.Status), BatchID: j.BatchID, Parts: parts, ChargeKey: j.ChargeKey,
-		ChargedCredits: j.ChargedCredits, UnitWeight: j.UnitWeight, RefundedUnits: j.RefundedUnits, Error: j.Error,
+		Status: string(j.Status), BatchID: j.BatchID, Parts: parts, Error: j.Error,
 		CreatedAt: j.CreatedAt, UpdatedAt: j.UpdatedAt, FinishedAt: j.FinishedAt,
 	}
 }
@@ -201,8 +196,7 @@ func fromOpenGradeJobDoc(d openGradeJobDoc) *opengrade.Job {
 	}
 	return &opengrade.Job{
 		ID: d.ID, TenantID: d.TenantID, OwnerID: d.OwnerID, AssessmentID: d.AssessmentID, ClassID: d.ClassID,
-		Status: opengrade.JobStatus(d.Status), BatchID: d.BatchID, Parts: parts, ChargeKey: d.ChargeKey,
-		ChargedCredits: d.ChargedCredits, UnitWeight: d.UnitWeight, RefundedUnits: d.RefundedUnits, Error: d.Error,
+		Status: opengrade.JobStatus(d.Status), BatchID: d.BatchID, Parts: parts, Error: d.Error,
 		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt, FinishedAt: d.FinishedAt,
 	}
 }

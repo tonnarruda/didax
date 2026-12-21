@@ -73,8 +73,6 @@ import { durationLabel, relativeDate } from '../lib/format.js'
 import { ANNUAL_AI_ACTIONS, annualMeta } from '../lib/annual.js'
 import AnnualPlanEditor from '../components/AnnualPlanEditor.jsx'
 import './PlanEditorPage.css'
-import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
-import AICost from '../components/AICost.jsx'
 import { useConfirm } from '../components/Confirm.jsx'
 import { TabPanel, Tabs } from '../components/Tabs.jsx'
 import { isAwaitingReview, planStatus } from '../lib/planStatus.js'
@@ -171,17 +169,6 @@ export default function PlanEditorPage() {
   // Slides e "Materiais desta aula" são do módulo Gestão (SPEC-022 MD-23).
   const { hasModule } = useModules()
   const engagement = hasModule(Module.gestao)
-  const aiBlocked = useAIBlocked()
-  const checkCredits = useCreditCheck()
-  // Confere o saldo antes de chamar a IA; sem crédito, avisa e não chama.
-  // Fica ocupado durante a conferência: um segundo clique não dispara outra chamada.
-  const creditsShort = async (feature) => {
-    setAiBusy('credits')
-    const short = await checkCredits([{ feature }])
-    if (short) setFeedback({ tone: 'error', text: short })
-    setAiBusy(null)
-    return Boolean(short)
-  }
   const { id } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
@@ -399,9 +386,6 @@ export default function PlanEditorPage() {
   }, [])
 
   const runAI = async (item, section = 'all', extra = '') => {
-    // Gerar slides ou avaliação a partir do plano só repassa: não cobra aqui.
-    const handoff = item.action === 'generate_slides' || item.action === 'generate_assessment'
-    if (!handoff && (await creditsShort('plano_revisar'))) return
     if (dirtyRef.current) await save()
     setAiBusy(item.key ?? item.action)
     setFeedback(null)
@@ -436,8 +420,6 @@ export default function PlanEditorPage() {
   // P3.3: adaptar um plano de aula cria uma versão separada, ligada ao
   // original, em vez de sobrescrever o plano. Se já existe, só abre.
   const runAdapt = async (item) => {
-    // Adaptação que já existe só abre, sem IA nem cobrança.
-    if (!adaptations.some((a) => a.action === item.action) && (await creditsShort('plano_revisar'))) return
     if (dirtyRef.current) await save()
     setAiBusy(item.key ?? item.action)
     setFeedback(null)
@@ -478,7 +460,6 @@ export default function PlanEditorPage() {
     ) {
       return
     }
-    if (await creditsShort('plano_gerar')) return
     if (dirtyRef.current) await save()
     setAiBusy('complete')
     setFeedback(null)
@@ -566,7 +547,7 @@ export default function PlanEditorPage() {
       .filter((a) => engagement || a !== 'generate_slides')
       .map((a) => ({ key: a, ...AI_BY_ACTION[a] })),
   })).filter((g) => g.items.length > 0)
-  const aiDisabled = readOnly || Boolean(aiBusy) || conflict || aiBlocked
+  const aiDisabled = readOnly || Boolean(aiBusy) || conflict
   const isAdaptation = Boolean(loaded.adaptation)
   // Uma versão adaptada não é adaptada de novo: o servidor só adapta o original.
   const visibleGroups = isAdaptation ? railGroups.filter((g) => g.title !== 'Adaptar') : railGroups
@@ -597,7 +578,7 @@ export default function PlanEditorPage() {
       ? 'approve'
       : null
 
-  const busyLabel = !aiBusy || aiBusy === 'credits'
+  const busyLabel = !aiBusy
     ? null
     : aiBusy === ASK_ITEM.key
       ? 'Pedido livre'
@@ -790,10 +771,9 @@ export default function PlanEditorPage() {
           </span>
           {!readOnly && (
             <span className="pe-notice__actions">
-              <AICost feature="plano_gerar" />
               <Button
                 variant={stages.length ? 'secondary' : 'primary'}
-                disabled={Boolean(aiBusy) || conflict || aiBlocked}
+                disabled={Boolean(aiBusy) || conflict}
                 onClick={runComplete}
               >
                 {aiBusy === 'complete' ? <Spinner /> : <IconSparkles />}

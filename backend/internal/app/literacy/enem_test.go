@@ -167,15 +167,20 @@ func TestEnemProgress(t *testing.T) {
 	}
 }
 
-// Calibração de dez/2026: a correção ENEM (Haiku) é cobrada como
-// letramento_enem e a de produção textual (Sonnet) como letramento_correcao.
-func TestEvaluateChargesEnemSeparately(t *testing.T) {
+// Calibração de dez/2026: a correção ENEM (Haiku) é medida como
+// letramento_enem e a de produção textual (Sonnet) como letramento_correcao,
+// para o custo por correção no backoffice. As duas consomem uma correção.
+func TestEvaluateMeasuresEnemSeparately(t *testing.T) {
 	ctx := context.Background()
 	evaluated := func(f *flow) []usage.Feature {
 		var out []usage.Feature
-		for key, feat := range f.credits.Features {
+		for key := range f.packs.Charged {
 			if strings.HasPrefix(key, "lit:"+string(lit.JobEvaluate)+":") {
-				out = append(out, feat)
+				j, err := f.repo.LatestLiteracyJob(ctx, "sch_a", f.lastSub)
+				if err != nil {
+					t.Fatal(err)
+				}
+				out = append(out, usage.Feature(j.Feature))
 			}
 		}
 		return out
@@ -191,8 +196,9 @@ func TestEvaluateChargesEnemSeparately(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.drain(t)
+	f.lastSub = sub.ID
 	if got := evaluated(f); len(got) != 1 || got[0] != usage.FeatureLiteracyEnem {
-		t.Fatalf("ENEM cobrou %v, quer letramento_enem", got)
+		t.Fatalf("ENEM mediu %v, quer letramento_enem", got)
 	}
 
 	g := newFlow(t)
@@ -204,7 +210,8 @@ func TestEvaluateChargesEnemSeparately(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.drain(t)
+	g.lastSub = sub2.ID
 	if got := evaluated(g); len(got) != 1 || got[0] != usage.FeatureLiteracyEvaluate {
-		t.Fatalf("produção textual cobrou %v, quer letramento_correcao", got)
+		t.Fatalf("produção textual mediu %v, quer letramento_correcao", got)
 	}
 }

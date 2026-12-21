@@ -1,31 +1,16 @@
+import type { AIReserve } from './contractOps'
 import { download, http } from '@/services/http'
 
 /**
- * Créditos, pesos, calibração, uso justo, gasto do mês, catálogo, rotas e
- * preços dos modelos. Espelha o JSON de backoffice_credits.go,
+ * Saldo pré-pago no provedor, uso justo, gasto do mês, catálogo, rotas e
+ * preços dos modelos. Espelha o JSON de backoffice_ai_provider.go,
  * backoffice_fairuse.go, backoffice_aispend.go, backoffice_aicatalog.go e
  * backoffice_aiconfig.go. A credencial dos provedores nunca vem na resposta.
  */
 
-// ------------------------------------------------------------ créditos --
+// ------------------------------------------------- saldo no provedor --
 
-export interface CreditBalance {
-  period: string
-  /** "sombra" (só mede) ou "ativo" (bloqueia ao esgotar). */
-  mode: string
-  allowance: number
-  used: number
-  available: number
-  blocked: boolean
-}
-
-export interface SchoolCreditLine {
-  school_id: string
-  school_name: string
-  percent: number
-  balance: CreditBalance
-}
-
+/** Aporte ou conferência de saldo na conta da DIDAX com o provedor. */
 export interface ProviderTopup {
   id: string
   kind: 'aporte' | 'conferencia'
@@ -35,67 +20,47 @@ export interface ProviderTopup {
   operator_id: string
 }
 
-/** GET /credits */
-export interface CreditsOverview {
-  period: string
-  schools: SchoolCreditLine[]
-  above_80: SchoolCreditLine[]
-  anthropic: {
-    check: ProviderTopup | null
-    purchased_after_check: boolean
-    spent_calls: number
-    spent_partial: boolean
-    spent_unpriced: number
-    topups: ProviderTopup[]
-    purchased_micro_usd: number
-    spent_micro_usd: number
-    available_micro_usd: number
-    committed_unspent_micro_usd: number
-    below_committed: boolean
-    suggested_topup_micro_usd: number
-    spent_since: string
-    micro_usd_per_credit: number
-  }
+/**
+ * GET /ai/provider-balance: saldo pré-pago da DIDAX na Anthropic (conta da
+ * DIDAX, não da escola). Estimado: comprado − gasto medido desde a última
+ * conferência com o Console.
+ */
+export interface ProviderBalance {
+  check: ProviderTopup | null
+  purchased_after_check: boolean
+  spent_calls: number
+  spent_partial: number
+  spent_unpriced: number
+  topups: ProviderTopup[]
+  purchased_micro_usd: number
+  spent_micro_usd: number
+  available_micro_usd: number
+  spent_since: string
+  /** Gasto médio por dia no ritmo recente. */
+  daily_burn_micro_usd: number
+  /** Dias de saldo no ritmo atual; -1 sem gasto. */
+  days_left: number
+  /** Reserva de IA dos contratos vigentes para o próximo mês. */
+  reserve: ReserveSummary | null
+  /** Quanto aportar para o disponível cobrir a reserva do mês (0 se cobre). */
+  suggested_topup_micro_usd: number
 }
 
-export interface WeightTable {
-  version: string
-  weights: Record<string, number>
-  at: string | null
-  operator_id: string
-  note: string
-  /** Tabela padrão do código, nunca gravada. */
-  default: boolean
+export interface ReserveSummary {
+  monthly_micro_usd: number
+  monthly_cents: number
+  /** Contratos vigentes sem alunos (valor fechado): sem estimativa. */
+  unestimated: string[]
+  schools: (AIReserve & { school_id: string; school_name: string; package: string })[]
 }
 
-/** GET /credits/weights */
-export interface WeightsResponse {
-  current: WeightTable
-  history: WeightTable[]
-  max_weight: number
-}
-
-export type CalibrationFlag = '' | 'prejuizo' | 'folga' | 'sem_cobranca'
-
-export interface CalibrationFeature {
-  feature: string
-  weight: number
-  credits: number
-  calls: number
-  cost_micro_usd: number
-  error_cost_micro_usd: number
-  micro_usd_per_credit: number
-  flag: CalibrationFlag
-  uses: number
-  suggested: number
-  basis: string
-}
-
-/** GET /credits/calibration */
-export interface CalibrationReport {
-  features: CalibrationFeature[]
-  reference_micro_usd_per_credit: number
-  max_weight: number
+/** GET|PUT /ai/reserve-params: parâmetros da reserva (DIDAX-COM-001 §4.1). */
+export interface AIReserveParams {
+  correction_per_student_cents: number
+  teacher_cents: Record<string, number>
+  students_per_teacher: number
+  updated_at?: string
+  updated_by?: string
 }
 
 // ----------------------------------------------------------- uso justo --
@@ -136,18 +101,45 @@ export interface FairUseReport {
 
 // ------------------------------------------------------- gasto do mês --
 
-/** GET /ai/spend (só os campos que a tela usa). */
+export interface SpendLine {
+  calls: number
+  errors: number
+  cost_micro_usd: number
+  cost_cents: number
+  unpriced: number
+}
+
+/** Escola no gasto do mês: custo de IA contra o valor mensal do contrato. */
+export interface SpendSchool extends SpendLine {
+  school_id: string
+  school_name: string
+  /** Valor mensal do contrato (0 sem contrato). */
+  revenue_cents: number
+  /** Custo de IA ÷ valor mensal do contrato, em %; 0 sem contrato. */
+  share_pct: number
+  top_feature: string
+}
+
+/** GET /ai/spend (só os campos que as telas usam). */
 export interface AISpend {
   period: string
   current: boolean
+  periods: string[]
   school_id: string
   school_name: string
   brl_per_usd_cents: number
-  total: { calls: number; errors: number; cost_micro_usd: number; cost_cents: number }
+  total: SpendLine
+  revenue_cents: number
   projection_cents: number
   days_elapsed: number
   days_in_month: number
+  schools: SpendSchool[]
 }
+
+/** DIDAX-COM-001 §8: alerta interno acima de 15% do contrato no mês. */
+export const AI_SHARE_ALERT_PCT = 15
+/** DIDAX-COM-001 §8: uso excepcional acima de 20% (2 meses seguidos: conversar com a coordenação). */
+export const AI_SHARE_EXCEPTIONAL_PCT = 20
 
 // ---------------------------------------------------- catálogo e preços --
 
@@ -257,11 +249,16 @@ export interface RoutesResponse {
 }
 
 export const aiOpsApi = {
-  credits: () => http.get<CreditsOverview>('/credits'),
-  calibration: (months?: number) => http.get<CalibrationReport>('/credits/calibration', { months }),
-  weights: () => http.get<WeightsResponse>('/credits/weights'),
-  saveWeights: (baseVersion: string, weights: Record<string, number>, note: string) =>
-    http.post<WeightTable>('/credits/weights', { base_version: baseVersion, weights, note }),
+  providerBalance: () => http.get<ProviderBalance>('/ai/provider-balance'),
+  addTopup: (amountUSD: number, note: string) => http.post<ProviderTopup>('/ai/provider-balance/topups', { amount_usd: amountUSD, note }),
+  addBalanceCheck: (balanceUSD: number, note: string) => http.post<ProviderTopup>('/ai/provider-balance/checks', { balance_usd: balanceUSD, note }),
+  reserveParams: () => http.get<AIReserveParams>('/ai/reserve-params'),
+  saveReserveParams: (p: AIReserveParams) =>
+    http.put<AIReserveParams>('/ai/reserve-params', {
+      correction_per_student_cents: p.correction_per_student_cents,
+      teacher_cents: p.teacher_cents,
+      students_per_teacher: p.students_per_teacher,
+    }),
 
   fairUse: (period?: string) => http.get<FairUseReport>('/fair-use', { period }),
   fairUseCsv: (period: string) => download('/fair-use.csv', `uso-de-ia-${period}.csv`, { period }),

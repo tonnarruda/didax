@@ -269,7 +269,7 @@ type LiteracyJobRepository interface {
 	// devolve a existente e created=false.
 	EnqueueLiteracyJob(ctx context.Context, j *literacy.Job) (existing *literacy.Job, created bool, err error)
 	// ClaimLiteracyJob pega a próxima tarefa vencida (queued ou
-	// waiting_credits com NotBefore no passado, ou processing com lease
+	// waiting_pack com NotBefore no passado, ou processing com lease
 	// vencido), de qualquer escola, e a marca processing com lease. nil se não há.
 	ClaimLiteracyJob(ctx context.Context, now time.Time, lease time.Duration) (*literacy.Job, error)
 	UpdateLiteracyJob(ctx context.Context, j *literacy.Job) error

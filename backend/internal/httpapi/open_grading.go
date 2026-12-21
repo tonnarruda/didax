@@ -9,7 +9,6 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/opengrade"
-	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 )
 
 // Correção de discursiva por questão, para a turma inteira (PRD
@@ -26,10 +25,10 @@ func openStudentsJSON(list []corrections.OpenStudent) []map[string]any {
 	return out
 }
 
-func openEstimateJSON(e corrections.OpenEstimate, weight int) map[string]any {
+func openEstimateJSON(e corrections.OpenEstimate) map[string]any {
 	return map[string]any{
 		"answers": e.Answers, "groups": e.Groups, "suggested": e.Suggested,
-		"cached": e.Cached, "new": e.New, "blocks": e.Blocks, "credits": e.Blocks * weight,
+		"cached": e.Cached, "new": e.New, "blocks": e.Blocks,
 	}
 }
 
@@ -47,23 +46,7 @@ func openJobJSON(j *opengrade.Job) map[string]any {
 	return out
 }
 
-// openGradeWeight é o peso por bloco em vigor, para a estimativa em créditos.
-func (s *Server) openGradeWeight(r *http.Request) int {
-	if s.credits == nil {
-		return 1
-	}
-	t, err := s.credits.CurrentWeights(r.Context())
-	if err != nil {
-		return 1
-	}
-	if w, ok := t.Weight(usage.FeatureOpenGradeBatch); ok {
-		return w
-	}
-	return 1
-}
-
 func (s *Server) openAnswersJSON(r *http.Request, v *corrections.OpenAnswersView) map[string]any {
-	weight := s.openGradeWeight(r)
 	questions := make([]map[string]any, 0, len(v.Questions))
 	for _, q := range v.Questions {
 		groups := make([]map[string]any, 0, len(q.Groups))
@@ -77,13 +60,13 @@ func (s *Server) openAnswersJSON(r *http.Request, v *corrections.OpenAnswersView
 		questions = append(questions, map[string]any{
 			"item_index": q.ItemIndex, "prompt": q.Prompt, "answer": q.Answer, "max": q.Max,
 			"groups": groups, "blank": openStudentsJSON(q.Blank), "concluded": q.Concluded,
-			"estimate": openEstimateJSON(q.Estimate, weight),
+			"estimate": openEstimateJSON(q.Estimate),
 		})
 	}
 	return map[string]any{
 		"assessment_id": v.AssessmentID, "class_id": v.ClassID, "title": v.Title, "can_manage": v.CanManage,
 		"submissions": v.Submissions, "excluded": v.Excluded, "questions": questions,
-		"estimate": openEstimateJSON(v.Estimate, weight), "job": openJobJSON(v.Job),
+		"estimate": openEstimateJSON(v.Estimate), "job": openJobJSON(v.Job),
 	}
 }
 
@@ -133,23 +116,9 @@ func (s *Server) openGradesAI(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	charged := 0
-	if plan.Blocks > 0 {
-		var ok bool
-		if r, ok = s.chargeAI(w, r, actor, usage.FeatureOpenGradeBatch, plan.Blocks); !ok {
-			return
-		}
-		if c, has := r.Context().Value(chargeKey{}).(*aiCharge); has {
-			charged = c.res.Credits
-		}
-	}
-	out := map[string]any{"mode": mode, "blocks": plan.Blocks, "credits": charged}
+	out := map[string]any{"mode": mode, "blocks": plan.Blocks}
 	if mode == "background" && plan.Blocks > 0 {
-		charge := corrections.OpenCharge{}
-		if c, has := r.Context().Value(chargeKey{}).(*aiCharge); has {
-			charge = corrections.OpenCharge{Key: c.res.Key, Credits: c.res.Credits, UnitWeight: c.res.UnitWeight}
-		}
-		run, job, err := s.corrections.StartOpenAIJob(r.Context(), plan, charge)
+		run, job, err := s.corrections.StartOpenAIJob(r.Context(), plan)
 		if err != nil {
 			s.writeError(w, r, err)
 			return
@@ -165,11 +134,7 @@ func (s *Server) openGradesAI(w http.ResponseWriter, r *http.Request) {
 	}
 	failures := make([]map[string]any, 0, len(run.Failures))
 	for _, f := range run.Failures {
-		s.refundUnits(r, f.Units, "q"+strconv.Itoa(f.ItemIndex))
 		failures = append(failures, map[string]any{"item_index": f.ItemIndex, "units": f.Units, "message": f.Message})
-	}
-	if len(run.Failures) > 0 {
-		markCreditsChanged(w)
 	}
 	out["from_cache"], out["from_ai"], out["manual"] = run.FromCache, run.FromAI, run.Manual
 	out["failures"], out["locked"] = failures, nonNilStrings(run.Locked)

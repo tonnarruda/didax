@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { AIConsumption, AIPolicy, PolicyStatus, UsageLine } from '@/api/ai'
-import type { CreditsOverview, FairUseReport, WeightsResponse } from '@/api/aiOps'
+import type { AISpend, FairUseReport, SpendSchool } from '@/api/aiOps'
 import { HttpError, mockApi, renderRoutes, signIn } from '@/test/utils'
 import { aiRoutes } from '../routes'
 
@@ -130,46 +130,47 @@ describe('IA e consumo (RF-007)', () => {
     expect(api.calls.some((c) => c.method === 'DELETE' && c.path === '/ai/policies/pol_1')).toBe(true)
   })
 
-  const credits: CreditsOverview = {
-    period: '2026-12',
-    schools: [{ school_id: 'sch_1', school_name: 'Escola Um', percent: 85, balance: { period: '2026-12', mode: 'ativo', allowance: 1000, used: 850, available: 150, blocked: false } }],
-    above_80: [{ school_id: 'sch_1', school_name: 'Escola Um', percent: 85, balance: { period: '2026-12', mode: 'ativo', allowance: 1000, used: 850, available: 150, blocked: false } }],
-    anthropic: {
-      check: null, purchased_after_check: false, spent_calls: 10, spent_partial: false, spent_unpriced: 0, topups: [], purchased_micro_usd: 100_000_000,
-      spent_micro_usd: 40_000_000, available_micro_usd: 60_000_000, committed_unspent_micro_usd: 0, below_committed: false, suggested_topup_micro_usd: 0,
-      spent_since: '2026-01-01', micro_usd_per_credit: 9000,
-    },
-  }
-  const weights: WeightsResponse = { current: { version: 'v2', weights: { prova: 3, chat: 1 }, at: '2026-12-01T10:00:00Z', operator_id: 'op', note: '', default: false }, history: [], max_weight: 50 }
-  const creditsApi = {
-    'GET /auth/me': null,
-    'GET /credits': credits,
-    'GET /credits/calibration': { features: [{ feature: 'prova', weight: 3, credits: 30, calls: 10, cost_micro_usd: 500_000, error_cost_micro_usd: 0, micro_usd_per_credit: 16_000, flag: 'prejuizo', uses: 10, suggested: 5, basis: 'custo_por_uso' }], reference_micro_usd_per_credit: 9000, max_weight: 50 },
-    'GET /credits/weights': weights,
+  const spendSchool = (over: Partial<SpendSchool> = {}): SpendSchool => ({
+    school_id: 'sch_1', school_name: 'Escola Um', calls: 100, errors: 0, cost_micro_usd: 30_000_000, cost_cents: 16_500, unpriced: 0,
+    revenue_cents: 150_000, share_pct: 11, top_feature: 'correcao_aberta', ...over,
+  })
+  const spend: AISpend = {
+    period: '2026-12', current: true, periods: ['2026-12', '2026-11'], school_id: '', school_name: '', brl_per_usd_cents: 550,
+    total: { calls: 400, errors: 0, cost_micro_usd: 100_000_000, cost_cents: 55_000, unpriced: 0 }, revenue_cents: 400_000,
+    projection_cents: 80_000, days_elapsed: 21, days_in_month: 31,
+    schools: [
+      spendSchool(),
+      spendSchool({ school_id: 'sch_2', school_name: 'Escola Dois', cost_cents: 25_000, revenue_cents: 150_000, share_pct: 17 }),
+      spendSchool({ school_id: 'sch_3', school_name: 'Escola Três', cost_cents: 33_000, revenue_cents: 150_000, share_pct: 22 }),
+      spendSchool({ school_id: 'sch_4', school_name: 'Escola Sem Contrato', cost_cents: 1_000, revenue_cents: 0, share_pct: 0 }),
+    ],
   }
 
-  it('Créditos: mostra escolas e calibração; financeiro não edita pesos', async () => {
+  it('Custo por escola: % do contrato com destaque acima de 15% e de 20%', async () => {
     signIn('financeiro')
-    mockApi(creditsApi)
-    renderRoutes(routes, '/ia/creditos')
-    expect(await screen.findByText('Escolas acima de 80%')).toBeInTheDocument()
-    expect(await screen.findByText('Peso baixo: custo acima da referência')).toBeInTheDocument()
-    expect(await screen.findByText('Pesos por funcionalidade')).toBeInTheDocument()
-    expect(await screen.findAllByText('Criação de avaliações')).not.toHaveLength(0)
-    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Salvar nova versão' })).not.toBeInTheDocument()
+    const api = mockApi({ 'GET /auth/me': null, 'GET /ai/spend': spend })
+    renderRoutes(routes, '/ia/escolas')
+    expect(await screen.findByText('Escola Três')).toBeInTheDocument()
+    expect(screen.getByText('Uso excepcional (22%)')).toBeInTheDocument()
+    expect(screen.getByText('Acima de 15% (17%)')).toBeInTheDocument()
+    expect(screen.getByText('11%')).toBeInTheDocument()
+    expect(screen.getByText('Sem contrato')).toBeInTheDocument()
+    // Ordem: maior percentual primeiro.
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1)
+    expect(rows[0]).toHaveTextContent('Escola Três')
+    expect(rows[1]).toHaveTextContent('Escola Dois')
+    expect(screen.queryByText(/[Cc]r[ée]dito|[Ee]storno/)).not.toBeInTheDocument()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Mês' }), { target: { value: '2026-11' } })
+    await screen.findByText('Escola Três')
+    expect(api.calls.filter((c) => c.path === '/ai/spend').at(-1)?.url.searchParams.get('period')).toBe('2026-11')
   })
 
-  it('Créditos: técnico grava nova versão de pesos com motivo', async () => {
-    signIn('tecnico')
-    const api = mockApi({ ...creditsApi, 'POST /credits/weights': weights.current })
-    renderRoutes(routes, '/ia/creditos')
-    await userEvent.click(await screen.findByRole('button', { name: 'Usar 5 em Criação de avaliações' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Salvar nova versão' }))
-    await userEvent.type(screen.getByLabelText(/^Motivo/), 'calibração de dezembro')
-    await userEvent.click(screen.getByRole('button', { name: 'Salvar e aplicar' }))
-    const call = api.calls.find((c) => c.method === 'POST' && c.path === '/credits/weights')
-    expect(call?.body).toEqual({ base_version: 'v2', weights: { prova: 5, chat: 1 }, note: 'calibração de dezembro' })
+  it('IA não tem mais aba de saldo da escola: só consumo, custo por escola, limites e uso justo', async () => {
+    signIn('super_admin')
+    mockApi(baseConsumption)
+    renderRoutes(routes, '/ia')
+    expect(await screen.findByRole('link', { name: 'Custo por escola' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Cr[ée]ditos/ })).not.toBeInTheDocument()
   })
 
   const fair: FairUseReport = {
@@ -200,5 +201,21 @@ describe('IA e consumo (RF-007)', () => {
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Alterar limite' }))
     const call = api.calls.find((c) => c.method === 'PUT')
     expect(call?.body).toEqual({ threshold_usd: 20 })
+  })
+
+  it('Limites: parâmetros da reserva de IA na Anthropic, com exemplo e salvamento', async () => {
+    signIn('tecnico')
+    const params = { correction_per_student_cents: 25, teacher_cents: { core: 215, gestao: 300 }, students_per_teacher: 20 }
+    const api = mockApi(limitsApi({ 'GET /ai/reserve-params': params, 'PUT /ai/reserve-params': { ...params, students_per_teacher: 25 } }))
+    renderRoutes(routes, '/ia/limites')
+    expect(await screen.findByText('Reserva de IA por escola (Anthropic)')).toBeInTheDocument()
+    // 400 × 0,25 + 20 × 2,15 = 143; Gestão: 100 + 20 × 3,00 = 160.
+    expect(screen.getByText(/Core R\$\s?143,00\/mês · Gestão R\$\s?160,00\/mês/)).toBeInTheDocument()
+    const per = screen.getByLabelText(/Alunos por professor/)
+    await userEvent.clear(per)
+    await userEvent.type(per, '25')
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar parâmetros' }))
+    const call = api.calls.find((c) => c.method === 'PUT' && c.path === '/ai/reserve-params')
+    expect(call?.body).toEqual({ correction_per_student_cents: 25, teacher_cents: { core: 215, gestao: 300 }, students_per_teacher: 25 })
   })
 })

@@ -9,8 +9,6 @@ import { Banner, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import './AIChatPage.css'
-import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
-import AICost from '../components/AICost.jsx'
 
 const ACTIONS = [
   { id: 'plano', label: 'Gerar plano', path: '/planos/novo' },
@@ -23,8 +21,6 @@ const ACTIONS = [
 ]
 
 export default function AIChatPage() {
-  const aiBlocked = useAIBlocked()
-  const checkCredits = useCreditCheck()
   const navigate = useNavigate()
   const { href, readOnly } = useRole()
   // Coordenação não cria plano: o atalho levava a uma rota
@@ -50,13 +46,6 @@ export default function AIChatPage() {
     const content = value.trim()
     if (!content || busy) return
     setBusy(true)
-    // Sem crédito para a mensagem, não chama a IA; o texto fica no campo.
-    const short = await checkCredits([{ feature: 'chat' }])
-    if (short) {
-      setFeedback({ tone: 'error', text: short })
-      setBusy(false)
-      return
-    }
     try {
       const thread = await postMessage(content, undefined, planId)
       setData(thread)
@@ -137,8 +126,7 @@ export default function AIChatPage() {
               placeholder="Escreva sua pergunta…"
               disabled={busy}
             />
-            <AICost feature="chat" />
-            <button type="submit" className="btn btn--primary" disabled={busy || aiBlocked || !text.trim()}>
+            <button type="submit" className="btn btn--primary" disabled={busy || !text.trim()}>
               {busy ? <Spinner /> : null}
               Enviar
             </button>

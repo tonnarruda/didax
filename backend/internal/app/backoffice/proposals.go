@@ -5,17 +5,17 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/commercialplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"github.com/tonnarruda/didax/backend/internal/domain/proposal"
-	"github.com/tonnarruda/didax/backend/internal/domain/school"
 )
 
-// Propostas comerciais: tabela de preços do Didax e as propostas que o
-// operador monta para uma escola, nova ou já cadastrada.
+// Propostas comerciais: condições comerciais do Didax e as propostas que o
+// operador monta para uma escola, nova ou já cadastrada (DIDAX-COM-001).
 
-// ProposalInput é o que o operador preenche. Os preços por professor não
-// vêm daqui: saem da tabela.
+// ProposalInput é o que o operador preenche. Preço por aluno, mínimo e
+// condições não vêm daqui: saem do plano do nível e das condições comerciais.
 type ProposalInput struct {
 	Customer proposal.Customer
 	Terms    proposal.Terms
@@ -43,37 +43,20 @@ func (s *Service) view(p proposal.Proposal) ProposalView {
 	return ProposalView{Proposal: p, Totals: p.Terms.Compute(), Expired: p.Expired(s.today())}
 }
 
-// PriceTable devolve a tabela de preços em vigor.
+// PriceTable devolve as condições comerciais em vigor.
 func (s *Service) PriceTable(ctx context.Context) (proposal.PriceTable, error) {
 	if err := s.proposalStore(); err != nil {
 		return proposal.PriceTable{}, err
 	}
-	t, err := s.proposals.PriceTable(ctx)
-	if err != nil {
-		return t.Current(), err
-	}
-	t = t.Current()
-	// O câmbio da tabela é o do cadastro de câmbio (§3.6), não um valor fixo.
-	if cents, ok, err := s.currentFX(ctx); err != nil {
-		return t, err
-	} else if ok {
-		t.BRLPerUSDCents = cents
-	}
-	return t, nil
+	return s.proposals.PriceTable(ctx)
 }
 
-// SavePriceTable troca a tabela, com a versão lida (409 se outra pessoa
-// salvou antes) e auditoria. Não muda propostas já enviadas: elas guardam o
-// preço da época. Rascunhos pegam o preço novo quando forem salvos de novo.
+// SavePriceTable troca as condições comerciais, com a versão lida (409 se
+// outra pessoa salvou antes) e auditoria. Propostas enviadas guardam as
+// condições da época; rascunhos pegam as novas quando forem salvos de novo.
 func (s *Service) SavePriceTable(ctx context.Context, t proposal.PriceTable, base int) (proposal.PriceTable, error) {
 	if err := s.proposalStore(); err != nil {
 		return proposal.PriceTable{}, err
-	}
-	// O câmbio não se edita aqui: vem do cadastro de câmbio (§3.6).
-	if cents, ok, err := s.currentFX(ctx); err != nil {
-		return proposal.PriceTable{}, err
-	} else if ok {
-		t.BRLPerUSDCents = cents
 	}
 	if err := t.Validate(); err != nil {
 		return proposal.PriceTable{}, err
@@ -91,31 +74,47 @@ func (s *Service) SavePriceTable(ctx context.Context, t proposal.PriceTable, bas
 		return proposal.PriceTable{}, err
 	}
 	if diff := priceTableDiff(before, after); diff != "" {
-		if err := s.record(ctx, operator.ActionPriceTable, "", "tabela_de_precos", diff); err != nil {
+		if err := s.record(ctx, operator.ActionPriceTable, "", "condicoes_comerciais", diff); err != nil {
 			return after, err
 		}
 	}
 	return after, nil
 }
 
-// priceTableDiff: "Core R$ 0,00 → R$ 80,00; franquia 100 → 120 créditos".
+// priceTableDiff: "implantação R$ 1.500,00 → R$ 1.200,00; piloto 3 → 2 meses".
 func priceTableDiff(a, b proposal.PriceTable) string {
 	var out []string
-	for _, pkg := range school.PackageNames() {
-		if a.LevelPrice(pkg) != b.LevelPrice(pkg) {
-			out = append(out, fmt.Sprintf("%s %s → %s", proposal.PackageLabel(pkg), brl(a.LevelPrice(pkg)), brl(b.LevelPrice(pkg))))
-		}
+	if a.SetupFeeCents != b.SetupFeeCents {
+		out = append(out, fmt.Sprintf("implantação %s → %s", brl(a.SetupFeeCents), brl(b.SetupFeeCents)))
 	}
-	if a.Letramento != b.Letramento {
-		out = append(out, fmt.Sprintf("Letramento %s → %s", brl(a.Letramento), brl(b.Letramento)))
+	if a.UpfrontDiscountPct != b.UpfrontDiscountPct {
+		out = append(out, fmt.Sprintf("desconto à vista %d%% → %d%%", a.UpfrontDiscountPct, b.UpfrontDiscountPct))
 	}
-	if a.CreditsPerTeacher != b.CreditsPerTeacher {
-		out = append(out, fmt.Sprintf("franquia %d → %d créditos por professor", a.CreditsPerTeacher, b.CreditsPerTeacher))
+	if a.PilotMonths != b.PilotMonths {
+		out = append(out, fmt.Sprintf("piloto %d → %d meses", a.PilotMonths, b.PilotMonths))
 	}
-	if a.BRLPerUSDCents != b.BRLPerUSDCents {
-		out = append(out, fmt.Sprintf("câmbio %s → %s", brl(a.BRLPerUSDCents), brl(b.BRLPerUSDCents)))
+	if a.PilotDiscountPct != b.PilotDiscountPct {
+		out = append(out, fmt.Sprintf("desconto do piloto %d%% → %d%%", a.PilotDiscountPct, b.PilotDiscountPct))
 	}
 	return strings.Join(out, "; ")
+}
+
+// planPrice é o preço do plano comercial ativo e por aluno do nível; nil se
+// não houver.
+func (s *Service) planPrice(ctx context.Context, pkg string) (*proposal.PlanPrice, error) {
+	if s.records == nil {
+		return nil, nil
+	}
+	plans, err := s.ListPlans(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range plans {
+		if p.Package == pkg && p.Status == commercialplan.StatusActive && p.Pricing == commercialplan.PerStudent {
+			return &proposal.PlanPrice{PlanID: p.ID, PlanVersion: p.Version, StudentPriceCents: p.PricePerStudentCents, MinimumCents: p.MinimumCents}, nil
+		}
+	}
+	return nil, nil
 }
 
 // Proposals lista as propostas, da mais recente para a mais antiga.
@@ -152,9 +151,8 @@ func (s *Service) fill(ctx context.Context, p *proposal.Proposal, in ProposalInp
 	p.Customer = in.Customer
 	t := in.Terms
 	p.Terms = proposal.Terms{
-		Mode: t.Mode, Package: t.Package, Fluency: t.Fluency, LetramentoTeachers: t.LetramentoTeachers, Teachers: t.Teachers,
-		DiscountPct: t.DiscountPct, FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, CreditsPerTeacher: t.CreditsPerTeacher,
-		Months: t.Months, ValidUntil: t.ValidUntil, Notes: t.Notes,
+		Mode: t.Mode, Package: t.Package, Students: t.Students, Upfront: t.Upfront, Pilot: t.Pilot,
+		FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, Months: t.Months, ValidUntil: t.ValidUntil, Notes: t.Notes,
 	}
 	p.Normalize()
 	if p.Customer.SchoolID != "" {
@@ -170,7 +168,11 @@ func (s *Service) fill(ctx context.Context, p *proposal.Proposal, in ProposalInp
 	if err != nil {
 		return err
 	}
-	p.ApplyPrices(table)
+	plan, err := s.planPrice(ctx, p.Terms.Package)
+	if err != nil {
+		return err
+	}
+	p.ApplyPrices(table, plan)
 	return p.Validate()
 }
 
@@ -307,7 +309,7 @@ func (s *Service) DeleteProposal(ctx context.Context, id string) error {
 }
 
 // ProposalPDF gera o PDF que vai para a escola.
-func (s *Service) ProposalPDF(ctx context.Context, id string) (*StatementFile, error) {
+func (s *Service) ProposalPDF(ctx context.Context, id string) (*File, error) {
 	v, err := s.Proposal(ctx, id)
 	if err != nil {
 		return nil, err
@@ -316,7 +318,7 @@ func (s *Service) ProposalPDF(ctx context.Context, id string) (*StatementFile, e
 	if err != nil {
 		return nil, lessonplan.Internal("falha ao gerar o PDF da proposta", err)
 	}
-	return &StatementFile{Filename: "proposta-didax-" + proposal.NumberLabel(v.Number) + "-" + slugPart(v.Customer.Name, "-") + ".pdf", Body: body}, nil
+	return &File{Filename: "proposta-didax-" + proposal.NumberLabel(v.Number) + "-" + slugPart(v.Customer.Name, "-") + ".pdf", Body: body}, nil
 }
 
 // brl: 123456 → "R$ 1.234,56".

@@ -10,10 +10,10 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/app/analytics"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
-	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
+	"github.com/tonnarruda/didax/backend/internal/domain/correctionpack"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/notification"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
@@ -45,9 +45,9 @@ type Service struct {
 	// prefs é opcional: com ele, as preferências "Notificar sobre eventos" e
 	// "Notificar sobre notas" passam a valer (B6). Ligado em main.go.
 	prefs *appsettings.Service
-	// credits é opcional: com ele, coordenação e administração recebem o aviso
-	// de consumo da franquia de IA (SPEC-018 CR-09).
-	credits *appcredits.Service
+	// packs é opcional: com ele, a gestão recebe o aviso do pacote de
+	// correções do Letramento acabando, vencendo ou esgotado.
+	packs PackBalances
 	// billing é opcional: com ele, direção e administração veem o aviso de
 	// mensalidade em atraso (SPEC-026 AV); whatsapp é o número do Didax.
 	billing  BillingNotice
@@ -89,9 +89,14 @@ func (s *Service) WithAlerts(a *analytics.Service, users ports.UserDirectory, cl
 	return s
 }
 
-// WithCredits liga o aviso de 80% e 100% da franquia de créditos de IA.
-func (s *Service) WithCredits(c *appcredits.Service) *Service {
-	s.credits = c
+// PackBalances lê o saldo do pacote de correções do Letramento.
+type PackBalances interface {
+	Balance(ctx context.Context, tenantID string) (correctionpack.Balance, error)
+}
+
+// WithPacks liga o aviso do pacote de correções do Letramento.
+func (s *Service) WithPacks(p PackBalances) *Service {
+	s.packs = p
 	return s
 }
 
@@ -125,7 +130,7 @@ func New(calendar *calendar.Service, corrections ports.CorrectionRepository, pla
 }
 
 // List devolve os avisos da pessoa. Os de hoje (eventos das próximas 48
-// horas, correções pendentes, devolutivas e créditos) são sintetizados e
+// horas, correções pendentes, devolutivas e pacote do Letramento) são sintetizados e
 // gravados sem repetir; os alertas calculados rodam no máximo uma vez por
 // hora; a lista vem do que está gravado (F4-01), com o histórico.
 func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, error) {
@@ -222,7 +227,7 @@ func (s *Service) alertsDue(actor lessonplan.Actor, now time.Time) bool {
 }
 
 // synthesize monta os avisos de hoje: eventos das próximas 48 horas,
-// correções pendentes, devolutivas e créditos de IA.
+// correções pendentes, devolutivas e pacote de correções do Letramento.
 func (s *Service) synthesize(ctx context.Context, actor lessonplan.Actor) ([]Item, error) {
 	now := s.clock.Now()
 	items := make([]Item, 0)
@@ -295,11 +300,11 @@ func (s *Service) synthesize(ctx context.Context, actor lessonplan.Actor) ([]Ite
 			})
 		}
 	}
-	if item, ok, err := s.creditsAlert(ctx, actor); err != nil {
+	if item, ok, err := s.packAlert(ctx, actor); err != nil {
 		return nil, err
 	} else if ok {
-		item.Kind = notification.KindAICredits
-		item.Reason = "Você acompanha o consumo de IA da escola."
+		item.Kind = notification.KindLiteracyPack
+		item.Reason = "Você acompanha o Letramento da escola."
 		items = append(items, item)
 	}
 	return items, nil
@@ -336,39 +341,42 @@ func (s *Service) billingAlert(ctx context.Context, actor lessonplan.Actor) ([]I
 	}}, nil
 }
 
-// creditsAlert sintetiza o aviso de consumo da franquia de IA para coordenação
-// e administração (CR-09). O ID leva o período e o limite: cada um aparece uma
-// vez por mês, e a leitura do de 80% não apaga o de 100%.
-func (s *Service) creditsAlert(ctx context.Context, actor lessonplan.Actor) (Item, bool, error) {
-	if s.credits == nil || !access.Allows(actor, access.AICredits, access.Manage) {
+// packAlert é o aviso do pacote de correções do Letramento para a gestão:
+// acabou (a correção para), restam 10% ou menos, ou vence em até 30 dias. O
+// ID leva o estado e o vencimento: cada situação aparece uma vez.
+func (s *Service) packAlert(ctx context.Context, actor lessonplan.Actor) (Item, bool, error) {
+	if s.packs == nil || !access.Allows(actor, access.LiteracyPacks, access.View) {
 		return Item{}, false, nil
 	}
-	b, err := s.credits.Balance(ctx, actor.TenantID)
+	b, err := s.packs.Balance(ctx, actor.TenantID)
 	if err != nil {
 		return Item{}, false, err
 	}
 	now := s.clock.Now()
-	switch b.Threshold() {
-	case appcredits.Threshold80:
-		return Item{
-			ID:        "ai-credits-80-" + b.Period,
-			Title:     "Créditos de IA: 80% da franquia usados",
-			Body:      fmt.Sprintf("A escola já usou %d de %d créditos de IA deste mês.", b.Used, b.Allowance),
-			CreatedAt: now,
-		}, true, nil
-	case appcredits.Threshold100:
-		body := "A franquia de IA deste mês acabou."
-		if b.Blocked {
-			body += " Os professores não conseguem usar a IA até a virada do mês ou a liberação de créditos extras."
-		} else if len(b.Grants) > 0 {
-			body += fmt.Sprintf(" A escola está usando os créditos extras (%d disponíveis).", b.Available)
+	if b.Remaining == 0 {
+		last := "nenhum"
+		if len(b.Packs) > 0 {
+			last = b.Packs[0].ID
 		}
-		return Item{
-			ID:        "ai-credits-100-" + b.Period,
-			Title:     "Créditos de IA: franquia do mês esgotada",
-			Body:      body,
-			CreatedAt: now,
-		}, true, nil
+		return Item{ID: "literacy-pack-empty-" + last, Title: "Letramento: correções esgotadas",
+			Body:      "A escola não tem correções do Letramento disponíveis. As redações enviadas aguardam até a Didax liberar um novo pacote.",
+			CreatedAt: now}, true, nil
+	}
+	var total int
+	for _, p := range b.Packs {
+		if p.Usable(now) {
+			total += p.Corrections
+		}
+	}
+	if total > 0 && b.Remaining*10 <= total {
+		return Item{ID: fmt.Sprintf("literacy-pack-low-%d", total), Title: "Letramento: correções acabando",
+			Body:      fmt.Sprintf("Restam %d correções do Letramento. Fale com a Didax para contratar outro pacote.", b.Remaining),
+			CreatedAt: now}, true, nil
+	}
+	if b.NextExpiry.Sub(now) <= 30*24*time.Hour {
+		return Item{ID: "literacy-pack-expiring-" + b.NextExpiry.Format(time.DateOnly), Title: "Letramento: correções vencendo",
+			Body:      fmt.Sprintf("%d correções do Letramento vencem em %s.", b.NextExpiryRemaining, b.NextExpiry.Format("02/01/2006")),
+			CreatedAt: now}, true, nil
 	}
 	return Item{}, false, nil
 }

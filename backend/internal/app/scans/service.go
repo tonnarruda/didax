@@ -46,10 +46,9 @@ type Service struct {
 	schools     SchoolFinder
 	log         *slog.Logger
 	gradesFinal bool
-	// Página de respostas discursivas: a IA transcreve a letra do aluno e a
-	// transcrição é cobrada por página (PRD correcao-unificada, RN-U05, U10).
+	// Página de respostas discursivas: a IA transcreve a letra do aluno
+	// (PRD correcao-unificada, RN-U05).
 	handwriting ports.HandwritingAI
-	charger     TranscriptionCharger
 
 	wake     chan struct{}
 	commitMu sync.Mutex
@@ -64,17 +63,9 @@ func New(sheets ports.AnswerSheetRepository, repo ports.ScanRepository, assessme
 		wake: make(chan struct{}, 1)}
 }
 
-// TranscriptionCharger cobra a transcrição de uma página de respostas
-// discursivas (1 por página, chave idempotente) e devolve quando a IA falha.
-type TranscriptionCharger interface {
-	ChargeTranscription(ctx context.Context, tenantID, userID, key string) error
-	RefundTranscription(ctx context.Context, tenantID, key string)
-}
-
 // WithHandwriting liga a leitura das páginas de respostas discursivas.
-// charger nil: sem cobrança (testes).
-func (s *Service) WithHandwriting(ai ports.HandwritingAI, charger TranscriptionCharger) *Service {
-	s.handwriting, s.charger = ai, charger
+func (s *Service) WithHandwriting(ai ports.HandwritingAI) *Service {
+	s.handwriting = ai
 	return s
 }
 

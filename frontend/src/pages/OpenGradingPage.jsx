@@ -3,10 +3,8 @@ import { Navigate, useSearchParams } from 'react-router-dom'
 
 import * as assessmentsApi from '../api/assessments.js'
 import { ErrorCode } from '../api/client.js'
-import AICost from '../components/AICost.jsx'
 import { Banner, Modal, Spinner } from '../components/ui.jsx'
 import { Tabs } from '../components/Tabs.jsx'
-import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import { pointsLabel } from '../lib/itemScores.js'
 import {
@@ -40,13 +38,11 @@ export default function OpenGradingPage() {
 }
 
 /**
- * Discursivas da turma por questão: o custo, a correção com IA e a revisão por
+ * Discursivas da turma por questão: o que vai para a IA, a correção com IA e a revisão por
  * grupo. Fica na aba Discursivas da tela única de correção.
  */
 export function OpenGradingPanel({ assessmentId, classId, onChanged }) {
   const { readOnly } = useRole()
-  const aiBlocked = useAIBlocked()
-  const checkCredits = useCreditCheck()
   const [view, setView] = useState(null)
   const [error, setError] = useState(null)
   const [feedback, setFeedback] = useState(null)
@@ -95,15 +91,6 @@ export function OpenGradingPanel({ assessmentId, classId, onChanged }) {
 
   const runAI = async (mode) => {
     if (!view) return
-    const est = view.estimate
-    if (est.credits > 0) {
-      // Blocos por parte (servidor): a conta de créditos usa blocos × 10.
-      const short = await checkCredits([{ feature: 'correcao_aberta_lote', units: est.blocks * 10 }])
-      if (short) {
-        setFeedback({ tone: 'error', text: short })
-        return
-      }
-    }
     setRunning(mode)
     setFeedback(null)
     try {
@@ -113,7 +100,7 @@ export function OpenGradingPanel({ assessmentId, classId, onChanged }) {
         setFeedback({ tone: 'info', text: `Enviado para a correção em segundo plano${out.from_cache ? ` (${out.from_cache} já aplicadas de correções anteriores)` : ''}. O resultado chega em alguns minutos e você recebe um aviso.` })
       } else {
         const warn = []
-        for (const f of out.failures ?? []) warn.push(`A questão ${f.item_index + 1} não foi corrigida pela IA (${f.message}); o crédito dela voltou.`)
+        for (const f of out.failures ?? []) warn.push(`A questão ${f.item_index + 1} não foi corrigida pela IA (${f.message}).`)
         if (out.manual) warn.push(`${out.manual} ${out.manual === 1 ? 'grupo ficou' : 'grupos ficaram'} sem nota da IA: dê a nota à mão.`)
         if (out.locked?.length) warn.push(`Período fechado: ${out.locked.join(', ')} não ${out.locked.length === 1 ? 'recebeu' : 'receberam'} sugestão.`)
         setFeedback({ tone: warn.length ? 'warning' : 'success', text: [runSummary(out), ...warn].join(' ') })
@@ -198,22 +185,21 @@ export function OpenGradingPanel({ assessmentId, classId, onChanged }) {
       )}
 
       {questions.length > 0 && canManage && (
-        <section className="pe-card og-cost" aria-label="Custo da correção com IA">
+        <section className="pe-card og-cost" aria-label="Correção com IA">
           <div className="og-cost__text">
             <strong>{estimateText(view.estimate)}</strong>
-            <span className="module-list__meta">Respostas iguais vão uma vez só para a IA; as já corrigidas na escola não custam crédito. As notas da IA são sugestão: você revisa e conclui.</span>
+            <span className="module-list__meta">Respostas iguais vão uma vez só para a IA; as já corrigidas na escola são reaproveitadas. As notas da IA são sugestão: você revisa e conclui.</span>
           </div>
           <div className="og-cost__actions">
-            <button type="button" className="pe-btn pe-btn--primary" disabled={btn.disabled || !!running || jobRunning || (aiBlocked && view.estimate.credits > 0)} onClick={() => runAI('now')}>
+            <button type="button" className="pe-btn pe-btn--primary" disabled={btn.disabled || !!running || jobRunning} onClick={() => runAI('now')}>
               {running === 'now' ? <><Spinner /> Corrigindo com IA…</> : btn.label}
             </button>
             {view.estimate.new > 0 && (
-              <button type="button" className="pe-btn pe-btn--secondary" disabled={!!running || jobRunning || aiBlocked} onClick={() => runAI('background')}
+              <button type="button" className="pe-btn pe-btn--secondary" disabled={!!running || jobRunning} onClick={() => runAI('background')}
                 title="A correção vai para uma fila e o resultado chega em alguns minutos, com um aviso.">
                 {running === 'background' ? <><Spinner /> Enviando…</> : 'Corrigir em segundo plano'}
               </button>
             )}
-            {view.estimate.new > 0 && <AICost feature="correcao_aberta_lote" />}
           </div>
         </section>
       )}

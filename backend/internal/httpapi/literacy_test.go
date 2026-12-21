@@ -219,10 +219,6 @@ func TestLiteracySubmissionRoutes(t *testing.T) {
 	if q := decode(t, rec)["queued"].([]any); rec.Code != http.StatusOK || len(q) != 1 {
 		t.Fatalf("corrigir com IA = %d %s", rec.Code, rec.Body)
 	}
-	// A fila cobra ao enfileirar: a resposta avisa o app para recarregar o saldo.
-	if rec.Header().Get("X-Didax-Credits-Changed") != "1" {
-		t.Fatal("corrigir com IA sem o aviso de saldo alterado")
-	}
 	if w := waiting(); len(w) != 1 || w[0].(map[string]any)["action"] != "queued" {
 		t.Fatalf("depois do pedido, a redação deveria aparecer como na fila: %v", w)
 	}

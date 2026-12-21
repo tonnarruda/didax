@@ -31,7 +31,6 @@ import { pruneTargets } from '../lib/targeting.js'
 import './ModulePages.css'
 import './PlanEditorPage.css'
 import './AssessmentEditorPage.css'
-import { useCreditCheck } from '../hooks/useAICredits.jsx'
 
 // counts_override: null segue o padrão do tipo; true/false é a escolha do professor.
 const blank = { title: '', subject: '', grade: '', class_ids: [], student_ids: [], status: 'draft', items: [], rubric: '', kind: 'prova', counts_override: null, period_id: '', shuffle_items: false }
@@ -52,7 +51,6 @@ const blankItem = {
 }
 
 export default function AssessmentEditorPage() {
-  const checkCredits = useCreditCheck()
   const { id } = useParams()
   const isNew = id === 'novo'
   const navigate = useNavigate()
@@ -197,15 +195,8 @@ export default function AssessmentEditorPage() {
   const runGenerate = async (event) => {
     event.preventDefault()
     setModalFeedback(null)
-    // Ocupado já na conferência: um segundo clique não dispara outra geração.
+    // Ocupado já no clique: um segundo clique não dispara outra geração.
     setBusy(true)
-    // Sem crédito para a ação, não chama a IA.
-    const short = await checkCredits([{ feature: 'prova', units: Number(generateForm.count) || 1 }])
-    if (short) {
-      setModalFeedback({ tone: 'error', text: short })
-      setBusy(false)
-      return
-    }
     setGenProgress(null)
     try {
       const created = await assessments.generate(

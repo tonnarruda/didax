@@ -3,7 +3,6 @@ import { Link, useParams } from 'react-router-dom'
 
 import * as quizzes from '../api/quizzes.js'
 import { ErrorCode } from '../api/client.js'
-import AICost from '../components/AICost.jsx'
 import { useConfirm } from '../components/Confirm.jsx'
 import { IconChevronLeft, IconClose, IconDownload, IconEye, IconHistory, IconPlus, IconPresent, IconQuestionBank, IconSparkles, IconTrash } from '../components/icons/Icons.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
@@ -11,7 +10,6 @@ import QuestionBankPicker from '../components/QuestionBankPicker.jsx'
 import { ChoiceMark, choiceLabel } from '../components/quiz/ChoiceMark.jsx'
 import { PlayerQuestion } from '../components/quiz/PlayerScreens.jsx'
 import { Banner, Modal } from '../components/ui.jsx'
-import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { shortDate } from '../lib/format.js'
@@ -63,8 +61,6 @@ export default function QuizEditorPage() {
 function Editor({ initial, onReload }) {
   const confirm = useConfirm()
   const { readOnly, href } = useRole()
-  const aiBlocked = useAIBlocked()
-  const checkCredits = useCreditCheck()
   const [title, setTitle] = useState(initial.title)
   const [questions, setQuestions] = useState(initial.questions)
   const [selected, setSelected] = useState(0)
@@ -203,8 +199,6 @@ function Editor({ initial, onReload }) {
   }
 
   const askAI = async (instruction) => {
-    const short = await checkCredits([{ feature: 'quiz_editar' }])
-    if (short) return { error: short }
     const saved = await flush()
     if (!saved) return { error: 'Não foi possível salvar antes de pedir à IA.' }
     try {
@@ -409,7 +403,7 @@ function Editor({ initial, onReload }) {
           </aside>
         )}
 
-        {aiOpen && !readOnly && <AIPanel blocked={aiBlocked} onAsk={askAI} onClose={() => setAiOpen(false)} />}
+        {aiOpen && !readOnly && <AIPanel onAsk={askAI} onClose={() => setAiOpen(false)} />}
       </div>
 
       {dialog?.kind === 'bank' && <QuestionBankPicker subject={server.subject} grade={server.grade} usedIds={[]} onAdd={importFromBank} onClose={() => setDialog(null)} />}
@@ -472,7 +466,7 @@ function QuestionImage({ imageId, readOnly, onPick, onRemove }) {
   )
 }
 
-function AIPanel({ blocked, onAsk, onClose }) {
+function AIPanel({ onAsk, onClose }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -494,15 +488,14 @@ function AIPanel({ blocked, onAsk, onClose }) {
       <p className="quiz-ai__hint">A IA reescreve o quiz e você vê o antes e o depois antes de aplicar.</p>
       <div className="quiz-ai__chips">
         {AI_SUGGESTIONS.map((s) => (
-          <button key={s} type="button" className="quiz-chip" disabled={busy || blocked} onClick={() => ask(s)}>{s}</button>
+          <button key={s} type="button" className="quiz-chip" disabled={busy} onClick={() => ask(s)}>{s}</button>
         ))}
       </div>
       <form onSubmit={(e) => { e.preventDefault(); ask(text) }}>
-        <textarea className="textarea" rows={3} maxLength={500} placeholder="Peça uma mudança no quiz…" value={text} onChange={(e) => setText(e.target.value)} disabled={busy || blocked} aria-label="Pedido para a IA" />
+        <textarea className="textarea" rows={3} maxLength={500} placeholder="Peça uma mudança no quiz…" value={text} onChange={(e) => setText(e.target.value)} disabled={busy} aria-label="Pedido para a IA" />
         {error && <p className="quiz-ai__error" role="alert">{error}</p>}
         <div className="quiz-ai__foot">
-          <AICost feature="quiz_editar" />
-          <button type="submit" className="btn btn--ai btn--sm" disabled={busy || blocked || !text.trim()}>{busy ? 'A IA está escrevendo…' : 'Enviar'}</button>
+          <button type="submit" className="btn btn--ai btn--sm" disabled={busy || !text.trim()}>{busy ? 'A IA está escrevendo…' : 'Enviar'}</button>
         </div>
       </form>
     </aside>

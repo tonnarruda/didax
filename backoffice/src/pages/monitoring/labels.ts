@@ -13,9 +13,7 @@ const CODE_LABELS: Record<string, string> = {
   conflict: 'Conflito',
   version_conflict: 'Editado por outra pessoa',
   rate_limited: 'Muitas tentativas',
-  ai_quota_exhausted: 'Cota de IA da escola esgotada',
-  ai_teacher_limit_reached: 'Limite de IA do professor',
-  ai_credits_insufficient: 'Créditos de IA insuficientes',
+  literacy_no_corrections: 'Letramento sem correções disponíveis',
   account_disabled: 'Conta desativada',
   school_suspended: 'Escola desativada',
 }

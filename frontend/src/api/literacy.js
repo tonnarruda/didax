@@ -190,3 +190,7 @@ export const concludeIntervention = (id, studentIds) => request(`${base}/interve
 /** body: { student_ids, origin, recommendation } (um aluno ou um grupo da mesma turma). */
 export const createIntervention = (body) => request(`${base}/interventions`, { method: 'POST', body })
 export const updateIntervention = (id, body) => request(`${base}/interventions/${enc(id)}`, { method: 'PATCH', body })
+
+// Pacote de correções do Letramento: saldo da escola, só para a gestão
+// (coordenação, direção e administração; o professor recebe 403).
+export const getPacks = (signal) => request(`${base}/packs`, { signal })

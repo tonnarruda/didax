@@ -64,14 +64,14 @@ func TestMatrixOtherResources(t *testing.T) {
 		{Gradebook, A, Close, Tenant}, {Gradebook, A, Reopen, Tenant},
 		{Term, P, Manage, None}, {Term, C, Manage, Tenant}, {Term, A, Manage, Tenant},
 		{SchoolOverview, P, View, None}, {SchoolOverview, C, View, Tenant}, {SchoolOverview, A, View, Tenant},
-		{AICredits, P, Manage, None}, {AICredits, C, Manage, Tenant}, {AICredits, A, Manage, Tenant},
+		{LiteracyPacks, P, View, None}, {LiteracyPacks, C, View, Tenant}, {LiteracyPacks, A, View, Tenant},
 		{AIGeneration, P, Manage, Own}, {AIGeneration, C, Manage, None}, {AIGeneration, A, Manage, Tenant},
 		{AIGeneration, S, Manage, None},
 		// Direção (F1-01): lê tudo da escola, não muda nada da escola.
 		{Class, D, View, Tenant}, {Class, D, Manage, None}, {Class, D, Enroll, Tenant}, {Class, D, Organize, None},
 		{Gradebook, D, Close, None}, {Gradebook, D, Reopen, None},
 		{Term, D, Manage, None}, {SchoolOverview, D, View, Tenant},
-		{AICredits, D, Manage, None}, {AIGeneration, D, Manage, None},
+		{LiteracyPacks, D, View, Tenant}, {AIGeneration, D, Manage, None},
 		// Aviso de mensalidade em atraso (SPEC-026 AV-02): só direção e administração.
 		{SchoolBilling, D, View, Tenant}, {SchoolBilling, A, View, Tenant},
 		{SchoolBilling, C, View, None}, {SchoolBilling, P, View, None}, {SchoolBilling, S, View, None},

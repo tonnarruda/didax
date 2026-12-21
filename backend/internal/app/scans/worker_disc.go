@@ -66,14 +66,6 @@ func (s *Service) processDisc(ctx context.Context, p *scan.Page, im *omr.Image, 
 		retry(err)
 		return
 	}
-	chargeKey := "transcricao:" + p.ID
-	if s.charger != nil {
-		if err := s.charger.ChargeTranscription(ctx, p.TenantID, p.OwnerID, chargeKey); err != nil {
-			p.Answers = numbered(writtenPlaceholders(pages[page-1]), numbers)
-			p.Status, p.Reason, p.LastError = scan.StatusNeedsReview, scan.ReasonNoCredits, err.Error()
-			return
-		}
-	}
 	in := ports.HandwritingInput{Image: data, ContentType: "image/jpeg"}
 	for i, idx := range pages[page-1] {
 		in.Questions = append(in.Questions, ports.HandwritingQuestion{ItemIndex: idx, Box: i + 1, Prompt: clip(asm.Items[idx].Prompt, 120)})
@@ -81,9 +73,6 @@ func (s *Service) processDisc(ctx context.Context, p *scan.Page, im *omr.Image, 
 	actx := usage.WithOrigin(ctx, usage.Origin{TenantID: p.TenantID, UserID: p.OwnerID, Feature: usage.FeatureTranscription})
 	got, err := s.handwriting.TranscribeAnswers(actx, in)
 	if err != nil {
-		if s.charger != nil {
-			s.charger.RefundTranscription(ctx, p.TenantID, chargeKey)
-		}
 		retry(err)
 		return
 	}

@@ -152,17 +152,23 @@ describe('Financeiro (RF-006)', () => {
     expect(api.calls.find((c) => c.method === 'POST' && c.path === '/fx-rates')?.body).toEqual({ brl_per_usd_cents: 551, valid_from: '2030-01-01', note: '' })
   })
 
-  it('custos da IA: aportes e conferências; registrar aporte com confirmação', async () => {
+  const balance = (over: Record<string, unknown> = {}) => ({
+    check: null, purchased_after_check: false, spent_calls: 42, spent_partial: 0, spent_unpriced: 0,
+    topups: [{ id: 'tp_1', kind: 'aporte', amount_micro_usd: 50_000_000, at: '2026-12-01T10:00:00Z', note: 'cartão', operator_id: 'opr_1' }],
+    purchased_micro_usd: 50_000_000, spent_micro_usd: 10_000_000, available_micro_usd: 40_000_000, spent_since: '2026-12-01',
+    daily_burn_micro_usd: 8_000_000, days_left: 5, ...over,
+  })
+
+  it('saldo no provedor: dias de saldo no ritmo atual; registrar aporte com confirmação', async () => {
     signIn('financeiro')
-    const anthropic = {
-      check: null, purchased_after_check: 0, spent_calls: 42, spent_partial: 0, spent_unpriced: 0,
-      topups: [{ id: 'tp_1', kind: 'aporte', amount_micro_usd: 50_000_000, at: '2026-12-01T10:00:00Z', note: 'cartão', operator_id: 'opr_1' }],
-      purchased_micro_usd: 50_000_000, spent_micro_usd: 10_000_000, available_micro_usd: 40_000_000, committed_unspent_micro_usd: 60_000_000,
-      below_committed: true, suggested_topup_micro_usd: 20_000_000, spent_since: '2026-12-01', micro_usd_per_credit: 9000,
-    }
-    const api = mockApi({ 'GET /auth/me': null, 'GET /credits': { period: '2026-12', anthropic }, 'POST /credits/topups': anthropic.topups[0] })
-    renderRoutes(routes, '/financeiro/custos-ia')
-    expect(await screen.findByText(/não cobre o que as escolas/)).toBeInTheDocument()
+    const b = balance()
+    const api = mockApi({ 'GET /auth/me': null, 'GET /ai/provider-balance': b, 'POST /ai/provider-balance/topups': b.topups[0] })
+    renderRoutes(routes, '/financeiro/saldo-provedor')
+    expect(await screen.findByText('Saldo no provedor (Anthropic)')).toBeInTheDocument()
+    expect(screen.getByText('Dias de saldo no ritmo atual')).toBeInTheDocument()
+    expect(screen.getByText('5 dias')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(/o saldo dura 5 dias/)
+    expect(screen.queryByText(/[Cc]r[ée]dito|[Cc]omprometido|sugerido/)).not.toBeInTheDocument()
     expect(within(screen.getByRole('table')).getByText('Aporte')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Registrar aporte' }))
     const dialog = screen.getByRole('dialog')
@@ -170,6 +176,39 @@ describe('Financeiro (RF-006)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Revisar' }))
     expect(within(dialog).getByText(/US\$ 1\.234,56/)).toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Registrar' }))
-    expect(api.calls.find((c) => c.path === '/credits/topups')?.body).toEqual({ amount_usd: 1234.56, note: '' })
+    expect(api.calls.find((c) => c.path === '/ai/provider-balance/topups')?.body).toEqual({ amount_usd: 1234.56, note: '' })
+  })
+
+  it('saldo no provedor: sem gasto recente não mostra alerta; conferência vai para /checks', async () => {
+    signIn('financeiro')
+    const api = mockApi({
+      'GET /auth/me': null,
+      'GET /ai/provider-balance': balance({ daily_burn_micro_usd: 0, days_left: -1 }),
+      'POST /ai/provider-balance/checks': { id: 'tp_2', kind: 'conferencia', amount_micro_usd: 39_000_000, at: '2026-12-21T10:00:00Z', note: '', operator_id: 'opr_1' },
+    })
+    renderRoutes(routes, '/financeiro/saldo-provedor')
+    expect(await screen.findByText('Sem gasto recente')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Conferir saldo' }))
+    const dialog = screen.getByRole('dialog')
+    await userEvent.type(within(dialog).getByLabelText(/Saldo no Console/), '39')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Revisar' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Registrar' }))
+    expect(api.calls.find((c) => c.path === '/ai/provider-balance/checks')?.body).toEqual({ balance_usd: 39, note: '' })
+  })
+
+  it('saldo no provedor: reserva das escolas e aporte sugerido', async () => {
+    signIn('financeiro')
+    const reserve = {
+      monthly_micro_usd: 60_000_000, monthly_cents: 36_000, unestimated: ['Rede Pública X'],
+      schools: [{ school_id: 'sch_ml', school_name: 'Escola Monteiro Lobato', package: 'core', students: 600, teachers_estimated: 30, correction_cents: 15_000, planning_cents: 6_450, monthly_cents: 21_450, monthly_micro_usd: 35_750_000, term_micro_usd: 429_000_000, brl_per_usd_cents: 600 }],
+    }
+    mockApi({ 'GET /auth/me': null, 'GET /ai/provider-balance': balance({ reserve, suggested_topup_micro_usd: 20_000_000 }) })
+    renderRoutes(routes, '/financeiro/saldo-provedor')
+    expect(await screen.findByText('Reserva das escolas')).toBeInTheDocument()
+    expect(screen.getByText('Aporte sugerido')).toBeInTheDocument()
+    expect(screen.getAllByText(/US\$\s?20,00/).length).toBeGreaterThan(0)
+    expect(screen.getByText('Escola Monteiro Lobato')).toBeInTheDocument()
+    expect(screen.getByText(/Rede Pública X/)).toBeInTheDocument()
   })
 })
