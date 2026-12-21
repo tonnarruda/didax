@@ -36,7 +36,7 @@ func TestWriteErrorOmitsPIIFromLogs(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(&buf, nil))
 	srv := NewServer(Deps{}, NewDevAuth(), log, nil)
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/v1/corrections/import", nil)
+	req := httptest.NewRequest(http.MethodPost, "/v1/assessments/generate", nil)
 	err := lessonplan.Internal("falha ao corrigir", fmt.Errorf("aluno Maria Silva gabarito vazou"))
 	srv.writeError(rec, req, err)
 	if rec.Code != http.StatusInternalServerError {
@@ -46,7 +46,7 @@ func TestWriteErrorOmitsPIIFromLogs(t *testing.T) {
 	if strings.Contains(logged, "Maria Silva") || strings.Contains(logged, "gabarito vazou") {
 		t.Fatalf("log vazou PII: %s", logged)
 	}
-	if !strings.Contains(logged, "internal") || !strings.Contains(logged, "/v1/corrections/import") {
+	if !strings.Contains(logged, "internal") || !strings.Contains(logged, "/v1/assessments/generate") {
 		t.Fatalf("deveria logar código e rota: %s", logged)
 	}
 }

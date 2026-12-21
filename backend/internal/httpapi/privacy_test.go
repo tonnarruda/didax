@@ -1,15 +1,18 @@
 package httpapi_test
 
 import (
-	"bytes"
-	"mime/multipart"
+	"context"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/adapters/localstore"
+	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
+	"github.com/tonnarruda/didax/backend/internal/app/corrections"
+	"github.com/tonnarruda/didax/backend/internal/domain/correction"
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
+	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
 
 func TestStudentClassRosterOmitsEmail(t *testing.T) {
@@ -89,7 +92,15 @@ func TestStudentClassRosterOmitsEmail(t *testing.T) {
 }
 
 func TestScanAttachmentDownloadUsesAttachmentDisposition(t *testing.T) {
-	a := newAPI(t)
+	store, err := localstore.NewLocalStorage(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var svc *corrections.Service
+	a := newAPIWithDeps(t, nil, func(repo *memrepo.Repo, clock *sys.FixedClock, deps *httpapi.Deps) {
+		svc = corrections.New(repo, nil, clock, &sys.SeqIDGen{}, repo, repo, store)
+		deps.Corrections = svc
+	})
 	classRec := a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
 	if classRec.Code != http.StatusCreated {
 		t.Fatalf("POST class = %d", classRec.Code)
@@ -113,39 +124,22 @@ func TestScanAttachmentDownloadUsesAttachmentDisposition(t *testing.T) {
 	}
 	assessmentID := decode(t, asmRec)["id"].(string)
 
-	var buf bytes.Buffer
-	w := multipart.NewWriter(&buf)
-	_ = w.WriteField("assessment_id", assessmentID)
-	_ = w.WriteField("class_id", classID)
-	_ = w.WriteField("student_ids", studentID)
-	_ = w.WriteField("student_names", "Maria")
-	part, err := w.CreateFormFile("files", "prova.jpg")
+	// A foto da folha lida pelo worker do caderno vira anexo da correção.
+	ctx := context.Background()
+	key := "sch_a/" + assessmentID + "/" + studentID + "-scan"
+	if err := store.Put(ctx, key, []byte{0xff, 0xd8, 0xff, 0xd9}, "image/jpeg"); err != nil {
+		t.Fatal(err)
+	}
+	sub, err := svc.CreateFromSheet(ctx, lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Prof. Ana"}, corrections.SheetInput{
+		AssessmentID: assessmentID, ClassID: classID, StudentID: studentID, StudentName: "Maria",
+		Attachment: correction.Attachment{Name: "prova.jpg", ContentType: "image/jpeg", StorageKey: key},
+	})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("CreateFromSheet = %v", err)
 	}
-	if _, err := part.Write([]byte{0xff, 0xd8, 0xff, 0xd9}); err != nil {
-		t.Fatal(err)
-	}
-	_ = w.Close()
+	subID := sub.ID
 
-	req := httptest.NewRequest(http.MethodPost, "/v1/corrections/import", &buf)
-	req.Header.Set("Content-Type", w.FormDataContentType())
-	req.Header.Set(httpapi.HeaderUser, "usr_ana")
-	req.Header.Set(httpapi.HeaderName, "Prof. Ana")
-	req.Header.Set(httpapi.HeaderRole, "professor")
-	req.Header.Set(httpapi.HeaderTenant, "sch_a")
-	rec := httptest.NewRecorder()
-	a.handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated && rec.Code != http.StatusOK {
-		t.Fatalf("import = %d, corpo: %s", rec.Code, rec.Body)
-	}
-	items := decode(t, rec)["items"].([]any)
-	if len(items) != 1 {
-		t.Fatalf("import items = %+v", decode(t, rec))
-	}
-	subID := items[0].(map[string]any)["id"].(string)
-
-	rec = a.do(http.MethodGet, "/v1/corrections/"+subID+"/attachments/0", nil)
+	rec := a.do(http.MethodGet, "/v1/corrections/"+subID+"/attachments/0", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET attachment = %d, corpo: %s", rec.Code, rec.Body)
 	}
@@ -155,45 +149,5 @@ func TestScanAttachmentDownloadUsesAttachmentDisposition(t *testing.T) {
 	}
 	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("nosniff ausente")
-	}
-}
-
-func TestImportScansRejectsOversizedBatchAndDebitsPerFile(t *testing.T) {
-	// M10: sem teto, um lote grande passava do timeout; e a cota contava o
-	// lote como uma chamada só.
-	importN := func(a *api, n int) *httptest.ResponseRecorder {
-		var buf bytes.Buffer
-		w := multipart.NewWriter(&buf)
-		_ = w.WriteField("assessment_id", "asm_x")
-		_ = w.WriteField("class_id", "cls_x")
-		for i := 0; i < n; i++ {
-			_ = w.WriteField("student_ids", "stu_x")
-			_ = w.WriteField("student_names", "X")
-			part, _ := w.CreateFormFile("files", "prova.jpg")
-			_, _ = part.Write([]byte{0xff, 0xd8, 0xff, 0xd9})
-		}
-		_ = w.Close()
-		req := httptest.NewRequest(http.MethodPost, "/v1/corrections/import", &buf)
-		req.Header.Set("Content-Type", w.FormDataContentType())
-		req.Header.Set(httpapi.HeaderUser, "usr_ana")
-		req.Header.Set(httpapi.HeaderName, "Prof. Ana")
-		req.Header.Set(httpapi.HeaderRole, "professor")
-		req.Header.Set(httpapi.HeaderTenant, "sch_a")
-		rec := httptest.NewRecorder()
-		a.handler.ServeHTTP(rec, req)
-		return rec
-	}
-
-	a := newAPI(t)
-	if rec := importN(a, httpapi.MaxScansPerImport+1); rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("lote de %d = %d, quer 422", httpapi.MaxScansPerImport+1, rec.Code)
-	}
-
-	// Cota da escola de 5: um lote de 6 arquivos não passa.
-	a = newAPI(t)
-	a.srv.SetAIRateLimit(1000, time.Minute)
-	a.srv.SetAISchoolQuota(5, time.Minute)
-	if rec := importN(a, 6); rec.Code != http.StatusTooManyRequests {
-		t.Fatalf("6 arquivos com cota 5 = %d, quer 429", rec.Code)
 	}
 }

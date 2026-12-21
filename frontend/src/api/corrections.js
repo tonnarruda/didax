@@ -1,5 +1,4 @@
-import { importInBatches } from '../lib/scanBatches.js'
-import { ApiError, ErrorCode, apiURL, authFetch, identityHeaders, request } from './client.js'
+import { apiURL, authFetch, identityHeaders, request } from './client.js'
 
 const base = '/corrections'
 
@@ -41,76 +40,6 @@ export function suggestFeedback(id, signal) {
     method: 'POST',
     signal,
   })
-}
-
-/** Teto de arquivos por requisição (MaxScansPerImport no backend). */
-export const SCANS_PER_REQUEST = 10
-
-/**
- * Importa scans (foto/PDF) e corrige com IA, em lotes de SCANS_PER_REQUEST.
- * Mandar a turma toda numa requisição passava do timeout do servidor (M10).
- * Os índices de erro voltam relativos à lista original. Se um lote falha depois
- * de outro ter importado, o progresso é mantido e os arquivos restantes voltam
- * como erros (ver importInBatches).
- * @param {{ assessmentId: string, classId: string, files: { file: File, studentId: string, studentName: string }[] }} payload
- */
-export function importScans(payload, signal) {
-  return importInBatches(
-    payload.files,
-    (batch) => importScanBatch({ ...payload, files: batch }, signal),
-    SCANS_PER_REQUEST,
-    (row) => row.file.name,
-  )
-}
-
-async function importScanBatch(payload, signal) {
-  const form = new FormData()
-  form.append('assessment_id', payload.assessmentId)
-  form.append('class_id', payload.classId)
-  for (const row of payload.files) {
-    form.append('files', row.file, row.file.name)
-    form.append('student_ids', row.studentId)
-    form.append('student_names', row.studentName)
-  }
-
-  const url = new URL(apiURL(`${base}/import`), window.location.origin)
-  let response
-  try {
-    response = await authFetch(url, {
-      method: 'POST',
-      headers: { ...identityHeaders() },
-      credentials: 'include',
-      body: form,
-      signal,
-    })
-  } catch (cause) {
-    if (cause?.name === 'AbortError') throw cause
-    throw new ApiError({ code: ErrorCode.offline, message: 'falha de rede', retryable: true, status: 0 })
-  }
-
-  let body
-  try {
-    body = await response.json()
-  } catch {
-    body = null
-  }
-
-  if (!response.ok && response.status !== 422) {
-    const envelope = body?.error
-    throw new ApiError({
-      code: envelope?.code ?? ErrorCode.internal,
-      message: envelope?.message ?? `HTTP ${response.status}`,
-      retryable: envelope?.retryable ?? response.status >= 500,
-      details: envelope?.details ?? [],
-      status: response.status,
-      userMessage: envelope?.message ?? `HTTP ${response.status}`,
-    })
-  }
-
-  return {
-    items: body?.items ?? [],
-    errors: body?.errors ?? [],
-  }
 }
 
 export function attachmentURL(submissionId, index) {

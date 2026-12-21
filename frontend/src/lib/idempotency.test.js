@@ -6,7 +6,7 @@ import { beginAttempt, isAIRoute } from '../api/idempotency.js'
 test('idempotência: só as rotas de IA levam chave', () => {
   assert.ok(isAIRoute('/v1/assessments/generate'))
   assert.ok(isAIRoute('/v1/lesson-plans/pln_1/ai/simplify'))
-  assert.ok(isAIRoute('/v1/corrections/import'))
+  assert.ok(!isAIRoute('/v1/corrections/import')) // importação livre removida (dez/2026)
   assert.ok(isAIRoute('/v1/diagnosis/recovery')) // recuperação (F2-07)
   assert.ok(!isAIRoute('/v1/diagnosis/attention'))
   assert.ok(isAIRoute('/v1/ai/threads/current/messages'))
@@ -46,9 +46,9 @@ test('idempotência: upload compara arquivos pelo nome, tamanho e data', () => {
     f.append('files', new File(['abc'], name, { lastModified: 1 }))
     return f
   }
-  const a = beginAttempt('POST', '/v1/corrections/import', form(`p-${Math.random()}.jpg`))
-  const same = beginAttempt('POST', '/v1/corrections/import', form(a ? 'x' : 'y'))
+  const a = beginAttempt('POST', '/v1/quizzes/generate', form(`p-${Math.random()}.jpg`))
+  const same = beginAttempt('POST', '/v1/quizzes/generate', form(a ? 'x' : 'y'))
   assert.notEqual(same.key, a.key)
   const name = `q-${Math.random()}.jpg`
-  assert.equal(beginAttempt('POST', '/v1/corrections/import', form(name)).key, beginAttempt('POST', '/v1/corrections/import', form(name)).key)
+  assert.equal(beginAttempt('POST', '/v1/quizzes/generate', form(name)).key, beginAttempt('POST', '/v1/quizzes/generate', form(name)).key)
 })

@@ -502,31 +502,6 @@ func TestFakeSuggestFeedback(t *testing.T) {
 	}
 }
 
-func TestFakeGradeFromScan(t *testing.T) {
-	t.Parallel()
-	f := &Fake{}
-	got, err := f.GradeFromScan(context.Background(), ports.ScanGradeInput{
-		StudentName: "Maria", Filename: "prova.jpg", ContentType: "image/jpeg",
-		Data: []byte("fake"),
-		Items: []ports.ScanGradeItem{
-			{Prompt: "Q1", Type: "mcq", Answer: "4", Points: 5},
-			{Prompt: "Q2", Type: "open", Answer: "texto", Points: 5},
-		},
-	})
-	if err != nil {
-		t.Fatalf("GradeFromScan: %v", err)
-	}
-	if len(got.Answers) != 2 || len(got.OpenPoints) != 1 || got.OpenPoints[1] != 5 {
-		t.Fatalf("result = %+v (quer pontos só da aberta)", got)
-	}
-	if got.Answers[0].Text != "4" || got.Answers[1].ItemIndex != 1 {
-		t.Fatalf("answers = %+v", got.Answers)
-	}
-	if !strings.Contains(got.Feedback, "Maria") {
-		t.Fatalf("feedback = %q", got.Feedback)
-	}
-}
-
 func TestNewClaudeDefaults(t *testing.T) {
 	t.Parallel()
 

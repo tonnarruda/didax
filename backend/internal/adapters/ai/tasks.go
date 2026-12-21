@@ -64,7 +64,6 @@ var (
 	planClarifyTask   = mustLoadTask("perguntas-plano")
 	chatTask          = mustLoadTask("chat-tuco")
 	questionsTask     = mustLoadTask("questoes")
-	scanGradeTask     = mustLoadTask("correcao-scan")
 	openGradeTask     = mustLoadTask("correcao-aberta")
 	// Correção por questão para a turma inteira (P3), com o bloco da questão
 	// no prefixo em cache.
@@ -89,7 +88,7 @@ var (
 func allTasks() []taskPrompt {
 	return []taskPrompt{
 		planGenerateTask, planTransformTask, planAnnualTask, planAnnualReview, planSequenceTask, planClarifyTask, chatTask, questionsTask,
-		scanGradeTask, openGradeTask, openGradeBatchTask, handwritingTask, materialsTask, feedbackTask, quizTask, quizEditTask,
+		openGradeTask, openGradeBatchTask, handwritingTask, materialsTask, feedbackTask, quizTask, quizEditTask,
 		literacyPromptTask, literacyTranscribeTask, literacyEvaluateTask, literacyEnemTask, literacyEnemTopicTask,
 	}
 }

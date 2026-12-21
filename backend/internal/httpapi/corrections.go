@@ -1,11 +1,8 @@
 package httpapi
 
 import (
-	"fmt"
-	"io"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
@@ -227,98 +224,6 @@ func (s *Server) suggestCorrectionFeedback(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"feedback": feedback})
-}
-
-// MaxScansPerImport é o teto de arquivos por requisição de importação. O
-// frontend divide a turma em lotes deste tamanho.
-const MaxScansPerImport = 10
-
-func (s *Server) importCorrections(w http.ResponseWriter, r *http.Request) {
-	if !s.requireCorrections(w, r) {
-		return
-	}
-	if err := r.ParseMultipartForm(12 << 20); err != nil {
-		s.writeError(w, r, lessonplan.Invalid("multipart inválido", lessonplan.FieldError{Field: "body", Reason: "invalid"}))
-		return
-	}
-	assessmentID := strings.TrimSpace(r.FormValue("assessment_id"))
-	classID := strings.TrimSpace(r.FormValue("class_id"))
-	studentIDs := r.Form["student_ids"]
-	studentNames := r.Form["student_names"]
-	files := r.MultipartForm.File["files"]
-	if len(files) == 0 {
-		s.writeError(w, r, lessonplan.Invalid("nenhum arquivo enviado", lessonplan.FieldError{Field: "files", Reason: "required"}))
-		return
-	}
-	// A correção é síncrona, uma chamada de IA por arquivo. Um lote grande
-	// passava do timeout do servidor: o professor via "falha de rede" com as
-	// submissões já criadas, e a nova tentativa dava "já existe" (M10).
-	if len(files) > MaxScansPerImport {
-		s.writeError(w, r, lessonplan.Invalid(
-			fmt.Sprintf("envie no máximo %d arquivos por vez", MaxScansPerImport),
-			lessonplan.FieldError{Field: "files", Reason: "too_many"}))
-		return
-	}
-	// limitAI debitou uma chamada; cada arquivo a mais é outra chamada de IA.
-	actor := actorFrom(r.Context())
-	for i := 1; i < len(files); i++ {
-		if s.schoolLimiter != nil && !s.schoolLimiter.Allow(actor.TenantID) {
-			s.writeError(w, r, errRateLimited())
-			return
-		}
-	}
-	// Um peso de créditos por arquivo; arquivo que falha devolve o seu (CR-06, CR-07).
-	r, ok := s.chargeAI(w, r, actor, usage.FeatureScanGrade, len(files))
-	if !ok {
-		return
-	}
-	scans := make([]corrections.ScanFile, 0, len(files))
-	for i, header := range files {
-		f, err := header.Open()
-		if err != nil {
-			s.writeError(w, r, lessonplan.Invalid("falha ao ler arquivo", lessonplan.FieldError{Field: "files", Reason: "invalid"}))
-			return
-		}
-		data, err := io.ReadAll(io.LimitReader(f, (12<<20)+1))
-		_ = f.Close()
-		if err != nil {
-			s.writeError(w, r, lessonplan.Invalid("falha ao ler arquivo", lessonplan.FieldError{Field: "files", Reason: "invalid"}))
-			return
-		}
-		sid, sname := "", ""
-		if i < len(studentIDs) {
-			sid = studentIDs[i]
-		}
-		if i < len(studentNames) {
-			sname = studentNames[i]
-		}
-		ct := header.Header.Get("Content-Type")
-		if ct == "" {
-			ct = "application/octet-stream"
-		}
-		scans = append(scans, corrections.ScanFile{
-			StudentID: sid, StudentName: sname, Filename: header.Filename,
-			ContentType: ct, Bytes: data,
-		})
-	}
-	result, err := s.corrections.ImportScans(r.Context(), actorFrom(r.Context()), corrections.ImportInput{
-		AssessmentID: assessmentID, ClassID: classID, Files: scans,
-	})
-	if err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	items := s.submissionsResponse(r, result.Items)
-	errs := make([]map[string]any, 0, len(result.Errors))
-	for _, e := range result.Errors {
-		errs = append(errs, map[string]any{"index": e.Index, "filename": e.Filename, "message": e.Message})
-		s.refundUnits(r, 1, strconv.Itoa(e.Index))
-	}
-	status := http.StatusCreated
-	if len(items) == 0 && len(errs) > 0 {
-		status = http.StatusUnprocessableEntity
-	}
-	writeJSON(w, status, map[string]any{"items": items, "errors": errs})
 }
 
 func (s *Server) getCorrectionAttachment(w http.ResponseWriter, r *http.Request) {

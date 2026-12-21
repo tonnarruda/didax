@@ -14,10 +14,6 @@ import (
 // rejeitada e o professor não recebe nada. Vale gastar prompt para não gastar
 // requisição.
 
-func scanGradeUserPrompt(briefingJSON string) string {
-	return "Corrija a prova escaneada.\n" + quoteUser("briefing_da_prova", briefingJSON)
-}
-
 func openGradeUserPrompt(briefingJSON string) string {
 	return "Pontue as questões discursivas.\n" + quoteUser("briefing_da_prova", briefingJSON)
 }

@@ -27,36 +27,6 @@ type FeedbackInput struct {
 	Answers     []correction.Answer
 }
 
-// ScanGradeItem é uma questão da prova usada na correção por scan.
-type ScanGradeItem struct {
-	Prompt  string
-	Type    string
-	Choices []string
-	Answer  string
-	Points  float64
-}
-
-// ScanGradeInput contém a prova escaneada e o gabarito para a IA.
-type ScanGradeInput struct {
-	StudentName string
-	Title       string
-	Subject     string
-	Grade       string
-	Items       []ScanGradeItem
-	Filename    string
-	ContentType string
-	Data        []byte
-}
-
-// ScanGradeResult é o resultado da correção por scan. A IA não dá a nota:
-// ela lê as respostas e pontua só as questões abertas (OpenPoints, por
-// ItemIndex). A nota é calculada por correction.ScoreItems.
-type ScanGradeResult struct {
-	Answers    []correction.Answer
-	OpenPoints map[int]float64
-	Feedback   string
-}
-
 // OpenGradeItem é uma questão discursiva respondida, enviada à IA no
 // "Corrigir pelo gabarito". ItemIndex é a posição da questão na prova.
 type OpenGradeItem struct {
@@ -85,11 +55,9 @@ type OpenGradeResult struct {
 	Comments   map[int]string
 }
 
-// CorrectionAI sugere feedback, corrige scans importados e pontua as
-// discursivas de submissões online.
+// CorrectionAI sugere feedback e pontua as discursivas de submissões online.
 type CorrectionAI interface {
 	SuggestFeedback(context.Context, FeedbackInput) (string, error)
-	GradeFromScan(context.Context, ScanGradeInput) (ScanGradeResult, error)
 	GradeOpenAnswers(context.Context, OpenGradeInput) (OpenGradeResult, error)
 }
 

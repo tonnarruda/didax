@@ -2,7 +2,6 @@ package ai
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,7 +17,6 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai/anthropicllm"
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai/llm"
 
-	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
@@ -1447,91 +1445,6 @@ func (c *Engine) Chat(ctx context.Context, in ports.ChatInput) (string, error) {
 	return out.Content, nil
 }
 
-// GradeFromScan lê as respostas de um scan (foto/PDF) e pontua as questões
-// abertas. A nota é calculada pelo serviço (correction.ScoreItems).
-func (c *Engine) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (ports.ScanGradeResult, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-
-	if len(in.Data) == 0 {
-		return ports.ScanGradeResult{}, lessonplan.Invalid("arquivo de scan vazio", lessonplan.FieldError{Field: "file", Reason: "required"})
-	}
-	// A leitura só lê (calibração de dez/2026): sem gabarito nem pesos no
-	// briefing, para não induzir a leitura e não pagar por tokens que ela não
-	// usa. As discursivas são corrigidas por texto (GradeOpenAnswers).
-	type readItem struct {
-		Prompt  string
-		Type    string
-		Choices []string `json:",omitempty"`
-	}
-	items := make([]readItem, 0, len(in.Items))
-	for _, it := range in.Items {
-		items = append(items, readItem{Prompt: it.Prompt, Type: it.Type, Choices: it.Choices})
-	}
-	briefing, err := json.Marshal(struct {
-		StudentName string     `json:"student_name"`
-		Title       string     `json:"title"`
-		Subject     string     `json:"subject"`
-		Grade       string     `json:"grade"`
-		Items       []readItem `json:"items"`
-	}{in.StudentName, in.Title, in.Subject, in.Grade, items})
-	if err != nil {
-		return ports.ScanGradeResult{}, lessonplan.AIInvalidOutput("briefing de scan inválido", err)
-	}
-
-	blocks := []llm.Part{
-		llm.Text(scanGradeUserPrompt(string(briefing))),
-	}
-	encoded := base64.StdEncoding.EncodeToString(in.Data)
-	ct := strings.ToLower(strings.TrimSpace(in.ContentType))
-	switch {
-	case ct == "application/pdf" || strings.HasSuffix(strings.ToLower(in.Filename), ".pdf"):
-		blocks = append(blocks, llm.PDF(encoded))
-	case strings.HasPrefix(ct, "image/"):
-		blocks = append(blocks, llm.Image(ct, encoded))
-	default:
-		return ports.ScanGradeResult{}, lessonplan.Invalid("tipo de arquivo não suportado", lessonplan.FieldError{Field: "content_type", Reason: "invalid"})
-	}
-
-	payload, err := c.callToolBlocks(
-		ctx, scanGradeTask, blocks,
-		"emitir_correcao_scan",
-		"Emite a correção estruturada do scan. Use sempre esta ferramenta.",
-		scanGradeInputSchema(),
-	)
-	if err != nil {
-		return ports.ScanGradeResult{}, err
-	}
-	var out struct {
-		Answers []struct {
-			ItemIndex int    `json:"item_index"`
-			Text      string `json:"text"`
-		} `json:"answers"`
-		OpenPoints []struct {
-			ItemIndex int     `json:"item_index"`
-			Points    float64 `json:"points"`
-		} `json:"open_points"`
-		Feedback string `json:"feedback"`
-	}
-	if err := json.Unmarshal(payload, &out); err != nil {
-		return ports.ScanGradeResult{}, lessonplan.AIInvalidOutput("resposta de correção por scan inválida", err)
-	}
-	answers := make([]correction.Answer, 0, len(out.Answers))
-	for _, a := range out.Answers {
-		answers = append(answers, correction.Answer{ItemIndex: a.ItemIndex, Text: strings.TrimSpace(a.Text)})
-	}
-	// Só os pontos das abertas vêm da IA; o serviço limita cada um ao peso
-	// da questão e calcula a nota (correction.ScoreItems).
-	open := make(map[int]float64, len(out.OpenPoints))
-	for _, p := range out.OpenPoints {
-		if p.Points < 0 {
-			return ports.ScanGradeResult{}, lessonplan.AIInvalidOutput("pontuação negativa em questão aberta", nil)
-		}
-		open[p.ItemIndex] = p.Points
-	}
-	return ports.ScanGradeResult{Answers: answers, OpenPoints: open, Feedback: strings.TrimSpace(out.Feedback)}, nil
-}
-
 // GradeOpenAnswers pontua as discursivas respondidas online. A nota é
 // calculada pelo serviço (correction.ScoreWithOpen).
 func (c *Engine) GradeOpenAnswers(ctx context.Context, in ports.OpenGradeInput) (ports.OpenGradeResult, error) {
@@ -1618,28 +1531,6 @@ func openGradeInputSchema() llm.Schema {
 			},
 		},
 		Required:    []string{"open_points"},
-		ExtraFields: map[string]any{"additionalProperties": false},
-	}
-}
-
-func scanGradeInputSchema() llm.Schema {
-	return llm.Schema{
-		Properties: map[string]any{
-			"answers": map[string]any{
-				"type": "array",
-				"items": map[string]any{
-					"type": "object",
-					"properties": map[string]any{
-						"item_index": map[string]any{"type": "integer"},
-						"text":       map[string]any{"type": "string"},
-					},
-					"required":             []string{"item_index", "text"},
-					"additionalProperties": false,
-				},
-			},
-			"feedback": map[string]any{"type": "string", "description": "Só os itens ilegíveis ou ambíguos, como \"questão N\"; vazio se não houver"},
-		},
-		Required:    []string{"answers", "feedback"},
 		ExtraFields: map[string]any{"additionalProperties": false},
 	}
 }

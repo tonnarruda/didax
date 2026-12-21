@@ -434,7 +434,6 @@ func (s *Server) Handler() http.Handler {
 	s.route(authed, "POST /v1/corrections", ownCore, s.createCorrection)
 	s.route(authed, "GET /v1/corrections", ownCore, s.listCorrections)
 	// Correção por foto cobra no handler: um peso por arquivo (CR-06).
-	s.route(authed, "POST /v1/corrections/import", ownCore, s.limitAIDeferred(usage.FeatureScanGrade, s.importCorrections))
 	s.route(authed, "GET /v1/corrections/{id}", ownCore, s.getCorrection)
 	s.route(authed, "GET /v1/corrections/{id}/exam", ownCore, s.getCorrectionExam)
 	s.route(authed, "POST /v1/corrections/{id}/grade", ownCore, s.gradeCorrection)

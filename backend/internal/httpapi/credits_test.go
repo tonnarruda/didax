@@ -1,11 +1,9 @@
 package httpapi_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -249,51 +247,6 @@ func TestShadowModeDoesNotBlock(t *testing.T) {
 	}
 	if over != 12 {
 		t.Fatalf("excedente = %d", over)
-	}
-}
-
-// CR-06, CR-07: correção por foto cobra 1 crédito a cada 4 folhas do professor
-// no mês; arquivo que falha sai da conta, e o bloco só volta se ficar vazio.
-func TestScanImportChargesPerFileAndRefundsFailures(t *testing.T) {
-	c := newCreditsAPI(t, 100, school.CreditsActive)
-	classRec := c.do(http.MethodPost, "/v1/classes", map[string]any{"name": "9º A"})
-	classID := decode(t, classRec)["id"].(string)
-	studentRec := c.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Maria"})
-	studentID := decode(t, studentRec)["students"].([]any)[0].(map[string]any)["id"].(string)
-	asmRec := c.do(http.MethodPost, "/v1/assessments", map[string]any{
-		"title": "Prova", "subject": "História", "grade": "9º ano", "class_ids": []string{classID},
-		"items": []map[string]any{{"prompt": "2+2?", "type": "open", "answer": "4", "points": 1, "difficulty": "easy"}},
-	})
-	if asmRec.Code != http.StatusCreated {
-		t.Fatalf("prova = %d %s", asmRec.Code, asmRec.Body)
-	}
-	assessmentID := decode(t, asmRec)["id"].(string)
-
-	var buf bytes.Buffer
-	w := multipart.NewWriter(&buf)
-	_ = w.WriteField("assessment_id", assessmentID)
-	_ = w.WriteField("class_id", classID)
-	for _, sid := range []string{studentID, "stu_fora_1", "stu_fora_2"} {
-		_ = w.WriteField("student_ids", sid)
-		_ = w.WriteField("student_names", "X")
-		part, _ := w.CreateFormFile("files", "prova.jpg")
-		_, _ = part.Write([]byte{0xff, 0xd8, 0xff, 0xd9})
-	}
-	_ = w.Close()
-	req := httptest.NewRequest(http.MethodPost, "/v1/corrections/import", &buf)
-	req.Header.Set("Content-Type", w.FormDataContentType())
-	req.Header.Set(httpapi.HeaderUser, "usr_ana")
-	req.Header.Set(httpapi.HeaderName, "Prof. Ana")
-	req.Header.Set(httpapi.HeaderRole, "professor")
-	req.Header.Set(httpapi.HeaderTenant, "sch_a")
-	rec := httptest.NewRecorder()
-	c.handler.ServeHTTP(rec, req)
-	body := decode(t, rec)
-	if len(body["items"].([]any)) != 1 || len(body["errors"].([]any)) != 2 {
-		t.Fatalf("importação = %d %v", rec.Code, body)
-	}
-	if b := c.balance(t); b.Used != 3 {
-		t.Fatalf("usado = %d, quer 3 (v9: 3 por folha; as 2 que falharam devolvem o peso delas)", b.Used)
 	}
 }
 

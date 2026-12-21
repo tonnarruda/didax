@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
@@ -383,26 +382,6 @@ func (f *Fake) SuggestFeedback(ctx context.Context, in ports.FeedbackInput) (str
 		return "", err
 	}
 	return fmt.Sprintf("%s, você demonstrou compreensão. Revise as respostas e detalhe seu raciocínio.", in.StudentName), nil
-}
-
-// GradeFromScan simula extração perfeita alinhada ao gabarito.
-func (f *Fake) GradeFromScan(ctx context.Context, in ports.ScanGradeInput) (ports.ScanGradeResult, error) {
-	if err := f.wait(ctx); err != nil {
-		return ports.ScanGradeResult{}, err
-	}
-	answers := make([]correction.Answer, 0, len(in.Items))
-	open := map[int]float64{}
-	for i, item := range in.Items {
-		answers = append(answers, correction.Answer{ItemIndex: i, Text: item.Answer})
-		if item.Type == "open" {
-			open[i] = item.Points
-		}
-	}
-	return ports.ScanGradeResult{
-		Answers:    answers,
-		OpenPoints: open,
-		Feedback:   fmt.Sprintf("Leitura simulada do scan de %s (%s).", in.StudentName, in.Filename),
-	}, nil
 }
 
 // GradeOpenAnswers simula a correção das discursivas: resposta igual ao

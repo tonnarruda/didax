@@ -243,7 +243,7 @@ func TestSystemPromptsIsolateUserContent(t *testing.T) {
 
 	prompts := []string{
 		planGenerateTask.system, planTransformTask.system, questionsTask.system,
-		chatTask.system, scanGradeTask.system, materialsTask.system, feedbackTask.system,
+		chatTask.system, materialsTask.system, feedbackTask.system,
 	}
 	for i, p := range prompts {
 		if !strings.Contains(p, userContentIsolationRule) {
@@ -292,37 +292,6 @@ func TestTransformUserPromptQuotesInstructionAndPlan(t *testing.T) {
 	})
 	if !strings.Contains(got, "<orientacao_do_professor>") || !strings.Contains(got, "<plano_atual>") {
 		t.Fatalf("transformação sem citação:\n%s", got)
-	}
-}
-
-func TestScanGradeSystemPrompt(t *testing.T) {
-	t.Parallel()
-
-	for _, want := range []string{
-		"provas escolares brasileiras",
-		"`item_index` começa em 0",
-		"emitir_correcao_scan",
-		userContentIsolationRule,
-	} {
-		if !strings.Contains(scanGradeTask.system, want) {
-			t.Fatalf("system prompt não contém %q:\n%s", want, scanGradeTask.system)
-		}
-	}
-}
-
-func TestScanGradeUserPrompt(t *testing.T) {
-	t.Parallel()
-
-	got := scanGradeUserPrompt(`{"title":"Prova"}`)
-	for _, want := range []string{
-		"Corrija a prova escaneada",
-		"<briefing_da_prova>",
-		`{"title":"Prova"}`,
-		"</briefing_da_prova>",
-	} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("user prompt não contém %q:\n%s", want, got)
-		}
 	}
 }
 
@@ -415,7 +384,7 @@ func TestEveryPromptFileIsWired(t *testing.T) {
 		"isolamento.md": true, "plano-gerar.md": true, "plano-revisar.md": true, "plano-anual.md": true, "plano-anual-revisar.md": true,
 		"sequencia-unidade.md": true,
 		"perguntas-plano.md":   true,
-		"chat-tuco.md":         true, "questoes.md": true, "correcao-scan.md": true, "correcao-aberta.md": true, "correcao-aberta-lote.md": true, "transcricao-discursiva.md": true,
+		"chat-tuco.md":         true, "questoes.md": true, "correcao-aberta.md": true, "correcao-aberta-lote.md": true, "transcricao-discursiva.md": true,
 		"materiais.md": true, "materiais-gabarito.md": true, "feedback.md": true, "quiz.md": true, "quiz-editar.md": true, "quiz-respostas.md": true,
 		"letramento-proposta.md": true, "letramento-transcricao.md": true, "letramento-correcao.md": true, "letramento-enem.md": true,
 		"letramento-enem-tema.md": true,
