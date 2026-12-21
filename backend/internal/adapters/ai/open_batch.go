@@ -288,7 +288,7 @@ func (c *Engine) OpenBatchResults(ctx context.Context, batchID string, inputs ma
 			if m == "" {
 				m = model
 			}
-			c.record(ctx, p.ID(), m, res.Response.Usage, true, 0, b.BatchPriceFactor())
+			c.record(ctx, p.ID(), m, res.Response, true, 0, b.BatchPriceFactor())
 		}
 		if res.Err != nil {
 			// errored, canceled, expired, recusa ou truncamento: a parte volta

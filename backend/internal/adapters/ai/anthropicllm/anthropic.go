@@ -177,6 +177,14 @@ func stopReason(s anthropic.StopReason) llm.StopReason {
 	}
 }
 
+// refusalErr leva a categoria da recusa na causa do erro, para o log.
+func refusalErr(category string) error {
+	if category == "" {
+		category = "sem categoria"
+	}
+	return fmt.Errorf("%w: categoria %s", llm.ErrRefused, category)
+}
+
 // toResponse converte a mensagem da Anthropic.
 func toResponse(msg anthropic.Message) llm.Response {
 	r := llm.Response{
@@ -186,6 +194,9 @@ func toResponse(msg anthropic.Message) llm.Response {
 			CacheRead: msg.Usage.CacheReadInputTokens, CacheWrite: msg.Usage.CacheCreationInputTokens,
 		},
 		Final: msg.StopReason != "",
+	}
+	if r.StopReason == llm.StopRefusal {
+		r.RefusalCategory = string(msg.StopDetails.Category)
 	}
 	var text strings.Builder
 	for _, block := range msg.Content {
@@ -263,7 +274,7 @@ func (p *Provider) Complete(ctx context.Context, req llm.Request) (llm.Response,
 	// "refusal": é preciso checar antes de ler o conteúdo.
 	switch resp.StopReason {
 	case llm.StopRefusal:
-		return resp, lessonplan.AIInvalidOutput("a solicitação foi recusada pelo provedor", nil)
+		return resp, lessonplan.AIInvalidOutput("a solicitação foi recusada pelo provedor", refusalErr(resp.RefusalCategory))
 	case llm.StopMaxTokens:
 		return resp, lessonplan.AIInvalidOutput("a resposta foi truncada por limite de tokens", llm.ErrTruncated)
 	}

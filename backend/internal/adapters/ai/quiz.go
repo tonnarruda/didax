@@ -228,8 +228,20 @@ func (c *Engine) reviewQuizAnswers(ctx context.Context, d ports.QuizDraft) ports
 	// O enquadramento é o do professor conferindo o gabarito que preparou: o
 	// texto anterior ("quiz jogado ao vivo", "corrige a turma inteira") foi
 	// recusado pelo provedor em 3 de 3 chamadas, como pedido de cola.
-	payload, err := c.callTool(ctx, quizAnswersTask, quoteUser("perguntas", string(raw)), "revisar_respostas",
-		"Devolve a conferência do gabarito de cada pergunta. Use sempre esta ferramenta.", quizAnswersInputSchema())
+	review := func() (json.RawMessage, error) {
+		return c.callTool(ctx, quizAnswersTask, quoteUser("perguntas", string(raw)), "revisar_respostas",
+			"Devolve a conferência do gabarito de cada pergunta. Use sempre esta ferramenta.", quizAnswersInputSchema())
+	}
+	payload, err := review()
+	// A recusa dos classificadores não se repete a cada pedido: em 50 quizzes
+	// de 20/12/2026, 20 revisões foram recusadas e o quiz saiu sem conferência.
+	// Uma nova tentativa idêntica, só para a recusa.
+	if errors.Is(err, llm.ErrRefused) {
+		if c.log != nil {
+			c.log.WarnContext(ctx, "ia: revisão das respostas do quiz recusada; tentando de novo", slog.String("error", err.Error()))
+		}
+		payload, err = review()
+	}
 	if err != nil {
 		if c.log != nil {
 			c.log.WarnContext(ctx, "ia: revisão das respostas do quiz falhou; segue como veio", slog.String("error", err.Error()))

@@ -160,9 +160,12 @@ type Response struct {
 	StopReason StopReason
 	// RawStopReason é o motivo como o provedor escreveu (para log).
 	RawStopReason string
-	Text          string
-	ToolCalls     []ToolCall
-	Usage         Usage
+	// RefusalCategory é a política que motivou a recusa (ex.: "cyber",
+	// "general_harms"), quando o provedor informa. Vazio fora da recusa.
+	RefusalCategory string
+	Text            string
+	ToolCalls       []ToolCall
+	Usage           Usage
 	// Final indica que o uso é o definitivo. Sem ele (stream cortado),
 	// StreamedBytes é a base para estimar a saída cobrada.
 	Final         bool
@@ -215,6 +218,10 @@ type Batcher interface {
 // ErrTruncated marca a resposta cortada pelo limite de tokens. Não ganha nova
 // tentativa: o mesmo pedido seria cortado de novo.
 var ErrTruncated = errors.New("stop_reason max_tokens")
+
+// ErrRefused marca a recusa dos classificadores do provedor. Como a recusa
+// não é determinística, a tarefa pode repetir o pedido uma vez.
+var ErrRefused = errors.New("stop_reason refusal")
 
 // ErrMalformedToolJSON marca o JSON de ferramenta que não pôde ser montado no
 // fim do stream.

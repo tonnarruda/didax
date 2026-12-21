@@ -65,12 +65,13 @@ func (c *Engine) SetUsageRecorder(rec ports.AIUsageRecorder, log *slog.Logger) *
 // recordCall registra uma chamada ao modelo com os tokens consumidos e o custo
 // estimado. A escola, o usuário e a funcionalidade vêm do contexto marcado
 // pela rota HTTP. Falha aqui não derruba a geração: é medição, não cota.
-func (c *Engine) recordCall(ctx context.Context, provider, model string, u llm.Usage, ok bool, cutBytes int) {
-	c.record(ctx, provider, model, u, ok, cutBytes, 1)
+func (c *Engine) recordCall(ctx context.Context, provider, model string, resp llm.Response, ok bool) {
+	c.record(ctx, provider, model, resp, ok, resp.StreamedBytes, 1)
 }
 
 // record grava a chamada com o custo multiplicado por factor (fila de lote).
-func (c *Engine) record(ctx context.Context, provider, model string, u llm.Usage, ok bool, cutBytes int, factor float64) {
+func (c *Engine) record(ctx context.Context, provider, model string, resp llm.Response, ok bool, cutBytes int, factor float64) {
+	u := resp.Usage
 	if c.usage == nil {
 		return
 	}
@@ -96,6 +97,7 @@ func (c *Engine) record(ctx context.Context, provider, model string, u llm.Usage
 	call := ports.AICall{
 		TenantID: origin.TenantID, UserID: origin.UserID, Feature: origin.Feature, Provider: provider, Model: model,
 		OK: ok, At: time.Now(), Tokens: tokens, CostMicroUSD: cost, Priced: priced, Partial: partial,
+		StopReason: resp.RawStopReason, RefusalCategory: resp.RefusalCategory,
 	}
 	// WithoutCancel: a chamada pode ter falhado justamente por tempo esgotado.
 	if err := c.usage.RecordAICall(context.WithoutCancel(ctx), call); err != nil && c.log != nil {
@@ -345,6 +347,7 @@ func (c *Engine) callToolBlocks(ctx context.Context, task taskPrompt, blocks []l
 			slog.String("model", model),
 			slog.Bool("strict", !task.loose),
 			slog.String("stop_reason", resp.RawStopReason),
+			slog.String("refusal_category", resp.RefusalCategory),
 			slog.Int64("tokens_saida", resp.Usage.Output),
 			slog.Bool("ok", err == nil),
 		)
@@ -367,7 +370,7 @@ func (c *Engine) complete(ctx context.Context, task taskPrompt, req llm.Request)
 		return llm.Response{}, err
 	}
 	defer func() {
-		c.recordCall(ctx, p.ID(), req.Model, resp.Usage, err == nil, resp.StreamedBytes)
+		c.recordCall(ctx, p.ID(), req.Model, resp, err == nil)
 	}()
 	// Cada seção nova do JSON da ferramenta vira um aviso de progresso (P2.4).
 	// Nas questões, a abertura de "items" avisa 0 (a 1ª questão está sendo

@@ -21,7 +21,8 @@ import (
 const CollAIUsage = "ai_calls"
 
 // CollAICallLog guarda uma linha por chamada ao modelo, com a hora exata:
-// {_id, at, tenant_id, user_id, feature, model, ok, partial, priced, cost_micro_usd}.
+// {_id, at, tenant_id, user_id, feature, model, ok, partial, priced, cost_micro_usd,
+// stop_reason, refusal_category}.
 // É o que permite descontar do saldo da Anthropic só o que foi gasto depois de
 // um instante (conferência do saldo), não desde o começo do dia.
 const CollAICallLog = "ai_call_log"
@@ -44,6 +45,10 @@ type aiCallLogDoc struct {
 	// aqui ficam separados para medir o acerto do cache por chamada.
 	CacheReadTokens  int64 `bson:"cache_read_tokens,omitempty"`
 	CacheWriteTokens int64 `bson:"cache_write_tokens,omitempty"`
+	// Diagnóstico da falha sem ir ao log do servidor: como o modelo parou e,
+	// na recusa, a política que a motivou.
+	StopReason      string `bson:"stop_reason,omitempty"`
+	RefusalCategory string `bson:"refusal_category,omitempty"`
 }
 
 type aiUsageDoc struct {
@@ -85,6 +90,7 @@ func (r *Repo) RecordAICall(ctx context.Context, call ports.AICall) error {
 		Feature: string(call.Feature), Provider: call.Provider, Model: call.Model, OK: call.OK, Partial: call.Partial, Priced: call.Priced,
 		InputTokens: call.Tokens.Input + call.Tokens.CacheRead + call.Tokens.CacheWrite, OutputTokens: call.Tokens.Output,
 		CostMicroUSD: call.CostMicroUSD, CacheReadTokens: call.Tokens.CacheRead, CacheWriteTokens: call.Tokens.CacheWrite,
+		StopReason: call.StopReason, RefusalCategory: call.RefusalCategory,
 	}); err != nil {
 		return err
 	}

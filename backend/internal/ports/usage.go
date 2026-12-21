@@ -46,6 +46,10 @@ type AICall struct {
 	// Partial marca a chamada interrompida no meio do stream: a API cobra a
 	// saída já gerada, mas não informou o total; os tokens de saída são estimados.
 	Partial bool
+	// StopReason é como o modelo parou, como o provedor escreveu (vazio se o
+	// stream caiu antes). RefusalCategory é a política da recusa, quando houve.
+	StopReason      string
+	RefusalCategory string
 }
 
 // AIUsageRecorder soma chamadas, tokens e custo por escola, usuário, dia,
