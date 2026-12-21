@@ -79,7 +79,7 @@ export function ConsumptionTab() {
           <>
             <KpiGrid>
               <Kpi label="Operações" value={formatNumber(c.total.operations)} hint={`${formatNumber(c.total.errors)} com erro`} />
-              <Kpi label="Custo no período" value={formatCents(c.total.cost_cents)} />
+              <Kpi label="Custo no período" value={formatCents(c.total.cost_cents)} hint={`Câmbio ${formatFx(c.brl_per_usd_cents)} · custo original em dólar`} />
               <Kpi label="Custo médio por operação" value={formatAvgCents(c.total.cost_cents, c.total.operations)} />
               <Kpi
                 label="Taxa de sucesso"
@@ -88,7 +88,6 @@ export function ConsumptionTab() {
               />
               <Kpi label="Tokens de entrada" value={formatTokens(c.total.input_tokens)} hint="Inclui leitura e escrita em cache" />
               <Kpi label="Tokens de saída" value={formatTokens(c.total.output_tokens)} />
-              <Kpi label="Câmbio usado" value={formatFx(c.brl_per_usd_cents)} hint="Custo original em dólar" />
             </KpiGrid>
             <SeriesCard c={c} metric={metric} onMetric={setMetric} />
             <Card title="Detalhamento" subtitle={`${formatDay(c.from)} a ${formatDay(c.to)}`}>
@@ -145,7 +144,7 @@ function SeriesCard({ c, metric, onMetric }: { c: AIConsumption; metric: 'cost' 
       }
     >
       {points.length ? (
-        <ColumnChart title={title} points={points} format={metric === 'cost' ? formatCents : formatNumber} />
+        <ColumnChart hideTitle title={title} points={points} format={metric === 'cost' ? formatCents : formatNumber} />
       ) : (
         <p className="muted">Sem uso de IA no período.</p>
       )}

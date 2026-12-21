@@ -63,7 +63,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .topbar__who strong { color: var(--text-strong); font-weight: var(--w-semibold); }
 .topbar__who span { font-size: 12px; line-height: 16px; color: var(--text-muted); }
 .avatar { width: 36px; height: 36px; border-radius: var(--r-pill); display: grid; place-items: center; background: var(--didax-active-bg); color: var(--didax-primary); font-weight: var(--w-bold); flex: none; }
-.content { padding: 32px; max-width: 1440px; width: 100%; display: flex; flex-direction: column; gap: 24px; }
+.content { padding: 32px; max-width: 1920px; width: 100%; display: flex; flex-direction: column; gap: 24px; }
 .scrim { display: none; }
 
 /* Abas das páginas da área (topo do conteúdo). */
@@ -115,7 +115,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .card__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---------- KPI ---------- */
-.kpi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 .kpi { display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--border); text-decoration: none; color: inherit; min-width: 0; }
 .kpi--link:hover { box-shadow: var(--shadow-hover); border-color: var(--didax-active-bg); }
 .kpi__label { font-size: 12px; line-height: 16px; color: var(--text-muted); font-weight: var(--w-medium); }
@@ -197,7 +197,10 @@ textarea.input { resize: vertical; }
 /* ---------- Charts ---------- */
 .chart { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .chart__title { font-weight: var(--w-semibold); color: var(--text-strong); }
-.chart__svg { width: 100%; height: 200px; }
+.chart__box { width: 100%; min-width: 0; }
+.chart__svg { display: block; }
+.chart__grid { stroke: var(--border); stroke-dasharray: 3 4; }
+.chart__value { fill: var(--text-strong); font-size: 12px; font-weight: var(--w-semibold); }
 .chart__axis { stroke: var(--border); }
 .chart__bar { fill: var(--chart-level-3); }
 .chart__bar--2 { fill: var(--chart-level-1); }
@@ -254,6 +257,9 @@ textarea.input { resize: vertical; }
 @media (max-width: 640px) {
   .page-head__title { font-size: 20px; line-height: 28px; }
   .grid-2, .grid-3, .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kpi { padding: 12px; }
+  .kpi__value { font-size: 20px; line-height: 28px; }
   .topbar__who span { display: none; }
   .input--search { max-width: none; }
   .filter { flex: 1 1 140px; min-width: 0; }
