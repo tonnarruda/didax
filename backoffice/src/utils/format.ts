@@ -42,3 +42,22 @@ export function formatCNPJ(raw: string | null | undefined): string {
   if (d.length !== 14) return raw ?? '—'
   return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`
 }
+
+const usdMoney = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' })
+
+/** Micro-dólares (1e-6 US$) → "US$ 12,34"; abaixo de 1 centavo vira "< US$ 0,01". */
+export function formatMicroUSD(micro: number | null | undefined): string {
+  if (micro == null) return '—'
+  if (micro > 0 && micro < 10_000) return '< US$ 0,01'
+  return usdMoney.format(micro / 1e6)
+}
+
+/** Micro-dólares → centavos de real pelo câmbio (centavos de R$ por US$), como o backend. */
+export function microUSDToCents(micro: number, brlPerUSDCents: number): number {
+  return Math.round((micro * brlPerUSDCents) / 1_000_000)
+}
+
+const usdUnit = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 4 })
+
+/** Micro-dólares com até 4 casas, para valor unitário (ex.: US$ 0,009 por crédito). */
+export const formatMicroUSDUnit = (micro: number | null | undefined) => (micro == null ? '—' : usdUnit.format(micro / 1e6))

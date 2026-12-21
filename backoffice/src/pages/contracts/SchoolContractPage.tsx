@@ -5,7 +5,7 @@ import { contractOpsApi, type Contract, type ContractView } from '@/api/contract
 import { useAsync } from '@/hooks/useAsync'
 import { useCan } from '@/permissions/RequirePermission'
 import { Async, Badge, Button, Card, DataTable, EmptyState, ErrorState, Kpi, KpiGrid, LoadingState, Meter, PageHeader } from '@/ui'
-import { formatCents, formatDate, formatDateTime, formatNumber } from '@/utils/format'
+import { formatCents, formatDate, formatDateTime, formatMicroUSD, formatMicroUSDUnit, formatNumber, microUSDToCents } from '@/utils/format'
 import { CONTRACT_VERSION_STATUS } from '../finance/labels'
 import { LedgerPanel } from '../finance/ledger/LedgerPanel'
 import { EditContractForm, EndContractForm, RegisterContractForm, RenewContractForm } from './ContractForms'
@@ -221,6 +221,22 @@ function ContractDetails({ c, view }: { c: Contract; view: ContractView }) {
       <dd>
         {formatNumber(c.credits_per_teacher)} por professor/mês · franquia {formatNumber(view.credits_monthly)}/mês
         {view.credits_monthly_next && view.credits_monthly_next !== view.credits_monthly ? ` (${formatNumber(view.credits_monthly_next)} a partir de ${view.credits_next_period})` : ''}
+      </dd>
+      <dt>IA reservada (referência)</dt>
+      <dd>
+        {c.ai_reference_monthly_micro_usd > 0 ? (
+          <>
+            <span className="strong">{formatMicroUSD(c.ai_reference_monthly_micro_usd)}/mês</span>
+            {c.brl_per_usd_cents > 0 && ` (${formatCents(microUSDToCents(c.ai_reference_monthly_micro_usd, c.brl_per_usd_cents))} pelo câmbio do contrato)`}
+            {' · '}
+            {formatMicroUSD(c.ai_reference_total_micro_usd)} nos {formatNumber(c.months)} meses
+            <span className="cell-sub">
+              Franquia de {formatNumber(c.franchise)} créditos × {formatMicroUSDUnit(c.ai_reference_per_credit_micro_usd)} por crédito. É o teto de custo de IA que o contrato prevê, não cobrança.
+            </span>
+          </>
+        ) : (
+          '— (contrato sem franquia de créditos)'
+        )}
       </dd>
       {c.ended_on && (
         <>

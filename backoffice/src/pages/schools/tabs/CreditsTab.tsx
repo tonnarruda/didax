@@ -4,8 +4,10 @@ import type { School } from '@/api/schools'
 import { useAsync } from '@/hooks/useAsync'
 import { useCan } from '@/permissions/RequirePermission'
 import { errorMessage } from '@/services/errors'
-import { Async, Badge, Button, Card, ConfirmDialog, DataTable, Field, FormGrid, Kpi, KpiGrid, Modal, SelectFilter, useToast } from '@/ui'
-import { formatCents, formatDate, formatDateTime, formatNumber } from '@/utils/format'
+import { Link } from 'react-router-dom'
+import { Async, Badge, Button, Card, ConfirmDialog, DataTable, Field, FormGrid, Kpi, KpiGrid, Meter, Modal, SelectFilter, useToast } from '@/ui'
+import { aiBudget } from '@/utils/aiBudget'
+import { formatCents, formatDate, formatDateTime, formatMicroUSD, formatMicroUSDUnit, formatNumber, microUSDToCents } from '@/utils/format'
 import { roleLabel } from '../../users/labels'
 import { CREDITS_MODE_LABELS, ENTRY_KINDS, featureLabel, GRANT_REASONS, monthLabel } from '../labels'
 
@@ -20,6 +22,7 @@ export function CreditsTab({ school }: { school: School }) {
       {(c) => (
         <div className="stack">
           <Balance data={c} />
+          <AIBudgetCard school={school} data={c} />
           <div className="grid-2">
             <ConfigCard schoolId={school.id} data={c} onSaved={state.reload} />
             <GrantsCard schoolId={school.id} data={c} onSaved={state.reload} />
@@ -43,6 +46,66 @@ function Balance({ data }: { data: SchoolCredits }) {
         <Kpi label="Margem da IA no mês" value={formatCents(data.margin.margin_cents)} tone={data.margin.margin_cents < 0 ? 'danger' : 'ok'} hint={`Custo ${formatCents(data.margin.cost_cents)}`} />
       )}
     </KpiGrid>
+  )
+}
+
+/**
+ * IA reservada × gasta no mês: o custo de IA de referência do contrato
+ * contra o custo real das chamadas da escola no mês corrente.
+ */
+function AIBudgetCard({ school, data }: { school: School; data: SchoolCredits }) {
+  const canSeeContract = useCan('contratos.ler')
+  const contract = useAsync(() => (canSeeContract ? schoolOpsApi.contract(school.id).catch(() => null) : Promise.resolve(null)), [school.id, canSeeContract])
+  if (!canSeeContract) return null
+  return (
+    <Card title="IA reservada × gasta no mês" subtitle={`Mês de ${monthLabel(data.balance.period)}. Custo interno da DIDAX, não é cobrança da escola.`}>
+      <Async state={contract}>
+        {(view) => {
+          const c = view?.current
+          const spentMicro = data.margin?.cost_micro_usd ?? 0
+          if (!c) {
+            return (
+              <p className="muted">
+                A escola não tem contrato vigente, então não há valor de IA reservado. Gasto real no mês: {formatMicroUSD(spentMicro)}.
+              </p>
+            )
+          }
+          const reserved = c.ai_reference_monthly_micro_usd
+          const b = aiBudget(reserved, spentMicro)
+          const fx = c.brl_per_usd_cents
+          const brl = (micro: number) => (fx > 0 ? formatCents(microUSDToCents(micro, fx)) : undefined)
+          const allowanceMicro = data.balance.allowance * c.ai_reference_per_credit_micro_usd
+          return (
+            <div className="stack">
+              <KpiGrid>
+                <Kpi label="Reservado no contrato" value={formatMicroUSD(reserved)} hint={brl(reserved) && `${brl(reserved)} pelo câmbio do contrato`} />
+                <Kpi label="Gasto real no mês" value={formatMicroUSD(spentMicro)} tone={b.tone === 'ok' ? undefined : b.tone} hint={data.margin ? `${formatCents(data.margin.cost_cents)} pelo câmbio do dia` : undefined} />
+                <Kpi
+                  label={b.leftMicro >= 0 ? 'Sobra da reserva' : 'Acima da reserva'}
+                  value={formatMicroUSD(Math.abs(b.leftMicro))}
+                  tone={b.leftMicro < 0 ? 'danger' : undefined}
+                />
+              </KpiGrid>
+              {b.percent !== null && (
+                <div className="row">
+                  <Meter value={b.percent} tone={b.tone} label="Uso da reserva de IA no mês" />
+                  <span className={b.tone === 'danger' ? 'strong' : 'muted'}>{Math.round(b.percent)}% da reserva usada</span>
+                </div>
+              )}
+              {reserved > 0 && allowanceMicro !== reserved && (
+                <p className="notice notice--warn">
+                  A franquia atual ({formatNumber(data.balance.allowance)} créditos) equivale a {formatMicroUSD(allowanceMicro)}, diferente do que o contrato reserva. Confira se a franquia foi alterada à mão.
+                </p>
+              )}
+              <p className="muted small">
+                Reserva = franquia do contrato ({formatNumber(c.franchise)} créditos) × {formatMicroUSDUnit(c.ai_reference_per_credit_micro_usd)} por crédito.{' '}
+                <Link to={`/contratos/escola/${school.id}`}>Ver contrato</Link>
+              </p>
+            </div>
+          )
+        }}
+      </Async>
+    </Card>
   )
 }
 

@@ -72,16 +72,10 @@ export const providerLabel = (id: string | null | undefined) => (id ? (PROVIDER_
 
 export const CREDIT_MODE_LABELS: Record<string, string> = { sombra: 'Só mede (sombra)', ativo: 'Ativo (bloqueia ao esgotar)' }
 
-const usd = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' })
 const usdPrice = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 4 })
 const brlFine = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 })
 
-/** Micro-dólares → "US$ 12,34"; abaixo de 1 centavo vira "< US$ 0,01". */
-export function formatMicroUSD(micro: number | null | undefined): string {
-  if (micro == null) return '—'
-  if (micro > 0 && micro < 10_000) return '< US$ 0,01'
-  return usd.format(micro / 1e6)
-}
+export { formatMicroUSD } from '@/utils/format'
 
 /** Preço de lista (US$ por milhão de tokens). */
 export const formatPrice = (v: number | null | undefined) => (v == null ? '—' : usdPrice.format(v))
