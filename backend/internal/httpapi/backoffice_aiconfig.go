@@ -66,10 +66,10 @@ type routesRequest struct {
 }
 
 func (s *Server) registerBackofficeAIConfig(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/backoffice/ai/prices", s.operatorCan(operator.PermAIConfig, s.boModelPrices))
-	mux.HandleFunc("POST /v1/backoffice/ai/prices", s.operatorCan(operator.PermAIConfig, s.boAddModelPrice))
-	mux.HandleFunc("GET /v1/backoffice/ai/routes", s.operatorCan(operator.PermAIConfig, s.boAIRoutes))
-	mux.HandleFunc("PUT /v1/backoffice/ai/routes", s.operatorCan(operator.PermAIConfig, s.boSaveAIRoutes))
+	mux.HandleFunc("GET /v1/backoffice/ai/prices", s.operatorCan(operator.PermAIProvidersRead, s.boModelPrices))
+	mux.HandleFunc("POST /v1/backoffice/ai/prices", s.operatorCan(operator.PermAIProvidersWrite, s.boAddModelPrice))
+	mux.HandleFunc("GET /v1/backoffice/ai/routes", s.operatorCan(operator.PermAIProvidersRead, s.boAIRoutes))
+	mux.HandleFunc("PUT /v1/backoffice/ai/routes", s.operatorCan(operator.PermAIProvidersWrite, s.boSaveAIRoutes))
 }
 
 func toRatesJSON(r usage.Rates) ratesJSON {

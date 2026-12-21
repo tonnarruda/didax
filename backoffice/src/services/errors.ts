@@ -30,7 +30,11 @@ export class ApiError extends Error {
 /** Mensagem legível para qualquer erro, para a tela. */
 export function errorMessage(err: unknown): string {
   if (err instanceof ApiError) {
-    if (err.status === 403) return 'Seu perfil não tem acesso a esta área.'
+    if (err.status === 403) {
+      // A mensagem do backend explica a recusa (ex.: só configurações técnicas).
+      const m = err.message && !/^Erro 403$/.test(err.message) ? err.message : 'Seu perfil não tem acesso a esta área'
+      return m.charAt(0).toUpperCase() + m.slice(1) + (m.endsWith('.') ? '' : '.')
+    }
     if (err.status === 0) return 'Sem conexão com o servidor.'
     return err.message
   }

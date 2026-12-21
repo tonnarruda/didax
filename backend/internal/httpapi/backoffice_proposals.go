@@ -14,16 +14,16 @@ import (
 // Valores em centavos.
 
 func (s *Server) registerBackofficeProposals(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/backoffice/proposals/prices", s.operatorCan(operator.PermCommercial, s.boPriceTable))
-	mux.HandleFunc("PUT /v1/backoffice/proposals/prices", s.operatorCan(operator.PermCommercial, s.boSavePriceTable))
-	mux.HandleFunc("GET /v1/backoffice/proposals", s.operatorCan(operator.PermCommercial, s.boProposals))
-	mux.HandleFunc("POST /v1/backoffice/proposals", s.operatorCan(operator.PermCommercial, s.boCreateProposal))
-	mux.HandleFunc("GET /v1/backoffice/proposals/{id}", s.operatorCan(operator.PermCommercial, s.boProposal))
-	mux.HandleFunc("PUT /v1/backoffice/proposals/{id}", s.operatorCan(operator.PermCommercial, s.boUpdateProposal))
-	mux.HandleFunc("DELETE /v1/backoffice/proposals/{id}", s.operatorCan(operator.PermCommercial, s.boDeleteProposal))
-	mux.HandleFunc("POST /v1/backoffice/proposals/{id}/status", s.operatorCan(operator.PermCommercial, s.boProposalStatus))
-	mux.HandleFunc("POST /v1/backoffice/proposals/{id}/duplicate", s.operatorCan(operator.PermCommercial, s.boDuplicateProposal))
-	mux.HandleFunc("GET /v1/backoffice/proposals/{id}/pdf", s.operatorCan(operator.PermCommercial, s.boProposalPDF))
+	mux.HandleFunc("GET /v1/backoffice/proposals/prices", s.operatorCan(operator.PermContractsRead, s.boPriceTable))
+	mux.HandleFunc("PUT /v1/backoffice/proposals/prices", s.operatorCan(operator.PermContractsWrite, s.boSavePriceTable))
+	mux.HandleFunc("GET /v1/backoffice/proposals", s.operatorCan(operator.PermContractsRead, s.boProposals))
+	mux.HandleFunc("POST /v1/backoffice/proposals", s.operatorCan(operator.PermContractsWrite, s.boCreateProposal))
+	mux.HandleFunc("GET /v1/backoffice/proposals/{id}", s.operatorCan(operator.PermContractsRead, s.boProposal))
+	mux.HandleFunc("PUT /v1/backoffice/proposals/{id}", s.operatorCan(operator.PermContractsWrite, s.boUpdateProposal))
+	mux.HandleFunc("DELETE /v1/backoffice/proposals/{id}", s.operatorCan(operator.PermContractsWrite, s.boDeleteProposal))
+	mux.HandleFunc("POST /v1/backoffice/proposals/{id}/status", s.operatorCan(operator.PermContractsWrite, s.boProposalStatus))
+	mux.HandleFunc("POST /v1/backoffice/proposals/{id}/duplicate", s.operatorCan(operator.PermContractsWrite, s.boDuplicateProposal))
+	mux.HandleFunc("GET /v1/backoffice/proposals/{id}/pdf", s.operatorCan(operator.PermContractsRead, s.boProposalPDF))
 }
 
 type boPriceTableJSON struct {

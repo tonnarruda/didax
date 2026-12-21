@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
@@ -76,6 +77,14 @@ type Deps struct {
 	// dos modelos (DIDAX-RF-001). Opcionais.
 	AIRoutes    ports.AIRouteStore
 	ModelPrices ports.ModelPriceStore
+	// Records guarda os cadastros do backoffice 2.0: organizações, planos,
+	// chamados, configurações e políticas de IA (DIDAX-BACKOFFICE-003 D-23).
+	// Opcional: sem ele essas rotas falham.
+	Records ports.RecordStore
+	// Students e Enrollments dão alunos cadastrados e ativos para o
+	// licenciamento (RF-005). Opcionais: sem eles, conta os usuários aluno.
+	Students    ports.StudentRepository
+	Enrollments ports.EnrollmentRepository
 }
 
 // LiveSessionEnder encerra as partidas ao vivo abertas de uma escola.
@@ -116,6 +125,11 @@ type Service struct {
 	prices        ports.ModelPriceStore
 	aiTasks       map[string]bool
 	aiProviders   map[string]bool
+	records       ports.RecordStore
+	students      ports.StudentRepository
+	enrollments   ports.EnrollmentRepository
+	// orgMu serializa os vínculos escola → organização (um vigente por escola).
+	orgMu sync.Mutex
 }
 
 // New monta o serviço.
@@ -135,7 +149,7 @@ func New(d Deps) *Service {
 		modules: d.Modules, modCounts: d.ModuleCounts, live: d.LiveSessions, notifications: d.Notifications,
 		fairUse: d.FairUse, proposals: d.Proposals, letramento: d.Letramento, litResults: d.LiteracyResults,
 		contracts: d.Contracts, schoolAudit: d.SchoolAudit, fx: d.FX,
-		routes: d.AIRoutes, prices: d.ModelPrices,
+		routes: d.AIRoutes, prices: d.ModelPrices, records: d.Records, students: d.Students, enrollments: d.Enrollments,
 	}
 }
 

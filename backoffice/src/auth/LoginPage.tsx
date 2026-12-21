@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
-import { Button, FormField } from '@/components'
+import { Button, Field } from '@/ui'
 import { errorMessage } from '@/services/errors'
 import { useAuth } from './AuthProvider'
 
@@ -36,13 +36,13 @@ export function LoginPage() {
       <form className="login__card" onSubmit={submit} noValidate>
         <img src="/didax-logo.png" alt="DIDAX" className="login__logo" />
         <h1 className="login__title">Backoffice</h1>
-        <p className="login__subtitle">Acesso restrito à equipe DIDAX.</p>
-        <FormField label="E-mail" required>
+        <p className="muted">Acesso restrito à equipe DIDAX.</p>
+        <Field label="E-mail" required>
           <input className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
-        </FormField>
-        <FormField label="Senha" required>
+        </Field>
+        <Field label="Senha" required>
           <input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        </FormField>
+        </Field>
         {error && (
           <p className="field__error" role="alert">
             {error}

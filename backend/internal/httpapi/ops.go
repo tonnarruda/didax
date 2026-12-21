@@ -153,8 +153,8 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 // ------------------------------------------------------ backoffice: saúde --
 
 func (s *Server) registerBackofficeOps(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/backoffice/ops/summary", s.operatorCan(operator.PermSupport, s.boOpsSummary))
-	mux.HandleFunc("GET /v1/backoffice/ops/events", s.operatorCan(operator.PermSupport, s.boOpsEvents))
+	mux.HandleFunc("GET /v1/backoffice/ops/summary", s.operatorCan(operator.PermMonitoringRead, s.boOpsSummary))
+	mux.HandleFunc("GET /v1/backoffice/ops/events", s.operatorCan(operator.PermMonitoringRead, s.boOpsEvents))
 }
 
 func opsHours(r *http.Request) int {

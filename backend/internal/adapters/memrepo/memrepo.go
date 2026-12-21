@@ -83,6 +83,8 @@ type Repo struct {
 	schools           map[string]*school.School
 	operators         map[string]*operator.Operator
 	fxRates           []fx.Rate
+	records           map[string]map[string]memRecord
+	recordSeq         int
 	aiRoutes          []airoute.Table
 	modelPrices       []modelprice.Price
 	audit             []operator.AuditEntry

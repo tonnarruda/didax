@@ -65,7 +65,7 @@ func newBOHarnessWith(t *testing.T, gated bool) *boHarness {
 	})
 	deps := backoffice.Deps{
 		Users: repo, Schools: repo, Classes: repo, Invites: repo, Identity: idsvc, Clock: clock, IDs: ids,
-		Operators: repo, Audit: repo, Sessions: repo, Usage: repo, AIContent: repo, FairUse: repo, Proposals: repo, FX: repo, AIRoutes: repo, ModelPrices: repo,
+		Operators: repo, Audit: repo, Sessions: repo, Usage: repo, AIContent: repo, FairUse: repo, Proposals: repo, FX: repo, AIRoutes: repo, ModelPrices: repo, Records: repo,
 		Letramento: appletramento.New(repo, repo, repo, clock), LiteracyResults: repo,
 		Auth: &backoffice.OperatorAuth{
 			Signer: appidentity.NewSigner(priv, "didax", backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, ids),
@@ -302,9 +302,9 @@ func TestBackofficeOperatorJourney(t *testing.T) {
 
 	rec = doJSON(h.handler, http.MethodGet, "/v1/backoffice/audit?school_id=sch_piloto", nil, nil, op)
 	audit := decodeMap(t, rec)["items"].([]any)
-	// criar escola, 2 pessoas adicionadas, convite, desativar, reativar,
-	// suspender e reativar a escola.
-	if len(audit) != 8 {
+	// criar escola, vincular à organização (2.0 RF-003), 2 pessoas
+	// adicionadas, convite, desativar, reativar, suspender e reativar a escola.
+	if len(audit) != 9 {
 		t.Fatalf("auditoria = %d itens: %s", len(audit), rec.Body)
 	}
 	if strings.Contains(rec.Body.String(), "token=") {

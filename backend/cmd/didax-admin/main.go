@@ -60,8 +60,8 @@ Códigos BNCC gravados antes da checagem (F1-15)
                                           código fora do catálogo nunca é removido, só listado
 
 Operadores do backoffice (a senha é gerada e mostrada uma única vez)
-  operator create  --email voce@didax.com.br --name "Seu Nome" [--role super_admin|operacional|financeiro]
-  operator role    --email voce@didax.com.br --role super_admin|operacional|financeiro
+  operator create  --email voce@didax.com.br --name "Seu Nome" [--role super_admin|operacional|financeiro|tecnico]
+  operator role    --email voce@didax.com.br --role super_admin|operacional|financeiro|tecnico
   operator disable --email voce@didax.com.br
   operator enable  --email voce@didax.com.br
 
@@ -226,7 +226,7 @@ func (c cli) operatorCreate(ctx context.Context, args []string) error {
 	fs := newFlags("operator create")
 	email := fs.String("email", "", "e-mail do operador")
 	name := fs.String("name", "", "nome do operador")
-	roleFlag := fs.String("role", string(operator.RoleSuperAdmin), "perfil: super_admin, operacional ou financeiro")
+	roleFlag := fs.String("role", string(operator.RoleSuperAdmin), "perfil: super_admin, operacional, financeiro ou tecnico")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -235,7 +235,7 @@ func (c cli) operatorCreate(ctx context.Context, args []string) error {
 	}
 	role, err := operator.ParseRole(*roleFlag)
 	if err != nil {
-		return usagef("--role inválido: %q (use super_admin, operacional ou financeiro)", *roleFlag)
+		return usagef("--role inválido: %q (use super_admin, operacional, financeiro ou tecnico)", *roleFlag)
 	}
 	return c.withService(ctx, func(svc *backoffice.Service) error {
 		o, password, err := svc.CreateOperatorWithRole(ctx, *email, *name, role)
@@ -254,7 +254,7 @@ func (c cli) operatorCreate(ctx context.Context, args []string) error {
 func (c cli) operatorRole(ctx context.Context, args []string) error {
 	fs := newFlags("operator role")
 	email := fs.String("email", "", "e-mail do operador")
-	roleFlag := fs.String("role", "", "perfil: super_admin, operacional ou financeiro")
+	roleFlag := fs.String("role", "", "perfil: super_admin, operacional, financeiro ou tecnico")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -263,7 +263,7 @@ func (c cli) operatorRole(ctx context.Context, args []string) error {
 	}
 	role, err := operator.ParseRole(*roleFlag)
 	if err != nil {
-		return usagef("--role inválido: %q (use super_admin, operacional ou financeiro)", *roleFlag)
+		return usagef("--role inválido: %q (use super_admin, operacional, financeiro ou tecnico)", *roleFlag)
 	}
 	return c.withService(ctx, func(svc *backoffice.Service) error {
 		o, err := svc.SetOperatorRoleByEmail(ctx, *email, role)
@@ -496,7 +496,7 @@ func newService(repo repository) *backoffice.Service {
 	})
 	return backoffice.New(backoffice.Deps{
 		Users: repo, Schools: repo, Classes: repo, Invites: repo, Identity: idsvc, Clock: clock, IDs: ids,
-		Operators: repo, Audit: repo, Sessions: repo,
+		Operators: repo, Audit: repo, Sessions: repo, Records: recordStore(repo),
 		Auth: &backoffice.OperatorAuth{Hasher: appidentity.NewHasher(0)},
 	})
 }
@@ -561,4 +561,11 @@ func (c cli) bnccSanitize(ctx context.Context, args []string, apply bool) error 
 	}
 	fmt.Fprintf(c.stdout, "\n%d registro(s) com grafia %s; %d com código fora do catálogo (não alterados: decidir à mão).\n", changed, verb, unknown)
 	return nil
+}
+
+// recordStore: cadastros do backoffice 2.0 (organizações). A escola criada
+// pela CLI ganha organização na próxima subida da API (D-07).
+func recordStore(repo repository) ports.RecordStore {
+	r, _ := any(repo).(ports.RecordStore)
+	return r
 }

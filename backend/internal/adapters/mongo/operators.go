@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -160,6 +161,21 @@ func (r *Repo) ListAudit(ctx context.Context, f ports.AuditFilter) ([]operator.A
 	}
 	if f.Action != "" {
 		q["action"] = f.Action
+	} else if f.ActionPrefix != "" {
+		q["action"] = bson.M{"$regex": "^" + regexp.QuoteMeta(f.ActionPrefix)}
+	}
+	if f.Target != "" {
+		q["target"] = f.Target
+	}
+	if !f.From.IsZero() || !f.To.IsZero() {
+		at := bson.M{}
+		if !f.From.IsZero() {
+			at["$gte"] = f.From
+		}
+		if !f.To.IsZero() {
+			at["$lte"] = f.To
+		}
+		q["at"] = at
 	}
 	limit := f.Limit
 	if limit <= 0 || limit > maxAuditList {

@@ -27,33 +27,40 @@ func (h *boHarness) loginAs(t *testing.T, email string, role operator.Role) stri
 	return "Bearer " + tok
 }
 
-// DIDAX-BACKOFFICE-001 §3.7: perfis aplicados no backend, rota a rota.
+// DIDAX-BACKOFFICE2.0 §3.2: perfis aplicados no backend, rota a rota.
 func TestBackofficeRolePermissions(t *testing.T) {
 	h := newBOHarness(t)
 	ops := h.loginAs(t, "op@didax.com.br", operator.RoleOperations)
 	fin := h.loginAs(t, "fin@didax.com.br", operator.RoleFinance)
+	tec := h.loginAs(t, "tec@didax.com.br", operator.RoleTechnical)
 	super := h.login(t)
 
 	cases := []struct {
-		method, path    string
-		super, ops, fin bool
+		method, path         string
+		super, ops, fin, tec bool
 	}{
-		{http.MethodGet, "/v1/backoffice/dashboard", true, true, true},
-		{http.MethodGet, "/v1/backoffice/schools", true, true, true},
-		{http.MethodGet, "/v1/backoffice/schools/sch_a/users", true, true, false},
-		{http.MethodGet, "/v1/backoffice/users", true, true, false},
-		{http.MethodGet, "/v1/backoffice/proposals", true, false, true},
-		{http.MethodGet, "/v1/backoffice/fair-use", true, false, true},
-		{http.MethodGet, "/v1/backoffice/credits/weights", true, false, false},
-		{http.MethodGet, "/v1/backoffice/audit", true, false, false},
-		{http.MethodGet, "/v1/backoffice/operators", true, false, false},
+		{http.MethodGet, "/v1/backoffice/dashboard", true, true, true, true},
+		{http.MethodGet, "/v1/backoffice/schools", true, true, true, true},
+		{http.MethodPost, "/v1/backoffice/schools/sch_a/suspend", true, true, false, false},
+		{http.MethodGet, "/v1/backoffice/schools/sch_a/users", true, true, true, true},
+		{http.MethodGet, "/v1/backoffice/users", true, true, true, true},
+		{http.MethodGet, "/v1/backoffice/proposals", true, true, true, true},
+		{http.MethodPost, "/v1/backoffice/proposals", true, false, true, false},
+		{http.MethodGet, "/v1/backoffice/billing", true, true, true, true},
+		{http.MethodGet, "/v1/backoffice/fair-use", true, true, true, true},
+		{http.MethodPut, "/v1/backoffice/fair-use/threshold", true, false, false, true},
+		{http.MethodPut, "/v1/backoffice/ai/routes", true, false, false, true},
+		{http.MethodPost, "/v1/backoffice/fx-rates", true, false, true, false},
+		{http.MethodGet, "/v1/backoffice/ops/summary", true, true, false, true},
+		{http.MethodGet, "/v1/backoffice/audit", true, true, true, true},
+		{http.MethodGet, "/v1/backoffice/operators", true, false, false, false},
 	}
 	for _, c := range cases {
 		for _, who := range []struct {
 			name, auth string
 			want       bool
-		}{{"super", super, c.super}, {"ops", ops, c.ops}, {"fin", fin, c.fin}} {
-			rec := doJSON(h.handler, c.method, c.path, nil, nil, who.auth)
+		}{{"super", super, c.super}, {"ops", ops, c.ops}, {"fin", fin, c.fin}, {"tec", tec, c.tec}} {
+			rec := doJSON(h.handler, c.method, c.path, map[string]any{}, nil, who.auth)
 			denied := rec.Code == http.StatusForbidden
 			if who.want && denied {
 				t.Errorf("%s %s como %s: 403, queria acesso", c.method, c.path, who.name)
@@ -69,11 +76,11 @@ func TestBackofficeRolePermissions(t *testing.T) {
 func TestBackofficeDeniedAccessIsAudited(t *testing.T) {
 	h := newBOHarness(t)
 	ops := h.loginAs(t, "op@didax.com.br", operator.RoleOperations)
-	if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/billing", nil, nil, ops); rec.Code != http.StatusForbidden {
-		t.Fatalf("billing como operacional = %d", rec.Code)
+	if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/operators", nil, nil, ops); rec.Code != http.StatusForbidden {
+		t.Fatalf("operadores como operacional = %d", rec.Code)
 	}
 	list, _ := h.repo.ListAudit(context.Background(), ports.AuditFilter{Action: operator.ActionAccessDenied})
-	if len(list) != 1 || list[0].Result != operator.ResultDenied || list[0].Target != "GET /v1/backoffice/billing" || list[0].OperatorEmail != "op@didax.com.br" {
+	if len(list) != 1 || list[0].Result != operator.ResultDenied || list[0].Target != "GET /v1/backoffice/operators" || list[0].OperatorEmail != "op@didax.com.br" {
 		t.Fatalf("auditoria de negação = %+v", list)
 	}
 	if list[0].Origin == "" {
@@ -100,8 +107,13 @@ func TestBackofficeMeReturnsRole(t *testing.T) {
 		t.Fatalf("role = %v", m["role"])
 	}
 	perms, _ := m["permissions"].([]any)
-	if len(perms) != 3 {
+	if len(perms) != len(operator.RoleFinance.Permissions()) {
 		t.Fatalf("permissions = %v", perms)
+	}
+	for _, p := range perms {
+		if p == string(operator.PermAdmins) || p == string(operator.PermSettingsWrite) {
+			t.Fatalf("financeiro recebeu %v", p)
+		}
 	}
 }
 
@@ -161,14 +173,14 @@ func TestBackofficeRoleChangeAppliesImmediately(t *testing.T) {
 	h := newBOHarness(t)
 	super := h.login(t)
 	fin := h.loginAs(t, "fin@didax.com.br", operator.RoleFinance)
-	if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/users", nil, nil, fin); rec.Code != http.StatusForbidden {
+	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools/sch_x/suspend", nil, nil, fin); rec.Code != http.StatusForbidden {
 		t.Fatalf("antes = %d", rec.Code)
 	}
 	o, _ := h.repo.FindOperatorByEmail(context.Background(), "fin@didax.com.br")
 	if rec := doJSON(h.handler, http.MethodPatch, "/v1/backoffice/operators/"+o.ID+"/role", map[string]string{"role": "operacional"}, nil, super); rec.Code != http.StatusOK {
 		t.Fatalf("trocar = %d", rec.Code)
 	}
-	if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/users", nil, nil, fin); rec.Code != http.StatusOK {
+	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools/sch_x/suspend", nil, nil, fin); rec.Code == http.StatusForbidden {
 		t.Fatalf("depois = %d %s", rec.Code, rec.Body)
 	}
 }
@@ -226,9 +238,10 @@ func TestBackofficeAICatalog(t *testing.T) {
 	if strings.Contains(body, "sk-") || strings.Contains(strings.ToLower(body), `"api_key"`) {
 		t.Fatal("catálogo expôs credencial")
 	}
+	// §3.2: Financeiro consulta o catálogo de provedores (sem credencial).
 	fin := h.loginAs(t, "fin@didax.com.br", operator.RoleFinance)
-	if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/ai/catalog", nil, nil, fin); rec.Code != http.StatusForbidden {
-		t.Fatalf("financeiro no catálogo = %d, queria 403", rec.Code)
+	if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/ai/catalog", nil, nil, fin); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "sk-") {
+		t.Fatalf("financeiro no catálogo = %d", rec.Code)
 	}
 }
 

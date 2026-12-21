@@ -100,6 +100,9 @@ type schoolResponse struct {
 	StalledDays int                  `json:"stalled_days"`
 	Finance     string               `json:"finance"`
 	Contract    *schoolContractBrief `json:"contract"`
+	// Organização vigente (RF-003).
+	OrganizationID   string `json:"organization_id"`
+	OrganizationName string `json:"organization_name"`
 }
 
 type schoolContractBrief struct {
@@ -121,6 +124,9 @@ type schoolProfileRequest struct {
 	Package string `json:"package,omitempty"`
 	// Fluency soma o Letramento (módulo fluencia), vendido à parte, ao nível (MD-03).
 	Fluency bool `json:"fluency,omitempty"`
+	// OrganizationID vincula a escola nova; vazio cria uma organização com o
+	// nome da escola (RF-003).
+	OrganizationID string `json:"organization_id,omitempty"`
 }
 
 func (r schoolProfileRequest) profile() school.Profile {
@@ -194,23 +200,23 @@ func (s *Server) registerBackoffice(mux *http.ServeMux) {
 	s.registerBackofficeFX(mux)
 	s.registerBackofficeAIConfig(mux)
 	mux.HandleFunc("GET /v1/backoffice/dashboard", s.operatorCan(operator.PermDashboard, s.boDashboard))
-	mux.HandleFunc("GET /v1/backoffice/ai-quality", s.operatorCan(operator.PermSupport, s.boAIQuality))
+	mux.HandleFunc("GET /v1/backoffice/ai-quality", s.operatorCan(operator.PermMonitoringRead, s.boAIQuality))
 	// A lista de escolas serve também ao comercial e ao financeiro (aplicar
 	// proposta, filtros de custo); cadastrar e editar seguem só em operação.
-	mux.HandleFunc("GET /v1/backoffice/schools", s.operatorCanAny([]operator.Permission{operator.PermOperation, operator.PermCommercial, operator.PermFinance}, s.boListSchools))
-	mux.HandleFunc("POST /v1/backoffice/schools", s.operatorCan(operator.PermOperation, s.boCreateSchool))
-	mux.HandleFunc("GET /v1/backoffice/schools/{id}", s.operatorCan(operator.PermOperation, s.boGetSchool))
-	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}", s.operatorCan(operator.PermOperation, s.boUpdateSchool))
-	mux.HandleFunc("POST /v1/backoffice/schools/{id}/suspend", s.operatorCan(operator.PermOperation, s.boSchoolStatus(school.StatusSuspended)))
-	mux.HandleFunc("POST /v1/backoffice/schools/{id}/activate", s.operatorCan(operator.PermOperation, s.boSchoolStatus(school.StatusActive)))
-	mux.HandleFunc("GET /v1/backoffice/schools/{id}/users", s.operatorCan(operator.PermOperation, s.boSchoolUsers))
-	mux.HandleFunc("POST /v1/backoffice/schools/{id}/users", s.operatorCan(operator.PermOperation, s.boAddUser))
-	mux.HandleFunc("GET /v1/backoffice/schools/{id}/classes", s.operatorCan(operator.PermOperation, s.boSchoolClasses))
-	mux.HandleFunc("GET /v1/backoffice/schools/{id}/history", s.operatorCan(operator.PermOperation, s.boSchoolHistory))
-	mux.HandleFunc("POST /v1/backoffice/users/{id}/invite", s.operatorCan(operator.PermOperation, s.boInvite))
-	mux.HandleFunc("POST /v1/backoffice/users/{id}/disable", s.operatorCan(operator.PermOperation, s.boUserStatus(domainid.StatusDisabled)))
-	mux.HandleFunc("POST /v1/backoffice/users/{id}/enable", s.operatorCan(operator.PermOperation, s.boUserStatus(domainid.StatusActive)))
-	mux.HandleFunc("GET /v1/backoffice/audit", s.operatorCan(operator.PermAdmin, s.boAudit))
+	mux.HandleFunc("GET /v1/backoffice/schools", s.operatorCan(operator.PermOrgsRead, s.boListSchools))
+	mux.HandleFunc("POST /v1/backoffice/schools", s.operatorCan(operator.PermOrgsWrite, s.boCreateSchool))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}", s.operatorCan(operator.PermOrgsRead, s.boGetSchool))
+	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}", s.operatorCan(operator.PermOrgsWrite, s.boUpdateSchool))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/suspend", s.operatorCan(operator.PermOrgsWrite, s.boSchoolStatus(school.StatusSuspended)))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/activate", s.operatorCan(operator.PermOrgsWrite, s.boSchoolStatus(school.StatusActive)))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/users", s.operatorCan(operator.PermUsersRead, s.boSchoolUsers))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/users", s.operatorCan(operator.PermUsersWrite, s.boAddUser))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/classes", s.operatorCan(operator.PermOrgsRead, s.boSchoolClasses))
+	mux.HandleFunc("GET /v1/backoffice/schools/{id}/history", s.operatorCan(operator.PermOrgsRead, s.boSchoolHistory))
+	mux.HandleFunc("POST /v1/backoffice/users/{id}/invite", s.operatorCan(operator.PermUsersWrite, s.boInvite))
+	mux.HandleFunc("POST /v1/backoffice/users/{id}/disable", s.operatorCan(operator.PermUsersWrite, s.boUserStatus(domainid.StatusDisabled)))
+	mux.HandleFunc("POST /v1/backoffice/users/{id}/enable", s.operatorCan(operator.PermUsersWrite, s.boUserStatus(domainid.StatusActive)))
+	mux.HandleFunc("GET /v1/backoffice/audit", s.operatorCan(operator.PermAuditRead, s.boAudit))
 	s.registerBackofficeCredits(mux)
 	s.registerBackofficeModules(mux)
 	s.registerBackofficeFairUse(mux)
@@ -218,6 +224,9 @@ func (s *Server) registerBackoffice(mux *http.ServeMux) {
 	s.registerBackofficeContracts(mux)
 	s.registerBackofficeLetramento(mux)
 	s.registerBackofficeOps(mux)
+	s.registerBackofficeOrgs(mux)
+	s.registerBackofficeCommercial2(mux)
+	s.registerBackofficeV2(mux)
 }
 
 // noStore impede cache de respostas com credenciais (tokens, links de convite).
@@ -415,11 +424,28 @@ func (s *Server) boListSchools(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
+	orgOf, orgNames, err := s.schoolOrgMaps(r)
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
 	items := make([]schoolResponse, 0, len(list))
 	for _, st := range list {
-		items = append(items, toSchoolResponse(st))
+		resp := toSchoolResponse(st)
+		resp.OrganizationID = orgOf[st.School.ID]
+		resp.OrganizationName = orgNames[resp.OrganizationID]
+		items = append(items, resp)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) schoolOrgMaps(r *http.Request) (map[string]string, map[string]string, error) {
+	orgOf, err := s.backoffice.SchoolOrganizations(r.Context())
+	if err != nil {
+		return nil, nil, err
+	}
+	names, err := s.backoffice.OrganizationNames(r.Context())
+	return orgOf, names, err
 }
 
 func (s *Server) boGetSchool(w http.ResponseWriter, r *http.Request) {
@@ -430,7 +456,12 @@ func (s *Server) boGetSchool(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, st := range list {
 		if st.School.ID == r.PathValue("id") {
-			writeJSON(w, http.StatusOK, toSchoolResponse(st))
+			resp := toSchoolResponse(st)
+			if orgOf, names, err := s.schoolOrgMaps(r); err == nil {
+				resp.OrganizationID = orgOf[st.School.ID]
+				resp.OrganizationName = names[resp.OrganizationID]
+			}
+			writeJSON(w, http.StatusOK, resp)
 			return
 		}
 	}
@@ -443,7 +474,7 @@ func (s *Server) boCreateSchool(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	sc, err := s.backoffice.CreateSchoolWithPackage(r.Context(), req.ID, req.profile(), req.Package, req.Fluency)
+	sc, err := s.backoffice.CreateSchoolInOrganization(r.Context(), req.OrganizationID, req.ID, req.profile(), req.Package, req.Fluency)
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -568,12 +599,18 @@ func (s *Server) boAudit(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	q := r.URL.Query()
 	list, err := s.backoffice.ListAuditFiltered(r.Context(), ports.AuditFilter{
-		SchoolID: q.Get("school_id"), OperatorID: q.Get("operator_id"), Action: q.Get("action"), Limit: limit,
+		SchoolID: q.Get("school_id"), OperatorID: q.Get("operator_id"), Action: q.Get("action"),
+		ActionPrefix: q.Get("resource"), Target: q.Get("target"),
+		From: parseDayStart(q.Get("from")), To: parseDayEnd(q.Get("to")), Limit: limit,
 	})
 	if err != nil {
 		s.writeError(w, r, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": toAuditItems(list)})
+}
+
+func toAuditItems(list []operator.AuditEntry) []auditResponse {
 	items := make([]auditResponse, 0, len(list))
 	for _, e := range list {
 		result := e.Result
@@ -585,7 +622,7 @@ func (s *Server) boAudit(w http.ResponseWriter, r *http.Request) {
 			SchoolID: e.SchoolID, Target: e.Target, Detail: e.Detail, Origin: e.Origin, Result: result,
 		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	return items
 }
 
 type addUserRequest struct {
@@ -619,3 +656,25 @@ func (s *Server) boAddUser(w http.ResponseWriter, r *http.Request) {
 		Login: u.Login, Username: u.Username, Name: u.Name, Link: inviteURL(base, u.InviteToken), ExpiresAt: exp,
 	})
 }
+
+// parseDayStart lê AAAA-MM-DD como o início do dia em Brasília; vazio ou
+// inválido = zero (sem limite).
+func parseDayStart(v string) time.Time {
+	t, err := time.ParseInLocation(time.DateOnly, v, boZone)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
+
+// parseDayEnd é o último instante do dia.
+func parseDayEnd(v string) time.Time {
+	t := parseDayStart(v)
+	if t.IsZero() {
+		return t
+	}
+	return t.AddDate(0, 0, 1).Add(-time.Nanosecond)
+}
+
+// boZone é o fuso das datas do backoffice (horário de Brasília).
+var boZone = time.FixedZone("BRT", -3*3600)

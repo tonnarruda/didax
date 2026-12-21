@@ -77,7 +77,7 @@ func (s *Server) SetAICatalog(info AICatalogInfo) *Server {
 }
 
 func (s *Server) registerBackofficeAICatalog(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/backoffice/ai/catalog", s.operatorCan(operator.PermAIConfig, s.boAICatalog))
+	mux.HandleFunc("GET /v1/backoffice/ai/catalog", s.operatorCan(operator.PermAIProvidersRead, s.boAICatalog))
 }
 
 func (s *Server) boAICatalog(w http.ResponseWriter, r *http.Request) {

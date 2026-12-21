@@ -1,0 +1,239 @@
+// Package commercialplan descreve os planos comerciais do Didax
+// (DIDAX-BACKOFFICE2.0 RF-005). Mudar preço cria versão nova; contrato já
+// fechado guarda os próprios valores e não muda (regra 8).
+package commercialplan
+
+import (
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
+)
+
+// Periodicity é a periodicidade da cobrança.
+type Periodicity string
+
+const (
+	Monthly    Periodicity = "mensal"
+	Quarterly  Periodicity = "trimestral"
+	Semiannual Periodicity = "semestral"
+	Annual     Periodicity = "anual"
+)
+
+// Months é quantos meses a periodicidade cobre.
+func (p Periodicity) Months() int {
+	switch p {
+	case Monthly:
+		return 1
+	case Quarterly:
+		return 3
+	case Semiannual:
+		return 6
+	case Annual:
+		return 12
+	}
+	return 0
+}
+
+// Pricing é o modelo de preço.
+type Pricing string
+
+const (
+	// PerStudent: preço por aluno licenciado por mês, com mínimo mensal (COM-001).
+	PerStudent Pricing = "por_aluno"
+	// Fixed: valor fixo por mês.
+	Fixed Pricing = "fixo"
+)
+
+// Status do plano.
+type Status string
+
+const (
+	StatusActive   Status = "active"
+	StatusInactive Status = "inactive"
+)
+
+// Limites.
+const (
+	MaxName        = 80
+	MaxDescription = 1_000
+	MaxCents       = 100_000_000_00 // R$ 100 milhões
+	MaxStudents    = 1_000_000
+	MaxFeatures    = 30
+)
+
+// Terms são os campos de preço que versionam.
+type Terms struct {
+	Pricing              Pricing     `json:"pricing"`
+	PricePerStudentCents int64       `json:"price_per_student_cents"`
+	MinimumCents         int64       `json:"minimum_cents"`
+	FixedCents           int64       `json:"fixed_cents"`
+	Periodicity          Periodicity `json:"periodicity"`
+	// StudentLimit é o teto de alunos licenciados do plano; 0 = sem teto.
+	StudentLimit int `json:"student_limit"`
+}
+
+// Version é uma versão de preço do plano.
+type Version struct {
+	Version int       `json:"version"`
+	At      time.Time `json:"at"`
+	By      string    `json:"by"`
+	Terms   Terms     `json:"terms"`
+}
+
+// Plan é um plano comercial.
+type Plan struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	// Package é o nível de módulos da escola (core, gestao) e Addons os
+	// módulos vendidos à parte (fluencia).
+	Package string   `json:"package"`
+	Addons  []string `json:"addons"`
+	// Features são as funcionalidades incluídas, em texto (para proposta e tela).
+	Features []string `json:"features"`
+	Terms
+	Status    Status    `json:"status"`
+	Version   int       `json:"version"`
+	Versions  []Version `json:"versions"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// Normalize limpa espaços e listas.
+func (p Plan) Normalize() Plan {
+	p.Name = strings.TrimSpace(p.Name)
+	p.Description = strings.TrimSpace(p.Description)
+	p.Package = strings.TrimSpace(p.Package)
+	p.Features = cleanList(p.Features)
+	p.Addons = cleanList(p.Addons)
+	if p.Status == "" {
+		p.Status = StatusActive
+	}
+	return p
+}
+
+func cleanList(in []string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, v := range in {
+		v = strings.TrimSpace(v)
+		if v != "" && !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// Validate confere o plano.
+func (p Plan) Validate() error {
+	var fe []lessonplan.FieldError
+	add := func(f, r string) { fe = append(fe, lessonplan.FieldError{Field: f, Reason: r}) }
+	if p.Name == "" {
+		add("name", "required")
+	} else if utf8.RuneCountInString(p.Name) > MaxName {
+		add("name", "too_long")
+	}
+	if utf8.RuneCountInString(p.Description) > MaxDescription {
+		add("description", "too_long")
+	}
+	if _, ok := school.PackageModules(p.Package); !ok {
+		add("package", "invalid")
+	}
+	for _, a := range p.Addons {
+		if a != string(school.ModuleFluencia) {
+			add("addons", "invalid")
+			break
+		}
+	}
+	if len(p.Features) > MaxFeatures {
+		add("features", "too_many")
+	}
+	switch p.Pricing {
+	case PerStudent:
+		if p.PricePerStudentCents <= 0 || p.PricePerStudentCents > MaxCents {
+			add("price_per_student_cents", "out_of_range")
+		}
+		if p.MinimumCents < 0 || p.MinimumCents > MaxCents {
+			add("minimum_cents", "out_of_range")
+		}
+	case Fixed:
+		if p.FixedCents <= 0 || p.FixedCents > MaxCents {
+			add("fixed_cents", "out_of_range")
+		}
+	default:
+		add("pricing", "invalid")
+	}
+	if p.Periodicity.Months() == 0 {
+		add("periodicity", "invalid")
+	}
+	if p.StudentLimit < 0 || p.StudentLimit > MaxStudents {
+		add("student_limit", "out_of_range")
+	}
+	if p.Status != StatusActive && p.Status != StatusInactive {
+		add("status", "invalid")
+	}
+	if len(fe) > 0 {
+		return lessonplan.Invalid("confira os campos do plano", fe...)
+	}
+	return nil
+}
+
+// MonthlyCents é o valor mensal de referência para os alunos licenciados.
+func (t Terms) MonthlyCents(students int) int64 {
+	if t.Pricing == Fixed {
+		return t.FixedCents
+	}
+	v := int64(students) * t.PricePerStudentCents
+	if v < t.MinimumCents {
+		v = t.MinimumCents
+	}
+	return v
+}
+
+// TermsDiff descreve a mudança de preço, antes → depois.
+func TermsDiff(a, b Terms) string {
+	var out []string
+	cents := func(label string, x, y int64) {
+		if x != y {
+			out = append(out, fmt.Sprintf("%s %d → %d centavos", label, x, y))
+		}
+	}
+	if a.Pricing != b.Pricing {
+		out = append(out, fmt.Sprintf("modelo %s → %s", a.Pricing, b.Pricing))
+	}
+	cents("preço por aluno", a.PricePerStudentCents, b.PricePerStudentCents)
+	cents("mínimo", a.MinimumCents, b.MinimumCents)
+	cents("valor fixo", a.FixedCents, b.FixedCents)
+	if a.Periodicity != b.Periodicity {
+		out = append(out, fmt.Sprintf("periodicidade %s → %s", a.Periodicity, b.Periodicity))
+	}
+	if a.StudentLimit != b.StudentLimit {
+		out = append(out, fmt.Sprintf("limite de alunos %d → %d", a.StudentLimit, b.StudentLimit))
+	}
+	return strings.Join(out, "; ")
+}
+
+// Defaults são os planos do DIDAX-COM-001, criados na primeira subida.
+func Defaults() []Plan {
+	return []Plan{
+		{
+			ID: "plan_core", Name: "Core", Package: school.PackageCore,
+			Description: "Funcionalidades essenciais: planejamento de aulas, banco de questões, avaliações e correção.",
+			Features:    []string{"Planos de aula", "Banco de questões", "Avaliações", "Correção objetiva e discursiva", "Materiais e adaptação de atividades"},
+			Terms:       Terms{Pricing: PerStudent, PricePerStudentCents: 490, MinimumCents: 99_000, Periodicity: Monthly},
+			Status:      StatusActive,
+		},
+		{
+			ID: "plan_gestao", Name: "Gestão", Package: school.PackageGestao,
+			Description: "Core mais o painel de coordenação e direção.",
+			Features:    []string{"Tudo do Core", "Painel da coordenação", "Indicadores de aprendizagem", "Acompanhamento dos professores"},
+			Terms:       Terms{Pricing: PerStudent, PricePerStudentCents: 790, MinimumCents: 149_000, Periodicity: Monthly},
+			Status:      StatusActive,
+		},
+	}
+}

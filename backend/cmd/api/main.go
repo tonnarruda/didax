@@ -578,6 +578,9 @@ func runWithContext(rootCtx context.Context) error {
 			FX:              fxRateStore(repo),
 			AIRoutes:        aiRouteStore(repo),
 			ModelPrices:     modelPriceStore(repo),
+			Records:         recordStore(repo),
+			Students:        studentRepo(repo),
+			Enrollments:     enrollmentRepo(repo),
 			Letramento:      letramentoSvc,
 			LiteracyResults: literacyResults(repo),
 			Credits:         creditsSvc, Topups: anthropicTopups(repo),
@@ -600,6 +603,16 @@ func runWithContext(rootCtx context.Context) error {
 		// tabela de lista do código; dali em diante, valem os do backoffice.
 		if err := backofficeSvc.EnsureModelPriceSeed(seedCtx); err != nil {
 			log.Warn("ia: não foi possível criar o cadastro inicial de preços", slog.String("erro", err.Error()))
+		}
+		// Organizações (DIDAX-BACKOFFICE-003 D-07): toda escola sem
+		// organização ganha uma com o nome dela.
+		if err := backofficeSvc.EnsurePlanSeed(seedCtx); err != nil {
+			log.Warn("planos comerciais: não foi possível criar os planos iniciais", slog.String("erro", err.Error()))
+		}
+		if n, err := backofficeSvc.EnsureOrganizations(seedCtx); err != nil {
+			log.Warn("organizações: backfill falhou", slog.String("erro", err.Error()))
+		} else if n > 0 {
+			log.Info("organizações criadas para escolas existentes", slog.Int("total", n))
 		}
 		cancelSeed()
 		if c, ok := contentAI.(*ai.Engine); ok {
@@ -1219,6 +1232,23 @@ func wireAIConfig(e *ai.Engine, bo *backoffice.Service, repo ports.Repository, l
 	if store := modelPriceStore(repo); store != nil {
 		e.SetPricer(ai.NewCachedPricer(store.ListModelPrices, aiConfigTTL, log))
 	}
+}
+
+// studentRepo e enrollmentRepo: licenciamento por aluno (RF-005).
+func studentRepo(repo ports.Repository) ports.StudentRepository {
+	r, _ := repo.(ports.StudentRepository)
+	return r
+}
+
+func enrollmentRepo(repo ports.Repository) ports.EnrollmentRepository {
+	r, _ := repo.(ports.EnrollmentRepository)
+	return r
+}
+
+// recordStore: cadastros do backoffice 2.0 (DIDAX-BACKOFFICE-003 D-23).
+func recordStore(repo ports.Repository) ports.RecordStore {
+	r, _ := repo.(ports.RecordStore)
+	return r
 }
 
 // fxRateStore: cadastro de câmbio do backoffice (§3.6).

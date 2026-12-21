@@ -88,6 +88,10 @@
   --shadow-card: 0 1px 2px rgba(16, 23, 56, 0.04);
   --shadow-hover: 0 6px 20px rgba(81, 56, 205, 0.1);
 
+  /* --- Sobreposição (modal, menu no celular) --------------------------- */
+  --overlay: rgba(16, 23, 56, 0.4);
+  --overlay-soft: rgba(16, 23, 56, 0.3);
+
   /* --- Layout --------------------------------------------------------- */
   --sidebar-w: 232px;
   --header-h: 68px;
