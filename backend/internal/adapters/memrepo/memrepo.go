@@ -113,6 +113,8 @@ type Repo struct {
 	// Pacotes de correções do Letramento.
 	packs    map[string]correctionpack.Pack // chave: ID do pacote
 	packUses map[string]correctionpack.Use  // chave: tenant|chave
+	// weekly: ações de IA por pessoa e semana (tenant|usuário|semana).
+	weekly map[string]int
 }
 
 // New cria um repositório vazio.

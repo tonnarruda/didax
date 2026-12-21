@@ -675,6 +675,15 @@ func runWithContext(rootCtx context.Context) error {
 		apiHandler.SetIdempotencyStore(st)
 	}
 	apiHandler.SetAISchoolQuota(cfg.AISchoolQuota, cfg.AISchoolQuotaWindow)
+	// Limite semanal de ações de IA por turma (DIDAX-COM-002 D-21), com o
+	// número editável no backoffice (Configurações › IA).
+	if weekly, ok := repo.(ports.WeeklyAIActions); ok {
+		var perClass func(context.Context) int
+		if backofficeSvc != nil {
+			perClass = backofficeSvc.AIWeeklyPerClass
+		}
+		apiHandler.SetWeeklyAIActions(weekly, perClass)
+	}
 	apiHandler.SetLiveJoinRateLimit(cfg.LiveJoinPerMinute, cfg.LiveJoinMissesPerMinute)
 	proxies, err := httpapi.ParseTrustedProxies(cfg.TrustedProxies)
 	if err != nil {

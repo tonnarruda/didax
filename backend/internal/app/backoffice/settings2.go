@@ -51,7 +51,13 @@ const (
 	SettingLicenseOverflow = "comercial.excesso_licenca"
 	SettingAIGrowthPercent = "ia.alerta_crescimento_pct"
 	SettingAIGrowthMinCost = "ia.alerta_crescimento_min_centavos"
+	// SettingAIWeeklyPerClass: ações de IA por turma por semana (D-21).
+	SettingAIWeeklyPerClass = "ia.acoes_por_turma_semana"
 )
+
+// DefaultAIWeeklyPerClass: 5 por turma por dia × 7 dias, numa janela semanal
+// para o professor poder planejar a semana de uma vez (decisão do Ton).
+const DefaultAIWeeklyPerClass = 35
 
 // HealthWeights são os pesos do Health Score (RF-008), em %.
 type HealthWeights struct {
@@ -71,6 +77,7 @@ var settingDefs = []SettingDef{
 	{Key: SettingNewSchoolDays, Category: "analytics", Label: "Escola recém-implantada (dias)", Description: "Até quantos dias do cadastro a escola fica sem nota de saúde.", Type: SettingNumber, Default: 30, Min: 0, Max: 180},
 	{Key: SettingAIGrowthPercent, Category: "ia", Label: "Crescimento atípico de consumo (%)", Description: "Alerta quando o custo dos últimos 7 dias passa a média semanal das 4 anteriores em mais que este percentual.", Type: SettingNumber, Default: 100, Min: 10, Max: 1000, Technical: true},
 	{Key: SettingAIGrowthMinCost, Category: "ia", Label: "Custo mínimo para o alerta de crescimento (centavos)", Type: SettingNumber, Default: 2000, Min: 0, Max: 10_000_000, Technical: true},
+	{Key: SettingAIWeeklyPerClass, Category: "ia", Label: "Ações de IA por turma por semana", Description: "Limite de uso da IA de cada pessoa: este número × turmas do professor (quem não tem turma conta como 1). Renova na segunda-feira. A correção de provas não conta.", Type: SettingNumber, Default: DefaultAIWeeklyPerClass, Min: 1, Max: 10_000},
 	{Key: "tecnica.retencao_auditoria_dias", Category: "tecnica", Label: "Retenção da auditoria (dias)", Description: "Política de retenção (RF-011). A limpeza automática ainda não roda.", Type: SettingNumber, Default: 1825, Min: 365, Max: 3650, Technical: true},
 	{Key: "tecnica.retencao_logs_dias", Category: "tecnica", Label: "Retenção dos logs técnicos (dias)", Type: SettingNumber, Default: 90, Min: 7, Max: 730, Technical: true},
 	{Key: "notificacoes.email_alertas", Category: "notificacoes", Label: "E-mail para alertas operacionais", Description: "O envio ainda não está ligado; fica registrado para quando estiver.", Type: SettingText, Default: ""},
@@ -386,4 +393,12 @@ func flagState(f FeatureFlag) string {
 		return fmt.Sprintf("%s (%d)", f.Mode, len(f.Organizations))
 	}
 	return f.Mode
+}
+
+// AIWeeklyPerClass é o limite de ações de IA por turma por semana em vigor.
+func (s *Service) AIWeeklyPerClass(ctx context.Context) int {
+	if v := s.settingInt(ctx, SettingAIWeeklyPerClass); v > 0 {
+		return v
+	}
+	return DefaultAIWeeklyPerClass
 }
