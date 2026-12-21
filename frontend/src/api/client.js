@@ -30,6 +30,8 @@ export const ErrorCode = {
   unsupportedExport: 'unsupported_export_format',
   internal: 'internal',
   rateLimited: 'rate_limited',
+  /** Limite semanal de ações de IA da pessoa (35 por turma; HTTP 429, renova na segunda). */
+  aiWeeklyLimit: 'ai_weekly_limit',
   /** A escola está sem pacote válido de correções do Letramento (HTTP 402). */
   literacyNoCorrections: 'literacy_no_corrections',
   /** Recurso de módulo fora do plano da escola (SPEC-022 MD-11, HTTP 403). */

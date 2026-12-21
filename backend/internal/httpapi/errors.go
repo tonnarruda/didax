@@ -41,7 +41,12 @@ func (e *authError) Error() string { return codeUnauthenticated + ": " + e.messa
 
 func errUnauthenticated(msg string) error { return &authError{message: msg} }
 
-type rateLimitedError struct{ message string }
+type rateLimitedError struct {
+	message string
+	// code e final: o limite semanal de IA (D-21) não é "tente em instantes".
+	code  string
+	final bool
+}
 
 func (e *rateLimitedError) Error() string {
 	if e.message != "" {
@@ -56,6 +61,14 @@ func errLoginRateLimited() error {
 }
 
 func errRateLimited() error { return &rateLimitedError{} }
+
+// codeAIWeeklyLimit: a pessoa usou as ações de IA da semana (D-21).
+const codeAIWeeklyLimit = "ai_weekly_limit"
+
+func errAIWeeklyLimit() error {
+	return &rateLimitedError{code: codeAIWeeklyLimit, final: true,
+		message: "Você atingiu o limite de uso da IA desta semana. Ele renova na segunda-feira."}
+}
 
 const codeFeatureDisabled = "feature_disabled"
 
@@ -100,6 +113,9 @@ func statusFor(code lessonplan.Code) int {
 
 // writeError traduz o erro para o envelope do contrato.
 func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
+	// Ação de IA que terminou em erro não conta no limite semanal: o
+	// professor não recebeu o que pediu (D-21).
+	s.undoWeekly(r)
 	markIdempotentFailure(r)
 	if identity.IsUnauthorized(err) {
 		writeJSON(w, http.StatusUnauthorized, errorBody{Error: errorPayload{
@@ -131,8 +147,12 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 
 	var rateErr *rateLimitedError
 	if errors.As(err, &rateErr) {
+		code := codeRateLimited
+		if rateErr.code != "" {
+			code = rateErr.code
+		}
 		writeJSON(w, http.StatusTooManyRequests, errorBody{Error: errorPayload{
-			Code: codeRateLimited, Message: rateErr.Error(), Retryable: true,
+			Code: code, Message: rateErr.Error(), Retryable: !rateErr.final,
 		}})
 		return
 	}

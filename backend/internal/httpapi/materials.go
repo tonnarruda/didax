@@ -239,7 +239,8 @@ func (s *Server) materialFromHandoff(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, r, lessonplan.Forbidden("apenas professores podem criar materiais"))
 			return
 		}
-		if !s.debitAI(w, r, actor, s.schoolLimiter) {
+		var ok bool
+		if r, ok = s.debitAI(w, r, actor, s.schoolLimiter, usage.FeatureMaterial); !ok {
 			return
 		}
 		r = withAIOrigin(r, actor, usage.FeatureMaterial)

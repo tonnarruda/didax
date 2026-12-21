@@ -198,7 +198,8 @@ func (s *Server) autoGradeCorrection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if needsAI {
-		if !s.debitAI(w, r, actor, s.schoolLimiter) {
+		var ok bool
+		if r, ok = s.debitAI(w, r, actor, s.schoolLimiter, usage.FeatureOpenGrade); !ok {
 			return
 		}
 		r = withAIOrigin(r, actor, usage.FeatureOpenGrade)

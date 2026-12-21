@@ -83,6 +83,7 @@ func isCrossTenant(ctx context.Context) bool {
 // incrementos). O vigia aceita _id no formato "<escola><sep>…".
 var tenantKeyed = map[string]string{
 	CollLiteracyPackUses:  "|", // escola|chave
+	CollAIWeeklyActions:   "|", // escola|usuário|semana
 	CollAIUsage:           "|", // escola|usuário|dia|funcionalidade|modelo
 	CollHandoffs:          "/", // escola/dono/módulo
 	CollNotificationReads: "/", // escola/dono/aviso

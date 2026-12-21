@@ -89,6 +89,9 @@ type Server struct {
 	loginLimiter  *aiLimiter
 	// packs é o pacote de correções do Letramento (saldo para a gestão).
 	packs *correctionpacks.Service
+	// weekly conta as ações de IA por pessoa e semana (D-21). nil: sem limite.
+	weekly         ports.WeeklyAIActions
+	weeklyPerClass weeklyPerClass
 	// idem evita gerar duas vezes a mesma tentativa de IA. nil: sem proteção.
 	idem ports.IdempotencyStore
 	// SPEC-015/016: convites, backoffice e contador de IA por escola.
@@ -537,7 +540,8 @@ func (s *Server) limitAIWith(feature usage.Feature, h http.HandlerFunc) http.Han
 		}
 		// Repetição da mesma tentativa: antes da cota, para não gastar nada com ela.
 		s.idempotent(w, r, actor, func(w http.ResponseWriter, r *http.Request) {
-			if !s.debitAI(w, r, actor, s.schoolLimiter) {
+			var ok bool
+			if r, ok = s.debitAI(w, r, actor, s.schoolLimiter, feature); !ok {
 				return
 			}
 			r = withAIOrigin(r, actor, feature)
@@ -569,7 +573,8 @@ func (s *Server) limitAIChat(h http.HandlerFunc) http.HandlerFunc {
 	return s.denyStudents(func(w http.ResponseWriter, r *http.Request) {
 		actor := actorFrom(r.Context())
 		s.idempotent(w, r, actor, func(w http.ResponseWriter, r *http.Request) {
-			if !s.debitAI(w, r, actor, s.schoolLimiter) {
+			var ok bool
+			if r, ok = s.debitAI(w, r, actor, s.schoolLimiter, usage.FeatureChat); !ok {
 				return
 			}
 			r = withAIOrigin(r, actor, usage.FeatureChat)
@@ -578,16 +583,22 @@ func (s *Server) limitAIChat(h http.HandlerFunc) http.HandlerFunc {
 	})
 }
 
-// debitAI aplica a cota por usuário e a cota compartilhada indicada.
-func (s *Server) debitAI(w http.ResponseWriter, r *http.Request, actor lessonplan.Actor, pool *aiLimiter) bool {
+// debitAI aplica a cota por usuário, a cota compartilhada indicada e o
+// limite semanal de ações (D-21). Devolve a requisição marcada para a
+// devolução da ação se a resposta for de erro.
+func (s *Server) debitAI(w http.ResponseWriter, r *http.Request, actor lessonplan.Actor, pool *aiLimiter, feature usage.Feature) (*http.Request, bool) {
 	key := actor.TenantID + "\x00" + actor.UserID
 	if s.limiter != nil && !s.limiter.Allow(key) {
 		s.writeError(w, r, errRateLimited())
-		return false
+		return r, false
 	}
 	if pool != nil && !pool.Allow(actor.TenantID) {
 		s.writeError(w, r, errRateLimited())
-		return false
+		return r, false
+	}
+	r, ok := s.chargeWeekly(w, r, actor, feature)
+	if !ok {
+		return r, false
 	}
 	s.log.InfoContext(r.Context(), "ia: uso",
 		slog.String("tenant", actor.TenantID),
@@ -595,7 +606,7 @@ func (s *Server) debitAI(w http.ResponseWriter, r *http.Request, actor lessonpla
 	)
 	// O contador do painel não fica aqui: ele conta chamadas reais ao modelo,
 	// no adaptador de IA, e não requisições (BO-15).
-	return true
+	return r, true
 }
 
 func (s *Server) searchBNCC(w http.ResponseWriter, r *http.Request) {
