@@ -1,0 +1,182 @@
+import { fireEvent, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { School } from '@/api/schools'
+import { HttpError, mockApi, renderRoutes, signIn } from '@/test/utils'
+import { schoolsRoutes } from '../routes'
+
+const school = (over: Partial<School> = {}): School => ({
+  id: 'sch_um', name: 'Escola Um', legal_name: 'Escola Um Ltda', cnpj: '11222333000181',
+  address: { cep: '01001000', street: 'Praça da Sé', number: '1', complement: '', district: 'Sé', city: 'São Paulo', uf: 'SP' },
+  contact: { name: 'Ana Diretora', email: 'ana@escola.com', phone: '11999998888' },
+  status: 'active', created_at: '2026-01-01T00:00:00Z', users: 30, pending: 2, active: 27, disabled: 1, students: 400, classes: 12,
+  modules: ['gestao'], teachers_active: 18, teachers_pending: 2, teacher_limit: 25, onboarding: 'em_uso', stalled_days: 0,
+  finance: 'em_dia', contract: null, organization_id: 'org_1', organization_name: 'Rede Alfa', ...over,
+})
+
+const routes = [{ path: '/', children: schoolsRoutes }]
+
+describe('Escolas e unidades (RF-003)', () => {
+  it('lista com organização, professores/limite e filtra por situação', async () => {
+    signIn('operacional')
+    mockApi({
+      'GET /auth/me': null,
+      'GET /schools': { items: [school(), school({ id: 'sch_dois', name: 'Escola Dois', status: 'suspended', organization_id: 'org_2', organization_name: 'Rede Beta', teacher_limit: 0 })] },
+    })
+    renderRoutes(routes, '/escolas')
+    expect(await screen.findByText('Escola Um')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Rede Alfa' })).toHaveAttribute('href', '/organizacoes/org_1')
+    expect(screen.getByText('18 / 25')).toBeInTheDocument()
+    expect(screen.getByText('18 / sem limite')).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Situação' }), { target: { value: 'suspended' } })
+    expect(screen.queryByText('Escola Um')).not.toBeInTheDocument()
+    expect(screen.getByText('Escola Dois')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Nova escola' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Exportar CSV' })).toBeEnabled()
+  })
+
+  it('aguenta 200+ escolas e nome longo (paginação da tabela)', async () => {
+    signIn('operacional')
+    const many = Array.from({ length: 230 }, (_, i) => school({ id: `sch_${i}`, name: `${i === 0 ? 'Colégio Estadual de Ensino Fundamental e Médio Professora Maria Aparecida dos Santos Oliveira' : 'Escola'} ${i}` }))
+    mockApi({ 'GET /auth/me': null, 'GET /schools': { items: many } })
+    renderRoutes(routes, '/escolas')
+    expect(await screen.findByText(/Professora Maria Aparecida/)).toBeInTheDocument()
+    expect(screen.getByText('1–25 de 230')).toBeInTheDocument()
+  })
+
+  it('Financeiro só consulta: sem "Nova escola", sem editar nem suspender', async () => {
+    signIn('financeiro')
+    mockApi({ 'GET /auth/me': null, 'GET /schools': { items: [school()] }, 'GET /schools/sch_um': school() })
+    renderRoutes(routes, '/escolas')
+    await screen.findByText('Escola Um')
+    expect(screen.queryByRole('button', { name: 'Nova escola' })).not.toBeInTheDocument()
+    renderRoutes(routes, '/escolas/sch_um')
+    expect(await screen.findByText('Escola Um Ltda')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Editar cadastro' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Suspender escola' })).not.toBeInTheDocument()
+  })
+
+  it('nova escola: erro por campo vindo do servidor', async () => {
+    signIn('operacional')
+    const api = mockApi({
+      'GET /auth/me': null,
+      'GET /schools': { items: [] },
+      'GET /organizations': { items: [{ id: 'org_1', name: 'Rede Alfa', status: 'active' }] },
+      'POST /schools': () => new HttpError(409, 'CNPJ já cadastrado', 'conflict'),
+    })
+    renderRoutes(routes, '/escolas')
+    await userEvent.click(await screen.findByRole('button', { name: 'Nova escola' }))
+    const form = screen.getByRole('form', { name: 'Nova escola' })
+    await userEvent.type(within(form).getByLabelText(/Nome da escola/), 'Colégio São José')
+    expect(within(form).getByLabelText(/ID da escola/)).toHaveValue('sch_colegio-sao-jose')
+    await userEvent.type(within(form).getByLabelText(/Razão social/), 'Colégio São José Ltda')
+    await userEvent.type(within(form).getByLabelText(/CNPJ/), '11222333000181')
+    await userEvent.type(within(form).getByLabelText(/CEP/), '01001000')
+    await userEvent.type(within(form).getByLabelText(/Logradouro/), 'Rua A')
+    await userEvent.type(within(form).getByLabelText(/^Número/), '10')
+    await userEvent.type(within(form).getByLabelText(/Bairro/), 'Centro')
+    await userEvent.type(within(form).getByLabelText(/Cidade/), 'São Paulo')
+    fireEvent.change(within(form).getByLabelText(/^UF/), { target: { value: 'SP' } })
+    await userEvent.type(within(form).getByLabelText(/Nome do responsável/), 'José')
+    await userEvent.type(within(form).getByLabelText(/E-mail do responsável/), 'jose@escola.com')
+    await userEvent.type(within(form).getByLabelText(/Telefone do responsável/), '11999998888')
+    fireEvent.change(within(form).getByLabelText('Organização'), { target: { value: 'org_1' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Cadastrar escola' }))
+    const call = api.calls.find((c) => c.method === 'POST' && c.path === '/schools')
+    expect(call?.body).toMatchObject({
+      id: 'sch_colegio-sao-jose', cnpj: '11222333000181', organization_id: 'org_1', package: 'core', fluency: false,
+      address: { cep: '01001000', uf: 'SP' }, contact: { phone: '11999998888' },
+    })
+    expect(await screen.findByText(/CNPJ já cadastrado/)).toBeInTheDocument()
+  })
+
+  it('transferência exige organização e motivo e envia os dois', async () => {
+    signIn('operacional')
+    const api = mockApi({
+      'GET /auth/me': null,
+      'GET /schools/sch_um': school(),
+      'GET /schools/sch_um/organizations': { items: [{ organization_id: 'org_1', organization_name: 'Rede Alfa', started_at: '2026-01-01T00:00:00Z', by: 'ops@didax.com.br' }] },
+      'GET /organizations': { items: [{ id: 'org_1', name: 'Rede Alfa', status: 'active' }, { id: 'org_2', name: 'Rede Beta', status: 'active' }] },
+      'POST /schools/sch_um/transfer': { items: [] },
+    })
+    renderRoutes(routes, '/escolas/sch_um?aba=organizacao')
+    await userEvent.click(await screen.findByRole('button', { name: 'Transferir' }))
+    const dialog = screen.getByRole('dialog', { name: 'Transferir escola' })
+    const confirm = within(dialog).getByRole('button', { name: 'Transferir' })
+    expect(confirm).toBeDisabled()
+    fireEvent.change(await within(dialog).findByLabelText(/Nova organização/), { target: { value: 'org_2' } })
+    expect(confirm).toBeDisabled()
+    await userEvent.type(within(dialog).getByLabelText(/Motivo/), 'fusão das redes')
+    await userEvent.click(confirm)
+    const call = api.calls.find((c) => c.path === '/schools/sch_um/transfer')
+    expect(call?.body).toEqual({ organization_id: 'org_2', reason: 'fusão das redes' })
+  })
+
+  it('usuários: adicionar pessoa mostra o link de convite; financeiro não vê ações', async () => {
+    signIn('operacional')
+    const user = { id: 'usr_1', name: 'Bia Coord', role: 'coordenador', login: 'bia', email: 'bia@escola.com', status: 'active', classes: [], created_at: '2026-02-01T00:00:00Z' }
+    const api = mockApi({
+      'GET /auth/me': null,
+      'GET /schools/sch_um': school(),
+      'GET /schools/sch_um/users': { items: [user] },
+      'POST /schools/sch_um/users': { login: 'carla.dir', name: 'Carla', link: 'https://app.didax.com.br/convite#token=abc', expires_at: '2026-12-28T00:00:00Z' },
+    })
+    renderRoutes(routes, '/escolas/sch_um?aba=usuarios')
+    expect(await screen.findByText('Bia Coord')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Desativar Bia Coord' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar pessoa' }))
+    const form = screen.getByRole('form', { name: 'Adicionar pessoa' })
+    await userEvent.type(within(form).getByLabelText(/^Nome/), 'Carla')
+    await userEvent.type(within(form).getByLabelText(/E-mail/), 'carla@escola.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar e gerar convite' }))
+    expect(api.calls.find((c) => c.method === 'POST' && c.path === '/schools/sch_um/users')?.body).toEqual({ role: 'diretor', name: 'Carla', email: 'carla@escola.com' })
+    expect(await screen.findByDisplayValue('https://app.didax.com.br/convite#token=abc')).toBeInTheDocument()
+  })
+
+  it('usuários: perfil só leitura não vê adicionar nem desativar', async () => {
+    signIn('financeiro')
+    mockApi({
+      'GET /auth/me': null,
+      'GET /schools/sch_um': school(),
+      'GET /schools/sch_um/users': { items: [{ id: 'usr_1', name: 'Bia Coord', role: 'coordenador', login: 'bia', status: 'active', classes: [], created_at: '2026-02-01T00:00:00Z' }] },
+    })
+    renderRoutes(routes, '/escolas/sch_um?aba=usuarios')
+    expect(await screen.findByText('Bia Coord')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Adicionar pessoa' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Desativar/ })).not.toBeInTheDocument()
+  })
+
+  it('créditos: salvar franquia e modo envia o corpo certo', async () => {
+    signIn('tecnico')
+    const api = mockApi({
+      'GET /auth/me': null,
+      'GET /schools/sch_um': school(),
+      'GET /schools/sch_um/credits': {
+        balance: { period: '2026-12', mode: 'sombra', allowance: 1000, used: 200, available: 800, blocked: false },
+        by_user: [], by_feature: [], grants: [], entries: [], packages: { P: 500, M: 1500, G: 5000 }, margin: null,
+      },
+      'GET /schools/sch_um/credits/statement': {
+        school: { id: 'sch_um', name: 'Escola Um', credits_mode: 'sombra' }, period: '2026-12', current: true, periods: ['2026-12'],
+        summary: { allowance: 1000, used: 200, uses: 40, from_allowance: 200, from_packages: 0, overage: 0, refunded: 0, granted: 0, adjusted: 0 },
+        by_user: [{ user_id: 'u1', name: 'Prof. Carlos', role: 'professor', credits: 200, uses: 40 }], by_feature: [], entries: [],
+      },
+      'PATCH /schools/sch_um/credits': { credits_monthly: 2000, credits_mode: 'ativo' },
+    })
+    renderRoutes(routes, '/escolas/sch_um?aba=creditos')
+    expect(await screen.findByText('Prof. Carlos')).toBeInTheDocument()
+    const input = screen.getByLabelText(/Franquia mensal/)
+    await userEvent.clear(input)
+    await userEvent.type(input, '2000')
+    fireEvent.change(screen.getByLabelText(/^Modo/), { target: { value: 'ativo' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar e aplicar' }))
+    expect(api.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ credits_monthly: 2000, credits_mode: 'ativo' })
+  })
+
+  it('escola inexistente: erro com "Tentar de novo"', async () => {
+    signIn('operacional')
+    mockApi({ 'GET /auth/me': null, 'GET /schools/sch_x': new HttpError(404, 'escola não encontrada') })
+    renderRoutes(routes, '/escolas/sch_x')
+    expect(await screen.findByText('escola não encontrada')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument()
+  })
+})

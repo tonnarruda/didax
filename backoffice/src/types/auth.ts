@@ -1,15 +1,30 @@
-/** Perfis de acesso (DIDAX-BACKOFFICE-001 §3.7). Espelham operator.Role no backend. */
-export type Role = 'super_admin' | 'operacional' | 'financeiro'
+/** Perfis (DIDAX-BACKOFFICE2.0 §3.1). Espelham operator.Role no backend. */
+export type Role = 'super_admin' | 'operacional' | 'financeiro' | 'tecnico'
 
-/** Áreas do backoffice. Espelham operator.Permission no backend. */
+/** Área + nível (DIDAX-BACKOFFICE-003 D-02). Espelham operator.Permission. */
 export type Permission =
   | 'dashboard'
-  | 'operacao'
-  | 'comercial'
-  | 'financeiro'
-  | 'ia_config'
-  | 'suporte'
-  | 'administracao'
+  | 'organizacoes.ler'
+  | 'organizacoes.editar'
+  | 'usuarios.ler'
+  | 'usuarios.editar'
+  | 'contratos.ler'
+  | 'contratos.editar'
+  | 'financeiro.ler'
+  | 'financeiro.editar'
+  | 'ia_consumo.ler'
+  | 'ia_consumo.editar'
+  | 'ia_provedores.ler'
+  | 'ia_provedores.editar'
+  | 'suporte.ler'
+  | 'suporte.editar'
+  | 'analytics.ler'
+  | 'monitoramento.ler'
+  | 'auditoria.ler'
+  | 'administradores'
+  | 'configuracoes.ler'
+  | 'configuracoes.tecnicas'
+  | 'configuracoes.editar'
 
 export interface Operator {
   id: string
@@ -30,4 +45,5 @@ export const ROLE_LABELS: Record<Role, string> = {
   super_admin: 'Super Admin',
   operacional: 'Admin Operacional',
   financeiro: 'Admin Financeiro',
+  tecnico: 'Admin Técnico',
 }

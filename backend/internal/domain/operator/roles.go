@@ -2,47 +2,101 @@ package operator
 
 import "github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 
-// Role é o perfil de acesso do operador ao backoffice (DIDAX-BACKOFFICE-001 §3.7).
-// A primeira versão usa perfis simples; a permissão é aplicada no backend.
+// Role é o perfil de acesso do operador ao backoffice (DIDAX-BACKOFFICE2.0 §3).
+// A permissão é aplicada no backend, rota a rota; a tela só esconde menus.
 type Role string
 
 const (
-	// RoleSuperAdmin tem acesso completo: administradores, configurações
-	// críticas, provedores e credenciais, financeiro e custos.
+	// RoleSuperAdmin tem acesso completo, inclusive administradores e
+	// configurações globais.
 	RoleSuperAdmin Role = "super_admin"
-	// RoleOperations cuida de escolas, usuários, operação, suporte e diagnóstico.
+	// RoleOperations cuida de organizações, escolas, usuários, onboarding e suporte.
 	RoleOperations Role = "operacional"
-	// RoleFinance cuida de contratos, planos e preços, financeiro e custos.
+	// RoleFinance cuida de contratos, planos, preços, cobranças e indicadores financeiros.
 	RoleFinance Role = "financeiro"
+	// RoleTechnical cuida de monitoramento, provedores e modelos de IA, limites
+	// de consumo e configurações técnicas (DIDAX-BACKOFFICE-003 D-03).
+	RoleTechnical Role = "tecnico"
 )
 
 // Roles lista os perfis válidos, na ordem de exibição.
-var Roles = []Role{RoleSuperAdmin, RoleOperations, RoleFinance}
+var Roles = []Role{RoleSuperAdmin, RoleOperations, RoleFinance, RoleTechnical}
 
-// Permission é uma área do backoffice. Cada rota exige uma.
+// Permission é área + nível (DIDAX-BACKOFFICE-003 D-02). Cada rota exige uma.
+// "editar" sempre inclui "ler": quem edita também consulta.
 type Permission string
 
 const (
-	// PermDashboard: painel geral (qualquer perfil).
 	PermDashboard Permission = "dashboard"
-	// PermOperation: escolas, usuários e atividade da plataforma.
-	PermOperation Permission = "operacao"
-	// PermCommercial: contratos, mensalidades, propostas, planos e preços.
-	PermCommercial Permission = "comercial"
-	// PermFinance: consumo e custos de IA, uso justo, aportes e conferências.
-	PermFinance Permission = "financeiro"
-	// PermAIConfig: configuração de IA (pesos de crédito, provedores, credenciais).
-	PermAIConfig Permission = "ia_config"
-	// PermSupport: saúde dos serviços, erros e qualidade da IA.
-	PermSupport Permission = "suporte"
-	// PermAdmin: administradores e auditoria.
-	PermAdmin Permission = "administracao"
+
+	PermOrgsRead  Permission = "organizacoes.ler"
+	PermOrgsWrite Permission = "organizacoes.editar"
+
+	PermUsersRead  Permission = "usuarios.ler"
+	PermUsersWrite Permission = "usuarios.editar"
+
+	PermContractsRead  Permission = "contratos.ler"
+	PermContractsWrite Permission = "contratos.editar"
+
+	PermFinanceRead  Permission = "financeiro.ler"
+	PermFinanceWrite Permission = "financeiro.editar"
+
+	PermAIUsageRead  Permission = "ia_consumo.ler"
+	PermAIUsageWrite Permission = "ia_consumo.editar"
+
+	PermAIProvidersRead  Permission = "ia_provedores.ler"
+	PermAIProvidersWrite Permission = "ia_provedores.editar"
+
+	PermSupportRead  Permission = "suporte.ler"
+	PermSupportWrite Permission = "suporte.editar"
+
+	PermAnalyticsRead  Permission = "analytics.ler"
+	PermMonitoringRead Permission = "monitoramento.ler"
+	PermAuditRead      Permission = "auditoria.ler"
+
+	// PermAdmins: gerenciar administradores do backoffice (só Super Admin).
+	PermAdmins Permission = "administradores"
+
+	// PermSettingsRead consulta as configurações globais.
+	PermSettingsRead Permission = "configuracoes.ler"
+	// PermSettingsTechnical edita só as configurações da categoria técnica (D-04).
+	PermSettingsTechnical Permission = "configuracoes.tecnicas"
+	// PermSettingsWrite edita todas as configurações globais.
+	PermSettingsWrite Permission = "configuracoes.editar"
 )
 
+// Matriz §3.2. As áreas fora da matriz seguem D-06.
 var rolePermissions = map[Role][]Permission{
-	RoleSuperAdmin: {PermDashboard, PermOperation, PermCommercial, PermFinance, PermAIConfig, PermSupport, PermAdmin},
-	RoleOperations: {PermDashboard, PermOperation, PermSupport},
-	RoleFinance:    {PermDashboard, PermCommercial, PermFinance},
+	RoleSuperAdmin: {
+		PermDashboard,
+		PermOrgsRead, PermOrgsWrite, PermUsersRead, PermUsersWrite,
+		PermContractsRead, PermContractsWrite, PermFinanceRead, PermFinanceWrite,
+		PermAIUsageRead, PermAIUsageWrite, PermAIProvidersRead, PermAIProvidersWrite,
+		PermSupportRead, PermSupportWrite, PermAnalyticsRead, PermMonitoringRead, PermAuditRead,
+		PermAdmins, PermSettingsRead, PermSettingsTechnical, PermSettingsWrite,
+	},
+	RoleOperations: {
+		PermDashboard,
+		PermOrgsRead, PermOrgsWrite, PermUsersRead, PermUsersWrite,
+		PermContractsRead, PermFinanceRead,
+		PermAIUsageRead, PermAIProvidersRead,
+		PermSupportRead, PermSupportWrite, PermAnalyticsRead, PermMonitoringRead, PermAuditRead,
+	},
+	RoleFinance: {
+		PermDashboard,
+		PermOrgsRead, PermUsersRead,
+		PermContractsRead, PermContractsWrite, PermFinanceRead, PermFinanceWrite,
+		PermAIUsageRead, PermAIProvidersRead,
+		PermSupportRead, PermAnalyticsRead, PermAuditRead,
+	},
+	RoleTechnical: {
+		PermDashboard,
+		PermOrgsRead, PermUsersRead,
+		PermContractsRead, PermFinanceRead,
+		PermAIUsageRead, PermAIUsageWrite, PermAIProvidersRead, PermAIProvidersWrite,
+		PermSupportRead, PermAnalyticsRead, PermMonitoringRead, PermAuditRead,
+		PermSettingsRead, PermSettingsTechnical,
+	},
 }
 
 // Valid indica se o perfil existe.
@@ -51,7 +105,7 @@ func (r Role) Valid() bool {
 	return ok
 }
 
-// Permissions devolve as áreas do perfil, em ordem estável.
+// Permissions devolve as permissões do perfil, em ordem estável.
 func (r Role) Permissions() []Permission {
 	return append([]Permission(nil), rolePermissions[r]...)
 }

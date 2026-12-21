@@ -1,24 +1,35 @@
 import type { Operator, Permission, Role } from '@/types/auth'
 
 /**
- * Matriz de perfis (§3.7), só para montar a tela. Quem decide é o backend:
- * esconder um item de menu não é controle de segurança. A fonte é a lista
- * `permissions` que o servidor devolve no login e em /auth/me.
+ * Matriz §3.2, só para montar a tela e os testes. Quem decide é o backend
+ * (403 + auditoria); a fonte em produção é `permissions` do /auth/me.
  */
-export const ROLE_MATRIX: Record<Role, Permission[]> = {
-  super_admin: ['dashboard', 'operacao', 'comercial', 'financeiro', 'ia_config', 'suporte', 'administracao'],
-  operacional: ['dashboard', 'operacao', 'suporte'],
-  financeiro: ['dashboard', 'comercial', 'financeiro'],
-}
+const ALL: Permission[] = [
+  'dashboard', 'organizacoes.ler', 'organizacoes.editar', 'usuarios.ler', 'usuarios.editar',
+  'contratos.ler', 'contratos.editar', 'financeiro.ler', 'financeiro.editar',
+  'ia_consumo.ler', 'ia_consumo.editar', 'ia_provedores.ler', 'ia_provedores.editar',
+  'suporte.ler', 'suporte.editar', 'analytics.ler', 'monitoramento.ler', 'auditoria.ler',
+  'administradores', 'configuracoes.ler', 'configuracoes.tecnicas', 'configuracoes.editar',
+]
 
-export const PERMISSION_LABELS: Record<Permission, string> = {
-  dashboard: 'Dashboard',
-  operacao: 'Operação (escolas, usuários, atividade)',
-  comercial: 'Comercial (contratos, planos e preços)',
-  financeiro: 'Financeiro e custos',
-  ia_config: 'Configuração de IA e credenciais',
-  suporte: 'Suporte e diagnóstico',
-  administracao: 'Administradores e auditoria',
+export const ROLE_MATRIX: Record<Role, Permission[]> = {
+  super_admin: ALL,
+  operacional: [
+    'dashboard', 'organizacoes.ler', 'organizacoes.editar', 'usuarios.ler', 'usuarios.editar',
+    'contratos.ler', 'financeiro.ler', 'ia_consumo.ler', 'ia_provedores.ler',
+    'suporte.ler', 'suporte.editar', 'analytics.ler', 'monitoramento.ler', 'auditoria.ler',
+  ],
+  financeiro: [
+    'dashboard', 'organizacoes.ler', 'usuarios.ler', 'contratos.ler', 'contratos.editar',
+    'financeiro.ler', 'financeiro.editar', 'ia_consumo.ler', 'ia_provedores.ler',
+    'suporte.ler', 'analytics.ler', 'auditoria.ler',
+  ],
+  tecnico: [
+    'dashboard', 'organizacoes.ler', 'usuarios.ler', 'contratos.ler', 'financeiro.ler',
+    'ia_consumo.ler', 'ia_consumo.editar', 'ia_provedores.ler', 'ia_provedores.editar',
+    'suporte.ler', 'analytics.ler', 'monitoramento.ler', 'auditoria.ler',
+    'configuracoes.ler', 'configuracoes.tecnicas',
+  ],
 }
 
 export function can(op: Operator | null | undefined, perm: Permission): boolean {

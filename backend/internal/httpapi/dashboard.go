@@ -225,8 +225,8 @@ func (s *Server) boDashboard(w http.ResponseWriter, r *http.Request) {
 // margens e mensalidades só com a permissão financeiro; avisos de contrato só
 // com comercial. Esconder na tela não basta: o dado não sai da API.
 func redactDashboard(d *dashboardResponse, ref backoffice.OperatorRef) {
-	finance := ref.Can(operator.PermFinance)
-	commercial := ref.Can(operator.PermCommercial)
+	finance := ref.Can(operator.PermFinanceRead)
+	commercial := ref.Can(operator.PermContractsRead)
 	if !finance {
 		d.CostMicroUSD, d.Cost7d, d.CostPrev7d, d.CostMonth = 0, 0, 0, 0
 		d.Billing = billingTotalsJSON{}

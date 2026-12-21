@@ -3,6 +3,7 @@ package memrepo
 import (
 	"context"
 	"sort"
+	"strings"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
@@ -94,7 +95,9 @@ func (r *Repo) ListAudit(_ context.Context, f ports.AuditFilter) ([]operator.Aud
 	// De trás para frente: no empate de horário, a entrada mais nova vem antes.
 	for i := len(r.audit) - 1; i >= 0; i-- {
 		e := r.audit[i]
-		if (f.SchoolID == "" || e.SchoolID == f.SchoolID) && (f.OperatorID == "" || e.OperatorID == f.OperatorID) && (f.Action == "" || e.Action == f.Action) {
+		if (f.SchoolID == "" || e.SchoolID == f.SchoolID) && (f.OperatorID == "" || e.OperatorID == f.OperatorID) && (f.Action == "" || e.Action == f.Action) &&
+			(f.ActionPrefix == "" || strings.HasPrefix(e.Action, f.ActionPrefix)) && (f.Target == "" || e.Target == f.Target) &&
+			(f.From.IsZero() || !e.At.Before(f.From)) && (f.To.IsZero() || !e.At.After(f.To)) {
 			out = append(out, e)
 		}
 	}

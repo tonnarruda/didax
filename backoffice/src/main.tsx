@@ -1,8 +1,9 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
-import { AppProviders } from './app/providers/AppProviders'
-import { routes } from './app/router/routes'
+import { AuthProvider } from './auth/AuthProvider'
+import { routes } from './app/routes'
+import { ToastProvider } from './ui'
 import './styles/tokens.css'
 import './styles/global.css'
 
@@ -10,8 +11,10 @@ const router = createBrowserRouter(routes)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <AppProviders>
-      <RouterProvider router={router} />
-    </AppProviders>
+    <ToastProvider>
+      <AuthProvider>
+        <RouterProvider router={router} />
+      </AuthProvider>
+    </ToastProvider>
   </StrictMode>,
 )

@@ -28,8 +28,8 @@ type fxRateRequest struct {
 }
 
 func (s *Server) registerBackofficeFX(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/backoffice/fx-rates", s.operatorCan(operator.PermFinance, s.boFXRates))
-	mux.HandleFunc("POST /v1/backoffice/fx-rates", s.operatorCan(operator.PermFinance, s.boAddFXRate))
+	mux.HandleFunc("GET /v1/backoffice/fx-rates", s.operatorCan(operator.PermFinanceRead, s.boFXRates))
+	mux.HandleFunc("POST /v1/backoffice/fx-rates", s.operatorCan(operator.PermFinanceWrite, s.boAddFXRate))
 }
 
 func toFXRate(r fx.Rate) fxRateJSON {

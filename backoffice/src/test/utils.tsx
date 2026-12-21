@@ -3,8 +3,8 @@ import type { ReactElement } from 'react'
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router-dom'
 import { vi } from 'vitest'
 import { AuthProvider } from '@/auth/AuthProvider'
-import { setSession } from '@/auth/session'
-import { ToastProvider } from '@/components'
+import { getSession, setSession } from '@/auth/session'
+import { ToastProvider } from '@/ui'
 import { ROLE_MATRIX } from '@/permissions/permissions'
 import type { Operator, Role } from '@/types/auth'
 
@@ -34,6 +34,11 @@ export function mockApi(routes: Record<string, unknown | Handler>) {
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
     calls.push({ method, path, url, body })
     const key = `${method} ${path}`
+    // /auth/me é chamado pelo AuthProvider ao restaurar a sessão: sem mock
+    // (ou com null), devolve o operador da sessão de teste.
+    if (key === 'GET /auth/me' && (routes[key] === undefined || routes[key] === null)) {
+      return new Response(JSON.stringify(getSession()?.operator ?? null), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
     if (!(key in routes)) {
       return new Response(JSON.stringify({ error: { code: 'not_found', message: `sem mock para ${key}` } }), { status: 404 })
     }

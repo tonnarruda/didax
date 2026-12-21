@@ -16,9 +16,9 @@ import (
 // Uso justo de IA no backoffice (SPEC-022 UJ-02, UJ-03).
 
 func (s *Server) registerBackofficeFairUse(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/backoffice/fair-use", s.operatorCan(operator.PermFinance, s.boFairUse))
-	mux.HandleFunc("GET /v1/backoffice/fair-use.csv", s.operatorCan(operator.PermFinance, s.boFairUseCSV))
-	mux.HandleFunc("PUT /v1/backoffice/fair-use/threshold", s.operatorCan(operator.PermFinance, s.boSetFairUseThreshold))
+	mux.HandleFunc("GET /v1/backoffice/fair-use", s.operatorCan(operator.PermAIUsageRead, s.boFairUse))
+	mux.HandleFunc("GET /v1/backoffice/fair-use.csv", s.operatorCan(operator.PermAIUsageRead, s.boFairUseCSV))
+	mux.HandleFunc("PUT /v1/backoffice/fair-use/threshold", s.operatorCan(operator.PermAIUsageWrite, s.boSetFairUseThreshold))
 }
 
 type boFairUseFeatureJSON struct {

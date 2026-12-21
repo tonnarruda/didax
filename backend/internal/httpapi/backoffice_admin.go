@@ -46,12 +46,12 @@ type userSearchItem struct {
 }
 
 func (s *Server) registerBackofficeAdmin(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/backoffice/operators", s.operatorCan(operator.PermAdmin, s.boListOperators))
-	mux.HandleFunc("POST /v1/backoffice/operators", s.operatorCan(operator.PermAdmin, s.boCreateOperator))
-	mux.HandleFunc("PATCH /v1/backoffice/operators/{id}/role", s.operatorCan(operator.PermAdmin, s.boOperatorRole))
-	mux.HandleFunc("POST /v1/backoffice/operators/{id}/disable", s.operatorCan(operator.PermAdmin, s.boOperatorStatus(operator.StatusDisabled)))
-	mux.HandleFunc("POST /v1/backoffice/operators/{id}/enable", s.operatorCan(operator.PermAdmin, s.boOperatorStatus(operator.StatusActive)))
-	mux.HandleFunc("GET /v1/backoffice/users", s.operatorCan(operator.PermOperation, s.boSearchUsers))
+	mux.HandleFunc("GET /v1/backoffice/operators", s.operatorCan(operator.PermAdmins, s.boListOperators))
+	mux.HandleFunc("POST /v1/backoffice/operators", s.operatorCan(operator.PermAdmins, s.boCreateOperator))
+	mux.HandleFunc("PATCH /v1/backoffice/operators/{id}/role", s.operatorCan(operator.PermAdmins, s.boOperatorRole))
+	mux.HandleFunc("POST /v1/backoffice/operators/{id}/disable", s.operatorCan(operator.PermAdmins, s.boOperatorStatus(operator.StatusDisabled)))
+	mux.HandleFunc("POST /v1/backoffice/operators/{id}/enable", s.operatorCan(operator.PermAdmins, s.boOperatorStatus(operator.StatusActive)))
+	mux.HandleFunc("GET /v1/backoffice/users", s.operatorCan(operator.PermUsersRead, s.boSearchUsers))
 }
 
 func toAdminOperator(o *operator.Operator) adminOperatorResponse {

@@ -2,6 +2,7 @@ package ports
 
 import (
 	"context"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 )
@@ -21,7 +22,13 @@ type AuditFilter struct {
 	SchoolID   string
 	OperatorID string
 	Action     string
-	Limit      int
+	// ActionPrefix filtra pelo recurso ("organizacao.", "contrato."…) (RF-011).
+	ActionPrefix string
+	// Target é o recurso afetado (ID da organização, do chamado…).
+	Target string
+	// From e To limitam o período (inclusive); zero = sem limite.
+	From, To time.Time
+	Limit    int
 }
 
 // AuditLog é o registro só de inclusão das ações do operador (SPEC-016).

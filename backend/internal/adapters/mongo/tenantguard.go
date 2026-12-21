@@ -48,6 +48,9 @@ var globalCollections = map[string]string{
 	CollCharges:            "mensalidades dos contratos: backoffice, lidas de todas as escolas no financeiro (SPEC-026)",
 	CollLedger:             "livro de pagamentos e ajustes das mensalidades: backoffice, lido de todas as escolas (SPEC-026)",
 	CollAuditLog:           "auditoria dos operadores da Didax, que atravessa escolas",
+	CollFXRates:            "câmbio do backoffice, igual para todas as escolas",
+	CollAIRoutes:           "provedor e modelo por funcionalidade de IA, iguais para todas as escolas",
+	CollModelPrices:        "preços dos modelos de IA, iguais para todas as escolas",
 	CollOpsErrorEvents:     "falhas da API para o backoffice (F0-07), de todas as escolas",
 	CollOpsClientErrors:    "contagem dos 4xx para o backoffice (F0-07), de todas as escolas",
 	CollAppSecrets:         "segredos da própria API (chave do QR das folhas), iguais para todas as escolas",
@@ -170,6 +173,11 @@ func checkCommand(name string, cmd bson.Raw) (Violation, bool) {
 		return Violation{}, false
 	}
 	if _, global := globalCollections[coll]; global {
+		return Violation{}, false
+	}
+	// Cadastros do backoffice 2.0 (bo_<tipo>, DIDAX-BACKOFFICE-003 D-23):
+	// organizações, planos, chamados, configurações — atravessam escolas.
+	if strings.HasPrefix(coll, backofficeRecordPrefix) {
 		return Violation{}, false
 	}
 	bad := func(detail string) (Violation, bool) {

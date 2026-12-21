@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { useToast } from '@/components'
+import { useToast } from '@/ui'
 import { errorMessage } from '@/services/errors'
 
 /** Executa uma ação com estado de espera e mensagem de sucesso/erro padronizada. */

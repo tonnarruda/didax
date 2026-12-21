@@ -102,7 +102,11 @@ func TestBackofficeAIRoutes(t *testing.T) {
 		t.Fatalf("auditoria = %+v", audit)
 	}
 	fin := h.loginAs(t, "fin@didax.com.br", operator.RoleFinance)
-	if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/ai/routes", nil, nil, fin); rec.Code != http.StatusForbidden {
-		t.Fatalf("financeiro nas rotas = %d", rec.Code)
+	// §3.2: Financeiro consulta provedores, mas não altera rotas.
+	if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/ai/routes", nil, nil, fin); rec.Code != http.StatusOK {
+		t.Fatalf("financeiro consultando rotas = %d", rec.Code)
+	}
+	if rec := doJSON(h.handler, http.MethodPut, "/v1/backoffice/ai/routes", map[string]any{}, nil, fin); rec.Code != http.StatusForbidden {
+		t.Fatalf("financeiro alterando rotas = %d", rec.Code)
 	}
 }
