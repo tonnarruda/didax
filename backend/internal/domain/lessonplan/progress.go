@@ -96,3 +96,24 @@ func SplitItemProgress(ctx context.Context, n int) []context.Context {
 	}
 	return out
 }
+
+// Início do stream: o adaptador de IA avisa quando chega o primeiro evento da
+// resposta. A partir daí o prefixo do prompt já está no cache do provedor e
+// pode ser lido por outras chamadas (na Anthropic, o cache fica legível
+// quando a primeira resposta começa a chegar, não quando ela termina). Sem
+// ouvinte no contexto, nada acontece.
+
+type streamStartKey struct{}
+
+// WithStreamStart registra quem ouve o início do stream. fn pode ser chamada
+// mais de uma vez (uma por chamada ao modelo feita com este contexto).
+func WithStreamStart(ctx context.Context, fn func()) context.Context {
+	return context.WithValue(ctx, streamStartKey{}, fn)
+}
+
+// ReportStreamStart avisa o ouvinte, se houver.
+func ReportStreamStart(ctx context.Context) {
+	if fn, ok := ctx.Value(streamStartKey{}).(func()); ok && fn != nil {
+		fn()
+	}
+}

@@ -230,8 +230,15 @@ func (p *Provider) Complete(ctx context.Context, req llm.Request) (llm.Response,
 	// cortado por max_tokens é truncamento (repetir o mesmo pedido corta de
 	// novo), não JSON malformado.
 	var accErr error
+	started := false
 	for stream.Next() {
 		ev := stream.Current()
+		if !started {
+			// O primeiro evento (message_start) chega depois do prefill: o
+			// prefixo marcado para cache já pode ser lido por outra chamada.
+			started = true
+			lessonplan.ReportStreamStart(ctx)
+		}
 		if accErr != nil {
 			// Depois da falha só o message_delta importa: stop_reason e uso final.
 			if _, ok := ev.AsAny().(anthropic.MessageDeltaEvent); ok {

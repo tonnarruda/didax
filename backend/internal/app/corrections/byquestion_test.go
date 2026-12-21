@@ -38,6 +38,12 @@ type batchAIFake struct {
 	drop, over map[int]bool
 	sticky     bool
 	failItem   map[int]bool // questão cuja chamada falha
+	// delay segura cada chamada; events registra início, início do stream e
+	// fim (ordem das partes). noStream: o provedor não avisa o início do stream.
+	noStream bool
+	delay    time.Duration
+	evMu     sync.Mutex
+	events   []string
 	// fila de lote
 	submitted []ports.OpenBatchRequest
 	ended     bool
@@ -69,7 +75,20 @@ func (f *batchAIFake) grade(in ports.OpenBatchInput, first bool) ports.OpenBatch
 	return res
 }
 
-func (f *batchAIFake) GradeOpenBatch(_ context.Context, in ports.OpenBatchInput) (ports.OpenBatchResult, error) {
+func (f *batchAIFake) GradeOpenBatch(ctx context.Context, in ports.OpenBatchInput) (ports.OpenBatchResult, error) {
+	tag := strings.SplitN(in.Question.Prompt, ":", 2)[0]
+	f.event("início " + tag)
+	if f.delay > 0 {
+		time.Sleep(f.delay / 3)
+	}
+	if !f.noStream {
+		f.event("stream " + tag)
+		lessonplan.ReportStreamStart(ctx)
+	}
+	if f.delay > 0 {
+		time.Sleep(f.delay)
+	}
+	defer f.event("fim " + tag)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	first := true
@@ -85,6 +104,12 @@ func (f *batchAIFake) GradeOpenBatch(_ context.Context, in ports.OpenBatchInput)
 		}
 	}
 	return f.grade(in, first), nil
+}
+
+func (f *batchAIFake) event(e string) {
+	f.evMu.Lock()
+	defer f.evMu.Unlock()
+	f.events = append(f.events, e)
 }
 
 func (f *batchAIFake) OpenBatchVersion() (string, string) { return f.model, f.version }
@@ -498,6 +523,63 @@ func TestFailedPartIsReportedForRefund(t *testing.T) {
 	}
 	if it := itemOf(f.sub(t, f.subsA["Ana"].ID), 1); it.Source != correction.SourceAI {
 		t.Fatalf("Q1 vale: %+v", it)
+	}
+}
+
+func indexOf(ev []string, e string) int {
+	for i, x := range ev {
+		if x == e {
+			return i
+		}
+	}
+	return -1
+}
+
+func (f *batchAIFake) eventsCopy() []string {
+	f.evMu.Lock()
+	defer f.evMu.Unlock()
+	return append([]string(nil), f.events...)
+}
+
+// A primeira parte sai antes das outras, que só começam depois do primeiro
+// evento do stream dela: é então que o prefixo do prompt fica legível no
+// cache do provedor (medição de 21/12/2026: 2ª questão 26% mais barata). Elas
+// não esperam a primeira terminar.
+func TestOtherPartsStartAfterFirstStreamStarts(t *testing.T) {
+	f := newClassFixture(t)
+	f.ai.delay = 60 * time.Millisecond
+	plan, run := f.runAI(t, f.classA)
+	if plan.Blocks != 2 || len(run.Failures) != 0 {
+		t.Fatalf("blocos %d (quer 2, um por questão), falhas %+v", plan.Blocks, run.Failures)
+	}
+	ev := f.ai.eventsCopy()
+	if len(ev) != 6 || !strings.HasPrefix(ev[0], "início ") {
+		t.Fatalf("eventos = %v", ev)
+	}
+	first := strings.TrimPrefix(ev[0], "início ")
+	second := "Q1"
+	if first == "Q1" {
+		second = "Q2"
+	}
+	stream, start2, end1 := indexOf(ev, "stream "+first), indexOf(ev, "início "+second), indexOf(ev, "fim "+first)
+	if !(stream < start2 && start2 < end1) {
+		t.Fatalf("a 2ª parte precisa começar depois do stream da 1ª e antes do fim dela: %v", ev)
+	}
+}
+
+// Sem aviso de início do stream (outro provedor, ou falha antes do primeiro
+// evento), as outras partes saem quando a primeira termina.
+func TestOtherPartsWaitFirstWhenNoStreamSignal(t *testing.T) {
+	f := newClassFixture(t)
+	f.ai.delay = 30 * time.Millisecond
+	f.ai.noStream = true
+	_, run := f.runAI(t, f.classA)
+	if len(run.Failures) != 0 {
+		t.Fatalf("falhas %+v", run.Failures)
+	}
+	ev := f.ai.eventsCopy()
+	if len(ev) != 4 || ev[1] != "fim "+strings.TrimPrefix(ev[0], "início ") {
+		t.Fatalf("sem aviso, a 1ª parte termina antes da 2ª começar: %v", ev)
 	}
 }
 

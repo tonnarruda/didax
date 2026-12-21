@@ -565,8 +565,9 @@ type groupGrade struct {
 	fromPeer bool
 }
 
-// RunOpenAI executa o plano: aplica o cache, chama a IA por parte em
-// paralelo, grava o cache e as sugestões nas submissões (RF-02).
+// RunOpenAI executa o plano: aplica o cache, chama a IA pela primeira parte
+// e, assim que a resposta dela começa a chegar, pelas outras em paralelo;
+// grava o cache e as sugestões nas submissões (RF-02).
 func (s *Service) RunOpenAI(ctx context.Context, plan *OpenAIPlan) (*OpenAIRun, error) {
 	run := &OpenAIRun{}
 	grades := map[int]map[string]groupGrade{}
@@ -597,9 +598,34 @@ func (s *Service) RunOpenAI(ctx context.Context, plan *OpenAIPlan) (*OpenAIRun, 
 
 	asm := plan.bundle.asm
 	results := make([]partOutcome, len(plan.parts))
+	// A primeira parte sai antes das outras: o prefixo do prompt (sistema e
+	// ferramenta, ~2.900 tokens) é o mesmo para toda questão, e o provedor só
+	// deixa lê-lo do cache depois que uma resposta começa a chegar. Em
+	// paralelo, cada parte gravava esse prefixo a 1,25× o preço da entrada;
+	// soltas depois do primeiro evento do stream da primeira, as outras o
+	// leem a 0,1×. Medido em 21/12/2026 com 29 respostas por questão: a 2ª
+	// questão custou 26% menos (US$ 0,024 contra 0,033). Se a primeira parte
+	// terminar (ou falhar) sem avisar o início, as outras saem nessa hora.
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, openGradeConcurrency)
+	if len(plan.parts) > 0 {
+		started := make(chan struct{})
+		var once sync.Once
+		release := func() { once.Do(func() { close(started) }) }
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			defer release()
+			results[0] = s.gradePart(lessonplan.WithStreamStart(ctx, release), asm, plan.parts[0], nil)
+		}()
+		<-started
+	}
 	for i, part := range plan.parts {
+		if i == 0 {
+			continue
+		}
 		wg.Add(1)
 		go func(i int, part openPart) {
 			defer wg.Done()
