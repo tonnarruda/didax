@@ -20,19 +20,20 @@ const (
 type JobStatus string
 
 const (
-	JobQueued         JobStatus = "queued"
-	JobWaitingCredits JobStatus = "waiting_credits"
-	JobProcessing     JobStatus = "processing"
-	JobDone           JobStatus = "done"
-	JobDead           JobStatus = "dead"
+	JobQueued JobStatus = "queued"
+	// JobWaitingPack: a escola está sem pacote de correções válido.
+	JobWaitingPack JobStatus = "waiting_pack"
+	JobProcessing  JobStatus = "processing"
+	JobDone        JobStatus = "done"
+	JobDead        JobStatus = "dead"
 )
 
 // Parâmetros da fila.
 const (
 	JobMaxAttempts = 3
 	JobLease       = 5 * time.Minute
-	// CreditsRetry é de quanto em quanto tempo uma tarefa sem crédito tenta de novo.
-	CreditsRetry = 10 * time.Minute
+	// PackRetry é de quanto em quanto tempo uma tarefa sem pacote tenta de novo.
+	PackRetry = 10 * time.Minute
 )
 
 // jobBackoff é a espera antes de cada nova tentativa (JB-04).
@@ -54,9 +55,9 @@ type Job struct {
 	LeaseUntil     *time.Time
 	LastError      string
 	TraceID        string
-	// ChargedTo e CreditKey guardam a cobrança, para devolver se a tarefa morrer.
+	// ChargedTo e ChargeKey guardam o consumo do pacote, para devolver se a tarefa morrer.
 	ChargedTo string
-	CreditKey string
+	ChargeKey string
 	Charged   bool
 	// Feature é a funcionalidade cobrada, gravada ao enfileirar: correção ENEM
 	// e de produção textual têm pesos diferentes. Vazio em tarefa antiga: vale
@@ -99,13 +100,13 @@ func (j *Job) Fail(reason string, now time.Time) (dead bool) {
 	return false
 }
 
-// WaitCredits deixa a tarefa parada até haver crédito (AV-09). Não conta
-// como tentativa.
-func (j *Job) WaitCredits(now time.Time) {
+// WaitPack deixa a tarefa parada até a escola ter pacote de correções. Não
+// conta como tentativa.
+func (j *Job) WaitPack(now time.Time) {
 	if j.Status == JobProcessing && j.Attempts > 0 {
 		j.Attempts--
 	}
-	j.Status, j.LeaseUntil, j.NotBefore, j.UpdatedAt = JobWaitingCredits, nil, now.Add(CreditsRetry), now
+	j.Status, j.LeaseUntil, j.NotBefore, j.UpdatedAt = JobWaitingPack, nil, now.Add(PackRetry), now
 }
 
 // Retry põe uma tarefa morta de volta na fila, a pedido do professor.

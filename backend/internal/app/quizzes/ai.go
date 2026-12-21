@@ -12,9 +12,8 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
-// Quiz com IA (SPEC-020 QZ-06, QZ-07). A cobrança fica na rota (limitAI); aqui
-// toda saída que não vira quiz válido é ai_invalid_output, e o crédito volta
-// pela regra CR-07.
+// Quiz com IA (SPEC-020 QZ-06, QZ-07). Os limites de volume ficam na rota
+// (limitAI); aqui toda saída que não vira quiz válido é ai_invalid_output.
 
 // Limites do briefing (QZ-06) e do pedido de mudança (QZ-07).
 const (
@@ -36,7 +35,7 @@ func (s *Service) WithAI(ai ports.QuizAI) *Service {
 type GenerateInput = ports.QuizGeneration
 
 // NormalizeGeneration aplica os padrões e confere o briefing (QZ-06). Fica
-// exportado para a rota conferir antes de cobrar o crédito.
+// exportado para a rota conferir antes de chamar a IA.
 func NormalizeGeneration(in GenerateInput) (GenerateInput, error) {
 	in.Theme = strings.TrimSpace(in.Theme)
 	in.Grade = strings.TrimSpace(in.Grade)

@@ -74,7 +74,7 @@ func handwritingFlow(t *testing.T) (*flow, *memBlobs) {
 	s, repo, clock := fullSvc(t)
 	blobs := &memBlobs{}
 	s.blobs = blobs
-	f := &flow{s: s, repo: repo, clock: clock, ai: s.ai.(*ai.Fake), credits: s.credits.(*fakeCredits)}
+	f := &flow{s: s, repo: repo, clock: clock, ai: s.ai.(*ai.Fake), packs: s.packs.(*fakePacks)}
 	p := approved(t, s, prof)
 	res, err := s.CreateActivity(ctx, prof, lit.ActivityInput{PromptID: p.ID, ClassIDs: []string{"cls_5a"}, Modes: []lit.Mode{lit.ModeDigital, lit.ModeHandwritten}})
 	if err != nil {

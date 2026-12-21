@@ -12,6 +12,7 @@ import { Badge, Button, Card, ConfirmDialog, DataTable, Meter, useToast, type Co
 import { formatCents, formatNumber } from '@/utils/format'
 import { featureLabel } from './aiFormat'
 import { PolicyForm, type PolicyInput } from './PolicyForm'
+import { ReserveParamsCard } from './ReserveParamsCard'
 
 const LEVEL: Record<PolicyStatus['level'], { label: string; tone: Tone; meter: 'ok' | 'warn' | 'danger' }> = {
   ok: { label: 'Dentro do limite', tone: 'ok', meter: 'ok' },
@@ -146,9 +147,9 @@ export function LimitsTab() {
 
   return (
     <>
+      <ReserveParamsCard />
       <p className="notice notice--warn">
-        Nesta versão o limite <strong>só alerta</strong> (no dashboard e aqui) e <strong>não bloqueia</strong> o uso. Para impedir o uso, desligue a funcionalidade no módulo da escola ou use os
-        créditos.
+        Nesta versão o limite <strong>só alerta</strong> (no dashboard e aqui) e <strong>não bloqueia</strong> o uso. Para impedir o uso, desligue a funcionalidade no módulo da escola.
       </p>
       <Card
         title="Limites cadastrados"

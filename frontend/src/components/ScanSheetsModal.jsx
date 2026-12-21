@@ -102,7 +102,7 @@ export default function ScanSheetsModal({ assessments = [], initialAssessmentId 
             ))}
           </ul>
         )}
-        <p className="module-list__meta">Leitura automática, sem custo de crédito de IA. Questões com marcação duvidosa ficam para você decidir.</p>
+        <p className="module-list__meta">Leitura automática. Questões com marcação duvidosa ficam para você decidir.</p>
       </div>
     </Modal>
   )

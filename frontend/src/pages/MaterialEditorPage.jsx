@@ -20,8 +20,6 @@ import './ModulePages.css'
 import './PlanEditorPage.css'
 import './AssessmentEditorPage.css'
 import './MaterialEditorPage.css'
-import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
-import AICost from '../components/AICost.jsx'
 import TargetStudents from '../components/TargetStudents.jsx'
 
 const TYPE_LABEL = { slides: 'Slides', worksheet: 'Folha de atividades', other: 'Outro' }
@@ -45,8 +43,6 @@ const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim()
 const pickClass = (item) => ({ class_ids: item ? [item.id] : [], student_ids: [], grade: item ? String(item.grade ?? '').trim() : '' })
 
 export default function MaterialEditorPage() {
-  const aiBlocked = useAIBlocked()
-  const checkCredits = useCreditCheck()
   const { id } = useParams()
   const isNew = id === 'novo'
   const navigate = useNavigate()
@@ -237,15 +233,8 @@ export default function MaterialEditorPage() {
   }
 
   const generate = async () => {
-    // Ocupado já na conferência: um segundo clique não dispara outra geração.
+    // Ocupado já no clique: um segundo clique não dispara outra geração.
     setBusy(true)
-    // Sem crédito para a ação, não chama a IA.
-    const short = await checkCredits([{ feature: 'material' }])
-    if (short) {
-      setFeedback({ tone: 'error', text: short })
-      setBusy(false)
-      return
-    }
     try {
       const created = await materials.generate(payload())
       navigate(href(`/materiais/${created.id}`), { replace: true })
@@ -464,8 +453,7 @@ export default function MaterialEditorPage() {
                 você edita tudo depois.
               </p>
               <div className="ml-generate">
-                <AICost feature="material" />
-                <Button disabled={busy || aiBlocked || !form.title.trim()} onClick={generate} title={!form.title.trim() ? 'Dê um título ao material primeiro.' : undefined}>
+                <Button disabled={busy || !form.title.trim()} onClick={generate} title={!form.title.trim() ? 'Dê um título ao material primeiro.' : undefined}>
                   <IconSparkles /> Gerar com IA
                 </Button>
               </div>

@@ -10,7 +10,7 @@
 
 export const IDEMPOTENCY_HEADER = 'Idempotency-Key'
 
-/** Rotas que chamam a IA e cobram créditos (o servidor protege as mesmas). */
+/** Rotas que chamam a IA (o servidor protege as mesmas). */
 const AI_ROUTES = [
   /\/v1\/lesson-plans\/(generate|clarify)$/,
   /\/v1\/lesson-plans\/[^/]+\/(adaptations|sequence|complete)$/,

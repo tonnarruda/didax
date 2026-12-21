@@ -189,7 +189,7 @@ func (s *Server) autoGradeCorrection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor, id := actorFrom(r.Context()), r.PathValue("id")
-	// Só objetivas, ou discursivas em branco: sem IA, sem cota e sem crédito.
+	// Só objetivas, ou discursivas em branco: sem IA e sem cota.
 	// Com discursiva respondida, a IA sugere os pontos e cobra uma vez
 	// (correcao_aberta). Erro depois da cobrança devolve pelo writeError.
 	needsAI, err := s.corrections.AutoGradeNeedsAI(r.Context(), actor, id)
@@ -202,10 +202,6 @@ func (s *Server) autoGradeCorrection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		r = withAIOrigin(r, actor, usage.FeatureOpenGrade)
-		var ok bool
-		if r, ok = s.chargeAI(w, r, actor, usage.FeatureOpenGrade, 1); !ok {
-			return
-		}
 	}
 	v, err := s.corrections.AutoGrade(r.Context(), actor, id)
 	if err != nil {

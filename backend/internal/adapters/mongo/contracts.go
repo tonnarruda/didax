@@ -50,13 +50,17 @@ type contractDoc struct {
 	Status             string    `bson:"status"`
 	Mode               string    `bson:"mode"`
 	Package            string    `bson:"package"`
-	Fluency            bool      `bson:"fluency"`
-	LetramentoTeachers int       `bson:"letramento_teachers,omitempty"`
-	Teachers           int       `bson:"teachers"`
-	CreditsPerTeacher  int       `bson:"credits_per_teacher"`
+	PlanID             string    `bson:"plan_id,omitempty"`
+	PlanVersion        int       `bson:"plan_version,omitempty"`
+	Students           int       `bson:"students"`
+	StudentPriceCents  int64     `bson:"student_price_cents"`
+	MinimumCents       int64     `bson:"minimum_cents"`
 	MonthlyCents       int64     `bson:"monthly_cents"`
 	AnnualCents        int64     `bson:"annual_cents,omitempty"`
-	BRLPerUSDCents     int64     `bson:"brl_per_usd_cents"`
+	UpfrontDiscountPct int       `bson:"upfront_discount_pct,omitempty"`
+	SetupFeeCents      int64     `bson:"setup_fee_cents,omitempty"`
+	PilotMonths        int       `bson:"pilot_months,omitempty"`
+	PilotDiscountPct   int       `bson:"pilot_discount_pct,omitempty"`
 	StartsOn           string    `bson:"starts_on"`
 	EndsOn             string    `bson:"ends_on"`
 	BillingDay         int       `bson:"billing_day"`
@@ -73,9 +77,10 @@ func contractDocID(id string, version int) string { return id + ":v" + strconv.I
 func toContractDoc(c *contract.Contract) contractDoc {
 	return contractDoc{
 		DocID: contractDocID(c.ID, c.Version), ID: c.ID, SchoolID: c.SchoolID, ProposalID: c.ProposalID,
-		Version: c.Version, Status: c.Status, Mode: c.Mode, Package: c.Package, Fluency: c.Fluency,
-		LetramentoTeachers: c.LetramentoTeachers, Teachers: c.Teachers, CreditsPerTeacher: c.CreditsPerTeacher,
-		MonthlyCents: c.MonthlyCents, AnnualCents: c.AnnualCents, BRLPerUSDCents: c.BRLPerUSDCents,
+		Version: c.Version, Status: c.Status, Mode: c.Mode, Package: c.Package, PlanID: c.PlanID, PlanVersion: c.PlanVersion,
+		Students: c.Students, StudentPriceCents: c.StudentPriceCents, MinimumCents: c.MinimumCents,
+		MonthlyCents: c.MonthlyCents, AnnualCents: c.AnnualCents, UpfrontDiscountPct: c.UpfrontDiscountPct,
+		SetupFeeCents: c.SetupFeeCents, PilotMonths: c.PilotMonths, PilotDiscountPct: c.PilotDiscountPct,
 		StartsOn: c.StartsOn, EndsOn: c.EndsOn, BillingDay: c.BillingDay, Notes: c.Notes,
 		EndedOn: c.EndedOn, EndReason: c.EndReason, RenewedFrom: c.RenewedFrom,
 		CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt,
@@ -85,9 +90,11 @@ func toContractDoc(c *contract.Contract) contractDoc {
 func (d contractDoc) toDomain() contract.Contract {
 	return contract.Contract{
 		ID: d.ID, SchoolID: d.SchoolID, ProposalID: d.ProposalID, Version: d.Version, Status: d.Status,
-		Mode: d.Mode, Package: d.Package, Fluency: d.Fluency, LetramentoTeachers: d.LetramentoTeachers,
-		Teachers: d.Teachers, CreditsPerTeacher: d.CreditsPerTeacher, MonthlyCents: d.MonthlyCents,
-		AnnualCents: d.AnnualCents, BRLPerUSDCents: d.BRLPerUSDCents, StartsOn: d.StartsOn, EndsOn: d.EndsOn,
+		Mode: d.Mode, Package: d.Package, PlanID: d.PlanID, PlanVersion: d.PlanVersion,
+		Students: d.Students, StudentPriceCents: d.StudentPriceCents, MinimumCents: d.MinimumCents,
+		MonthlyCents: d.MonthlyCents, AnnualCents: d.AnnualCents, UpfrontDiscountPct: d.UpfrontDiscountPct,
+		SetupFeeCents: d.SetupFeeCents, PilotMonths: d.PilotMonths, PilotDiscountPct: d.PilotDiscountPct,
+		StartsOn: d.StartsOn, EndsOn: d.EndsOn,
 		BillingDay: d.BillingDay, Notes: d.Notes, EndedOn: d.EndedOn, EndReason: d.EndReason,
 		RenewedFrom: d.RenewedFrom, CreatedBy: d.CreatedBy, CreatedAt: d.CreatedAt,
 	}

@@ -27,7 +27,8 @@ func TestFinanceOverviewIndicators(t *testing.T) {
 	if _, err := h.svc.EnsureOrganizations(h.ctx); err != nil {
 		t.Fatal(err)
 	}
-	p := h.acceptedProposal(t, 12, nil)
+	h.flatPrices(t)
+	p := h.acceptedProposal(t, 120, nil)
 	if _, err := h.svc.ApplyProposal(h.ctx, p.ID, p.Version, "sch_a", "", 0); err != nil {
 		t.Fatal(err)
 	}

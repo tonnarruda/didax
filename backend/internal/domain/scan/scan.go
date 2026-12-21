@@ -42,9 +42,8 @@ const (
 	ReasonAlreadyGraded   = "already_graded"
 	ReasonProcessing      = "processing_error"
 	// Página de respostas discursivas (PRD correcao-unificada, RN-U06):
-	// letra ilegível em algum quadro, ou sem crédito para a transcrição.
+	// letra ilegível em algum quadro.
 	ReasonIllegible = "illegible"
-	ReasonNoCredits = "no_credits"
 )
 
 // MaxAttempts é o limite de leituras de uma página (SC-12).

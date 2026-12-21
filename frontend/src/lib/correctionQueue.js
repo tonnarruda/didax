@@ -10,7 +10,7 @@ export const ROW_KINDS = {
   correct: { order: 2, label: 'Entregue', tone: 'violet' },
   validate: { order: 3, label: 'Conferir a leitura da foto', tone: 'amber' },
   failed: { order: 4, label: 'A IA não conseguiu corrigir: corrija você', tone: 'pink' },
-  no_credits: { order: 5, label: 'Sem créditos de IA: corrija você', tone: 'pink' },
+  no_pack: { order: 5, label: 'Correção por IA indisponível: corrija você', tone: 'pink' },
   queued: { order: 6, label: 'Corrigindo com IA…', tone: 'neutral' },
 }
 
@@ -21,7 +21,7 @@ export function queueActivities(waiting = [], pending = [], scope = 'all') {
   return [...map].map(([id, title]) => ({ id, title })).sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'))
 }
 
-const WAIT_KIND = { correct: 'correct', validate: 'validate', retry: 'failed', no_credits: 'no_credits', queued: 'queued' }
+const WAIT_KIND = { correct: 'correct', validate: 'validate', retry: 'failed', no_pack: 'no_pack', queued: 'queued' }
 
 /**
  * Junta "esperando você" (waiting) e as correções a aprovar (pending) numa lista
@@ -57,7 +57,8 @@ export function nextReview(pending = [], currentId, activityId) {
 
 /**
  * Opções da janela "Corrigir" para cada situação (D-18, D-19). A primeira é a
- * principal. Quando a IA não conseguiu (falha ou sem crédito), corrigir à mão
+ * principal. Quando a IA não conseguiu (falha) ou está indisponível para a
+ * escola (sem pacote de correções do Letramento), corrigir à mão
  * vem primeiro.
  */
 export function correctionOptions(kind) {
@@ -70,13 +71,14 @@ export function correctionOptions(kind) {
       ]
     case 'failed':
       return [
-        { ...manual, text: 'A IA não conseguiu corrigir esta redação. Corrija pela rubrica; o crédito já foi devolvido.' },
-        { id: 'retry', title: 'Tentar de novo com IA', text: 'Pede a correção à IA outra vez. Usa créditos de IA.' },
+        { ...manual, text: 'A IA não conseguiu corrigir esta redação. Corrija pela rubrica.' },
+        { id: 'retry', title: 'Tentar de novo com IA', text: 'Pede a correção à IA outra vez.' },
       ]
-    case 'no_credits':
+    // O professor nunca vê saldo: só que a IA está indisponível e o que fazer.
+    case 'no_pack':
       return [
-        { ...manual, text: 'A escola ou você está sem créditos de IA. Corrija pela rubrica, sem esperar.' },
-        { id: 'follow', title: 'Esperar o crédito voltar', text: 'A correção da IA fica parada e continua sozinha quando houver crédito.' },
+        { ...manual, text: 'A correção por IA está indisponível no momento. Corrija pela rubrica, sem esperar.' },
+        { id: 'follow', title: 'Esperar a correção da IA', text: 'A redação fica na fila e a IA corrige sozinha quando voltar. Em caso de dúvida, fale com a coordenação.' },
       ]
     case 'queued':
       return [
@@ -89,30 +91,8 @@ export function correctionOptions(kind) {
         manual,
       ]
     default:
-      return [{ id: 'ai', title: 'Corrigir com IA', text: 'A IA sugere o nível de cada critério e o feedback. Você confere, aprova ou ajusta antes de publicar. Usa créditos de IA.' }, manual]
+      return [{ id: 'ai', title: 'Corrigir com IA', text: 'A IA sugere o nível de cada critério e o feedback. Você confere, aprova ou ajusta antes de publicar.' }, manual]
   }
-}
-
-/**
- * O professor consegue pagar a correção por IA desta redação? Olha o saldo da
- * escola e o do professor (o teto mensal dele) contra o custo da correção do
- * Letramento, mais a leitura das fotos quando a redação veio por foto e ainda
- * não foi lida. Sem dados de crédito, não bloqueia: o servidor decide.
- */
-export function canAffordAI(credits, { needsReading = false, enem = false } = {}) {
-  if (!credits) return true
-  // Só o modo "ativo" bloqueia por saldo, como creditShortfall. Em "sombra"
-  // o saldo zerado mandava toda correção do Letramento para a manual, enquanto
-  // o resto da IA seguia (QA IA-PROFESSOR A-40).
-  if (credits.mode && credits.mode !== 'ativo') return true
-  if (credits.blocked || credits.teacher_blocked) return false
-  const per = credits.credits_per_action ?? {}
-  // ENEM e produção textual têm pesos separados (calibração de dez/2026).
-  const evaluate = enem ? per.letramento_enem ?? per.letramento_correcao : per.letramento_correcao
-  const cost = (evaluate ?? 1) + (needsReading ? per.letramento_transcricao ?? 1 : 0)
-  if (credits.available != null && credits.available < cost) return false
-  if (credits.my_remaining != null && credits.my_remaining < cost) return false
-  return true
 }
 
 /** A rubrica é a matriz ENEM (pontos de 0 a 200 por competência). */

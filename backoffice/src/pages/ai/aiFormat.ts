@@ -70,8 +70,6 @@ const PROVIDER_LABELS: Record<string, string> = {
 
 export const providerLabel = (id: string | null | undefined) => (id ? (PROVIDER_LABELS[id] ?? id) : '—')
 
-export const CREDIT_MODE_LABELS: Record<string, string> = { sombra: 'Só mede (sombra)', ativo: 'Ativo (bloqueia ao esgotar)' }
-
 const usdPrice = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 4 })
 const brlFine = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 })
 

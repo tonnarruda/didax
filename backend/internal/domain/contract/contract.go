@@ -1,10 +1,10 @@
 // Package contract é o contrato de uma escola com o Didax (SPEC-024): o que
-// foi vendido (vagas de professor, créditos de IA por professor, módulos e
-// valor) e as mensalidades da vigência, com os pagamentos e ajustes que a
-// operação registra (SPEC-026).
+// foi vendido (nível, alunos, preço por aluno e mínimo, ou valor fechado;
+// implantação e condição de piloto, DIDAX-COM-001) e as mensalidades da
+// vigência, com os pagamentos e ajustes que a operação registra (SPEC-026).
 //
-// O contrato nasce de uma proposta comercial aceita (CT-02) e manda nos
-// números da escola: vagas, franquia de IA e módulos (CT-03). A cobrança é
+// O contrato nasce de uma proposta comercial aceita (CT-02) e liga os
+// módulos do nível na escola; professores são ilimitados (CT-03). A cobrança é
 // emitida fora do sistema; aqui ela só é registrada (BL-07).
 package contract
 
@@ -14,7 +14,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/tonnarruda/didax/backend/internal/domain/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/proposal"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
@@ -61,17 +60,24 @@ type Contract struct {
 	Version int
 	Status  string
 	// Termos copiados da proposta (CT-01).
-	Mode               string // proposal.ModePerTeacher | proposal.ModeFixed
-	Package            string
-	Fluency            bool
-	LetramentoTeachers int
-	Teachers           int
-	CreditsPerTeacher  int
-	// MonthlyCents é o valor mensal (no valor fechado anual, o equivalente).
+	Mode              string // proposal.ModePerStudent | proposal.ModeFixed
+	Package           string
+	PlanID            string
+	PlanVersion       int
+	Students          int
+	StudentPriceCents int64
+	MinimumCents      int64
+	// MonthlyCents é o valor mensal (no anual, o equivalente).
 	MonthlyCents int64
-	// AnnualCents é o valor fechado anual; 0 nas demais formas.
-	AnnualCents    int64
-	BRLPerUSDCents int64
+	// AnnualCents é o valor cobrado por ano (à vista ou valor fechado anual); 0 nas demais formas.
+	AnnualCents int64
+	// UpfrontDiscountPct: desconto à vista já aplicado em AnnualCents.
+	UpfrontDiscountPct int
+	// SetupFeeCents é a implantação, somada à primeira mensalidade (0 no piloto).
+	SetupFeeCents int64
+	// PilotMonths e PilotDiscountPct: as primeiras mensalidades com desconto de piloto.
+	PilotMonths      int
+	PilotDiscountPct int
 	// StartsOn e EndsOn são AAAA-MM-DD; EndsOn é o último dia de vigência.
 	StartsOn   string
 	EndsOn     string
@@ -102,9 +108,10 @@ func FromProposal(p proposal.Proposal, schoolID, startsOn string, billingDay int
 	tot := t.Compute()
 	c := Contract{
 		SchoolID: schoolID, ProposalID: p.ID, Version: 1, Status: StatusCurrent,
-		Mode: t.Mode, Package: t.Package, Fluency: t.Fluency, LetramentoTeachers: t.LetramentoTeachersOrAll(),
-		Teachers: t.Teachers, CreditsPerTeacher: t.CreditsPerTeacher,
-		MonthlyCents: tot.MonthlyCents, AnnualCents: tot.AnnualCents, BRLPerUSDCents: t.BRLPerUSDCents,
+		Mode: t.Mode, Package: t.Package, PlanID: t.PlanID, PlanVersion: t.PlanVersion,
+		Students: t.Students, StudentPriceCents: t.StudentPriceCents, MinimumCents: t.MinimumCents,
+		MonthlyCents: tot.MonthlyCents, AnnualCents: tot.AnnualCents, UpfrontDiscountPct: t.UpfrontDiscountPct,
+		SetupFeeCents: tot.SetupFeeCents, PilotMonths: tot.PilotMonths, PilotDiscountPct: t.PilotDiscountPct,
 		StartsOn: startsOn, EndsOn: start.AddDate(0, t.Months, -1).Format(time.DateOnly),
 		BillingDay: billingDay, Notes: t.Notes,
 	}
@@ -121,23 +128,20 @@ func (c Contract) Validate() error {
 	if c.SchoolID == "" {
 		add("school_id", "required")
 	}
-	if c.Mode != proposal.ModePerTeacher && c.Mode != proposal.ModeFixed {
+	if c.Mode != proposal.ModePerStudent && c.Mode != proposal.ModeFixed {
 		add("mode", "invalid")
 	}
 	if _, ok := school.PackageModules(c.Package); !ok {
 		add("package", "invalid")
 	}
-	if c.Teachers < 1 || c.Teachers > proposal.MaxTeachers {
-		add("teachers", "out_of_range")
+	if c.Mode == proposal.ModePerStudent && (c.Students < 1 || c.Students > proposal.MaxStudents) {
+		add("students", "out_of_range")
 	}
-	if c.Fluency && (c.LetramentoTeachers < 1 || c.LetramentoTeachers > c.Teachers) {
-		add("letramento_teachers", "out_of_range")
+	if c.SetupFeeCents < 0 || c.SetupFeeCents > proposal.MaxPriceCents {
+		add("setup_fee", "out_of_range")
 	}
-	if c.CreditsPerTeacher < 0 || c.CreditsPerTeacher > proposal.MaxCredits {
-		add("credits_per_teacher", "out_of_range")
-	}
-	if c.Franchise() > school.MaxCreditsMonthly {
-		add("credits_per_teacher", "out_of_range")
+	if c.PilotMonths < 0 || c.PilotDiscountPct < 0 || c.PilotDiscountPct > 100 {
+		add("pilot", "out_of_range")
 	}
 	if c.MonthlyCents < 0 || c.MonthlyCents > proposal.MaxFixedCents || c.AnnualCents < 0 || c.AnnualCents > proposal.MaxFixedCents {
 		add("monthly_cents", "out_of_range")
@@ -165,10 +169,6 @@ func (c Contract) Validate() error {
 	return nil
 }
 
-// Franchise é a franquia mensal de IA do contrato: créditos por professor
-// vezes as vagas (CP-01).
-func (c Contract) Franchise() int { return c.Teachers * c.CreditsPerTeacher }
-
 // Months é a duração da vigência em meses: do início até o dia seguinte ao
 // fim (15/12 a 14/12 do ano seguinte = 12). Zero com datas inválidas.
 func (c Contract) Months() int {
@@ -188,21 +188,10 @@ func (c Contract) Months() int {
 	return m
 }
 
-// AIReferenceMicroUSD é o custo de IA de referência do contrato, em
-// micro-dólares: a franquia mensal vezes o custo de referência de 1 crédito
-// (credits.MicroUSDPerCredit), por mês e na vigência inteira. É o teto que a
-// franquia pode consumir na Anthropic, não o gasto medido.
-func (c Contract) AIReferenceMicroUSD() (monthly, total int64) {
-	monthly = int64(c.Franchise()) * credits.MicroUSDPerCredit
-	return monthly, monthly * int64(c.Months())
-}
-
-// Modules são os módulos que o contrato liga na escola (CT-03).
+// Modules são os módulos do nível que o contrato liga na escola (CT-03). O
+// Letramento não vem do contrato: é ligado à parte, com o pacote de correções.
 func (c Contract) Modules() []school.Module {
 	mods, _ := school.PackageModules(c.Package)
-	if c.Fluency {
-		mods = school.WithFluency(mods)
-	}
 	return mods
 }
 
@@ -226,38 +215,42 @@ func (c Contract) Expiring(today string) bool {
 
 // Edit é o que o operador muda numa versão nova (CT-05). Campos nil ficam.
 type Edit struct {
-	Teachers          *int
-	CreditsPerTeacher *int
-	MonthlyCents      *int64
-	EndsOn            *string
-	BillingDay        *int
-	Notes             *string
+	Students     *int
+	MonthlyCents *int64
+	EndsOn       *string
+	BillingDay   *int
+	Notes        *string
 }
 
-// Apply devolve a próxima versão com as mudanças. O valor por professor
-// acompanha as vagas: no contrato por professor, mudar as vagas recalcula o
-// mensal pelo valor unitário da versão anterior (a não ser que o mensal venha
-// explícito).
+// PerStudentMonthly é o mensal por aluno: alunos × preço, nunca abaixo do mínimo.
+func (c Contract) PerStudentMonthly(students int) int64 {
+	return max(int64(students)*c.StudentPriceCents, c.MinimumCents)
+}
+
+// Apply devolve a próxima versão com as mudanças. No contrato por aluno,
+// mudar os alunos recalcula o mensal pelo preço e mínimo da versão anterior
+// (a não ser que o mensal venha explícito); no anual à vista, o anual também.
 func (c Contract) Apply(e Edit) (Contract, error) {
 	n := c
 	n.Version = c.Version + 1
 	n.Status = StatusCurrent
-	if e.Teachers != nil {
-		if c.Mode == proposal.ModePerTeacher && c.Teachers > 0 && e.MonthlyCents == nil {
-			n.MonthlyCents = c.MonthlyCents * int64(*e.Teachers) / int64(c.Teachers)
-		}
-		n.Teachers = *e.Teachers
-		if n.Fluency && n.LetramentoTeachers > n.Teachers {
-			n.LetramentoTeachers = n.Teachers
+	monthly := e.MonthlyCents
+	if e.Students != nil {
+		n.Students = *e.Students
+		if c.Mode == proposal.ModePerStudent && monthly == nil && c.StudentPriceCents > 0 {
+			v := c.PerStudentMonthly(n.Students)
+			monthly = &v
 		}
 	}
-	if e.CreditsPerTeacher != nil {
-		n.CreditsPerTeacher = *e.CreditsPerTeacher
-	}
-	if e.MonthlyCents != nil {
-		n.MonthlyCents = *e.MonthlyCents
+	if monthly != nil {
+		n.MonthlyCents = *monthly
 		if n.Annual() {
-			n.AnnualCents = *e.MonthlyCents * 12
+			if c.Mode == proposal.ModePerStudent {
+				year := *monthly * 12
+				n.AnnualCents = year - (year*int64(c.UpfrontDiscountPct)+50)/100
+			} else {
+				n.AnnualCents = *monthly * 12
+			}
 		}
 	}
 	if e.EndsOn != nil {
@@ -275,11 +268,8 @@ func (c Contract) Apply(e Edit) (Contract, error) {
 // Diff descreve o que mudou entre duas versões, para a auditoria.
 func Diff(a, b Contract) string {
 	var out []string
-	if a.Teachers != b.Teachers {
-		out = append(out, fmt.Sprintf("vagas %d → %d", a.Teachers, b.Teachers))
-	}
-	if a.CreditsPerTeacher != b.CreditsPerTeacher {
-		out = append(out, fmt.Sprintf("créditos por professor %d → %d", a.CreditsPerTeacher, b.CreditsPerTeacher))
+	if a.Students != b.Students {
+		out = append(out, fmt.Sprintf("alunos %d → %d", a.Students, b.Students))
 	}
 	if a.MonthlyCents != b.MonthlyCents {
 		out = append(out, fmt.Sprintf("mensal %d → %d centavos", a.MonthlyCents, b.MonthlyCents))

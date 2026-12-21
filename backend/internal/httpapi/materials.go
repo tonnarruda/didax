@@ -243,10 +243,6 @@ func (s *Server) materialFromHandoff(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		r = withAIOrigin(r, actor, usage.FeatureMaterial)
-		var ok bool
-		if r, ok = s.chargeAI(w, r, actor, usage.FeatureMaterial, 1); !ok {
-			return
-		}
 	}
 	v, err := s.materials.CreateFromHandoff(r.Context(), actorFrom(r.Context()), materials.HandoffSeed{SourcePlanID: req.SourcePlanID, Title: req.Title, Type: req.Type, Subject: req.Subject, Grade: req.Grade, ClassIDs: req.ClassIDs, Outline: req.Outline, Body: req.Body, IdempotencyKey: req.IdempotencyKey})
 	if err != nil {

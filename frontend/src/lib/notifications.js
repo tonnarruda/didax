@@ -6,6 +6,8 @@ export function notificationTarget(n) {
   if (n?.link) return n.link
   if (n?.id?.startsWith('event-')) return '/calendario'
   if (n?.id?.includes('correction')) return '/correcoes'
+  // Pacote de correções do Letramento (só a gestão recebe): a aba do saldo.
+  if (n?.id?.startsWith('literacy-pack-')) return '/configuracoes?aba=letramento'
   return ''
 }
 

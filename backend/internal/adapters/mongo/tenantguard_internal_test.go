@@ -35,9 +35,9 @@ func TestCheckCommand(t *testing.T) {
 		{"insert com tenant", "insert", bson.D{{Key: "insert", Value: CollQuestions}, {Key: "documents", Value: bson.A{bson.D{{Key: "_id", Value: "q"}, {Key: "tenant_id", Value: "sch_a"}}}}}, false},
 		{"coleção global", "find", bson.D{{Key: "find", Value: CollBNCC}, {Key: "filter", Value: bson.D{}}}, false},
 		{"comando sem documentos (índices)", "createIndexes", bson.D{{Key: "createIndexes", Value: CollClasses}}, false},
-		{"chave composta com a escola", "update", bson.D{{Key: "update", Value: CollCreditPeriods}, {Key: "updates", Value: bson.A{bson.D{{Key: "q", Value: bson.D{{Key: "_id", Value: "sch_a|2026-12"}}}}}}}, false},
-		{"chave composta sem a escola", "update", bson.D{{Key: "update", Value: CollCreditPeriods}, {Key: "updates", Value: bson.A{bson.D{{Key: "q", Value: bson.D{{Key: "_id", Value: "2026-12"}}}}}}}, true},
-		{"_id simples em coleção sem chave composta", "find", bson.D{{Key: "find", Value: CollCreditGrants}, {Key: "filter", Value: bson.D{{Key: "_id", Value: "sch_a|x"}}}}, true},
+		{"chave composta com a escola", "update", bson.D{{Key: "update", Value: CollLiteracyPackUses}, {Key: "updates", Value: bson.A{bson.D{{Key: "q", Value: bson.D{{Key: "_id", Value: "sch_a|lit:evaluate:v1"}}}}}}}, false},
+		{"chave composta sem a escola", "update", bson.D{{Key: "update", Value: CollLiteracyPackUses}, {Key: "updates", Value: bson.A{bson.D{{Key: "q", Value: bson.D{{Key: "_id", Value: "lit:evaluate:v1"}}}}}}}, true},
+		{"_id simples em coleção sem chave composta", "find", bson.D{{Key: "find", Value: CollLiteracyPacks}, {Key: "filter", Value: bson.D{{Key: "_id", Value: "sch_a|x"}}}}, true},
 	}
 	for _, c := range cases {
 		if _, bad := checkCommand(c.cmdName, raw(t, c.cmd)); bad != c.bad {

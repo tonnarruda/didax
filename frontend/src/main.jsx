@@ -256,7 +256,7 @@ const router = createBrowserRouter([
   { path: '/jogar/:code', element: <PlayPage /> },
   { path: '/telao/:sessionId', element: <RequireAuth><RequireModule module="gestao"><LiveHostPage /></RequireModule></RequireAuth> },
   // Portal dos responsáveis (F4-02): fora da casca da escola, que carrega
-  // turmas, créditos e notificações (o token do responsável não alcança).
+  // turmas e notificações (o token do responsável não alcança).
   {
     path: '/responsavel/*',
     element: (

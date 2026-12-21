@@ -78,6 +78,20 @@ func (c Contract) ChargeAmount() int64 {
 	return c.MonthlyCents
 }
 
+// chargeAt é o valor da mensalidade de índice i: o valor do ciclo, com o
+// desconto de piloto nos primeiros meses e a implantação na primeira. A
+// renovação não repete a implantação (RenewedFrom preenchido).
+func (c Contract) chargeAt(i int) int64 {
+	v := c.ChargeAmount()
+	if !c.Annual() && i < c.PilotMonths {
+		v -= (v*int64(c.PilotDiscountPct) + 50) / 100
+	}
+	if i == 0 && c.RenewedFrom == "" {
+		v += c.SetupFeeCents
+	}
+	return v
+}
+
 func (c Contract) step() int {
 	if c.Annual() {
 		return 12
@@ -126,7 +140,7 @@ func (c Contract) Schedule(now time.Time) []Charge {
 		period := m.Format("2006-01")
 		out = append(out, Charge{
 			ID: ChargeID(c.ID, period), SchoolID: c.SchoolID, ContractID: c.ID, ContractVersion: c.Version,
-			Period: period, AmountCents: c.ChargeAmount(), DueOn: c.dueOn(m), CreatedAt: now,
+			Period: period, AmountCents: c.chargeAt(i), DueOn: c.dueOn(m), CreatedAt: now,
 		})
 		m = m.AddDate(0, c.step(), 0)
 	}
@@ -592,6 +606,8 @@ func (c Contract) Renew(in RenewInput) (Contract, error) {
 	}
 	start := end.AddDate(0, 0, 1)
 	n.Version, n.Status, n.RenewedFrom = 1, StatusCurrent, c.ID
+	// Renovação não repete implantação nem condição de piloto.
+	n.SetupFeeCents, n.PilotMonths, n.PilotDiscountPct = 0, 0, 0
 	n.StartsOn = start.Format(time.DateOnly)
 	n.EndsOn = start.AddDate(0, months, -1).Format(time.DateOnly)
 	n.EndedOn, n.EndReason = "", ""

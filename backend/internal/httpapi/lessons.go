@@ -5,7 +5,6 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
-	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 )
@@ -205,18 +204,6 @@ func (s *Server) createAdaptation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor, action := actorFrom(r.Context()), lessonplan.AIAction(req.Action)
-	// Adaptação que o professor já tem volta sem IA: só cobra quando for gerar.
-	existing, err := s.svc.ExistingAdaptation(r.Context(), actor, id, action)
-	if err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	if existing == nil {
-		var ok bool
-		if r, ok = s.chargeAI(w, r, actor, usage.FeaturePlanTransform, 1); !ok {
-			return
-		}
-	}
 	p, created, err := s.svc.CreateAdaptation(r.Context(), actor, id, action)
 	if err != nil {
 		s.writeError(w, r, err)

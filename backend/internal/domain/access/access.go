@@ -45,12 +45,13 @@ const (
 	Term Resource = "term"
 	// SchoolOverview é a visão consolidada da escola (home da coordenação).
 	SchoolOverview Resource = "school_overview"
-	// AICredits é a franquia de IA da escola e os tetos por professor.
-	AICredits Resource = "ai_credits"
+	// LiteracyPacks é o saldo do pacote de correções do Letramento: a gestão
+	// vê; o professor nunca (DIDAX-COM-002).
+	LiteracyPacks Resource = "literacy_packs"
 	// SchoolBilling é a situação das mensalidades da escola com o Didax: só
 	// direção e administração veem o aviso de atraso (SPEC-026 AV-02).
 	SchoolBilling Resource = "school_billing"
-	// AIGeneration é gerar conteúdo com IA (consome créditos da escola).
+	// AIGeneration é gerar conteúdo com IA.
 	AIGeneration Resource = "ai_generation"
 	// SchoolHistory é o histórico de alterações da escola (F0-06).
 	SchoolHistory Resource = "school_history"
@@ -173,9 +174,10 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 		lessonplan.RoleAdmin:       {View: Tenant},
 		lessonplan.RoleDirector:    {View: Tenant},
 	},
-	AICredits: {
-		lessonplan.RoleCoordinator: {Manage: Tenant},
-		lessonplan.RoleAdmin:       {Manage: Tenant},
+	LiteracyPacks: {
+		lessonplan.RoleCoordinator: {View: Tenant},
+		lessonplan.RoleAdmin:       {View: Tenant},
+		lessonplan.RoleDirector:    {View: Tenant},
 	},
 	SchoolBilling: {
 		lessonplan.RoleAdmin:    {View: Tenant},

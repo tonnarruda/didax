@@ -42,7 +42,7 @@ Os caminhos abaixo são relativos a `frontend/`.
 | UI | React 18 + JavaScript (JSX) | Componentes funcionais com hooks. Rotas em `src/main.jsx` (react-router), por perfil: professor na raiz, `/coordenador`, `/diretor`, `/aluno`. Telas em `src/pages/`. |
 | Build | Vite | App logado, sem SSR. O backoffice é outro build (`npm run build:backoffice`). |
 | Estilo | CSS puro, um `.css` ao lado de cada componente ou página | Cor, raio, sombra, peso e fonte saem das variáveis de `src/styles/tokens.css`. Hex novo no CSS é proibido: se faltar uma cor, proponha um token. |
-| API | `src/api/client.js` (`request`, `ApiError`, `ErrorCode`), um arquivo por domínio em `src/api/` | Erros de módulo, crédito e permissão já têm tratamento: reaproveite. |
+| API | `src/api/client.js` (`request`, `ApiError`, `ErrorCode`), um arquivo por domínio em `src/api/` | Erros de módulo e permissão já têm tratamento: reaproveite. A IA não tem crédito nem saldo para o professor (DIDAX-COM-001). |
 | Lógica de tela | Funções puras em `src/lib/*.js` com `*.test.js` ao lado | Regra que dá para testar sem DOM vai para `lib/`. |
 
 Não adicione biblioteca de UI, de estilo ou de ícones sem perguntar.

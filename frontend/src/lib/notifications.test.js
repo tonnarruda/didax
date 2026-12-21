@@ -7,7 +7,9 @@ test('o aviso leva ao link gravado; os antigos, às regras de antes', () => {
   assert.equal(notificationTarget({ id: 'class-below:cls_1:2026-4', link: '/relatorios?relatorio=turma&turma=cls_1' }), '/relatorios?relatorio=turma&turma=cls_1')
   assert.equal(notificationTarget({ id: 'event-ev_1' }), '/calendario')
   assert.equal(notificationTarget({ id: 'pending-corrections-1' }), '/correcoes')
-  assert.equal(notificationTarget({ id: 'ai-credits-80-2026-12' }), '')
+  assert.equal(notificationTarget({ id: 'literacy-pack-low-1000' }), '/configuracoes?aba=letramento')
+  assert.equal(notificationTarget({ id: 'literacy-pack-empty-nenhum' }), '/configuracoes?aba=letramento')
+  assert.equal(notificationTarget({ id: 'outro-aviso' }), '')
 })
 
 test('link externo (WhatsApp do aviso de atraso) abre fora do app; o resto navega dentro', () => {

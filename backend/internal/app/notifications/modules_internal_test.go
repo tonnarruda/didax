@@ -27,10 +27,10 @@ func TestNotificationsByModule(t *testing.T) {
 	if got := byModule(on, items, moduleOf); len(got) != 2 {
 		t.Fatalf("com o Gestão = %+v", got)
 	}
-	// Do núcleo: eventos, correções, plano devolvido, créditos, turma abaixo
-	// da média (leva a Relatórios) e limite de professores.
+	// Do núcleo: eventos, correções, plano devolvido, turma abaixo da média
+	// (leva a Relatórios) e limite de professores.
 	for _, k := range []notification.Kind{notification.KindEvent, notification.KindPendingCorrections, notification.KindPlanReturned,
-		notification.KindAICredits, notification.KindClassBelow, notification.KindTeacherLimit} {
+		notification.KindClassBelow, notification.KindTeacherLimit} {
 		if k.Module() != "" {
 			t.Errorf("%s tem módulo %s", k, k.Module())
 		}

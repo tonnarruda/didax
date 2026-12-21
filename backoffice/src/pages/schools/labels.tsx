@@ -20,53 +20,6 @@ export function teachersText(s: Pick<School, 'teachers_active' | 'teacher_limit'
   return `${formatNumber(s.teachers_active)} / ${s.teacher_limit ? formatNumber(s.teacher_limit) : 'sem limite'}`
 }
 
-export const CREDITS_MODE_LABELS: Record<string, string> = {
-  sombra: 'Sombra (registra, não bloqueia)',
-  ativo: 'Ativo (bloqueia sem saldo)',
-}
-
-export const GRANT_REASONS: Record<string, string> = {
-  pacote_vendido: 'Pacote vendido',
-  cortesia: 'Cortesia',
-  piloto: 'Piloto',
-  compensacao: 'Compensação',
-}
-
-export const ENTRY_KINDS: Record<string, string> = {
-  debit: 'Uso',
-  overage: 'Uso além do saldo',
-  refund: 'Estorno',
-  grant: 'Concessão',
-  adjust: 'Ajuste',
-}
-
-export const AI_FEATURE_LABELS: Record<string, string> = {
-  plano_gerar: 'Gerar plano de aula',
-  plano_revisar: 'Revisar plano com IA',
-  plano_anual: 'Gerar plano anual',
-  plano_sequencia: 'Gerar aulas da unidade',
-  plano_perguntas: 'Perguntas antes de gerar o plano',
-  questoes: 'Banco de questões',
-  prova: 'Gerar prova',
-  material: 'Material didático',
-  recuperacao: 'Recuperação pelo diagnóstico',
-  correcao_scan: 'Correção por scan',
-  correcao_aberta: 'Correção de discursivas',
-  correcao_aberta_lote: 'Correção de discursivas por questão',
-  correcao_transcricao: 'Leitura das discursivas no papel',
-  feedback: 'Feedback de correção',
-  chat: 'Chat do Tuco',
-  quiz: 'Gerar quiz',
-  quiz_editar: 'Editar quiz com IA',
-  letramento_proposta: 'Letramento: gerar proposta',
-  letramento_transcricao: 'Letramento: transcrever manuscrito',
-  letramento_correcao: 'Letramento: corrigir produção',
-  letramento_enem: 'Letramento: corrigir redação ENEM',
-  desconhecida: 'Origem desconhecida',
-}
-
-export const featureLabel = (f: string) => AI_FEATURE_LABELS[f] ?? f ?? '—'
-
 export const CONTRACT_STATUS_LABELS: Record<string, string> = {
   vigente: 'Vigente',
   substituido: 'Substituído',
@@ -114,12 +67,4 @@ export const HISTORY_ROLES: Record<string, string> = {
   coordenador: 'Coordenação',
   administrador: 'Administração',
   diretor: 'Direção',
-}
-
-/** "2026-03" → "mar/2026". */
-export function monthLabel(period = ''): string {
-  const [y, m] = period.split('-')
-  const names = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
-  const n = names[Number(m) - 1]
-  return n ? `${n}/${y}` : period
 }

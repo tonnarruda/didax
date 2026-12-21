@@ -26,8 +26,8 @@ func TestJobRetries(t *testing.T) {
 		t.Fatalf("retry = %+v", j)
 	}
 	j.Status, j.Attempts = JobProcessing, 1
-	j.WaitCredits(now)
-	if j.Status != JobWaitingCredits || j.Attempts != 0 || !j.NotBefore.Equal(now.Add(CreditsRetry)) {
-		t.Fatalf("sem crédito = %+v", j)
+	j.WaitPack(now)
+	if j.Status != JobWaitingPack || j.Attempts != 0 || !j.NotBefore.Equal(now.Add(PackRetry)) {
+		t.Fatalf("sem pacote = %+v", j)
 	}
 }

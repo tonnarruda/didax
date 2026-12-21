@@ -1,9 +1,12 @@
 // Package proposal é a proposta comercial que o backoffice monta para uma
-// escola: nível de módulos, Letramento, professores, preço e franquia de IA.
+// escola (DIDAX-COM-001): plano por aluno com mínimo mensal, ou valor
+// fechado, mais a taxa de implantação.
 //
-// Valores em centavos de real. A tabela de preços é única para o Didax; a
-// proposta copia os preços dela a cada vez que o rascunho é salvo e os
-// congela quando é enviada, para o PDF entregue à escola não mudar depois.
+// Valores em centavos de real. O preço por aluno e o mínimo vêm do plano
+// comercial do nível; implantação, desconto à vista e condição de piloto vêm
+// das condições comerciais. A proposta copia tudo a cada vez que o rascunho
+// é salvo e congela quando é enviada, para o PDF entregue à escola não mudar.
+// O Letramento não entra na proposta: é vendido em pacotes de correções.
 package proposal
 
 import (
@@ -13,16 +16,15 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/tonnarruda/didax/backend/internal/domain/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
 )
 
 // Forma de cobrança.
 const (
-	// ModePerTeacher: professores × (preço do nível + Letramento), com desconto.
-	ModePerTeacher = "por_professor"
-	// ModeFixed: valor fechado, digitado por mês ou por ano (ex.: prefeitura).
+	// ModePerStudent: alunos × preço do plano, nunca abaixo do mínimo mensal.
+	ModePerStudent = "por_aluno"
+	// ModeFixed: valor fechado, digitado por mês ou por ano (ex.: rede pública).
 	ModeFixed = "valor_fechado"
 )
 
@@ -42,98 +44,72 @@ const (
 
 // Limites de entrada.
 const (
-	MaxPriceCents   = 100_000_000    // R$ 1 milhão por professor
+	MaxPriceCents   = 100_000_000    // R$ 1 milhão por aluno
 	MaxFixedCents   = 10_000_000_000 // R$ 100 milhões no valor fechado (mês ou ano)
-	MaxTeachers     = 5_000
-	MaxCredits      = 10_000 // por professor por mês
+	MaxStudents     = 1_000_000
 	MaxMonths       = 60
 	MaxNotes        = 2_000
 	MaxText         = 200
 	DefaultMonths   = 12
 	DefaultValidity = 5 // dias até a validade de uma proposta nova (SPEC-026 PR-01)
-	// DefaultCreditsPerTeacher é a franquia sugerida por professor por mês
-	// (prd/cobranca-ia-v2.md: 300, a medir no piloto).
-	DefaultCreditsPerTeacher = 300
-	// DefaultBRLPerUSDCents é o câmbio de referência: R$ 6,00.
-	DefaultBRLPerUSDCents = 600
-	// AIShareLimitPct: o custo máximo de IA não deve passar de 15% do valor
-	// mensal (regra de margem de prd/cobranca-ia.md). Só alerta o operador.
-	AIShareLimitPct = 15
 )
 
-// PriceTable é a tabela de preços do Didax, por professor por mês.
+// Condições comerciais padrão (DIDAX-COM-001 §5).
+const (
+	DefaultSetupFeeCents      = 150_000 // R$ 1.500
+	DefaultUpfrontDiscountPct = 8
+	DefaultPilotMonths        = 3
+	DefaultPilotDiscountPct   = 50
+)
+
+// PriceTable são as condições comerciais do Didax, iguais para todas as
+// propostas. O preço por aluno e o mínimo ficam nos planos comerciais.
 type PriceTable struct {
-	// Levels: preço por nível (school.Package*), em centavos.
-	Levels map[string]int64
-	// Letramento é somado ao nível quando a proposta inclui o módulo.
-	Letramento int64
-	// CreditsPerTeacher é a franquia de IA sugerida para cada professor.
-	CreditsPerTeacher int
-	// BRLPerUSDCents é o câmbio usado para estimar o custo da IA.
-	BRLPerUSDCents int64
-	Version        int
-	UpdatedAt      time.Time
+	// SetupFeeCents é a taxa de implantação, cobrada uma vez.
+	SetupFeeCents int64
+	// UpfrontDiscountPct é o desconto do pagamento anual à vista.
+	UpfrontDiscountPct int
+	// Escola-piloto: implantação isenta e os primeiros PilotMonths meses
+	// com PilotDiscountPct de desconto.
+	PilotMonths      int
+	PilotDiscountPct int
+	Version          int
+	UpdatedAt        time.Time
 }
 
-// DefaultTable é a tabela antes de alguém configurar: preços zerados.
+// DefaultTable são as condições antes de alguém configurar.
 func DefaultTable() PriceTable {
-	return PriceTable{
-		Levels:            map[string]int64{},
-		CreditsPerTeacher: DefaultCreditsPerTeacher,
-		BRLPerUSDCents:    DefaultBRLPerUSDCents,
-	}
+	return PriceTable{SetupFeeCents: DefaultSetupFeeCents, UpfrontDiscountPct: DefaultUpfrontDiscountPct,
+		PilotMonths: DefaultPilotMonths, PilotDiscountPct: DefaultPilotDiscountPct}
 }
 
-// Current traduz os níveis da escada antiga para os atuais (Essencial → Core,
-// Vida escolar → Gestão) e descarta o que não tem equivalente (Engajamento
-// sozinho). Nível atual já gravado vence o antigo. A tabela volta nova.
-func (t PriceTable) Current() PriceTable {
-	levels := make(map[string]int64, len(t.Levels))
-	for pkg, price := range t.Levels {
-		if _, ok := school.PackageModules(pkg); ok {
-			levels[pkg] = price
-		}
-	}
-	for pkg, price := range t.Levels {
-		if cur, ok := school.LegacyPackage(pkg); ok {
-			if _, set := levels[cur]; !set {
-				levels[cur] = price
-			}
-		}
-	}
-	t.Levels = levels
-	return t
-}
-
-// LevelPrice devolve o preço de um nível; 0 se não configurado.
-func (t PriceTable) LevelPrice(pkg string) int64 { return t.Levels[pkg] }
-
-// Validate confere a tabela antes de gravar.
+// Validate confere as condições antes de gravar.
 func (t PriceTable) Validate() error {
 	var fe []lessonplan.FieldError
-	for _, pkg := range school.PackageNames() {
-		if p := t.Levels[pkg]; p < 0 || p > MaxPriceCents {
-			fe = append(fe, lessonplan.FieldError{Field: "levels." + pkg, Reason: "out_of_range"})
-		}
+	if t.SetupFeeCents < 0 || t.SetupFeeCents > MaxPriceCents {
+		fe = append(fe, lessonplan.FieldError{Field: "setup_fee", Reason: "out_of_range"})
 	}
-	for pkg := range t.Levels {
-		if _, ok := school.PackageModules(pkg); !ok {
-			fe = append(fe, lessonplan.FieldError{Field: "levels." + pkg, Reason: "invalid"})
-		}
+	if t.UpfrontDiscountPct < 0 || t.UpfrontDiscountPct > 50 {
+		fe = append(fe, lessonplan.FieldError{Field: "upfront_discount_pct", Reason: "out_of_range"})
 	}
-	if t.Letramento < 0 || t.Letramento > MaxPriceCents {
-		fe = append(fe, lessonplan.FieldError{Field: "letramento", Reason: "out_of_range"})
+	if t.PilotMonths < 0 || t.PilotMonths > 12 {
+		fe = append(fe, lessonplan.FieldError{Field: "pilot_months", Reason: "out_of_range"})
 	}
-	if t.CreditsPerTeacher < 0 || t.CreditsPerTeacher > MaxCredits {
-		fe = append(fe, lessonplan.FieldError{Field: "credits_per_teacher", Reason: "out_of_range"})
-	}
-	if t.BRLPerUSDCents < 100 || t.BRLPerUSDCents > 5_000 {
-		fe = append(fe, lessonplan.FieldError{Field: "brl_per_usd", Reason: "out_of_range"})
+	if t.PilotDiscountPct < 0 || t.PilotDiscountPct > 100 {
+		fe = append(fe, lessonplan.FieldError{Field: "pilot_discount_pct", Reason: "out_of_range"})
 	}
 	if len(fe) > 0 {
-		return lessonplan.Invalid("confira os valores da tabela de preços", fe...)
+		return lessonplan.Invalid("confira as condições comerciais", fe...)
 	}
 	return nil
+}
+
+// PlanPrice é o preço do plano comercial do nível, copiado para a proposta.
+type PlanPrice struct {
+	PlanID            string
+	PlanVersion       int
+	StudentPriceCents int64
+	MinimumCents      int64
 }
 
 // Customer é a escola da proposta: copiada do cadastro quando SchoolID vem
@@ -154,22 +130,27 @@ type Customer struct {
 type Terms struct {
 	Mode    string
 	Package string
-	Fluency bool
-	// LetramentoTeachers: quantos professores têm o Letramento (em geral os
-	// de Língua Portuguesa). Só com Fluency; 1 a Teachers.
-	LetramentoTeachers int
-	Teachers           int
-	// LevelPriceCents e LetramentoPriceCents vêm da tabela (por professor/mês).
-	LevelPriceCents      int64
-	LetramentoPriceCents int64
-	// DiscountPct vale só por professor (0 a 100).
-	DiscountPct int
+	// PlanID e PlanVersion: plano comercial de onde vieram o preço e o mínimo.
+	PlanID      string
+	PlanVersion int
+	// Students: alunos ativos previstos (base da cobrança por aluno).
+	Students int
+	// StudentPriceCents e MinimumCents vêm do plano (por mês).
+	StudentPriceCents int64
+	MinimumCents      int64
+	// SetupFeeCents vem das condições; cobrado na primeira mensalidade, salvo piloto.
+	SetupFeeCents int64
+	// Upfront: pagamento anual à vista, com UpfrontDiscountPct de desconto.
+	Upfront            bool
+	UpfrontDiscountPct int
+	// Pilot: escola-piloto (implantação isenta, PilotMonths meses com desconto).
+	Pilot            bool
+	PilotMonths      int
+	PilotDiscountPct int
 	// FixedCents é o valor fechado, no período de FixedPeriod.
-	FixedCents        int64
-	FixedPeriod       string
-	CreditsPerTeacher int
-	BRLPerUSDCents    int64
-	Months            int
+	FixedCents  int64
+	FixedPeriod string
+	Months      int
 	// ValidUntil é AAAA-MM-DD.
 	ValidUntil string
 	// Notes são as condições escritas para a escola (vão no PDF).
@@ -201,33 +182,23 @@ type Proposal struct {
 
 // Totals é a conta da proposta.
 type Totals struct {
-	UnitCents int64 // preço do nível por professor por mês
-	// LetramentoCents é o Letramento no mês: preço × professores com ele.
-	LetramentoCents int64
-	GrossCents      int64 // mensal antes do desconto
-	DiscountCents   int64
-	MonthlyCents    int64
-	TotalCents      int64 // mensal × meses (ou anual × meses ÷ 12)
-	// AnnualCents é o valor fechado anual; 0 nas demais formas.
+	// GrossCents: alunos × preço por aluno (0 no valor fechado).
+	GrossCents int64
+	// MinimumApplied: o mínimo mensal foi cobrado no lugar de GrossCents.
+	MinimumApplied bool
+	// MonthlyCents é o valor mensal de tabela (no anual, o equivalente).
+	MonthlyCents int64
+	// AnnualCents é o valor cobrado por ano (à vista ou valor fechado anual); 0 nas demais formas.
 	AnnualCents int64
-	// MonthlyCredits é a franquia de IA da escola no mês.
-	MonthlyCredits int
-	// AICostCents é o custo de IA do Didax com a franquia toda usada.
-	AICostCents int64
-	// AISharePct é AICostCents ÷ MonthlyCents, arredondado; 0 sem valor.
-	AISharePct int
-}
-
-// LetramentoTeachersOrAll: os professores com Letramento; proposta salva
-// antes do campo existir vale para todos.
-func (t Terms) LetramentoTeachersOrAll() int {
-	if !t.Fluency {
-		return 0
-	}
-	if t.LetramentoTeachers <= 0 {
-		return t.Teachers
-	}
-	return t.LetramentoTeachers
+	// UpfrontDiscountCents é o desconto à vista em cada ano.
+	UpfrontDiscountCents int64
+	// PilotMonths e PilotDiscountCents: meses com desconto de piloto e o desconto somado.
+	PilotMonths        int
+	PilotDiscountCents int64
+	// SetupFeeCents é a implantação cobrada (0 no piloto).
+	SetupFeeCents int64
+	// TotalCents é a vigência inteira: mensalidades − piloto + implantação.
+	TotalCents int64
 }
 
 // Compute faz a conta.
@@ -236,36 +207,44 @@ func (t Terms) Compute() Totals {
 	switch t.Mode {
 	case ModeFixed:
 		if t.FixedPeriod == PeriodYear {
-			// Contrato de prefeitura vem por ano: o total sai do valor
-			// anual (12 meses = o valor digitado, sem centavo de
-			// arredondamento) e o mensal é só o equivalente.
+			// Contrato de rede pública vem por ano: o mensal é só o equivalente.
 			out.AnnualCents = t.FixedCents
-			out.TotalCents = (t.FixedCents*int64(t.Months) + 6) / 12
 			out.MonthlyCents = (t.FixedCents + 6) / 12
-			out.GrossCents = out.MonthlyCents
-			break
+		} else {
+			out.MonthlyCents = t.FixedCents
 		}
-		out.MonthlyCents = t.FixedCents
-		out.GrossCents = t.FixedCents
 	default:
-		out.UnitCents = t.LevelPriceCents
-		if t.Fluency {
-			out.LetramentoCents = t.LetramentoPriceCents * int64(t.LetramentoTeachersOrAll())
+		out.GrossCents = int64(t.Students) * t.StudentPriceCents
+		out.MonthlyCents = out.GrossCents
+		if out.MonthlyCents < t.MinimumCents {
+			out.MonthlyCents, out.MinimumApplied = t.MinimumCents, true
 		}
-		out.GrossCents = out.UnitCents*int64(t.Teachers) + out.LetramentoCents
-		out.DiscountCents = (out.GrossCents*int64(t.DiscountPct) + 50) / 100
-		out.MonthlyCents = out.GrossCents - out.DiscountCents
+		if t.Upfront {
+			year := out.MonthlyCents * 12
+			out.UpfrontDiscountCents = (year*int64(t.UpfrontDiscountPct) + 50) / 100
+			out.AnnualCents = year - out.UpfrontDiscountCents
+		}
 	}
-	if out.AnnualCents == 0 {
+	if out.AnnualCents > 0 {
+		out.TotalCents = (out.AnnualCents*int64(t.Months) + 6) / 12
+	} else {
 		out.TotalCents = out.MonthlyCents * int64(t.Months)
+		if t.Pilot {
+			out.PilotMonths = min(t.PilotMonths, t.Months)
+			out.PilotDiscountCents = PilotDiscount(out.MonthlyCents, t.PilotDiscountPct) * int64(out.PilotMonths)
+			out.TotalCents -= out.PilotDiscountCents
+		}
 	}
-	out.MonthlyCredits = t.Teachers * t.CreditsPerTeacher
-	// créditos × US$ 0,009 × câmbio: micro-dólares × centavos/US$ ÷ 1e6.
-	out.AICostCents = (int64(out.MonthlyCredits)*credits.MicroUSDPerCredit*t.BRLPerUSDCents + 500_000) / 1_000_000
-	if out.MonthlyCents > 0 {
-		out.AISharePct = int((out.AICostCents*100 + out.MonthlyCents/2) / out.MonthlyCents)
+	if !t.Pilot {
+		out.SetupFeeCents = t.SetupFeeCents
 	}
+	out.TotalCents += out.SetupFeeCents
 	return out
+}
+
+// PilotDiscount é o desconto de piloto numa mensalidade.
+func PilotDiscount(monthlyCents int64, pct int) int64 {
+	return (monthlyCents*int64(pct) + 50) / 100
 }
 
 // Normalize limpa espaços e o CNPJ e o telefone (só dígitos).
@@ -277,19 +256,24 @@ func (p *Proposal) Normalize() {
 	c.UF = strings.ToUpper(strings.TrimSpace(c.UF))
 	c.CNPJ = digits(c.CNPJ)
 	c.ContactPhone = digits(c.ContactPhone)
-	p.Terms.Notes = strings.TrimSpace(p.Terms.Notes)
-	if !p.Terms.Fluency {
-		p.Terms.LetramentoTeachers = 0
-	}
-	p.Terms.ValidUntil = strings.TrimSpace(p.Terms.ValidUntil)
-	if p.Terms.Mode == ModeFixed {
-		p.Terms.DiscountPct = 0
-		if p.Terms.FixedPeriod == "" {
-			p.Terms.FixedPeriod = PeriodMonth
+	t := &p.Terms
+	t.Notes = strings.TrimSpace(t.Notes)
+	t.ValidUntil = strings.TrimSpace(t.ValidUntil)
+	if t.Mode == ModeFixed {
+		t.Upfront, t.Students = false, 0
+		t.PlanID, t.PlanVersion, t.StudentPriceCents, t.MinimumCents = "", 0, 0, 0
+		if t.FixedPeriod == "" {
+			t.FixedPeriod = PeriodMonth
 		}
 	} else {
-		p.Terms.FixedCents = 0
-		p.Terms.FixedPeriod = ""
+		t.FixedCents = 0
+		t.FixedPeriod = ""
+	}
+	if !t.Upfront {
+		t.UpfrontDiscountPct = 0
+	}
+	if !t.Pilot {
+		t.PilotMonths, t.PilotDiscountPct = 0, 0
 	}
 }
 
@@ -331,20 +315,14 @@ func (p *Proposal) Validate() error {
 	if c.ContactPhone != "" && (len(c.ContactPhone) < 10 || len(c.ContactPhone) > 11) {
 		add("customer.contact_phone", "invalid")
 	}
-	if t.Mode != ModePerTeacher && t.Mode != ModeFixed {
+	if t.Mode != ModePerStudent && t.Mode != ModeFixed {
 		add("terms.mode", "invalid")
 	}
 	if _, ok := school.PackageModules(t.Package); !ok {
 		add("terms.package", "invalid")
 	}
-	if t.Teachers < 1 || t.Teachers > MaxTeachers {
-		add("terms.teachers", "out_of_range")
-	}
-	if t.Fluency && (t.LetramentoTeachers < 1 || t.LetramentoTeachers > t.Teachers) {
-		add("terms.letramento_teachers", "out_of_range")
-	}
-	if t.DiscountPct < 0 || t.DiscountPct > 100 {
-		add("terms.discount_pct", "out_of_range")
+	if t.Mode == ModePerStudent && (t.Students < 1 || t.Students > MaxStudents) {
+		add("terms.students", "out_of_range")
 	}
 	if t.FixedCents < 0 || t.FixedCents > MaxFixedCents {
 		add("terms.fixed_value", "out_of_range")
@@ -352,8 +330,11 @@ func (p *Proposal) Validate() error {
 	if t.Mode == ModeFixed && t.FixedPeriod != PeriodMonth && t.FixedPeriod != PeriodYear {
 		add("terms.fixed_period", "invalid")
 	}
-	if t.CreditsPerTeacher < 0 || t.CreditsPerTeacher > MaxCredits {
-		add("terms.credits_per_teacher", "out_of_range")
+	if t.Upfront && t.Months%12 != 0 {
+		add("terms.upfront", "months_not_yearly")
+	}
+	if t.Pilot && (t.Upfront || (t.Mode == ModeFixed && t.FixedPeriod == PeriodYear)) {
+		add("terms.pilot", "annual_billing")
 	}
 	if t.Months < 1 || t.Months > MaxMonths {
 		add("terms.months", "out_of_range")
@@ -370,15 +351,27 @@ func (p *Proposal) Validate() error {
 	return nil
 }
 
-// ApplyPrices copia os preços da tabela para o rascunho.
-func (p *Proposal) ApplyPrices(t PriceTable) {
-	p.Terms.LevelPriceCents = t.LevelPrice(p.Terms.Package)
-	p.Terms.LetramentoPriceCents = t.Letramento
-	p.Terms.BRLPerUSDCents = t.BRLPerUSDCents
+// ApplyPrices copia para o rascunho o preço do plano do nível e as
+// condições comerciais. plan nil: nível sem plano por aluno ativo.
+func (p *Proposal) ApplyPrices(t PriceTable, plan *PlanPrice) {
+	tr := &p.Terms
+	tr.SetupFeeCents = t.SetupFeeCents
+	if tr.Upfront {
+		tr.UpfrontDiscountPct = t.UpfrontDiscountPct
+	}
+	if tr.Pilot {
+		tr.PilotMonths, tr.PilotDiscountPct = t.PilotMonths, t.PilotDiscountPct
+	}
+	if tr.Mode == ModeFixed {
+		return
+	}
+	tr.PlanID, tr.PlanVersion, tr.StudentPriceCents, tr.MinimumCents = "", 0, 0, 0
+	if plan != nil {
+		tr.PlanID, tr.PlanVersion, tr.StudentPriceCents, tr.MinimumCents = plan.PlanID, plan.PlanVersion, plan.StudentPriceCents, plan.MinimumCents
+	}
 }
 
-// ReadyToSend diz o que falta para enviar: valor mensal e preço de cada
-// parte cobrada por professor.
+// ReadyToSend diz o que falta para enviar.
 func (p *Proposal) ReadyToSend() error {
 	t := p.Terms
 	if t.Mode == ModeFixed {
@@ -388,17 +381,9 @@ func (p *Proposal) ReadyToSend() error {
 		}
 		return nil
 	}
-	if t.LevelPriceCents <= 0 {
-		return lessonplan.Invalid("o nível escolhido está sem preço na tabela: defina o preço antes de enviar",
+	if t.StudentPriceCents <= 0 {
+		return lessonplan.Invalid("o nível escolhido está sem plano por aluno ativo: cadastre o preço em Planos antes de enviar",
 			lessonplan.FieldError{Field: "terms.package", Reason: "unpriced"})
-	}
-	if t.Fluency && t.LetramentoPriceCents <= 0 {
-		return lessonplan.Invalid("o Letramento está sem preço na tabela: defina o preço antes de enviar",
-			lessonplan.FieldError{Field: "terms.fluency", Reason: "unpriced"})
-	}
-	if t.DiscountPct >= 100 {
-		return lessonplan.Invalid("com 100% de desconto a proposta fica sem valor",
-			lessonplan.FieldError{Field: "terms.discount_pct", Reason: "out_of_range"})
 	}
 	return nil
 }

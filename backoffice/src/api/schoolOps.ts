@@ -1,9 +1,9 @@
-import { download, http } from '@/services/http'
+import { http } from '@/services/http'
 import type { ItemList } from '@/types/api'
 
 /**
  * Operação de uma escola no backoffice: pessoas, convites, turmas, histórico,
- * módulos, limite de professores, Letramento, créditos de IA e contrato.
+ * módulos, limite de professores, Letramento e contrato.
  * Rotas em backend/internal/httpapi/backoffice*.go.
  */
 
@@ -93,95 +93,22 @@ export interface LetramentoView {
   writing_enabled: boolean
 }
 
-export type CreditsMode = 'sombra' | 'ativo'
-
-export interface CreditGrant {
-  id: string
-  credits: number
-  remaining: number
-  reason: string
-  note: string
-  operator_id: string
-  created_at: string
-  expires_at: string
-  usable: boolean
-}
-
-export interface CreditEntry {
-  id: string
-  at: string
-  kind: string
-  user_id: string
-  user_name: string
-  feature: string
-  credits: number
-  source: string
-  reason: string
-  note: string
-  operator_id: string
-}
-
-/** GET /schools/{id}/credits. */
-export interface SchoolCredits {
-  balance: { period: string; mode: string; allowance: number; used: number; available: number; blocked: boolean }
-  by_user: { user_id: string; name: string; credits: number }[]
-  by_feature: { feature: string; credits: number }[]
-  grants: CreditGrant[]
-  entries: CreditEntry[]
-  packages: Record<string, number>
-  margin: { revenue_cents: number; cost_micro_usd: number; cost_cents: number; margin_cents: number; brl_per_usd_cents: number } | null
-}
-
-/** GET /schools/{id}/credits/statement?period=AAAA-MM. */
-export interface SchoolStatement {
-  school: { id: string; name: string; credits_mode: string }
-  period: string
-  current: boolean
-  periods: string[]
-  summary: {
-    allowance: number
-    used: number
-    uses: number
-    from_allowance: number
-    from_packages: number
-    overage: number
-    refunded: number
-    granted: number
-    adjusted: number
-  }
-  by_user: { user_id: string; name: string; role: string; credits: number; uses: number }[]
-  by_feature: { feature: string; credits: number; uses: number }[]
-  entries: CreditEntry[]
-}
-
-export interface GrantInput {
-  /** P, M ou G; vazio usa `credits`. */
-  package?: string
-  credits?: number
-  reason: string
-  note: string
-}
-
 /** contractJSON (parcial): versão vigente do contrato da escola. */
 export interface SchoolContractVersion {
   id: string
   version: number
   status: string
+  mode: string
   package: string
-  fluency: boolean
-  teachers: number
+  students: number
+  student_price_cents: number
+  minimum_cents: number
   monthly_cents: number
   annual_cents: number
   starts_on: string
   ends_on: string
   billing_day: number
   months: number
-  franchise: number
-  brl_per_usd_cents: number
-  /** Custo de IA de referência da franquia (teto reservado), em µUS$. */
-  ai_reference_monthly_micro_usd: number
-  ai_reference_total_micro_usd: number
-  ai_reference_per_credit_micro_usd: number
 }
 
 /** contractViewJSON (parcial): GET /schools/{id}/contract. */
@@ -193,6 +120,7 @@ export interface SchoolContractView {
   finance: string
   expired: boolean
   expiring: boolean
+  active_students: number
 }
 
 export const schoolOpsApi = {
@@ -217,15 +145,6 @@ export const schoolOpsApi = {
   setFluencyLimit: (id: string, limit: number) => http.patch<LetramentoView>(`/schools/${enc(id)}/letramento/limit`, { fluency_limit: limit }),
   setLetramentoTeachers: (id: string, teacherIds: string[]) => http.put<LetramentoView>(`/schools/${enc(id)}/letramento/teachers`, { teacher_ids: teacherIds }),
   setLiteracyWriting: (id: string, enabled: boolean) => http.patch<LetramentoView>(`/schools/${enc(id)}/letramento/writing`, { enabled }),
-
-  credits: (id: string) => http.get<SchoolCredits>(`/schools/${enc(id)}/credits`),
-  setCredits: (id: string, creditsMonthly: number, creditsMode: CreditsMode) =>
-    http.patch<{ credits_monthly: number; credits_mode: CreditsMode }>(`/schools/${enc(id)}/credits`, { credits_monthly: creditsMonthly, credits_mode: creditsMode }),
-  grant: (id: string, g: GrantInput) => http.post<CreditGrant>(`/schools/${enc(id)}/credits/grants`, g),
-  adjust: (id: string, grantId: string, credits: number, note: string) =>
-    http.post<CreditGrant>(`/schools/${enc(id)}/credits/grants/${enc(grantId)}/adjust`, { credits, note }),
-  statement: (id: string, period?: string) => http.get<SchoolStatement>(`/schools/${enc(id)}/credits/statement`, { period }),
-  statementPDF: (id: string, period: string) => download(`/schools/${enc(id)}/credits/statement/pdf`, `extrato-${id}-${period}.pdf`, { period }),
 
   contract: (id: string) => http.get<SchoolContractView>(`/schools/${enc(id)}/contract`),
 }

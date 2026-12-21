@@ -17,19 +17,14 @@ var (
 	moduleFeatures = map[school.Module][]string{
 		school.ModuleGestao: {"Materiais e slides com IA", "Quiz ao vivo com telão", "Diagnóstico por habilidade BNCC",
 			"Intervenções pedagógicas", "Portal dos responsáveis", "Frequência e chamada", "Boletim e fechamento de bimestre"},
-		// Do Letramento, só a fluência existe hoje: a proposta não promete o resto.
-		school.ModuleFluencia: {"Avaliação de fluência leitora"},
 	}
 )
 
-// Features lista o que a escola recebe: o núcleo, os módulos do nível e o
-// Letramento, se contratado.
-func Features(pkg string, fluency bool) []string {
+// Features lista o que a escola recebe: o núcleo e os módulos do nível.
+// O Letramento é vendido à parte, em pacotes de correções.
+func Features(pkg string) []string {
 	out := append([]string{}, coreFeatures...)
 	mods, _ := school.PackageModules(pkg)
-	if fluency {
-		mods = school.WithFluency(mods)
-	}
 	for _, m := range mods {
 		out = append(out, moduleFeatures[m]...)
 	}

@@ -5,7 +5,6 @@ import * as api from '../../api/literacy.js'
 import { useAsync } from '../../hooks/useAsync.js'
 import { useRole } from '../../hooks/useRole.jsx'
 import { ENEM_RUBRIC_ID, GENRE_LABELS, GRADES, genreLabel, genresFor, gradeLabel, gradeStage } from '../../lib/literacy.js'
-import AICost from '../AICost.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../PanelState.jsx'
 import { Banner, Chip, Modal } from '../ui.jsx'
 import './Literacy.css'
@@ -131,7 +130,6 @@ function GeneratePromptModal({ onClose, onDone }) {
       onClose={busy ? () => {} : onClose}
       footer={
         <>
-          <AICost feature="letramento_proposta" />
           <button type="button" className="btn btn--ghost" onClick={onClose} disabled={busy}>
             Cancelar
           </button>

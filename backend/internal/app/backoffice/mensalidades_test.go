@@ -10,12 +10,13 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 )
 
-// Contrato de V-01 (SPEC-026): 10 vagas × R$ 240, início 15/02/2026,
+// Contrato de V-01 (SPEC-026): 100 alunos × R$ 24, início 15/02/2026,
 // vencimento dia 10, aplicado em 20/02/2026.
-func tenSeatContract(t *testing.T) (*contractHarness, *backoffice.ContractView) {
+func sampleContract(t *testing.T) (*contractHarness, *backoffice.ContractView) {
 	t.Helper()
 	h := newContractHarness(t, time.Date(2026, 2, 20, 12, 0, 0, 0, time.UTC))
-	p := h.acceptedProposal(t, 10, nil)
+	h.flatPrices(t)
+	p := h.acceptedProposal(t, 100, nil)
 	v, err := h.svc.ApplyProposal(h.ctx, p.ID, p.Version, "sch_a", "2026-02-15", 10)
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +51,7 @@ func (h *contractHarness) pay(t *testing.T, v *backoffice.ContractView, on strin
 
 // T-01: cronograma inteiro na criação.
 func TestApplyCreatesWholeSchedule(t *testing.T) {
-	_, v := tenSeatContract(t)
+	_, v := sampleContract(t)
 	if len(v.Charges) != 12 {
 		t.Fatalf("12 mensalidades, veio %d", len(v.Charges))
 	}
@@ -69,7 +70,7 @@ func TestApplyCreatesWholeSchedule(t *testing.T) {
 // T-03, T-04, T-05, T-07, T-10: pagar exato, parcial, vários meses fora de
 // ordem, adiantado; estornar; auditoria.
 func TestPaymentsThroughService(t *testing.T) {
-	h, v := tenSeatContract(t)
+	h, v := sampleContract(t)
 	v, err := h.pay(t, v, "2026-02-20", 100_000, "2026-02")
 	if err != nil {
 		t.Fatal(err)
@@ -105,7 +106,7 @@ func TestPaymentsThroughService(t *testing.T) {
 
 // T-06, T-08, T-16: acima do saldo, data futura, livro velho.
 func TestPaymentRejectedThroughService(t *testing.T) {
-	h, v := tenSeatContract(t)
+	h, v := sampleContract(t)
 	if _, err := h.pay(t, v, "2026-02-20", 480_001, "2026-02", "2026-03"); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("acima: %v", err)
 	}
@@ -126,7 +127,7 @@ func TestPaymentRejectedThroughService(t *testing.T) {
 
 // T-09: isenção com motivo; sem motivo; estorno do ajuste.
 func TestAdjustmentThroughService(t *testing.T) {
-	h, v := tenSeatContract(t)
+	h, v := sampleContract(t)
 	feb := chargeOf(t, v, "2026-02")
 	if _, err := h.svc.AddAdjustment(h.ctx, "sch_a", feb.ID, 240_000, " ", v.LedgerVersion); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("sem motivo: %v", err)
@@ -152,14 +153,14 @@ func TestAdjustmentThroughService(t *testing.T) {
 
 // T-12: preço muda em maio, vale a partir de junho; junho pago fica.
 func TestEditRepricesFromMonth(t *testing.T) {
-	h, v := tenSeatContract(t)
+	h, v := sampleContract(t)
 	h.clock.T = time.Date(2026, 5, 2, 12, 0, 0, 0, time.UTC)
 	v, err := h.pay(t, v, "2026-05-02", 240_000, "2026-06")
 	if err != nil {
 		t.Fatal(err)
 	}
-	twelve := 12
-	_, plan, err := h.svc.UpdateContract(h.ctx, "sch_a", v.Current.Version, contract.Edit{Teachers: &twelve}, "", true)
+	twelve := 120
+	_, plan, err := h.svc.UpdateContract(h.ctx, "sch_a", v.Current.Version, contract.Edit{Students: &twelve}, "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,10 +170,10 @@ func TestEditRepricesFromMonth(t *testing.T) {
 	if after, _ := h.svc.SchoolContract(h.ctx, "sch_a"); after.Current.Version != 1 {
 		t.Fatal("prévia não grava")
 	}
-	if _, _, err := h.svc.UpdateContract(h.ctx, "sch_a", v.Current.Version, contract.Edit{Teachers: &twelve}, "2026-04", false); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+	if _, _, err := h.svc.UpdateContract(h.ctx, "sch_a", v.Current.Version, contract.Edit{Students: &twelve}, "2026-04", false); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("mês passado: %v", err)
 	}
-	v, _, err = h.svc.UpdateContract(h.ctx, "sch_a", v.Current.Version, contract.Edit{Teachers: &twelve}, "", false)
+	v, _, err = h.svc.UpdateContract(h.ctx, "sch_a", v.Current.Version, contract.Edit{Students: &twelve}, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +187,7 @@ func TestEditRepricesFromMonth(t *testing.T) {
 
 // T-13: estender cria meses; encurtar com mês pago barra.
 func TestEditEndsOn(t *testing.T) {
-	h, v := tenSeatContract(t)
+	h, v := sampleContract(t)
 	longer := "2027-05-14"
 	v, _, err := h.svc.UpdateContract(h.ctx, "sch_a", v.Current.Version, contract.Edit{EndsOn: &longer}, "", false)
 	if err != nil {
@@ -204,9 +205,9 @@ func TestEditEndsOn(t *testing.T) {
 	}
 }
 
-// T-14: encerrar cancela as futuras; escola sem contrato; números da escola ficam.
+// T-14: encerrar cancela as futuras; escola fica sem contrato.
 func TestEndContract(t *testing.T) {
-	h, v := tenSeatContract(t)
+	h, v := sampleContract(t)
 	h.clock.T = time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
 	if _, err := h.svc.EndContract(h.ctx, "sch_a", v.Current.Version, contract.EndInput{EndedOn: "2026-09-10"}); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("sem motivo: %v", err)
@@ -227,10 +228,6 @@ func TestEndContract(t *testing.T) {
 	if cancelled != 4 || ended.Finance != contract.FinanceOverdue {
 		t.Fatalf("out a jan canceladas (%d); fev a set seguem devidas: %s", cancelled, ended.Finance)
 	}
-	sc, _ := h.repo.FindSchool(h.ctx, "sch_a")
-	if sc.TeacherLimit != 10 || sc.TeacherCredits != 200 {
-		t.Fatalf("números da escola ficam: %d %d", sc.TeacherLimit, sc.TeacherCredits)
-	}
 	if ended.Versions[0].Status != contract.StatusEnded || ended.Versions[0].EndReason != "escola fechou" {
 		t.Fatalf("versão: %+v", ended.Versions[0])
 	}
@@ -246,7 +243,7 @@ func TestEndContract(t *testing.T) {
 
 // T-15: renovar só vencendo; contrato novo com cronograma; anterior renovado.
 func TestRenewContract(t *testing.T) {
-	h, v := tenSeatContract(t)
+	h, v := sampleContract(t)
 	if _, err := h.svc.RenewContract(h.ctx, "sch_a", v.Current.Version, contract.RenewInput{}); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
 		t.Fatalf("longe do fim: %v", err)
 	}
@@ -255,8 +252,8 @@ func TestRenewContract(t *testing.T) {
 	if !v.CanRenew {
 		t.Fatal("vencendo em 30 dias")
 	}
-	twelve := 12
-	n, err := h.svc.RenewContract(h.ctx, "sch_a", v.Current.Version, contract.RenewInput{Edit: contract.Edit{Teachers: &twelve}})
+	twelve := 120
+	n, err := h.svc.RenewContract(h.ctx, "sch_a", v.Current.Version, contract.RenewInput{Edit: contract.Edit{Students: &twelve}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,9 +263,8 @@ func TestRenewContract(t *testing.T) {
 	if len(n.Charges) != 24 {
 		t.Fatalf("12 antigas + 12 novas, veio %d", len(n.Charges))
 	}
-	sc, _ := h.repo.FindSchool(h.ctx, "sch_a")
-	if sc.TeacherLimit != 12 {
-		t.Fatalf("vagas já valem: %d", sc.TeacherLimit)
+	if n.Current.Students != 120 || n.Current.MonthlyCents != 288_000 || n.Current.SetupFeeCents != 0 {
+		t.Fatalf("renovado com 120 alunos: %+v", n.Current)
 	}
 	if h.audit(t, operator.ActionContractRenew) != 1 {
 		t.Fatal("auditoria")
@@ -277,7 +273,7 @@ func TestRenewContract(t *testing.T) {
 
 // T-17 (serviço): o aviso só com 5 dias de atraso, sem valores.
 func TestOverdueNotice(t *testing.T) {
-	h, _ := tenSeatContract(t) // fevereiro vence 15/02; hoje 20/02
+	h, _ := sampleContract(t) // fevereiro vence 15/02; hoje 20/02
 	id, due, ok, err := h.svc.OverdueNotice(h.ctx, "sch_a")
 	if err != nil || !ok || due != "2026-02-15" || id == "" {
 		t.Fatalf("aviso: %s %s %v %v", id, due, ok, err)
@@ -291,7 +287,7 @@ func TestOverdueNotice(t *testing.T) {
 // T-23: contrato gravado pela regra antiga (só meses passados) ganha os
 // meses que faltam na leitura; as existentes não mudam.
 func TestLegacyContractGetsMissingCharges(t *testing.T) {
-	h, v := tenSeatContract(t)
+	h, v := sampleContract(t)
 	all, _ := h.repo.ListCharges(h.ctx, "sch_a")
 	h2 := newContractHarness(t, h.clock.T)
 	cur := *v.Current
@@ -314,7 +310,7 @@ func TestLegacyContractGetsMissingCharges(t *testing.T) {
 
 // Financeiro e painel: totais do mês, vencido e previsto em 3 meses.
 func TestBillingTotals(t *testing.T) {
-	h, v := tenSeatContract(t)
+	h, v := sampleContract(t)
 	if _, err := h.pay(t, v, "2026-02-20", 100_000, "2026-02"); err != nil {
 		t.Fatal(err)
 	}

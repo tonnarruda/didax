@@ -23,8 +23,8 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
+	"github.com/tonnarruda/didax/backend/internal/app/correctionpacks"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
-	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	appguardians "github.com/tonnarruda/didax/backend/internal/app/guardians"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
@@ -87,9 +87,9 @@ type Server struct {
 	limiter       *aiLimiter
 	schoolLimiter *aiLimiter
 	loginLimiter  *aiLimiter
-	// credits cobra a IA em créditos da escola (SPEC-018). nil: sem cobrança.
-	credits *appcredits.Service
-	// idem evita gerar e cobrar duas vezes a mesma tentativa de IA. nil: sem proteção.
+	// packs é o pacote de correções do Letramento (saldo para a gestão).
+	packs *correctionpacks.Service
+	// idem evita gerar duas vezes a mesma tentativa de IA. nil: sem proteção.
 	idem ports.IdempotencyStore
 	// SPEC-015/016: convites, backoffice e contador de IA por escola.
 	inviteLimiter *aiLimiter
@@ -151,8 +151,8 @@ type Deps struct {
 	Backoffice    *backoffice.Service
 	Terms         *terms.Service
 	Gradebook     *gradebook.Service
-	// Credits é opcional: sem ele, as rotas de IA não cobram créditos.
-	Credits *appcredits.Service
+	// Packs é opcional: sem ele, a gestão não vê o saldo do Letramento.
+	Packs *correctionpacks.Service
 	// History é o histórico de alterações da escola (F0-06); opcional.
 	History *appaudit.Service
 	// Privacy atende os pedidos do titular sobre dados de alunos (F4-03); opcional.
@@ -186,13 +186,13 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		backoffice: deps.Backoffice, terms: deps.Terms, gradebook: deps.Gradebook,
-		credits: deps.Credits, history: deps.History, privacy: deps.Privacy, guardians: deps.Guardians, observations: deps.Observations, recovery: deps.Recovery, interventions: deps.Interventions,
+		packs: deps.Packs, history: deps.History, privacy: deps.Privacy, guardians: deps.Guardians, observations: deps.Observations, recovery: deps.Recovery, interventions: deps.Interventions,
 		ops: deps.Ops, opsRecorder: deps.OpsRecorder, ping: deps.Ping, schoolGate: deps.SchoolGate,
 		auth: auth, bncc: catalog, log: log,
 		exposeDocs: true,
 		limiter:    newAILimiter(60, time.Minute),
-		// Disjuntor por escola: a cota de verdade são os créditos (SPEC-018
-		// CR-08). Teto alto para não bloquear a semana de provas com saldo.
+		// Limite invisível contra abuso por escola (AI_SCHOOL_QUOTA,
+		// DIDAX-COM-001 §8.1). Teto alto: um professor normal nunca encosta.
 		schoolLimiter: newAILimiter(1000, time.Hour),
 		// Falhas de login por e-mail: 10 em 15 min. Chaveado por conta, não por
 		// IP, para não bloquear a escola inteira atrás do mesmo NAT.
@@ -497,10 +497,6 @@ func (s *Server) Handler() http.Handler {
 	s.route(authed, "GET /v1/ai/threads/current/messages", ownCore, s.denyStudents(s.listAIChatMessages))
 	s.route(authed, "POST /v1/ai/threads/current/messages", ownCore, s.limitAIChat(s.postAIChatMessage))
 	s.route(authed, "GET /v1/ai/tip", ownCore, s.aiDailyTip)
-	s.route(authed, "GET /v1/ai/credits", ownCore, s.getAICredits)
-	s.route(authed, "PUT /v1/ai/credits/allocations", ownCore, s.putAllocations)
-	s.route(authed, "POST /v1/ai/credits/transfers", ownCore, s.postTeacherTransfer)
-	s.route(authed, "GET /v1/ai/credits/transfers", ownCore, s.getTeacherTransfers)
 	s.route(authed, "GET /v1/home", ownCore, s.getHome)
 	s.route(authed, "GET /v1/handoffs/{module}", ownCore, s.getHandoff)
 	s.route(authed, "GET /v1/coordenador/home", ownCore, s.getCoordinatorHome)
@@ -516,20 +512,20 @@ func (s *Server) Handler() http.Handler {
 	return s.requestID(s.recoverPanic(serverTiming(s.logRequests(s.securityHeaders(compressJSON(mux))))))
 }
 
-// limitAI protege uma rota de geração com IA: papel, limites de volume e a
-// cobrança da ação em créditos (SPEC-018 CR-06).
+// limitAI protege uma rota de geração com IA: papel e limites de volume
+// (por usuário e por escola, AI_SCHOOL_QUOTA). A IA não é cobrada da escola
+// por ação: o custo é acompanhado pela Didax no backoffice (DIDAX-COM-001 §8).
 func (s *Server) limitAI(feature usage.Feature, h http.HandlerFunc) http.HandlerFunc {
-	return s.limitAIWith(feature, true, h)
+	return s.limitAIWith(feature, h)
 }
 
-// limitAIDeferred é limitAI sem a cobrança: o handler cobra com chargeAI quando
-// souber a funcionalidade ou as unidades (plano anual, arquivos da correção).
+// limitAIDeferred é limitAI para rotas que trocam a funcionalidade marcada
+// depois de ler o pedido (plano anual, arquivos da correção).
 func (s *Server) limitAIDeferred(feature usage.Feature, h http.HandlerFunc) http.HandlerFunc {
-	return s.limitAIWith(feature, false, h)
+	return s.limitAIWith(feature, h)
 }
 
-func (s *Server) limitAIWith(feature usage.Feature, charge bool, h http.HandlerFunc) http.HandlerFunc {
-	mustWeight(feature)
+func (s *Server) limitAIWith(feature usage.Feature, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor := actorFrom(r.Context())
 		// Papel antes da cota: aluno e coordenação não geram conteúdo, e a
@@ -539,19 +535,12 @@ func (s *Server) limitAIWith(feature usage.Feature, charge bool, h http.HandlerF
 			s.writeError(w, r, lessonplan.Forbidden("geração com IA disponível apenas para professores"))
 			return
 		}
-		// Repetição da mesma tentativa: antes da cota e da cobrança, para não
-		// gastar nada com ela.
+		// Repetição da mesma tentativa: antes da cota, para não gastar nada com ela.
 		s.idempotent(w, r, actor, func(w http.ResponseWriter, r *http.Request) {
 			if !s.debitAI(w, r, actor, s.schoolLimiter) {
 				return
 			}
 			r = withAIOrigin(r, actor, feature)
-			if charge {
-				var ok bool
-				if r, ok = s.chargeAI(w, r, actor, feature, 1); !ok {
-					return
-				}
-			}
 			h(w, r)
 		})
 	}
@@ -575,10 +564,8 @@ func (s *Server) denyStudents(h http.HandlerFunc) http.HandlerFunc {
 }
 
 // limitAIChat é a cota do chat do Tuco: professores, coordenação e
-// administração, na cota da escola e cobrando a mensagem em créditos. Aluno não
-// usa o chat (SPEC-018 CR-16, D1).
+// administração, na cota da escola. Aluno não usa o chat (SPEC-018 CR-16, D1).
 func (s *Server) limitAIChat(h http.HandlerFunc) http.HandlerFunc {
-	mustWeight(usage.FeatureChat)
 	return s.denyStudents(func(w http.ResponseWriter, r *http.Request) {
 		actor := actorFrom(r.Context())
 		s.idempotent(w, r, actor, func(w http.ResponseWriter, r *http.Request) {
@@ -586,10 +573,6 @@ func (s *Server) limitAIChat(h http.HandlerFunc) http.HandlerFunc {
 				return
 			}
 			r = withAIOrigin(r, actor, usage.FeatureChat)
-			r, ok := s.chargeAI(w, r, actor, usage.FeatureChat, 1)
-			if !ok {
-				return
-			}
 			h(w, r)
 		})
 	})
@@ -698,18 +681,12 @@ func (s *Server) generate(w http.ResponseWriter, r *http.Request) {
 	wiz.RefFile, wiz.RefFileName = files.Ref, files.RefName
 	feature := usage.FeaturePlanGenerate
 	if wiz.Kind == lessonplan.KindAnnual {
-		// O gasto do plano anual aparece separado no painel (BO-15) e tem
-		// peso próprio de créditos (SPEC-018 CR-01).
+		// O gasto do plano anual aparece separado no painel (BO-15).
 		feature = usage.FeaturePlanAnnual
 		if o, ok := usage.OriginFrom(r.Context()); ok {
 			o.Feature = feature
 			r = r.WithContext(usage.WithOrigin(r.Context(), o))
 		}
-	}
-	// Cobra antes do SSE: sem saldo, o 402 sai como JSON comum.
-	r, ok := s.chargeAI(w, r, actorFrom(r.Context()), feature, 1)
-	if !ok {
-		return
 	}
 	ctx := r.Context()
 	var sse *sseWriter
@@ -1152,15 +1129,6 @@ func (s *Server) applyAI(w http.ResponseWriter, r *http.Request) {
 	}
 
 	action := lessonplan.AIAction(r.PathValue("action"))
-	// Ação delegada (gerar slides ou avaliação a partir do plano) só grava a
-	// semente do outro módulo, sem IA: não cobra. O módulo de destino cobra
-	// quando gerar de fato.
-	if !action.IsHandoff() {
-		var ok bool
-		if r, ok = s.chargeAI(w, r, actorFrom(r.Context()), usage.FeaturePlanTransform, 1); !ok {
-			return
-		}
-	}
 	res, err := s.svc.ApplyAI(r.Context(), actorFrom(r.Context()), id, plans.AIInput{
 		Action:          action,
 		Section:         lessonplan.Section(req.Section),

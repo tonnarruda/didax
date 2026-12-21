@@ -145,31 +145,75 @@ describe('Escolas e unidades (RF-003)', () => {
     expect(screen.queryByRole('button', { name: /Desativar/ })).not.toBeInTheDocument()
   })
 
-  it('créditos: salvar franquia e modo envia o corpo certo', async () => {
-    signIn('tecnico')
-    const api = mockApi({
-      'GET /auth/me': null,
-      'GET /schools/sch_um': school(),
-      'GET /schools/sch_um/credits': {
-        balance: { period: '2026-12', mode: 'sombra', allowance: 1000, used: 200, available: 800, blocked: false },
-        by_user: [], by_feature: [], grants: [], entries: [], packages: { P: 500, M: 1500, G: 5000 }, margin: null,
-      },
-      'GET /schools/sch_um/credits/statement': {
-        school: { id: 'sch_um', name: 'Escola Um', credits_mode: 'sombra' }, period: '2026-12', current: true, periods: ['2026-12'],
-        summary: { allowance: 1000, used: 200, uses: 40, from_allowance: 200, from_packages: 0, overage: 0, refunded: 0, granted: 0, adjusted: 0 },
-        by_user: [{ user_id: 'u1', name: 'Prof. Carlos', role: 'professor', credits: 200, uses: 40 }], by_feature: [], entries: [],
-      },
-      'PATCH /schools/sch_um/credits': { credits_monthly: 2000, credits_mode: 'ativo' },
+  const pack = (over: Record<string, unknown> = {}) => ({
+    id: 'pk_1', offer_id: 'off_1', name: '1.000 correções', corrections: 1000, used: 950, remaining: 50, price_cents: 0,
+    starts_at: '2026-01-10T00:00:00Z', expires_at: '2027-01-10T00:00:00Z', expired: false, note: 'pedido 42', created_by: 'ops@didax.com.br', ...over,
+  })
+  const packsView = (over: Record<string, unknown> = {}) => ({
+    remaining: 50, next_expiry: '2027-01-10T00:00:00Z', next_expiry_remaining: 50, used_this_month: 120,
+    packs: [pack(), pack({ id: 'pk_0', name: 'Piloto', corrections: 200, used: 120, remaining: 80, expired: true, starts_at: '2025-01-10T00:00:00Z', expires_at: '2026-01-10T00:00:00Z', note: '' })],
+    ...over,
+  })
+  const offers = {
+    offers: [
+      { id: 'off_1', name: '1.000 correções', corrections: 1000, validity_months: 12, price_cents: 0, active: true, created_at: '', updated_at: '' },
+      { id: 'off_2', name: '5.000 correções', corrections: 5000, validity_months: 12, price_cents: 250000, active: true, created_at: '', updated_at: '' },
+      { id: 'off_3', name: 'Antigo', corrections: 300, validity_months: 6, price_cents: 0, active: false, created_at: '', updated_at: '' },
+    ],
+  }
+
+  it('Letramento: saldo, pacotes e aviso de saldo baixo; sem a aba antiga', async () => {
+    signIn('operacional')
+    mockApi({ 'GET /auth/me': null, 'GET /schools/sch_um': school({ modules: ['gestao', 'fluencia'] }), 'GET /schools/sch_um/literacy-packs': packsView() })
+    renderRoutes(routes, '/escolas/sch_um?aba=letramento')
+    expect(await screen.findByText('Correções disponíveis')).toBeInTheDocument()
+    expect(screen.getByText('120')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Restam 50 correções')
+    expect(screen.getByText('50 correções vencem nessa data')).toBeInTheDocument()
+    const table = within(screen.getByRole('table'))
+    expect(table.getByText('pedido 42')).toBeInTheDocument()
+    expect(table.getByText('Vencido')).toBeInTheDocument()
+    expect(table.getAllByText('a definir')).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: 'Lançar pacote' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Cr[ée]ditos/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/[Cc]r[ée]dito|[Ff]ranquia/)).not.toBeInTheDocument()
+  })
+
+  it('Letramento: sem saldo avisa que a correção fica na fila', async () => {
+    signIn('operacional')
+    mockApi({
+      'GET /auth/me': null, 'GET /schools/sch_um': school({ modules: ['fluencia'] }),
+      'GET /schools/sch_um/literacy-packs': packsView({ remaining: 0, next_expiry: null, next_expiry_remaining: 0, packs: [] }),
     })
-    renderRoutes(routes, '/escolas/sch_um?aba=creditos')
-    expect(await screen.findByText('Prof. Carlos')).toBeInTheDocument()
-    const input = screen.getByLabelText(/Franquia mensal/)
-    await userEvent.clear(input)
-    await userEvent.type(input, '2000')
-    fireEvent.change(screen.getByLabelText(/^Modo/), { target: { value: 'ativo' } })
-    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Salvar e aplicar' }))
-    expect(api.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ credits_monthly: 2000, credits_mode: 'ativo' })
+    renderRoutes(routes, '/escolas/sch_um?aba=letramento')
+    expect(await screen.findByRole('alert')).toHaveTextContent(/ficam na fila/)
+    expect(screen.getByText('Nenhum pacote lançado')).toBeInTheDocument()
+  })
+
+  it('Letramento: lançar pacote escolhe oferta ativa, confirma e envia oferta e observação', async () => {
+    signIn('financeiro')
+    const api = mockApi({
+      'GET /auth/me': null, 'GET /schools/sch_um': school({ modules: ['fluencia'] }),
+      'GET /schools/sch_um/literacy-packs': packsView(),
+      'GET /literacy/pack-offers': offers,
+      'POST /schools/sch_um/literacy-packs': pack({ id: 'pk_2', used: 0, remaining: 5000 }),
+    })
+    renderRoutes(routes, '/escolas/sch_um?aba=letramento')
+    await userEvent.click(await screen.findByRole('button', { name: 'Lançar pacote' }))
+    const dialog = screen.getByRole('dialog', { name: 'Lançar pacote de correções' })
+    const select = await within(dialog).findByLabelText(/^Pacote/)
+    expect(within(select).queryByText(/Antigo/)).not.toBeInTheDocument()
+    expect(within(select).getByText(/1\.000 correções · 12 meses · preço a definir/)).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Revisar' }))
+    expect(within(dialog).getByText('Escolha o pacote.')).toBeInTheDocument()
+    fireEvent.change(select, { target: { value: 'off_2' } })
+    await userEvent.type(within(dialog).getByLabelText(/Observação/), 'pedido 77')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Revisar' }))
+    expect(within(dialog).getByText(/5\.000 correções válidas por 12 meses/)).toBeInTheDocument()
+    expect(api.calls.some((c) => c.method === 'POST')).toBe(false)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Lançar' }))
+    const call = api.calls.find((c) => c.method === 'POST' && c.path === '/schools/sch_um/literacy-packs')
+    expect(call?.body).toEqual({ offer_id: 'off_2', note: 'pedido 77' })
   })
 
   it('escola inexistente: erro com "Tentar de novo"', async () => {

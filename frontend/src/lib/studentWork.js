@@ -108,11 +108,11 @@ export function teacherSubmissionLabel(s) {
       completed: 'Corrigida',
       failed: 'Falha na correção',
     }[s.status] ?? s.status
-  const flags = [s.left_page && 'entregue ao sair', s.late && 'atrasada', s.needs_attention && 'pede atenção', s.job_status === 'waiting_credits' && 'aguardando créditos']
+  const flags = [s.left_page && 'entregue ao sair', s.late && 'atrasada', s.needs_attention && 'pede atenção', s.job_status === 'waiting_pack' && 'correção por IA indisponível no momento']
   return [base, ...flags.filter(Boolean)].join(' · ')
 }
 
-const QUEUED = ['queued', 'processing', 'waiting_credits']
+const QUEUED = ['queued', 'processing', 'waiting_pack']
 
 /** O professor pode pedir a correção por IA desta produção (entregue, com texto, fora da fila). */
 export function canAskAI(s) {

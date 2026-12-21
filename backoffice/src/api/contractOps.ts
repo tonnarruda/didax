@@ -1,16 +1,18 @@
+import type { SchoolProfileInput } from './schools'
 import { download, http, request } from '@/services/http'
 import type { ItemList } from '@/types/api'
 
 /**
  * Operação de contratos e financeiro (RF-005, RF-006): contrato por escola
- * (SPEC-024/026), mensalidades e livro de pagamentos, propostas, tabela de
- * preços, câmbio e aportes da Anthropic. Espelha o JSON de
- * backend/internal/httpapi/backoffice_{contracts,proposals,fx,credits}.go.
- * Dinheiro sempre em centavos inteiros (US$ da Anthropic em micro-dólares).
+ * (SPEC-024/026), mensalidades e livro de pagamentos, propostas, condições
+ * comerciais e câmbio. Espelha o JSON de
+ * backend/internal/httpapi/backoffice_{contracts,proposals,fx}.go.
+ * Dinheiro sempre em centavos inteiros. Cobrança por aluno (DIDAX-COM-001).
  */
 
 export type ContractVersionStatus = 'vigente' | 'substituido' | 'encerrado' | 'renovado'
-export type ContractMode = 'por_professor' | 'valor_fechado'
+export type ContractMode = 'por_aluno' | 'valor_fechado'
+export type PackageId = 'core' | 'gestao'
 export type ChargeStatus = 'a_vencer' | 'vencida' | 'paga' | 'isenta' | 'cancelada'
 export type EntryKind = 'pagamento' | 'ajuste' | 'estorno' | 'marco'
 export type ProposalStatus = 'rascunho' | 'enviada' | 'aceita' | 'recusada'
@@ -25,16 +27,21 @@ export interface Contract {
   status: ContractVersionStatus
   mode: ContractMode
   package: string
-  fluency: boolean
-  letramento_teachers: number
-  teachers: number
-  credits_per_teacher: number
-  franchise: number
+  plan_id: string
+  plan_version: number
+  /** Alunos contratados (0 no valor fechado sem contagem). */
+  students: number
+  student_price_cents: number
+  minimum_cents: number
   monthly_cents: number
   annual_cents: number
-  brl_per_usd_cents: number
+  upfront_discount_pct: number
+  setup_fee_cents: number
+  pilot_months: number
+  pilot_discount_pct: number
   starts_on: string
   ends_on: string
+  months: number
   billing_day: number
   notes: string
   ended_on: string
@@ -42,10 +49,6 @@ export interface Contract {
   renewed_from: string
   created_by: string
   created_at: string
-  months: number
-  ai_reference_monthly_micro_usd: number
-  ai_reference_total_micro_usd: number
-  ai_reference_per_credit_micro_usd: number
 }
 
 /** Mensalidade (SPEC-026). */
@@ -113,7 +116,8 @@ export interface ContractSummary {
 }
 
 export interface Divergence {
-  field: string
+  /** alunos (ativos > contratados) | limite_professores | modulos. */
+  field: 'alunos' | 'limite_professores' | 'modulos' | string
   contract: string
   school: string
 }
@@ -131,17 +135,32 @@ export interface ContractView {
   expired: boolean
   expiring: boolean
   divergences: Divergence[]
-  credits_monthly: number
-  credits_monthly_next: number
-  credits_next_period: string
+  /** Alunos ativos no cadastro da escola hoje. */
+  active_students: number
+  /** Quanto considerar no saldo da Anthropic para este contrato; null sem alunos. */
+  ai_reserve: AIReserve | null
   today: string
+}
+
+/**
+ * Reserva de IA na Anthropic de um contrato (DIDAX-COM-001 §4.1, uso pesado):
+ * correção por aluno + planejamento por professor estimado, conforme o plano.
+ */
+export interface AIReserve {
+  students: number
+  teachers_estimated: number
+  correction_cents: number
+  planning_cents: number
+  monthly_cents: number
+  monthly_micro_usd: number
+  term_micro_usd: number
+  brl_per_usd_cents: number
 }
 
 /** PUT /schools/{id}/contract: só o que mudou. */
 export interface ContractEditBody {
   version: number
-  teachers?: number
-  credits_per_teacher?: number
+  students?: number
   monthly_cents?: number
   ends_on?: string
   billing_day?: number
@@ -161,8 +180,7 @@ export interface ContractEditPlan {
 export interface RenewBody {
   version: number
   months: number
-  teachers?: number
-  credits_per_teacher?: number
+  students?: number
   monthly_cents?: number
   billing_day?: number
   notes?: string
@@ -195,14 +213,17 @@ export interface AdjustmentBody {
   reason: string
 }
 
-// --- Propostas e tabela de preços ---------------------------------------
+// --- Propostas e condições comerciais ------------------------------------
 
-export interface PriceTable {
-  /** Preço por professor/mês por nível (core, gestao). */
-  levels: Record<string, number>
-  letramento: number
-  credits_per_teacher: number
-  brl_per_usd_cents: number
+/**
+ * Condições comerciais (GET|PUT /proposals/prices): implantação, desconto à
+ * vista e piloto. Preço por aluno e mínimo vêm dos planos comerciais.
+ */
+export interface CommercialConditions {
+  setup_fee_cents: number
+  upfront_discount_pct: number
+  pilot_months: number
+  pilot_discount_pct: number
   version: number
   updated_at: string | null
 }
@@ -219,35 +240,51 @@ export interface ProposalCustomer {
   contact_phone: string
 }
 
-export interface ProposalTerms {
+/** Condições da proposta: o que se envia ao backend (campo extra dá 422). */
+export interface ProposalTermsInput {
   mode: ContractMode
-  package: string
-  fluency: boolean
-  letramento_teachers: number
-  teachers: number
-  discount_pct: number
+  package: PackageId | string
+  /** Alunos (por aluno); 0 no valor fechado. */
+  students: number
+  /** Pagamento anual à vista: meses múltiplos de 12. */
+  upfront: boolean
+  /** Escola-piloto: não combina com à vista nem com valor fechado anual. */
+  pilot: boolean
   fixed_cents: number
   fixed_period: FixedPeriod
-  credits_per_teacher: number
   months: number
   valid_until: string
   notes: string
-  level_price_cents?: number
-  letramento_price_cents?: number
-  brl_per_usd_cents?: number
+}
+
+/** Na resposta: preço do plano e condições copiados para a proposta. */
+export interface ProposalTerms extends ProposalTermsInput {
+  plan_id: string
+  plan_version: number
+  student_price_cents: number
+  minimum_cents: number
+  setup_fee_cents: number
+  upfront_discount_pct: number
+  pilot_months: number
+  pilot_discount_pct: number
 }
 
 export interface ProposalTotals {
-  unit_cents: number
-  letramento_cents: number
+  /** Alunos × preço por aluno (0 no valor fechado). */
   gross_cents: number
-  discount_cents: number
+  /** O mínimo mensal do plano foi cobrado no lugar do bruto. */
+  minimum_applied: boolean
   monthly_cents: number
-  total_cents: number
+  /** Valor por ano (à vista ou valor fechado anual); 0 nas demais formas. */
   annual_cents: number
-  monthly_credits: number
-  ai_cost_cents: number
-  ai_share_pct: number
+  /** Desconto à vista em cada ano. */
+  upfront_discount_cents: number
+  pilot_months: number
+  pilot_discount_cents: number
+  /** Implantação cobrada (0 no piloto). */
+  setup_fee_cents: number
+  /** Vigência inteira: mensalidades − piloto + implantação. */
+  total_cents: number
 }
 
 export interface Proposal {
@@ -270,23 +307,26 @@ export interface Proposal {
 
 export interface ProposalInput {
   customer: ProposalCustomer
-  terms: ProposalTerms
+  terms: ProposalTermsInput
 }
 
 export interface RegisterContractBody {
-  terms: Omit<ProposalTerms, 'discount_pct' | 'valid_until'> & { discount_pct?: number; valid_until?: string }
+  terms: Omit<ProposalTermsInput, 'valid_until'> & { valid_until?: string }
   starts_on: string
   billing_day: number
 }
 
 export interface ApplyProposalBody {
   version: number
-  school_id: string
+  /** Escola já cadastrada. */
+  school_id?: string
+  /** Cliente ainda sem cadastro (lead): a escola nasce com este cadastro. */
+  new_school?: SchoolProfileInput
   starts_on: string
   billing_day: number
 }
 
-// --- Câmbio e conta da Anthropic -------------------------------------------
+// --- Câmbio -----------------------------------------------------------------
 
 export interface FxRate {
   id: string
@@ -304,36 +344,6 @@ export interface FxRates {
   items: FxRate[]
 }
 
-export interface Topup {
-  id: string
-  kind: 'aporte' | 'conferencia'
-  amount_micro_usd: number
-  at: string
-  note: string
-  operator_id: string
-}
-
-export interface AnthropicAccount {
-  check: Topup | null
-  purchased_after_check: number
-  spent_calls: number
-  spent_partial: number
-  spent_unpriced: number
-  topups: Topup[]
-  purchased_micro_usd: number
-  spent_micro_usd: number
-  available_micro_usd: number
-  committed_unspent_micro_usd: number
-  below_committed: boolean
-  suggested_topup_micro_usd: number
-  spent_since: string
-  micro_usd_per_credit: number
-}
-
-export interface CreditsOverview {
-  period: string
-  anthropic: AnthropicAccount
-}
 
 const enc = encodeURIComponent
 const school = (id: string) => `/schools/${enc(id)}`
@@ -360,9 +370,9 @@ export const contractOpsApi = {
   reverseAdjustment: (schoolId: string, entryId: string, ledgerVersion: number) =>
     http.post<ContractView>(`${school(schoolId)}/adjustments/${enc(entryId)}/reverse`, { ledger_version: ledgerVersion }),
 
-  // Propostas e tabela de preços
-  priceTable: () => http.get<PriceTable>('/proposals/prices'),
-  savePriceTable: (body: Omit<PriceTable, 'updated_at'>) => http.put<PriceTable>('/proposals/prices', body),
+  // Propostas e condições comerciais
+  conditions: () => http.get<CommercialConditions>('/proposals/prices'),
+  saveConditions: (body: Omit<CommercialConditions, 'updated_at'>) => http.put<CommercialConditions>('/proposals/prices', body),
   proposals: () => http.get<{ proposals: Proposal[] }>('/proposals').then((d) => d.proposals ?? []),
   proposal: (id: string) => http.get<Proposal>(proposal(id)),
   createProposal: (body: ProposalInput) => http.post<Proposal>('/proposals', body),
@@ -376,9 +386,4 @@ export const contractOpsApi = {
   // Câmbio
   fxRates: () => http.get<FxRates>('/fx-rates'),
   addFxRate: (body: { brl_per_usd_cents: number; valid_from: string; note: string }) => http.post<FxRate>('/fx-rates', body),
-
-  // Conta da Anthropic (aportes e conferências)
-  credits: () => http.get<CreditsOverview>('/credits'),
-  addTopup: (amountUSD: number, note: string) => http.post<Topup>('/credits/topups', { amount_usd: amountUSD, note }),
-  addBalanceCheck: (balanceUSD: number, note: string) => http.post<Topup>('/credits/balance-checks', { balance_usd: balanceUSD, note }),
 }

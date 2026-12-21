@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { setSession } from '@/auth/session'
 import { HttpError, mockApi, operatorFor, renderRoutes, signIn } from '@/test/utils'
 import { contractsRoutes } from '../routes'
-import { plan, proposal, row, terms, view } from './fixtures'
+import { comPlans, conditions, contract, plan, proposal, row, terms, view } from './fixtures'
 
 const routes = [{ path: '/', children: contractsRoutes }]
 
@@ -79,17 +79,18 @@ describe('Planos e contratos (RF-005)', () => {
     expect(call?.body).toMatchObject({ name: 'Novo', pricing: 'por_aluno', price_per_student_cents: 1235, minimum_cents: 123456, addons: ['fluencia'], package: 'core', status: 'active' })
   })
 
-  it('escola: termos, licenciamento com alerta, contrato e mensalidades', async () => {
+  it('escola: resumo único (sem termos nem licenciamento paralelos), contrato e mensalidades', async () => {
     signIn('financeiro')
     mockApi(schoolMocks())
     renderRoutes(routes, '/contratos/escola/sch_1')
     expect(await screen.findByRole('heading', { name: /Escola Um/ })).toBeInTheDocument()
-    expect(await screen.findByText('Core Escola · versão 1')).toBeInTheDocument()
-    // referência = max(100 × 12,00; 500,00) − 0 = 1.200,00
-    expect(screen.getByText('R$ 1.200,00/mês')).toBeInTheDocument()
-    expect(screen.getByText(/20 aluno\(s\) acima da licença/)).toBeInTheDocument()
-    expect(await screen.findByText('Contrato vigente')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Encerrar' })).toBeInTheDocument()
+    expect(await screen.findByText('Condições do contrato')).toBeInTheDocument()
+    expect(screen.getByText('Mensalidade')).toBeInTheDocument()
+    expect(screen.getByText('Vigência até')).toBeInTheDocument()
+    expect(screen.queryByText('Termos do contrato')).not.toBeInTheDocument()
+    expect(screen.queryByText('Licenciamento')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Editar termos' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Encerrar contrato' })).toBeInTheDocument()
     const charges = within(screen.getAllByRole('table').find((t) => within(t).queryByText('Competência'))!)
     expect(charges.getByText('Em atraso')).toBeInTheDocument()
     expect(charges.getByText('Pendente')).toBeInTheDocument()
@@ -99,39 +100,18 @@ describe('Planos e contratos (RF-005)', () => {
     signIn('operacional')
     mockApi(schoolMocks())
     renderRoutes(routes, '/contratos/escola/sch_1')
-    expect(await screen.findByText('Contrato vigente')).toBeInTheDocument()
-    await screen.findByText('Core Escola · versão 1')
-    expect(screen.queryByRole('button', { name: 'Editar termos' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Encerrar' })).not.toBeInTheDocument()
+    expect(await screen.findByText('Condições do contrato')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Editar contrato' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Encerrar contrato' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Registrar pagamento' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Estornar' })).not.toBeInTheDocument()
-  })
-
-  it('termos enviam plano, licença, desconto e condições', async () => {
-    signIn('financeiro')
-    const api = mockApi(schoolMocks({ 'PUT /schools/sch_1/terms': terms({ plan_id: 'pln_2', plan_version: 2, licensed_students: 150, discount_cents: 15050 }) }))
-    renderRoutes(routes, '/contratos/escola/sch_1')
-    await userEvent.click(await screen.findByRole('button', { name: 'Editar termos' }))
-    const dialog = screen.getByRole('dialog', { name: 'Editar termos do contrato' })
-    fireEvent.change(within(dialog).getByLabelText('Plano'), { target: { value: 'pln_2' } })
-    const lic = within(dialog).getByLabelText(/Alunos licenciados/)
-    await userEvent.clear(lic)
-    await userEvent.type(lic, '150')
-    await userEvent.type(within(dialog).getByLabelText(/Desconto mensal/), '150,50')
-    await userEvent.type(within(dialog).getByLabelText(/Condições/), 'Pagamento anual')
-    // referência = 150 × 18,00 − 150,50 = 2.549,50
-    expect(within(dialog).getByDisplayValue(/2\.549,50/)).toBeInTheDocument()
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar termos' }))
-    const call = api.calls.find((c) => c.method === 'PUT' && c.path === '/schools/sch_1/terms')
-    expect(call?.body).toEqual({ plan_id: 'pln_2', licensed_students: 150, discount_cents: 15050, conditions: 'Pagamento anual' })
   })
 
   it('encerrar exige motivo e confirmação', async () => {
     signIn('financeiro')
     const api = mockApi(schoolMocks({ 'POST /schools/sch_1/contract/end': view({ current: null }) }))
     renderRoutes(routes, '/contratos/escola/sch_1')
-    await userEvent.click(await screen.findByRole('button', { name: 'Encerrar' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Encerrar contrato' }))
     const dialog = screen.getByRole('dialog', { name: 'Encerrar contrato' })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Revisar' }))
     expect(within(dialog).getByText('Diga o motivo do encerramento.')).toBeInTheDocument()
@@ -143,32 +123,341 @@ describe('Planos e contratos (RF-005)', () => {
     expect(call?.body).toEqual({ version: 1, ended_on: '2026-12-21', reason: 'Escola fechou' })
   })
 
-  it('propostas: lista com status e aplica proposta aceita a uma escola', async () => {
+  it('propostas: lista mostra o próximo passo e gera o contrato numa escola já cadastrada', async () => {
     signIn('financeiro')
     const api = mockApi({
       'GET /auth/me': null,
-      'GET /proposals': { proposals: [proposal(), proposal({ id: 'prp_8', number: 11, status: 'rascunho', customer: { ...proposal().customer, name: 'Lead Gama' } })] },
-      'GET /proposals/prices': { levels: { core: 8000, gestao: 12000 }, letramento: 2000, credits_per_teacher: 100, brl_per_usd_cents: 540, version: 4, updated_at: null },
+      'GET /proposals': { proposals: [proposal(), proposal({ id: 'prp_7', number: 10, contract_id: 'ctr_1' }), proposal({ id: 'prp_8', number: 11, status: 'rascunho', customer: { ...proposal().customer, name: 'Lead Gama' } })] },
+      'GET /proposals/prices': conditions(),
       'GET /proposals/prp_9': proposal(),
       'GET /contracts': { items: [row({ status: 'none', contract: null })] },
       'POST /proposals/prp_9/apply': view(),
       'GET /schools/sch_1/contract': view(),
-      'GET /schools/sch_1/terms': terms(),
       'GET /plans': { items: [plan()] },
     })
     renderRoutes(routes, '/contratos/propostas')
     expect(await screen.findByText('Nº 0012 · Colégio Beta')).toBeInTheDocument()
     const table = within(screen.getByRole('table'))
-    expect(table.getByText('Aceita')).toBeInTheDocument()
+    expect(table.getByText('Aceita · falta contrato')).toBeInTheDocument()
+    expect(table.getByText('Contrato gerado')).toBeInTheDocument()
     expect(table.getByText('Rascunho')).toBeInTheDocument()
-    expect(await screen.findByText('Tabela de preços das propostas')).toBeInTheDocument()
+    expect(await screen.findByText('Condições comerciais')).toBeInTheDocument()
     await userEvent.click(screen.getByText('Nº 0012 · Colégio Beta'))
-    await userEvent.click(await screen.findByRole('button', { name: 'Aplicar a uma escola' }))
-    const dialog = screen.getByRole('dialog', { name: /Aplicar proposta/ })
-    fireEvent.change(within(dialog).getByLabelText(/Escola/), { target: { value: 'sch_1' } })
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Criar contrato' }))
+    // Proposta fechada: resumo de leitura, sem formulário.
+    expect(await screen.findByText(/Próximo passo: gerar o contrato/)).toBeInTheDocument()
+    expect(screen.queryByRole('form', { name: 'Proposta' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Gerar contrato' }))
+    const dialog = screen.getByRole('dialog', { name: /Gerar contrato/ })
+    await userEvent.click(within(dialog).getByLabelText(/Já está cadastrada/))
+    fireEvent.change(within(dialog).getByLabelText(/^Escola/), { target: { value: 'sch_1' } })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Gerar contrato' }))
     const call = api.calls.find((c) => c.path === '/proposals/prp_9/apply')
     expect(call?.body).toMatchObject({ version: 3, school_id: 'sch_1', billing_day: 10 })
-    expect(await screen.findByText('Contrato vigente')).toBeInTheDocument()
+    expect(call?.body).not.toHaveProperty('new_school')
+    expect(await screen.findByText('Condições do contrato')).toBeInTheDocument()
+  })
+
+  it('gerar contrato de lead cadastra a escola com os dados da proposta', async () => {
+    signIn('financeiro')
+    const lead = proposal({ customer: { ...proposal().customer, legal_name: 'Beta Educação Ltda', contact_name: 'Rita', contact_email: 'rita@beta.edu.br', contact_phone: '81999990000' } })
+    const api = mockApi({
+      'GET /auth/me': null,
+      'GET /proposals/prices': conditions(),
+      'GET /proposals/prp_9': lead,
+      'GET /contracts': { items: [] },
+      'GET /plans': { items: [plan()] },
+      'POST /proposals/prp_9/apply': view(),
+      'GET /schools/sch_1/contract': view(),
+    })
+    renderRoutes(routes, '/contratos/propostas/prp_9')
+    await userEvent.click(await screen.findByRole('button', { name: 'Gerar contrato' }))
+    const dialog = screen.getByRole('dialog', { name: /Gerar contrato/ })
+    expect(within(dialog).getByLabelText(/Nome da escola/)).toHaveValue('Colégio Beta')
+    expect(within(dialog).getByLabelText(/Cidade/)).toHaveValue('Recife')
+    // Falta o cadastro completo: não envia.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cadastrar escola e gerar contrato' }))
+    expect(within(dialog).getByText('Confira os campos destacados.')).toBeInTheDocument()
+    expect(api.calls.some((c) => c.path === '/proposals/prp_9/apply')).toBe(false)
+    await userEvent.type(within(dialog).getByLabelText(/CNPJ/), '11222333000181')
+    await userEvent.type(within(dialog).getByLabelText(/CEP/), '50000000')
+    await userEvent.type(within(dialog).getByLabelText(/Logradouro/), 'Rua A')
+    await userEvent.type(within(dialog).getByLabelText(/Número/), '10')
+    await userEvent.type(within(dialog).getByLabelText(/Bairro/), 'Centro')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cadastrar escola e gerar contrato' }))
+    const call = api.calls.find((c) => c.path === '/proposals/prp_9/apply')
+    expect(call?.body).toMatchObject({
+      version: 3,
+      new_school: { id: '', name: 'Colégio Beta', legal_name: 'Beta Educação Ltda', cnpj: '11222333000181', address: { city: 'Recife', uf: 'PE', cep: '50000000' }, contact: { email: 'rita@beta.edu.br' } },
+    })
+  })
+
+  // --- Cobrança por aluno (DIDAX-COM-001) ---------------------------------
+
+  const editorMocks = (over: Record<string, unknown> = {}) => ({
+    'GET /auth/me': null,
+    'GET /proposals/prices': conditions(),
+    'GET /plans': { items: comPlans() },
+    'GET /contracts': { items: [row()] },
+    ...over,
+  })
+
+  const preview = () => within(screen.getByLabelText('Prévia dos valores'))
+
+  it('condições comerciais: mostra implantação, à vista e piloto; editar envia o corpo com a versão lida', async () => {
+    signIn('financeiro')
+    const api = mockApi({ 'GET /auth/me': null, 'GET /proposals': { proposals: [] }, 'GET /proposals/prices': conditions(), 'PUT /proposals/prices': conditions({ setup_fee_cents: 120000, version: 5 }) })
+    renderRoutes(routes, '/contratos/propostas')
+    expect(await screen.findByText('Condições comerciais')).toBeInTheDocument()
+    expect(screen.getByText('R$ 1.500,00')).toBeInTheDocument()
+    expect(screen.getByText('8%')).toBeInTheDocument()
+    expect(screen.getByText('Implantação isenta e 3 primeiros meses com 50% de desconto')).toBeInTheDocument()
+    expect(screen.getByText(/O preço por aluno e o mínimo mensal ficam em Planos/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Editar condições' }))
+    const dialog = screen.getByRole('dialog', { name: 'Editar condições comerciais' })
+    const setup = within(dialog).getByLabelText(/Implantação/)
+    await userEvent.clear(setup)
+    await userEvent.type(setup, '1.200,00')
+    const pct = within(dialog).getByLabelText(/Piloto: desconto/)
+    await userEvent.clear(pct)
+    await userEvent.type(pct, '101')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar condições' }))
+    expect(within(dialog).getByText('De 0 a 100%.')).toBeInTheDocument()
+    expect(api.calls.some((c) => c.method === 'PUT')).toBe(false)
+    await userEvent.clear(pct)
+    await userEvent.type(pct, '50')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar condições' }))
+    const call = api.calls.find((c) => c.method === 'PUT' && c.path === '/proposals/prices')
+    expect(call?.body).toEqual({ version: 4, setup_fee_cents: 120000, upfront_discount_pct: 8, pilot_months: 3, pilot_discount_pct: 50 })
+  })
+
+  it('proposta por aluno: prévia com mínimo, à vista, piloto e implantação; envia os termos novos', async () => {
+    signIn('financeiro')
+    const api = mockApi(editorMocks({ 'POST /proposals': proposal({ id: 'prp_new', status: 'rascunho' }), 'GET /proposals/prp_new': proposal({ id: 'prp_new', status: 'rascunho' }) }))
+    renderRoutes(routes, '/contratos/propostas/nova')
+    await userEvent.type(await screen.findByLabelText(/Nome da escola/), 'Colégio Novo')
+    await userEvent.type(screen.getByLabelText(/^Alunos/), '100')
+    // 100 × 4,90 = 490,00, abaixo do mínimo do Core (990,00).
+    expect(preview().getByText(/100 × R\$ 4,90 = R\$ 490,00/)).toBeInTheDocument()
+    expect(preview().getByText('Mínimo do plano aplicado')).toBeInTheDocument()
+    expect(preview().getByText('R$ 990,00')).toBeInTheDocument()
+    expect(preview().getByText('R$ 1.500,00')).toBeInTheDocument()
+    // 990 × 12 + 1.500 = 13.380,00
+    expect(preview().getByText('R$ 13.380,00')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('checkbox', { name: /Pagamento anual à vista/ }))
+    // ano 11.880,00 − 8% (950,40) = 10.929,60; + implantação = 12.429,60
+    expect(preview().getByText('− R$ 950,40 por ano')).toBeInTheDocument()
+    expect(preview().getByText('R$ 10.929,60')).toBeInTheDocument()
+    expect(preview().getByText('R$ 12.429,60')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('checkbox', { name: /Escola-piloto/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Criar rascunho' }))
+    expect(screen.getByText('Escola-piloto não combina com pagamento anual à vista.')).toBeInTheDocument()
+    expect(api.calls.some((c) => c.method === 'POST')).toBe(false)
+
+    await userEvent.click(screen.getByRole('checkbox', { name: /Pagamento anual à vista/ }))
+    // piloto: 3 × 50% de 990,00 = 1.485,00; implantação isenta; 11.880,00 − 1.485,00 = 10.395,00
+    expect(preview().getByText('− R$ 1.485,00 (3 meses com 50%)')).toBeInTheDocument()
+    expect(preview().getByText('Isenta (escola-piloto)')).toBeInTheDocument()
+    expect(preview().getByText('R$ 10.395,00')).toBeInTheDocument()
+    expect(screen.queryByText(/[Cc]r[ée]dito|professor\/mês|Custo de IA/)).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Criar rascunho' }))
+    const call = api.calls.find((c) => c.method === 'POST' && c.path === '/proposals')
+    expect(call?.body).toMatchObject({
+      terms: { mode: 'por_aluno', package: 'core', students: 100, upfront: false, pilot: true, fixed_cents: 0, fixed_period: '', months: 12, notes: '' },
+    })
+    expect(Object.keys((call?.body as { terms: object }).terms).sort()).toEqual(['fixed_cents', 'fixed_period', 'mode', 'months', 'notes', 'package', 'pilot', 'students', 'upfront', 'valid_until'])
+  })
+
+  it('proposta: à vista exige meses múltiplos de 12', async () => {
+    signIn('financeiro')
+    const api = mockApi(editorMocks())
+    renderRoutes(routes, '/contratos/propostas/nova')
+    await userEvent.type(await screen.findByLabelText(/Nome da escola/), 'Colégio Novo')
+    await userEvent.type(screen.getByLabelText(/^Alunos/), '400')
+    const months = screen.getByLabelText(/Duração/)
+    await userEvent.clear(months)
+    await userEvent.type(months, '18')
+    await userEvent.click(screen.getByRole('checkbox', { name: /Pagamento anual à vista/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Criar rascunho' }))
+    expect(screen.getByText(/À vista só com duração em anos completos/)).toBeInTheDocument()
+    expect(api.calls.some((c) => c.method === 'POST')).toBe(false)
+  })
+
+  it('proposta: nível sem plano por aluno ativo avisa que não dá para enviar', async () => {
+    signIn('financeiro')
+    mockApi(editorMocks({ 'GET /plans': { items: [comPlans()[0], { ...comPlans()[1], status: 'inactive' }] } }))
+    renderRoutes(routes, '/contratos/propostas/nova')
+    await screen.findByLabelText(/Nome da escola/)
+    expect(screen.queryByText(/sem plano por aluno ativo/)).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Nível'), { target: { value: 'gestao' } })
+    expect(await screen.findByText(/O nível Gestão está sem plano por aluno ativo/)).toBeInTheDocument()
+    // Valor fechado não depende de plano.
+    fireEvent.change(screen.getByLabelText('Forma de cobrança'), { target: { value: 'valor_fechado' } })
+    expect(screen.queryByText(/sem plano por aluno ativo/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /Pagamento anual à vista/ })).not.toBeInTheDocument()
+  })
+
+  it('proposta salva sem preço por aluno: "Marcar como enviada" fica desabilitado', async () => {
+    signIn('financeiro')
+    const draft = proposal({ status: 'rascunho', terms: { ...proposal().terms, package: 'gestao', student_price_cents: 0, minimum_cents: 0, plan_id: '' } })
+    mockApi(editorMocks({ 'GET /proposals/prp_9': draft, 'GET /plans': { items: [comPlans()[0]] } }))
+    renderRoutes(routes, '/contratos/propostas/prp_9')
+    expect(await screen.findByRole('button', { name: 'Marcar como enviada' })).toBeDisabled()
+    expect(await screen.findByText(/O nível Gestão está sem plano por aluno ativo/)).toBeInTheDocument()
+  })
+
+  it('proposta enviada mostra os valores gravados, sem margem nem IA', async () => {
+    signIn('operacional')
+    mockApi(editorMocks({ 'GET /proposals/prp_9': proposal({ status: 'enviada' }) }))
+    renderRoutes(routes, '/contratos/propostas/prp_9')
+    expect(await screen.findByText(/só leitura/)).toBeInTheDocument()
+    expect(preview().getByText(/400 × R\$ 4,90 = R\$ 1\.960,00/)).toBeInTheDocument()
+    expect(preview().getByText('R$ 25.020,00')).toBeInTheDocument()
+    expect(screen.queryByText(/margem|Custo de IA|[Cc]r[ée]dito/)).not.toBeInTheDocument()
+  })
+
+  it('contrato por aluno: alunos contratados × ativos, preço, mínimo, condições e divergências novas', async () => {
+    signIn('financeiro')
+    const c = contract({
+      mode: 'por_aluno', students: 400, student_price_cents: 490, minimum_cents: 99000, monthly_cents: 196000, setup_fee_cents: 0,
+      pilot_months: 3, pilot_discount_pct: 50,
+    })
+    mockApi(schoolMocks({
+      'GET /schools/sch_1/contract': view({
+        current: c, versions: [c], active_students: 420,
+        divergences: [{ field: 'alunos', contract: '400', school: '420' }, { field: 'limite_professores', contract: 'ilimitado', school: '20' }],
+      }),
+    }))
+    renderRoutes(routes, '/contratos/escola/sch_1')
+    expect(await screen.findByText('420 ativos hoje: acima do contratado')).toBeInTheDocument()
+    expect(screen.getByText('R$ 4,90/mês · mínimo R$ 990,00/mês')).toBeInTheDocument()
+    expect(screen.getByText('Isenta (escola-piloto)')).toBeInTheDocument()
+    expect(screen.getByText('3 primeiros meses com 50% de desconto')).toBeInTheDocument()
+    expect(screen.getByText(/Alunos ativos acima dos contratados: contrato 400, escola 420/)).toBeInTheDocument()
+    expect(screen.getByText(/Limite de professores/)).toBeInTheDocument()
+    expect(screen.queryByText(/[Cc]r[ée]dito|[Ff]ranquia|IA reservada|Vagas de professor/)).not.toBeInTheDocument()
+  })
+
+  it('editar contrato por aluno envia "students" e nenhum campo do modelo antigo', async () => {
+    signIn('financeiro')
+    const c = contract({ mode: 'por_aluno', students: 400, student_price_cents: 490, minimum_cents: 99000, monthly_cents: 196000 })
+    const api = mockApi(schoolMocks({
+      'GET /schools/sch_1/contract': view({ current: c, versions: [c] }),
+      'PUT /schools/sch_1/contract': (url: URL) => (url.searchParams.get('preview') ? { update: ['2027-01'], kept: [], added: [], cancel: [], blocked: [] } : view({ current: c })),
+    }))
+    renderRoutes(routes, '/contratos/escola/sch_1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar contrato' }))
+    const dialog = screen.getByRole('dialog', { name: 'Editar contrato' })
+    fireEvent.change(within(dialog).getByLabelText(/Vale a partir de/), { target: { value: '2027-01' } })
+    const students = within(dialog).getByLabelText(/^Alunos/)
+    await userEvent.clear(students)
+    await userEvent.type(students, '450')
+    expect(within(dialog).getByText(/nunca abaixo do mínimo do plano/)).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Ver prévia' }))
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Salvar nova versão' }))
+    const call = api.calls.find((x) => x.method === 'PUT' && !x.url.searchParams.get('preview'))
+    expect(call?.body).toEqual({ version: 1, effective_from: '2027-01', students: 450 })
+  })
+
+  it('cadastrar contrato por aluno exige alunos e envia termos sem professores', async () => {
+    signIn('financeiro')
+    const api = mockApi(schoolMocks({ 'GET /schools/sch_1/contract': view({ current: null, versions: [] }), 'POST /schools/sch_1/contract': view() }))
+    renderRoutes(routes, '/contratos/escola/sch_1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar contrato' }))
+    const dialog = screen.getByRole('dialog', { name: 'Cadastrar contrato' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Revisar' }))
+    expect(within(dialog).getByText('Use de 1 a 1.000.000 alunos.')).toBeInTheDocument()
+    await userEvent.type(within(dialog).getByLabelText(/^Alunos/), '250')
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Pagamento anual à vista/ }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Revisar' }))
+    expect(within(dialog).getByText(/250 alunos, professores ilimitados/)).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cadastrar contrato' }))
+    const call = api.calls.find((x) => x.method === 'POST' && x.path === '/schools/sch_1/contract')
+    expect(call?.body).toEqual({
+      terms: { mode: 'por_aluno', package: 'core', students: 250, upfront: true, pilot: false, fixed_cents: 0, fixed_period: '', months: 12, notes: '' },
+      starts_on: '2026-12-21',
+      billing_day: 10,
+    })
+  })
+
+  // --- Pacotes do Letramento -------------------------------------------------
+
+  const offer = (over: Record<string, unknown> = {}) => ({
+    id: 'off_1', name: '1.000 correções', corrections: 1000, validity_months: 12, price_cents: 0, active: true,
+    created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', ...over,
+  })
+  const packCost = {
+    from: '2026-09-22', to: '2026-12-21', corrections: 2000, cost_micro_usd: 40_000_000, cost_cents: 22_000, per_correction_cents: 11,
+    themes_cost_micro_usd: 10_000_000, brl_per_usd_cents: 550,
+  }
+
+  it('pacotes do Letramento: custo medido por correção, custo estimado por oferta e preço "a definir"', async () => {
+    signIn('operacional')
+    mockApi({
+      'GET /auth/me': null,
+      'GET /literacy/pack-offers': { offers: [offer(), offer({ id: 'off_2', name: '5.000 correções', corrections: 5000, price_cents: 250000 }), offer({ id: 'off_3', name: 'Antigo', active: false })] },
+      'GET /literacy/pack-cost': packCost,
+    })
+    renderRoutes(routes, '/contratos/letramento')
+    expect(await screen.findByText('Custo medido por correção')).toBeInTheDocument()
+    expect(await screen.findByText('R$ 0,11')).toBeInTheDocument()
+    // temas: 10 US$ × 5,50 = R$ 55,00 (25% do custo)
+    expect(screen.getByText('R$ 55,00 (25% do custo)')).toBeInTheDocument()
+    expect(screen.getByText('2.000')).toBeInTheDocument()
+    expect(screen.getByText('Custo estimado de um pacote de 1.000 correções')).toBeInTheDocument()
+    expect(screen.getByText('R$ 110,00')).toBeInTheDocument()
+    expect(screen.getByText('R$ 550,00')).toBeInTheDocument()
+    expect(screen.getByText(/IA em 22% do preço/)).toBeInTheDocument()
+    expect(screen.queryByText(/pacote de 1\.000 correções.*Antigo/)).not.toBeInTheDocument()
+    const table = within(screen.getByRole('table'))
+    expect(table.getAllByText('A definir')).toHaveLength(2)
+    expect(table.getByText('R$ 2.500,00')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Novo pacote' })).not.toBeInTheDocument()
+  })
+
+  it('pacotes do Letramento: criar oferta com preço vazio envia 0 (a definir)', async () => {
+    signIn('financeiro')
+    const api = mockApi({
+      'GET /auth/me': null,
+      'GET /literacy/pack-offers': { offers: [] },
+      'GET /literacy/pack-cost': { ...packCost, corrections: 0, per_correction_cents: 0 },
+      'POST /literacy/pack-offers': offer({ id: 'off_9', name: '500 correções', corrections: 500, validity_months: 6 }),
+    })
+    renderRoutes(routes, '/contratos/letramento')
+    expect(await screen.findByText(/ainda não há custo medido/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Novo pacote' }))
+    const dialog = screen.getByRole('dialog')
+    await userEvent.type(within(dialog).getByLabelText(/^Nome/), '500 correções')
+    const corr = within(dialog).getByLabelText(/^Correções/)
+    await userEvent.clear(corr)
+    await userEvent.type(corr, '500')
+    const val = within(dialog).getByLabelText(/^Validade/)
+    await userEvent.clear(val)
+    await userEvent.type(val, '40')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cadastrar pacote' }))
+    expect(within(dialog).getByText('De 1 a 36 meses.')).toBeInTheDocument()
+    await userEvent.clear(val)
+    await userEvent.type(val, '6')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cadastrar pacote' }))
+    const call = api.calls.find((c) => c.method === 'POST' && c.path === '/literacy/pack-offers')
+    expect(call?.body).toEqual({ name: '500 correções', corrections: 500, validity_months: 6, price_cents: 0, active: true })
+    expect(await within(screen.getByRole('table')).findByText('500 correções')).toBeInTheDocument()
+  })
+
+  it('contrato mostra a reserva de IA na Anthropic (interna) e a conta', async () => {
+    signIn('financeiro')
+    const c = contract({ mode: 'por_aluno', students: 600, student_price_cents: 490, minimum_cents: 99000, monthly_cents: 294000 })
+    mockApi(schoolMocks({
+      'GET /schools/sch_1/contract': view({
+        current: c, versions: [c],
+        ai_reserve: { students: 600, teachers_estimated: 30, correction_cents: 15_000, planning_cents: 6_450, monthly_cents: 21_450, monthly_micro_usd: 35_750_000, term_micro_usd: 429_000_000, brl_per_usd_cents: 600 },
+      }),
+    }))
+    renderRoutes(routes, '/contratos/escola/sch_1')
+    expect(await screen.findByText('Reserva de IA (Anthropic)')).toBeInTheDocument()
+    expect(screen.getByText(/US\$\s?35,75\/mês \(R\$\s?214,50\) · US\$\s?429,00 na vigência/)).toBeInTheDocument()
+    expect(screen.getByText(/600 alunos × R\$\s?0,25 de correção \+ 30 professores estimados × R\$\s?2,15/)).toBeInTheDocument()
   })
 })

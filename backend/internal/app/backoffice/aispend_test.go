@@ -5,8 +5,6 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
-	appcredits "github.com/tonnarruda/didax/backend/internal/app/credits"
-	"github.com/tonnarruda/didax/backend/internal/domain/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
@@ -15,9 +13,9 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
-// Gastos de IA em reais: totais batem com a soma das linhas, cada escola usa
-// o câmbio do contrato (sem contrato, o da tabela), falhas e estornos
-// aparecem por funcionalidade, e o filtro de escola abre por pessoa.
+// Gastos de IA em reais: totais batem com a soma das linhas, o câmbio vem do
+// cadastro (sem cotação, R$ 6,00), falhas aparecem por funcionalidade, cada
+// escola traz o peso da IA no contrato e o filtro de escola abre por pessoa.
 func TestAISpend(t *testing.T) {
 	at := time.Date(2026, 3, 10, 15, 0, 0, 0, time.UTC)
 	h := newContractHarness(t, at)
@@ -47,13 +45,8 @@ func TestAISpend(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := h.repo.InsertCreditEntry(h.ctx, credits.Entry{ID: "cre_1", TenantID: "sch_a", UserID: "usr_ana", Period: "2026-03",
-		Kind: credits.KindRefund, Feature: usage.FeatureQuestions, Credits: 3, At: at}); err != nil {
-		t.Fatal(err)
-	}
 	svc := backoffice.New(backoffice.Deps{Users: h.repo, Schools: h.repo, Classes: h.repo, Audit: h.repo, Clock: h.clock,
-		IDs: sys.NewIDGen(), Contracts: h.repo, Usage: h.repo, Proposals: h.repo,
-		Credits: appcredits.New(h.repo, h.repo, h.repo, h.clock, sys.NewIDGen(), nil)})
+		IDs: sys.NewIDGen(), Contracts: h.repo, Usage: h.repo, Proposals: h.repo})
 
 	all, err := svc.AISpend(h.ctx, "", "")
 	if err != nil {
@@ -61,7 +54,7 @@ func TestAISpend(t *testing.T) {
 	}
 	// US$ 3,75 no mês a R$ 6,00 = R$ 22,50; o mês anterior não entra.
 	if all.Period != "2026-03" || all.Total.CostMicroUSD != 3_750_000 || all.Total.CostCents != 2_250 || all.Total.Calls != 5 ||
-		all.Total.Errors != 1 || all.Total.ErrorCostCents != 300 || all.Total.Unpriced != 1 || all.Total.RefundedCredits != 3 {
+		all.Total.Errors != 1 || all.Total.ErrorCostCents != 300 || all.Total.Unpriced != 1 {
 		t.Fatalf("total = %+v", all.Total)
 	}
 	var sum int64
@@ -71,11 +64,12 @@ func TestAISpend(t *testing.T) {
 	if sum != all.Total.CostCents {
 		t.Fatalf("soma por funcionalidade %d ≠ total %d", sum, all.Total.CostCents)
 	}
-	if all.Features[0].Feature != usage.FeaturePlanGenerate || all.Features[1].Refunds != 1 || all.Features[1].Errors != 1 {
+	if all.Features[0].Feature != usage.FeaturePlanGenerate || all.Features[1].Errors != 1 {
 		t.Fatalf("funcionalidades = %+v", all.Features)
 	}
-	if len(all.Schools) != 2 || all.Schools[0].SchoolID != "sch_b" || all.Schools[1].RevenueCents == 0 || all.Schools[0].RevenueCents != 0 ||
-		all.Schools[1].TopFeature != usage.FeaturePlanGenerate {
+	// Escola A: 8 alunos no Core = mínimo de R$ 990; US$ 1,75 = R$ 10,50 = 1%.
+	if len(all.Schools) != 2 || all.Schools[0].SchoolID != "sch_b" || all.Schools[1].RevenueCents != 99_000 || all.Schools[0].RevenueCents != 0 ||
+		all.Schools[1].TopFeature != usage.FeaturePlanGenerate || all.Schools[1].SharePct != 1 || all.Schools[0].SharePct != 0 {
 		t.Fatalf("escolas = %+v", all.Schools)
 	}
 	var opusLine *backoffice.ModelSpend
@@ -100,7 +94,7 @@ func TestAISpend(t *testing.T) {
 	if one.SchoolName != "Escola A" || one.Total.CostMicroUSD != 1_750_000 || len(one.Schools) != 1 || len(one.People) != 2 {
 		t.Fatalf("escola A = %+v", one)
 	}
-	if ana := one.People[0]; ana.Name != "Ana" || ana.Role != string(lessonplan.RoleProfessor) || ana.CostMicroUSD != 1_500_000 || ana.RefundedCredits != 3 {
+	if ana := one.People[0]; ana.Name != "Ana" || ana.Role != string(lessonplan.RoleProfessor) || ana.CostMicroUSD != 1_500_000 {
 		t.Fatalf("Ana = %+v", ana)
 	}
 	if one.People[1].UserID != "" {

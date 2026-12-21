@@ -7,9 +7,9 @@ import { formatCNPJ } from '@/utils/format'
 import { SchoolStatusBadge } from '../shared/labels'
 import { ClassesTab } from './tabs/ClassesTab'
 import { ContractTab } from './tabs/ContractTab'
-import { CreditsTab } from './tabs/CreditsTab'
 import { GeneralTab } from './tabs/GeneralTab'
 import { HistoryTab } from './tabs/HistoryTab'
+import { LiteracyTab } from './tabs/LiteracyTab'
 import { ModulesTab } from './tabs/ModulesTab'
 import { OrganizationTab } from './tabs/OrganizationTab'
 import { UsersTab } from './tabs/UsersTab'
@@ -20,7 +20,6 @@ export function SchoolDetailPage() {
   const state = useAsync(() => schoolsApi.get(id), [id])
   const [params, setParams] = useSearchParams()
   const canUsers = useCan('usuarios.ler')
-  const canCredits = useCan('ia_consumo.ler')
   const canContracts = useCan('contratos.ler')
 
   const items = [
@@ -29,7 +28,7 @@ export function SchoolDetailPage() {
     { key: 'usuarios', label: 'Usuários', hidden: !canUsers },
     { key: 'turmas', label: 'Turmas' },
     { key: 'modulos', label: 'Módulos' },
-    { key: 'creditos', label: 'Créditos de IA', hidden: !canCredits },
+    { key: 'letramento', label: 'Letramento', hidden: !canContracts },
     { key: 'contrato', label: 'Contrato', hidden: !canContracts },
     { key: 'historico', label: 'Histórico' },
   ]
@@ -65,7 +64,7 @@ export function SchoolDetailPage() {
           {tab === 'usuarios' && <UsersTab school={s} />}
           {tab === 'turmas' && <ClassesTab schoolId={s.id} />}
           {tab === 'modulos' && <ModulesTab school={s} onChanged={state.reload} />}
-          {tab === 'creditos' && <CreditsTab school={s} />}
+          {tab === 'letramento' && <LiteracyTab school={s} />}
           {tab === 'contrato' && <ContractTab school={s} />}
           {tab === 'historico' && <HistoryTab schoolId={s.id} />}
         </>

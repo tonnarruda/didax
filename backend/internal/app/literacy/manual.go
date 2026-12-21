@@ -149,8 +149,8 @@ func (s *Service) SaveManualAssessment(ctx context.Context, actor lessonplan.Act
 	if err := s.subs.UpdateWritingSubmission(ctx, sub); err != nil {
 		return nil, err
 	}
-	// Tarefa de IA ainda esperando (sem crédito): encerra, para não cobrar depois por nada.
-	if j, err := s.jobs.LatestLiteracyJob(ctx, actor.TenantID, sub.ID); err == nil && j.Status == lit.JobWaitingCredits {
+	// Tarefa de IA ainda esperando (sem pacote): encerra, para não consumir depois por nada.
+	if j, err := s.jobs.LatestLiteracyJob(ctx, actor.TenantID, sub.ID); err == nil && j.Status == lit.JobWaitingPack {
 		j.Done(now)
 		_ = s.jobs.UpdateLiteracyJob(ctx, j)
 	}

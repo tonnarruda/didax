@@ -7,9 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tonnarruda/didax/backend/internal/domain/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
-	"github.com/tonnarruda/didax/backend/internal/domain/proposal"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -17,8 +15,8 @@ import (
 // Gastos de IA do mês, em reais: tudo o que foi consumido no modelo, aberto
 // por funcionalidade, modelo, escola, pessoa e dia, com as falhas e os
 // estornos. O custo vem das chamadas reais (preço de lista em US$) e é
-// convertido pelo câmbio do contrato da escola; sem contrato, pelo da tabela
-// de preços. Os totais são a soma das linhas já convertidas, então batem.
+// convertido pela cotação do cadastro de câmbio em vigor em cada dia. Os
+// totais são a soma das linhas já convertidas, então batem.
 
 // SpendLine é um recorte do gasto.
 type SpendLine struct {
@@ -33,9 +31,6 @@ type SpendLine struct {
 	ErrorCostCents    int64
 	// Unpriced: chamadas de modelo fora da tabela de preços (custo não somado).
 	Unpriced int
-	// Refunds e RefundedCredits: usos devolvidos à escola por falha da IA.
-	Refunds         int
-	RefundedCredits int
 }
 
 func (l *SpendLine) add(d ports.AIUsageDay, rate int64) {
@@ -47,11 +42,6 @@ func (l *SpendLine) add(d ports.AIUsageDay, rate int64) {
 	l.ErrorCostMicroUSD += d.ErrorCostMicroUSD
 	l.ErrorCostCents += costCents(d.ErrorCostMicroUSD, rate)
 	l.Unpriced += d.Unpriced
-}
-
-func (l *SpendLine) refund(e credits.Entry) {
-	l.Refunds++
-	l.RefundedCredits += e.Credits
 }
 
 // FeatureSpend é o gasto de uma funcionalidade.
@@ -74,9 +64,10 @@ type SchoolSpend struct {
 	SchoolName string
 	SpendLine
 	// RevenueCents é o valor mensal do contrato vigente (0 sem contrato).
-	RevenueCents   int64
-	BRLPerUSDCents int64
-	TopFeature     usage.Feature
+	RevenueCents int64
+	// SharePct é o custo de IA ÷ valor mensal do contrato, em %; 0 sem contrato.
+	SharePct   int
+	TopFeature usage.Feature
 }
 
 // PersonSpend é o gasto de uma pessoa da escola filtrada.
@@ -103,8 +94,7 @@ type AISpend struct {
 	// SchoolID filtra tudo por uma escola; vazio = todas.
 	SchoolID   string
 	SchoolName string
-	// BRLPerUSDCents é o câmbio da tabela de preços (o das escolas sem
-	// contrato). Cada escola com contrato usa o câmbio do contrato.
+	// BRLPerUSDCents é a cotação do cadastro no fim do mês (ou hoje).
 	BRLPerUSDCents int64
 	Total          SpendLine
 	// RevenueCents soma o valor mensal dos contratos das escolas no recorte.
@@ -139,22 +129,9 @@ func (s *Service) AISpend(ctx context.Context, period, schoolID string) (*AISpen
 			lessonplan.FieldError{Field: "period", Reason: "invalid"})
 	}
 	out := &AISpend{Period: period, Current: period == periods[0], Periods: periods, SchoolID: schoolID,
-		BRLPerUSDCents: proposal.DefaultBRLPerUSDCents}
-	if s.proposals != nil {
-		// A tabela gravada (não s.PriceTable, que já traz o câmbio do
-		// cadastro): é a regra anterior, para dias antes da primeira cotação.
-		t, err := s.proposals.PriceTable(ctx)
-		if err != nil {
-			return nil, err
-		}
-		t = t.Current()
-		if t.BRLPerUSDCents > 0 {
-			out.BRLPerUSDCents = t.BRLPerUSDCents
-		}
-	}
-
+		BRLPerUSDCents: defaultBRLPerUSDCents}
 	// Câmbio do cadastro (§3.6): cada dia é convertido pela cotação em vigor
-	// nele. Dias antes da primeira cotação seguem a regra anterior.
+	// nele; dias antes da primeira cotação, pelo padrão.
 	sched, err := s.fxSchedule(ctx)
 	if err != nil {
 		return nil, err
@@ -163,11 +140,7 @@ func (s *Service) AISpend(ctx context.Context, period, schoolID string) (*AISpen
 	if out.Current {
 		refDay = s.today()
 	}
-	// legacyDefault: regra anterior ao cadastro, para os dias antes da
-	// primeira cotação. O câmbio exibido é o do cadastro, quando houver.
-	legacyDefault := out.BRLPerUSDCents
-	shown, hasShown := sched.On(refDay)
-	if hasShown {
+	if shown, ok := sched.On(refDay); ok {
 		out.BRLPerUSDCents = shown.BRLPerUSDCents
 	}
 
@@ -176,29 +149,21 @@ func (s *Service) AISpend(ctx context.Context, period, schoolID string) (*AISpen
 		return nil, err
 	}
 	schools := map[string]*SchoolSpend{}
-	rate := map[string]int64{}
 	for _, sc := range list {
 		if schoolID != "" && sc.ID != schoolID {
 			continue
 		}
-		line := &SchoolSpend{SchoolID: sc.ID, SchoolName: sc.Name, BRLPerUSDCents: legacyDefault}
+		line := &SchoolSpend{SchoolID: sc.ID, SchoolName: sc.Name}
 		if s.contracts != nil {
 			c, err := s.contracts.CurrentContract(ctx, sc.ID)
 			switch {
 			case err == nil:
 				line.RevenueCents = c.MonthlyCents
-				if c.BRLPerUSDCents > 0 {
-					line.BRLPerUSDCents = c.BRLPerUSDCents
-				}
 			case lessonplan.CodeOf(err) != lessonplan.CodeNotFound:
 				return nil, err
 			}
 		}
 		schools[sc.ID] = line
-		rate[sc.ID] = line.BRLPerUSDCents
-		if hasShown {
-			line.BRLPerUSDCents = shown.BRLPerUSDCents
-		}
 		out.RevenueCents += line.RevenueCents
 	}
 	if schoolID != "" {
@@ -212,9 +177,8 @@ func (s *Service) AISpend(ctx context.Context, period, schoolID string) (*AISpen
 	school := func(id string) *SchoolSpend {
 		l := schools[id]
 		if l == nil {
-			l = &SchoolSpend{SchoolID: id, SchoolName: id, BRLPerUSDCents: out.BRLPerUSDCents}
+			l = &SchoolSpend{SchoolID: id, SchoolName: id}
 			schools[id] = l
-			rate[id] = legacyDefault
 		}
 		return l
 	}
@@ -258,7 +222,7 @@ func (s *Service) AISpend(ctx context.Context, period, schoolID string) (*AISpen
 				continue
 			}
 			sc := school(d.TenantID)
-			r := rateOn(sched, d.Day, rate[d.TenantID])
+			r := rateOn(sched, d.Day, defaultBRLPerUSDCents)
 			out.Total.add(d, r)
 			sc.add(d, r)
 			feature(d.Feature).add(d, r)
@@ -283,24 +247,6 @@ func (s *Service) AISpend(ctx context.Context, period, schoolID string) (*AISpen
 			if schoolID != "" {
 				person(d.UserID).add(d, r)
 				bump(personFeature, d.UserID, d.Feature, d.CostMicroUSD)
-			}
-		}
-	}
-
-	if s.credits != nil {
-		entries, err := s.credits.EntriesSince(ctx, period)
-		if err != nil {
-			return nil, err
-		}
-		for _, e := range entries {
-			if e.Period != period || e.Kind != credits.KindRefund || (schoolID != "" && e.TenantID != schoolID) {
-				continue
-			}
-			out.Total.refund(e)
-			school(e.TenantID).refund(e)
-			feature(e.Feature).refund(e)
-			if schoolID != "" {
-				person(e.UserID).refund(e)
 			}
 		}
 	}
@@ -339,6 +285,7 @@ func (s *Service) AISpend(ctx context.Context, period, schoolID string) (*AISpen
 	})
 	for id, sc := range schools {
 		sc.TopFeature = topFeature(schoolFeature[id])
+		sc.SharePct = sharePct(sc.CostCents, sc.RevenueCents)
 		out.Schools = append(out.Schools, *sc)
 	}
 	sort.Slice(out.Schools, func(i, j int) bool {
@@ -398,4 +345,12 @@ func cacheSaving(book modelprice.Book, d ports.AIUsageDay) (int64, bool) {
 		provider = DefaultAIProvider
 	}
 	return book.CacheSaving(provider, d.Model, d.Day, d.Tokens)
+}
+
+// sharePct é cost ÷ revenue em %, arredondado; 0 sem receita.
+func sharePct(cost, revenue int64) int {
+	if revenue <= 0 {
+		return 0
+	}
+	return int((cost*100 + revenue/2) / revenue)
 }

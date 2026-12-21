@@ -145,18 +145,6 @@ func (f *batchAIFake) answersSent() int {
 	return n
 }
 
-type refundSpy struct {
-	mu     sync.Mutex
-	amount int
-}
-
-func (r *refundSpy) RefundByKey(_ context.Context, _, _ string, amount int, _ string) error {
-	r.mu.Lock()
-	r.amount += amount
-	r.mu.Unlock()
-	return nil
-}
-
 // classFixture é uma prova com uma objetiva e duas discursivas (Q1 e Q2,
 // 2 pontos cada) aplicada em duas turmas.
 type classFixture struct {
@@ -169,7 +157,6 @@ type classFixture struct {
 	classB   string
 	subsA    map[string]*correction.Submission // por nome do aluno
 	subsB    map[string]*correction.Submission
-	refunder *refundSpy
 	asmSvc   *assessments.Service
 	clsSvc   *classes.Service
 	clock    *sys.FixedClock
@@ -210,12 +197,11 @@ func newClassFixture(t *testing.T) *classFixture {
 	asmSvc := assessments.New(repo, &ai.Fake{}, clock, ids, repo)
 	clsSvc := classes.New(repo, clock, ids, nil)
 	fake := newBatchAI()
-	refunder := &refundSpy{}
 	svc := corrections.New(repo, &ai.Fake{}, clock, ids, repo, repo, nil).
-		WithOpenGrading(fake, repo, repo, repo).WithOpenGradeRefunder(refunder)
+		WithOpenGrading(fake, repo, repo, repo)
 	prof := lessonplan.Actor{UserID: "usr_ana", TenantID: "sch_a", Role: lessonplan.RoleProfessor, Name: "Ana"}
 	f := &classFixture{svc: svc, repo: repo, ai: fake, prof: prof, subsA: map[string]*correction.Submission{}, subsB: map[string]*correction.Submission{},
-		refunder: refunder, asmSvc: asmSvc, clsSvc: clsSvc, clock: clock}
+		asmSvc: asmSvc, clsSvc: clsSvc, clock: clock}
 	mkClass := func(name string, answers map[string][2]string) (string, map[string]lessonplan.Actor) {
 		class, err := clsSvc.Create(ctx, classestest.Admin(prof), classes.CreateInput{TeacherID: prof.UserID, Name: name})
 		if err != nil {
@@ -759,14 +745,14 @@ func TestBackgroundJobAppliesResultsRefundsAndNotifies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run, job, err := f.svc.StartOpenAIJob(ctx, plan, corrections.OpenCharge{Key: "chg_1", Credits: plan.Blocks, UnitWeight: 1})
+	run, job, err := f.svc.StartOpenAIJob(ctx, plan)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if job == nil || len(f.ai.submitted) != 2 || len(f.ai.calls) != 0 || run.FromAI != 0 {
 		t.Fatalf("job %+v, enviados %d, chamadas na hora %d", job, len(f.ai.submitted), len(f.ai.calls))
 	}
-	if _, _, err := f.svc.StartOpenAIJob(ctx, plan, corrections.OpenCharge{}); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+	if _, _, err := f.svc.StartOpenAIJob(ctx, plan); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
 		t.Fatalf("segundo envio com um na fila: %v", err)
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -778,11 +764,8 @@ func TestBackgroundJobAppliesResultsRefundsAndNotifies(t *testing.T) {
 	f.ai.failParts = map[string]bool{job.Parts[1].CustomID: true}
 	f.svc.ProcessOpenGradeJobs(ctx, log)
 	got, _ := f.repo.FindOpenGradeJob(ctx, "sch_a", job.ID)
-	if got.Status != opengrade.JobDone || got.FailedUnits() != 1 || got.RefundedUnits != 1 {
+	if got.Status != opengrade.JobDone || got.FailedUnits() != 1 {
 		t.Fatalf("job = %+v", got)
-	}
-	if f.refunder.amount != 1 {
-		t.Fatalf("devolvido = %d, quer 1", f.refunder.amount)
 	}
 	failedItem := job.Parts[1].ItemIndex
 	okItem := job.Parts[0].ItemIndex
@@ -791,29 +774,29 @@ func TestBackgroundJobAppliesResultsRefundsAndNotifies(t *testing.T) {
 		t.Fatalf("Ana: ok %+v, falha %+v", itemOf(ana, okItem), itemOf(ana, failedItem))
 	}
 	notes, _ := f.repo.ListNotifications(ctx, "sch_a", "usr_ana", 10)
-	if len(notes) != 1 || !strings.Contains(notes[0].Link, f.asm.ID) || !strings.Contains(notes[0].Body, "crédito delas voltou") {
+	if len(notes) != 1 || !strings.Contains(notes[0].Link, f.asm.ID) || !strings.Contains(notes[0].Body, "ficou sem nota da IA") {
 		t.Fatalf("avisos = %+v", notes)
 	}
-	// Rodar o worker de novo não aplica nem devolve outra vez.
+	// Rodar o worker de novo não aplica outra vez.
 	f.svc.ProcessOpenGradeJobs(ctx, log)
-	if f.refunder.amount != 1 {
-		t.Fatal("devolveu duas vezes")
+	if again, _ := f.repo.ListNotifications(ctx, "sch_a", "usr_ana", 10); len(again) != 1 {
+		t.Fatalf("avisou duas vezes: %+v", again)
 	}
 }
 
-// Fila que não termina em 24 h devolve tudo.
+// Fila que não termina em 24 h falha.
 func TestBackgroundJobTimesOut(t *testing.T) {
 	f := newClassFixture(t)
 	ctx := context.Background()
 	plan, _ := f.svc.PlanOpenAI(ctx, f.prof, f.asm.ID, f.classA, nil)
-	_, job, err := f.svc.StartOpenAIJob(ctx, plan, corrections.OpenCharge{Key: "chg_1", Credits: 2, UnitWeight: 1})
+	_, job, err := f.svc.StartOpenAIJob(ctx, plan)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.clock.T = f.clock.T.Add(26 * time.Hour)
 	f.svc.ProcessOpenGradeJobs(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	got, _ := f.repo.FindOpenGradeJob(ctx, "sch_a", job.ID)
-	if got.Status != opengrade.JobFailed || f.refunder.amount != 2 {
-		t.Fatalf("job %s, devolvido %d", got.Status, f.refunder.amount)
+	if got.Status != opengrade.JobFailed {
+		t.Fatalf("job %s", got.Status)
 	}
 }

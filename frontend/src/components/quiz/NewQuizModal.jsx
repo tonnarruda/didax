@@ -7,9 +7,7 @@ import { useAsync } from '../../hooks/useAsync.js'
 import { bySubject } from '../../lib/classSubjects.js'
 import { examScope } from '../../lib/teacherOptions.js'
 import { GRADES, SUBJECTS } from '../GenerateExamForm.jsx'
-import { useAIBlocked, useCreditCheck } from '../../hooks/useAICredits.jsx'
 import { useRole } from '../../hooks/useRole.jsx'
-import AICost from '../AICost.jsx'
 import { IconPencil, IconSparkles } from '../icons/Icons.jsx'
 import { Banner, Field, Modal } from '../ui.jsx'
 
@@ -28,14 +26,12 @@ const ACCEPT = 'application/pdf,image/png,image/jpeg,image/webp'
 const MAX_FILE = 12 * 1024 * 1024
 
 /**
- * "Novo quiz" (QZ-03, QZ-06): começar do zero abre o editor sem gastar
- * crédito; gerar com IA pede o briefing e mostra o progresso por pergunta.
+ * "Novo quiz" (QZ-03, QZ-06): começar do zero abre o editor sem IA; gerar
+ * com IA pede o briefing e mostra o progresso por pergunta.
  */
 export default function NewQuizModal({ onClose }) {
   const navigate = useNavigate()
   const { href } = useRole()
-  const aiBlocked = useAIBlocked()
-  const checkCredits = useCreditCheck()
   const [mode, setMode] = useState('ai')
   const [form, setForm] = useState({ theme: '', grade: '', subject: '', difficulty: 'medium', count: 10, context: '', language: 'pt-BR' })
   const [file, setFile] = useState(null)
@@ -94,12 +90,6 @@ export default function NewQuizModal({ onClose }) {
     }
     setBusy(true)
     setError('')
-    const short = await checkCredits([{ feature: 'quiz' }])
-    if (short) {
-      setError(short)
-      setBusy(false)
-      return
-    }
     setProgress({ done: 0, total: form.count })
     try {
       const q = await quizzes.generate(form, {
@@ -116,9 +106,8 @@ export default function NewQuizModal({ onClose }) {
 
   const footer = mode === 'ai' ? (
     <>
-      <AICost feature="quiz" />
       <button type="button" className="btn btn--ghost" onClick={onClose} disabled={busy}>Cancelar</button>
-      <button type="submit" form="new-quiz-ai" className="btn btn--ai" disabled={busy || aiBlocked}>
+      <button type="submit" form="new-quiz-ai" className="btn btn--ai" disabled={busy}>
         <IconSparkles /> {busy ? 'Gerando…' : 'Gerar quiz'}
       </button>
     </>
@@ -140,12 +129,11 @@ export default function NewQuizModal({ onClose }) {
         </button>
         <button type="button" role="radio" aria-checked={mode === 'blank'} className={`quiz-new__mode${mode === 'blank' ? ' is-on' : ''}`} onClick={() => setMode('blank')} disabled={busy}>
           <IconPencil />
-          <span><strong>Começar do zero</strong><small>Abre o editor em branco. Não usa créditos.</small></span>
+          <span><strong>Começar do zero</strong><small>Abre o editor em branco, sem IA.</small></span>
         </button>
       </div>
 
       {error && <Banner tone="error" onClose={() => setError('')}>{error}</Banner>}
-      {aiBlocked && mode === 'ai' && <Banner tone="info">A IA está bloqueada para a escola este mês. Comece do zero ou fale com a coordenação.</Banner>}
 
       {mode === 'ai' && progress && (
         <div className="quiz-new__progress" role="status">

@@ -2,7 +2,6 @@ package memrepo
 
 import (
 	"context"
-	"maps"
 	"sort"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -12,13 +11,7 @@ import (
 
 var _ ports.ProposalStore = (*Repo)(nil)
 
-func cloneTable(t proposal.PriceTable) proposal.PriceTable {
-	t.Levels = maps.Clone(t.Levels)
-	if t.Levels == nil {
-		t.Levels = map[string]int64{}
-	}
-	return t
-}
+func cloneTable(t proposal.PriceTable) proposal.PriceTable { return t }
 
 // PriceTable devolve a tabela de preços; a padrão se nunca configurada.
 func (r *Repo) PriceTable(_ context.Context) (proposal.PriceTable, error) {

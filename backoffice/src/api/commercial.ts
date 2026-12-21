@@ -72,7 +72,7 @@ export interface ContractBrief {
   status: string
   mode: string
   package: string
-  teachers: number
+  students: number
   monthly_cents: number
   starts_on: string
   ends_on: string

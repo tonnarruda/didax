@@ -144,96 +144,19 @@ paths:
           description: Escola suspensa (`school_suspended`)
 
 
-  /ai/credits:
+  /literacy/packs:
     get:
-      tags: [IA]
-      summary: Créditos de IA da escola
+      tags: [Letramento]
+      summary: Saldo do pacote de correções do Letramento
       description: |
-        SPEC-018 CR-11. Saldo de créditos do mês corrente, nunca em dinheiro.
-        Coordenação e administração recebem o objeto completo; professor recebe
-        só `{"blocked", "available"}`; aluno recebe 403.
+        DIDAX-COM-002. Só coordenação, direção e administração; professor e
+        aluno recebem 403. Uma correção é um texto de aluno corrigido pela IA,
+        com a transcrição da foto inclusa. Sem pacote válido, as correções
+        esperam na fila.
       responses:
-        '200':
-          description: Saldo do mês
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AICredits' }
+        '200': { description: '`{"remaining", "next_expiry", "next_expiry_remaining", "packs": [{"id", "name", "corrections", "used", "remaining", "starts_at", "expires_at", "expired"}]}`' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
-
-  /ai/credits/allocations:
-    put:
-      tags: [IA]
-      summary: Liberar créditos mensais para professores (individual ou em lote)
-      description: |
-        SPEC-018 CR-18. Só coordenação e administração. Grava quanto cada
-        professor recebe por mês; o valor renova todo mês até mudar. Um item é a
-        liberação individual, vários são o lote (até 500), tudo ou nada. A soma
-        liberada aos professores ativos não passa do saldo da escola (franquia
-        mais pacotes válidos); se já passa, só se aceita reduzir. Só professores
-        ativos da escola. `409` se as liberações mudaram durante a gravação.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [items]
-              properties:
-                items:
-                  type: array
-                  minItems: 1
-                  maxItems: 500
-                  items:
-                    type: object
-                    required: [user_id, credits]
-                    properties:
-                      user_id: { type: string }
-                      credits: { type: integer, minimum: 0, maximum: 100000 }
-      responses:
-        '200': { description: '`{"items": [{"user_id", "cap", "cap_source", "moved", "extra", "used", "cap_reached"}]}`' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '422': { $ref: '#/components/responses/ValidationFailed' }
-  /ai/credits/transfers:
-    get:
-      tags: [IA]
-      summary: Histórico de transferências entre professores
-      description: |
-        SPEC-018 CR-19. Só coordenação e administração. As últimas 200
-        transferências da escola, a mais recente primeiro, com os nomes de
-        exibição de quem enviou, de quem recebeu e de quem fez.
-      responses:
-        '200': { description: '`{"items": [{"period", "from", "from_name", "to", "to_name", "credits", "by", "by_name", "at"}]}`' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-    post:
-      tags: [IA]
-      summary: Transferir créditos entre professores no mês
-      description: |
-        SPEC-018 CR-19. Só coordenação e administração. Passa `credits` do que
-        `from` tem liberado para `to`, só no mês corrente: baixa o teto de quem
-        envia e sobe o de quem recebe, sem mexer na franquia da escola nem na
-        liberação mensal. Até o que `from` ainda não gastou (liberação +
-        transferências recebidas); o extra antigo não se transfere. Os dois
-        precisam ser professores ativos da escola.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [from, to, credits]
-              properties:
-                from: { type: string }
-                to: { type: string }
-                credits: { type: integer, minimum: 1, maximum: 100000 }
-      responses:
-        '200': { description: '`{"from": {...}, "to": {...}}`, cada um `{"user_id", "cap", "cap_source", "moved", "extra", "used", "cap_reached"}`' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: 'Os créditos de quem envia mudaram durante a transferência; tente de novo' }
-        '422': { $ref: '#/components/responses/ValidationFailed' }
   /analytics:
     get:
       tags: [Indicadores]
@@ -751,7 +674,6 @@ paths:
             application/json:
               schema: { type: object }
         '401': { $ref: '#/components/responses/Unauthenticated' }
-        '402': { $ref: '#/components/responses/AIQuotaExhausted' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
@@ -1220,7 +1142,6 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
-        '402': { $ref: '#/components/responses/AIQuotaExhausted' }
         '502': { $ref: '#/components/responses/AIInvalidOutput' }
         '503': { $ref: '#/components/responses/AIUnavailable' }
 
@@ -1636,7 +1557,6 @@ paths:
         '200': { description: '`{"questions":[{"question","options":[...]}]}`' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '402': { $ref: '#/components/responses/AIQuotaExhausted' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
 
   /lesson-plans/{id}/lessons:
@@ -1895,7 +1815,6 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
-        '402': { $ref: '#/components/responses/AIQuotaExhausted' }
         '502': { $ref: '#/components/responses/AIInvalidOutput' }
         '503': { $ref: '#/components/responses/AIUnavailable' }
 
@@ -1929,13 +1848,12 @@ paths:
   /quizzes/generate:
     post:
       tags: [Quiz ao vivo]
-      summary: Gerar quiz com IA (SPEC-020 QZ-06) — 5 créditos
+      summary: Gerar quiz com IA (SPEC-020 QZ-06)
       description: |
         JSON, ou multipart com o JSON na parte `payload` e o arquivo de apoio
         opcional (PDF ou imagem, até 12 MB) em `reference_file`. Grava e devolve
         o quiz pronto para jogar. Com `?stream=1`, responde em SSE: `progress`
-        `{done, total, retry}` por pergunta e `result` com o quiz. Erro de
-        qualquer tipo devolve o crédito (CR-07).
+        `{done, total, retry}` por pergunta e `result` com o quiz.
       parameters:
         - { name: stream, in: query, schema: { type: string, enum: ['1'] } }
       requestBody:
@@ -1955,7 +1873,6 @@ paths:
                 language: { type: string, enum: [pt-BR, en, es], default: pt-BR }
       responses:
         '201': { description: Quiz, content: { application/json: { schema: { $ref: '#/components/schemas/Quiz' } } } }
-        '402': { $ref: '#/components/responses/AIQuotaExhausted' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '502': { $ref: '#/components/responses/AIInvalidOutput' }
@@ -1963,7 +1880,7 @@ paths:
   /quizzes/{id}/ai-edit:
     post:
       tags: [Quiz ao vivo]
-      summary: Pedir uma mudança à IA (QZ-07) — 3 créditos
+      summary: Pedir uma mudança à IA (QZ-07)
       description: |
         Devolve `{"proposal": Quiz, "base_version"}` **sem gravar**. Para
         aplicar, o editor manda `PATCH /quizzes/{id}` com as perguntas da
@@ -1980,7 +1897,6 @@ paths:
               properties: { instruction: { type: string, maxLength: 500 } }
       responses:
         '200': { description: Proposta }
-        '402': { $ref: '#/components/responses/AIQuotaExhausted' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '502': { $ref: '#/components/responses/AIInvalidOutput' }
@@ -2516,17 +2432,6 @@ components:
               message: informações gerais inválidas
               retryable: false
               details: [{ field: info.title, reason: required }]
-    AIQuotaExhausted:
-      description: |
-        SPEC-018 CR-08 e CR-18. `ai_quota_exhausted`: a escola está no modo ativo
-        e sem créditos para a ação. `ai_teacher_limit_reached`: o professor atingiu
-        o teto mensal definido pela coordenação (vale nos dois modos). Nada foi
-        enviado à IA.
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/Error' }
-          example:
-            error: { code: ai_quota_exhausted, message: A cota de IA da escola acabou este mês. Fale com a coordenação., retryable: false }
     AIUnavailable:
       description: IA falhou ou expirou. O plano fica intacto.
       content:
@@ -2799,88 +2704,6 @@ components:
           items: { type: object, properties: { id: { type: string }, title: { type: string }, kind: { type: string }, subject: { type: string }, period_id: { type: string } } }
         facts_considered: { type: integer }
         skills_considered: { type: integer }
-    AICredits:
-      type: object
-      description: Saldo de créditos de IA da escola no mês (SPEC-018 CR-11).
-      properties:
-        period: { type: string, example: '2026-11' }
-        mode: { type: string, enum: [sombra, ativo] }
-        allowance: { type: integer, description: 'Franquia mensal contratada pela escola (liberada no backoffice)' }
-        used: { type: integer }
-        available: { type: integer }
-        blocked: { type: boolean }
-        grants:
-          type: array
-          items:
-            type: object
-            properties:
-              id: { type: string }
-              credits: { type: integer }
-              remaining: { type: integer }
-              expires_at: { type: string, format: date }
-        by_user:
-          type: array
-          items:
-            type: object
-            properties:
-              user_id: { type: string }
-              name: { type: string }
-              credits: { type: integer }
-        by_feature:
-          type: array
-          items:
-            type: object
-            properties:
-              feature: { type: string }
-              credits: { type: integer }
-        prev_period: { type: string, example: '2026-10' }
-        pool: { type: integer, description: 'O que a escola tem por mês para liberar: franquia + pacotes válidos (CR-18)' }
-        allocated: { type: integer, description: 'Soma liberada por mês aos professores ativos (CR-18)' }
-        active_teachers: { type: integer }
-        packages_available: { type: integer, description: 'Saldo dos pacotes válidos, de onde sai o extra' }
-        teacher_blocked: { type: boolean, description: 'Só na resposta do professor: atingiu o próprio teto' }
-        my_cap: { type: integer, nullable: true, description: 'Só na resposta do professor: teto que bloqueia (base + extra); null no modo sombra com cota automática' }
-        my_used: { type: integer, description: 'Só na resposta do professor' }
-        my_base: { type: integer, description: 'Só na resposta do professor: cota automática ou limite menor' }
-        my_extra: { type: integer, description: 'Só na resposta do professor: crédito extra do mês' }
-        my_moved: { type: integer, description: 'Só na resposta do professor: saldo das transferências do mês (+ recebeu, − enviou)' }
-        my_source: { type: string, enum: [automatico, individual], description: 'Só na resposta do professor' }
-        my_remaining: { type: integer, description: 'Só na resposta do professor: o que ainda pode gastar no mês (no modo ativo, limitado ao saldo da escola)' }
-        credits_per_action: { type: object, additionalProperties: { type: integer }, description: 'Custo de cada ação em créditos, por funcionalidade (plano_gerar, chat…)' }
-        by_teacher:
-          type: array
-          description: Todos os professores ativos (inclusive sem uso) e os desativados que usaram no mês ou no anterior.
-          items:
-            type: object
-            properties:
-              user_id: { type: string }
-              name: { type: string }
-              active: { type: boolean }
-              credits: { type: integer }
-              prev_credits: { type: integer }
-              cap: { type: integer, description: 'Liberação mensal do professor; 0 se aguardando (CR-18)' }
-              cap_source: { type: string, enum: [liberado, aguardando] }
-              subjects: { type: array, items: { type: string }, description: 'Disciplinas das turmas do professor, sem repetição e em ordem' }
-              moved: { type: integer, description: 'Saldo das transferências do mês: + recebeu, − enviou (CR-19)' }
-              extra: { type: integer, description: 'Crédito extra antigo ainda valendo no mês (não se cria mais)' }
-              cap_reached: { type: boolean }
-              by_feature:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    feature: { type: string }
-                    credits: { type: integer }
-        staff:
-          type: array
-          description: Coordenação, administração e usuários removidos com uso no mês, fora da lista de professores.
-          items:
-            type: object
-            properties:
-              user_id: { type: string }
-              name: { type: string }
-              role: { type: string }
-              credits: { type: integer }
     Status:
       type: string
       enum: [draft, published, archived, trashed]

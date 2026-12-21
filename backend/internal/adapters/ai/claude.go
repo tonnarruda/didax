@@ -262,8 +262,8 @@ func (c *Engine) Generate(ctx context.Context, in lessonplan.WizardInput) (lesso
 
 // invalidThemeMarker é o título que o prompt manda emitir quando o assunto não
 // é um tema de aula (uma instrução, um comando, texto sem conteúdo). Antes, a
-// IA gerava um plano oco, com "Pendente: informe o recorte" nos campos, e
-// cobrava 7 créditos (QA IA-PROFESSOR A-44, TC-27).
+// IA gerava um plano oco, com "Pendente: informe o recorte" nos campos
+// (QA IA-PROFESSOR A-44, TC-27).
 const invalidThemeMarker = "TEMA_INVALIDO"
 
 func invalidThemeTitle(title string) bool {
@@ -271,8 +271,7 @@ func invalidThemeTitle(title string) bool {
 }
 
 // errInvalidTheme é erro de validação, não de saída da IA: não tem nova
-// tentativa (o mesmo assunto daria o mesmo resultado) e a resposta de erro
-// devolve o crédito.
+// tentativa (o mesmo assunto daria o mesmo resultado).
 func errInvalidTheme() error {
 	return lessonplan.Invalid("O assunto informado não é um tema de aula: escreva o conteúdo que a aula vai trabalhar (por exemplo, frações equivalentes)",
 		lessonplan.FieldError{Field: "theme", Reason: "not_a_topic"})

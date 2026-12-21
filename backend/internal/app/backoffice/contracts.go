@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/contract"
-	"github.com/tonnarruda/didax/backend/internal/domain/credits"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"github.com/tonnarruda/didax/backend/internal/domain/proposal"
@@ -37,7 +36,7 @@ func (s *Service) operatorName(ctx context.Context) string {
 
 // Divergence é um número da escola diferente do contrato vigente (CT-04).
 type Divergence struct {
-	Field    string // vagas | franquia | creditos_por_professor | modulos
+	Field    string // alunos | modulos | limite_professores
 	Contract string
 	School   string
 }
@@ -84,16 +83,16 @@ type ContractView struct {
 	Expiring bool
 	// Divergences: o que a escola tem diferente do contrato (CT-04).
 	Divergences []Divergence
-	// Franquia que vale no mês e a redução agendada (CP-02).
-	CreditsMonthly     int
-	CreditsMonthlyNext int
-	CreditsNextPeriod  string
-	Today              string
+	// ActiveStudents: alunos ativos no cadastro hoje (base da cobrança por aluno).
+	ActiveStudents int
+	// AIReserve: quanto considerar no saldo da Anthropic para este contrato
+	// (uso pesado do DIDAX-COM-001 §4.1); nil sem contrato ou sem alunos.
+	AIReserve *AIReserve
+	Today     string
 }
 
 // ApplyProposal aplica a proposta aceita a uma escola: cria o contrato e
-// grava na escola vagas, franquia, liberação padrão por professor e módulos
-// (CT-02, CT-03). base é a versão da proposta lida pelo operador.
+// liga os módulos do nível (CT-02, CT-03). base é a versão da proposta lida pelo operador.
 func (s *Service) ApplyProposal(ctx context.Context, proposalID string, base int, schoolID, startsOn string, billingDay int) (*ContractView, error) {
 	if err := s.contractStore(); err != nil {
 		return nil, err
@@ -142,8 +141,8 @@ func (s *Service) ApplyProposal(ctx context.Context, proposalID string, base int
 	if err := s.contracts.EnsureCharges(ctx, c.Schedule(now)); err != nil {
 		return nil, err
 	}
-	detail := fmt.Sprintf("contrato da proposta %s: %d vagas, %d créditos por professor, %s por mês, de %s a %s",
-		proposal.NumberLabel(p.Number), c.Teachers, c.CreditsPerTeacher, brl(c.MonthlyCents), c.StartsOn, c.EndsOn)
+	detail := fmt.Sprintf("contrato da proposta %s: %s, %s por mês, de %s a %s",
+		proposal.NumberLabel(p.Number), contractBasis(c), brl(c.MonthlyCents), c.StartsOn, c.EndsOn)
 	if err := s.record(ctx, operator.ActionContractCreate, sc.ID, c.ID, detail); err != nil {
 		return nil, err
 	}
@@ -249,64 +248,62 @@ func (s *Service) mark(ctx context.Context, book contract.Book, schoolID, note s
 	})
 }
 
-// applyContract grava na escola os números do contrato (CT-03): limite de
-// professores, franquia (aumento já, redução no mês seguinte, CP-02),
-// liberação padrão por professor (CP-03) e módulos. Cada mudança fica na
-// auditoria pelos caminhos que já existem.
+// applyContract grava na escola o que vem do contrato (CT-03): professores
+// ilimitados (DIDAX-COM-001), os módulos do nível e os termos 2.0 (plano e
+// alunos licenciados). O Letramento ligado à parte continua ligado.
 func (s *Service) applyContract(ctx context.Context, schoolID string, c contract.Contract) error {
-	if c.Teachers > school.MaxTeacherLimit {
-		return lessonplan.Invalid("vagas acima do limite de professores", lessonplan.FieldError{Field: "teachers", Reason: "out_of_range"})
-	}
 	sc, err := s.schools.FindSchool(ctx, schoolID)
 	if err != nil {
 		return err
 	}
-	now := s.clock.Now()
-	current := credits.Period(now)
-	next := credits.Period(now.AddDate(0, 1, 0))
-	beforeMonthly, _ := sc.CreditsAt(current)
-	beforeNext, beforeNextPeriod := sc.CreditsMonthlyNext, sc.CreditsNextPeriod
-	beforeLimit, beforeDefault := sc.TeacherLimit, sc.TeacherCredits
-
-	sc.TeacherLimit = c.Teachers
-	sc.TeacherCredits = c.CreditsPerTeacher
-	sc.ScheduleCredits(c.Franchise(), current, next)
-	if err := sc.Validate(); err != nil {
-		return err
-	}
-	sc.UpdatedAt = now
-	if err := s.schools.UpdateSchool(ctx, sc); err != nil {
-		return err
-	}
-	var changes []string
-	if beforeLimit != sc.TeacherLimit {
-		changes = append(changes, fmt.Sprintf("limite de professores %s → %d", limitLabel(beforeLimit), sc.TeacherLimit))
-	}
-	if beforeDefault != sc.TeacherCredits {
-		changes = append(changes, fmt.Sprintf("liberação padrão por professor %d → %d", beforeDefault, sc.TeacherCredits))
-	}
-	if afterMonthly, _ := sc.CreditsAt(current); afterMonthly != beforeMonthly {
-		changes = append(changes, fmt.Sprintf("franquia mensal %d → %d", beforeMonthly, afterMonthly))
-	}
-	if sc.CreditsNextPeriod != beforeNextPeriod || sc.CreditsMonthlyNext != beforeNext {
-		if sc.CreditsNextPeriod != "" {
-			changes = append(changes, fmt.Sprintf("franquia %d a partir de %s", sc.CreditsMonthlyNext, sc.CreditsNextPeriod))
-		} else if beforeNextPeriod != "" {
-			changes = append(changes, "redução agendada cancelada")
+	if sc.TeacherLimit != 0 {
+		before := sc.TeacherLimit
+		sc.TeacherLimit = 0
+		sc.UpdatedAt = s.clock.Now()
+		if err := s.schools.UpdateSchool(ctx, sc); err != nil {
+			return err
 		}
-	}
-	if len(changes) > 0 {
-		if err := s.record(ctx, operator.ActionContractApply, schoolID, c.ID, strings.Join(changes, "; ")); err != nil {
+		if err := s.record(ctx, operator.ActionContractApply, schoolID, c.ID,
+			fmt.Sprintf("limite de professores %s → sem limite", limitLabel(before))); err != nil {
 			return err
 		}
 	}
-	s.warnTeacherLimit(ctx, schoolID)
-	if mods := c.Modules(); !sameModules(sc.EnabledModules(), mods) && s.modules != nil {
+	if s.records != nil && c.Mode == proposal.ModePerStudent {
+		t, err := s.SchoolTerms(ctx, schoolID)
+		if err != nil {
+			return err
+		}
+		if t.PlanID != c.PlanID || t.LicensedStudents != c.Students {
+			if _, err := s.SetSchoolTerms(ctx, schoolID, TermsInput{PlanID: c.PlanID, LicensedStudents: c.Students,
+				DiscountCents: t.DiscountCents, Conditions: t.Conditions}); err != nil && lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+				return fmt.Errorf("contrato aplicado, mas gravar os termos falhou: %w", err)
+			}
+		}
+	}
+	if mods := contractModules(*sc, c); !sameModules(sc.EnabledModules(), mods) && s.modules != nil {
 		if _, err := s.SetSchoolModules(ctx, schoolID, mods, sc.ModulesVersion); err != nil {
 			return fmt.Errorf("contrato aplicado, mas trocar os módulos falhou: %w", err)
 		}
 	}
 	return nil
+}
+
+// contractModules são os módulos do nível do contrato, mais o Letramento se a
+// escola já o tem (ele não vem do contrato).
+func contractModules(sc school.School, c contract.Contract) []school.Module {
+	mods := c.Modules()
+	if sc.HasModule(school.ModuleFluencia) {
+		mods = school.WithFluency(mods)
+	}
+	return mods
+}
+
+// contractBasis descreve a base da cobrança para a auditoria.
+func contractBasis(c contract.Contract) string {
+	if c.Mode == proposal.ModeFixed {
+		return "valor fechado"
+	}
+	return fmt.Sprintf("%d alunos a %s", c.Students, brl(c.StudentPriceCents))
 }
 
 // SchoolContract devolve a aba Contrato: versão vigente, versões anteriores,
@@ -321,13 +318,8 @@ func (s *Service) SchoolContract(ctx context.Context, schoolID string) (*Contrac
 		return nil, err
 	}
 	today := s.today()
-	period := credits.Period(s.clock.Now())
-	out := &ContractView{SchoolID: sc.ID, Today: today, Finance: contract.FinanceNoContract,
-		CreditsMonthlyNext: sc.CreditsMonthlyNext, CreditsNextPeriod: sc.CreditsNextPeriod}
-	out.CreditsMonthly, _ = sc.CreditsAt(period)
-	if out.CreditsNextPeriod != "" && period >= out.CreditsNextPeriod {
-		out.CreditsMonthlyNext, out.CreditsNextPeriod = 0, ""
-	}
+	out := &ContractView{SchoolID: sc.ID, Today: today, Finance: contract.FinanceNoContract}
+	out.ActiveStudents = s.schoolLicensing(ctx, sc.ID, 0, 0).Registered
 	if out.Versions, err = s.contracts.ContractVersions(ctx, sc.ID); err != nil {
 		return nil, err
 	}
@@ -346,7 +338,10 @@ func (s *Service) SchoolContract(ctx context.Context, schoolID string) (*Contrac
 	}
 	out.Expired, out.Expiring = cur.Expired(today), cur.Expiring(today)
 	out.CanRenew = cur.CanRenew(today)
-	out.Divergences = divergences(*sc, *cur, period)
+	out.Divergences = divergences(*sc, *cur, out.ActiveStudents)
+	if out.AIReserve, err = s.SchoolAIReserve(ctx, cur); err != nil {
+		return nil, err
+	}
 	return out, s.fillLedger(ctx, out, cur)
 }
 
@@ -402,21 +397,17 @@ func (s *Service) loadBook(ctx context.Context, schoolID string) (contract.Book,
 	return contract.NewBook(charges, entries, s.today()), nil
 }
 
-func divergences(sc school.School, c contract.Contract, period string) []Divergence {
+// divergences: alunos ativos acima do contratado (a cobrança é por aluno
+// ativo, DIDAX-COM-001 §5), limite de professores e módulos diferentes.
+func divergences(sc school.School, c contract.Contract, activeStudents int) []Divergence {
 	out := []Divergence{}
-	if sc.TeacherLimit != c.Teachers {
-		out = append(out, Divergence{Field: "vagas", Contract: fmt.Sprint(c.Teachers), School: limitLabel(sc.TeacherLimit)})
+	if c.Mode == proposal.ModePerStudent && activeStudents > c.Students {
+		out = append(out, Divergence{Field: "alunos", Contract: fmt.Sprint(c.Students), School: fmt.Sprint(activeStudents)})
 	}
-	monthly, _ := sc.CreditsAt(period)
-	target := c.Franchise()
-	// Redução agendada para o mês seguinte não é divergência (CP-02).
-	if monthly != target && !(sc.CreditsNextPeriod != "" && sc.CreditsMonthlyNext == target) {
-		out = append(out, Divergence{Field: "franquia", Contract: fmt.Sprint(target), School: fmt.Sprint(monthly)})
+	if sc.TeacherLimit != 0 {
+		out = append(out, Divergence{Field: "limite_professores", Contract: "sem limite", School: limitLabel(sc.TeacherLimit)})
 	}
-	if sc.TeacherCredits != c.CreditsPerTeacher {
-		out = append(out, Divergence{Field: "creditos_por_professor", Contract: fmt.Sprint(c.CreditsPerTeacher), School: fmt.Sprint(sc.TeacherCredits)})
-	}
-	if mods := c.Modules(); !sameModules(sc.EnabledModules(), mods) {
+	if mods := contractModules(sc, c); !sameModules(sc.EnabledModules(), mods) {
 		out = append(out, Divergence{Field: "modulos", Contract: joinModules(mods), School: joinModules(sc.EnabledModules())})
 	}
 	return out
@@ -658,8 +649,8 @@ func (s *Service) RenewContract(ctx context.Context, schoolID string, base int, 
 		return nil, err
 	}
 	if err := s.record(ctx, operator.ActionContractRenew, schoolID, n.ID,
-		fmt.Sprintf("contrato renovado: %d vagas, %s por mês, de %s a %s (anterior %s)",
-			n.Teachers, brl(n.MonthlyCents), n.StartsOn, n.EndsOn, cur.ID)); err != nil {
+		fmt.Sprintf("contrato renovado: %s, %s por mês, de %s a %s (anterior %s)",
+			contractBasis(n), brl(n.MonthlyCents), n.StartsOn, n.EndsOn, cur.ID)); err != nil {
 		return nil, err
 	}
 	if err := s.applyContract(ctx, schoolID, n); err != nil {
@@ -693,8 +684,7 @@ type SchoolBilling struct {
 	Expiring bool
 	EndsOn   string
 	// MonthlyCents é o valor mensal do contrato vigente; 0 sem contrato.
-	MonthlyCents   int64
-	BRLPerUSDCents int64
+	MonthlyCents int64
 	// DueThisMonth: devido nas mensalidades do mês (valor menos ajustes).
 	DueThisMonth int64
 	// PaidThisMonth: pagamentos com data no mês corrente.
@@ -740,7 +730,7 @@ func (s *Service) billingBySchool(ctx context.Context) (map[string]SchoolBilling
 		}
 		if has {
 			b.Expired, b.Expiring, b.EndsOn = c.Expired(today), c.Expiring(today), c.EndsOn
-			b.MonthlyCents, b.BRLPerUSDCents = c.MonthlyCents, c.BRLPerUSDCents
+			b.MonthlyCents = c.MonthlyCents
 		}
 		for _, st := range book.States {
 			if st.Cancelled() {
@@ -766,7 +756,7 @@ func (s *Service) billingBySchool(ctx context.Context) (map[string]SchoolBilling
 	for schoolID, c := range current { // contrato sem nenhuma mensalidade ainda
 		if _, ok := out[schoolID]; !ok {
 			out[schoolID] = SchoolBilling{Finance: contract.FinanceOK, Expired: c.Expired(today), Expiring: c.Expiring(today),
-				EndsOn: c.EndsOn, MonthlyCents: c.MonthlyCents, BRLPerUSDCents: c.BRLPerUSDCents}
+				EndsOn: c.EndsOn, MonthlyCents: c.MonthlyCents}
 		}
 	}
 	return out, nil
@@ -919,4 +909,71 @@ func (s *Service) RegisterContract(ctx context.Context, schoolID string, terms p
 		return nil, err
 	}
 	return s.ApplyProposal(ctx, p.ID, p.Version, sc.ID, startsOn, billingDay)
+}
+
+// ApplyProposalToNewSchool é o "Gerar contrato" de uma proposta para cliente
+// que ainda não está no Didax (lead): cadastra a escola com o cadastro
+// completado pelo operador (a tela parte dos dados da proposta), no nível
+// dela, e aplica a proposta. id vazio é gerado do nome. Confere a proposta e
+// o contrato antes de cadastrar, para um erro não deixar escola sem contrato.
+func (s *Service) ApplyProposalToNewSchool(ctx context.Context, proposalID string, base int, id string, profile school.Profile, startsOn string, billingDay int) (*ContractView, error) {
+	if err := s.proposalStore(); err != nil {
+		return nil, err
+	}
+	p, err := s.proposals.GetProposal(ctx, proposalID)
+	if err != nil {
+		return nil, err
+	}
+	if p.Version != base {
+		return nil, proposal.VersionConflict("a proposta")
+	}
+	if p.Status != proposal.StatusAccepted {
+		return nil, lessonplan.Conflict("só a proposta aceita pode virar contrato")
+	}
+	if p.ContractID != "" {
+		return nil, lessonplan.Conflict("esta proposta já foi aplicada a uma escola")
+	}
+	if p.Customer.SchoolID != "" {
+		return nil, lessonplan.Conflict("a proposta já é de uma escola cadastrada: gere o contrato para ela")
+	}
+	if _, err := contract.FromProposal(*p, "sch_validacao", startsOn, billingDay, s.today()); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(profile.Name) == "" {
+		profile.Name = p.Customer.Name
+	}
+	if strings.TrimSpace(id) == "" {
+		if id, err = s.freeSchoolID(ctx, profile.Name); err != nil {
+			return nil, err
+		}
+	}
+	sc, err := s.CreateSchoolInOrganization(ctx, "", id, profile, p.Terms.Package, false)
+	if err != nil {
+		return nil, err
+	}
+	return s.ApplyProposal(ctx, proposalID, base, sc.ID, startsOn, billingDay)
+}
+
+// freeSchoolID monta um ID livre a partir do nome: sch_colegio-exemplo,
+// sch_colegio-exemplo-2...
+func (s *Service) freeSchoolID(ctx context.Context, name string) (string, error) {
+	slug := slugPart(name, "-")
+	if slug == "" {
+		slug = "escola"
+	}
+	if len(slug) > 38 {
+		slug = strings.Trim(slug[:38], "-")
+	}
+	for i := 1; i <= 50; i++ {
+		id := "sch_" + slug
+		if i > 1 {
+			id = fmt.Sprintf("sch_%s-%d", slug, i)
+		}
+		if _, err := s.schools.FindSchool(ctx, id); lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
+			return id, nil
+		} else if err != nil {
+			return "", err
+		}
+	}
+	return "", lessonplan.Conflict("não foi possível gerar um código para a escola: cadastre-a antes")
 }

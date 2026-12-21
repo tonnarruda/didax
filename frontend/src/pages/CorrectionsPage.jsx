@@ -22,8 +22,6 @@ import './CorrectionsPage.css'
 import './PlanEditorPage.css'
 import './PlansListPage.css'
 import './AssessmentsListPage.css'
-import { useAIBlocked, useCreditCheck } from '../hooks/useAICredits.jsx'
-import AICost from '../components/AICost.jsx'
 import { answerLabel, trueFalseLabel } from '../lib/answerLabel.js'
 
 const STATUS_TABS = [
@@ -70,7 +68,6 @@ export default function CorrectionsPage() {
  * notas do aluno e pela tela única de correção da avaliação.
  */
 export function useCorrectionEditor({ isStudent = false, readOnly = false, onSaved, onFeedback }) {
-  const checkCredits = useCreditCheck()
   const [selected, setSelected] = useState(null)
   const setFeedback = onFeedback ?? (() => {})
   const reload = onSaved ?? (() => {})
@@ -146,12 +143,6 @@ export function useCorrectionEditor({ isStudent = false, readOnly = false, onSav
   const suggestFeedback = async () => {
     if (readOnly) return
     setSelected((value) => ({ ...value, aiBusy: true, error: null }))
-    // Sem crédito para a ação, não chama a IA.
-    const short = await checkCredits([{ feature: 'feedback' }])
-    if (short) {
-      setSelected((value) => ({ ...value, aiBusy: false, error: short }))
-      return
-    }
     try {
       const result = await corrections.suggestFeedback(selected.submission.id)
       setSelected((value) => ({ ...value, feedback: result.feedback, aiBusy: false }))
@@ -388,7 +379,6 @@ function ItemScoreRow({ item, index, score, editable, value, invalid, disabled, 
 }
 
 export function CorrectionModal({ selected, readOnly, isStudent, onClose, onChange, onGrade, onSuggest }) {
-  const aiBlocked = useAIBlocked()
   const byIndex = answersByIndex(selected.submission.answers)
   const examItems = selected.assessment?.items ?? []
   const totalWeight = examItems.reduce((sum, item) => sum + (Number(item.points) || 0), 0)
@@ -612,11 +602,10 @@ export function CorrectionModal({ selected, readOnly, isStudent, onClose, onChan
               />
             </Field>
             {!readOnly && (
-              <div className="ai-cost-row">
-                <button className="btn btn--ghost" type="button" disabled={selected.busy || selected.aiBusy || aiBlocked} onClick={onSuggest}>
+              <div>
+                <button className="btn btn--ghost" type="button" disabled={selected.busy || selected.aiBusy} onClick={onSuggest}>
                   {selected.aiBusy ? <Spinner /> : <IconSparkles />} Sugerir devolutiva com IA
                 </button>
-                <AICost feature="feedback" />
               </div>
             )}
           </form>

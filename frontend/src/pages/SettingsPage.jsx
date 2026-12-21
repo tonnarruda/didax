@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 
 import { getSettings, updateSettings } from '../api/settings.js'
 import { tryRefreshSession } from '../api/client.js'
-import AICreditsCard from '../components/AICreditsCard.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
-import TeacherCreditsCard from '../components/TeacherCreditsCard.jsx'
 import StudentPrivacy from '../components/StudentPrivacy.jsx'
 import GuardianPortalSettings from '../components/GuardianPortalSettings.jsx'
+import LiteracyPacksCard from '../components/LiteracyPacksCard.jsx'
 import TermSettings from '../components/TermSettings.jsx'
 import { Banner, Field, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
@@ -27,14 +26,14 @@ function settingsTabs({ isCoordinator, role, user }) {
   const tabs = [
     { key: 'perfil', label: 'Perfil', intro: 'Seu nome no Didax, o idioma e os avisos que você recebe.' },
   ]
-  if (isCoordinator || role === 'administrador') {
+  // Saldo do pacote de correções do Letramento: só a gestão, só com o módulo
+  // ligado. O professor usa a IA sem contador e nunca vê este número.
+  if (['administrador', 'diretor', 'coordenador'].includes(role) && hasModule(user, Module.fluencia)) {
     tabs.push({
-      key: 'creditos',
-      label: 'Créditos de IA',
-      intro: 'Quanto a escola usou da IA neste mês e quanto cada professor pode usar.',
+      key: 'letramento',
+      label: 'Correções do Letramento',
+      intro: 'Quantas correções de redação pela IA a escola ainda tem e quando vencem.',
     })
-  } else if (role === 'professor') {
-    tabs.push({ key: 'creditos', label: 'Créditos de IA', intro: 'Quanto você ainda pode usar da IA neste mês.' })
   }
   if (role === 'administrador') {
     tabs.push({
@@ -70,9 +69,7 @@ export default function SettingsPage() {
   const { user } = useAuth()
   const tabs = settingsTabs({ isCoordinator, role: user?.role, user })
   const [params, setParams] = useSearchParams()
-  const { hash } = useLocation()
-  // O selo de créditos do topo ainda leva a #creditos-ia: abre a aba certa.
-  const wanted = params.get('aba') || (hash === '#creditos-ia' ? 'creditos' : null)
+  const wanted = params.get('aba')
   const active = tabs.find((t) => t.key === wanted) ?? tabs[0]
   const select = (key) => {
     setParams((p) => {
@@ -106,7 +103,7 @@ export default function SettingsPage() {
       >
         <p className="settings-panel__intro">{active.intro}</p>
         {active.key === 'perfil' && <ProfileSettings />}
-        {active.key === 'creditos' && (user?.role === 'professor' ? <TeacherCreditsCard /> : <AICreditsCard />)}
+        {active.key === 'letramento' && <LiteracyPacksCard />}
         {active.key === 'ano-letivo' && <TermSettings />}
         {active.key === 'dados-alunos' && <StudentPrivacy />}
         {active.key === 'responsaveis' && <GuardianPortalSettings />}

@@ -87,14 +87,15 @@ const (
 	ActionUserAdd        = "usuario.adicionar"
 	ActionUserDisable    = "usuario.desativar"
 	ActionUserEnable     = "usuario.reativar"
-	// Créditos de IA (SPEC-018).
-	ActionCreditsConfig  = "creditos.configurar"
-	ActionCreditsGrant   = "creditos.liberar"
-	ActionCreditsAdjust  = "creditos.ajustar"
+	// Saldo pré-pago na Anthropic e uso justo de IA.
 	ActionAnthropicTopup = "anthropic.aporte"
 	ActionAnthropicCheck = "anthropic.conferencia"
-	ActionCreditsWeights = "creditos.pesos"
 	ActionFairUseLimit   = "uso_justo.limite"
+	// ActionAIReserve: parâmetros da reserva de IA na Anthropic por escola.
+	ActionAIReserve = "ia.reserva"
+	// Pacotes de correções do Letramento (DIDAX-COM-002).
+	ActionLiteracyPackOffer = "letramento.pacote_catalogo"
+	ActionLiteracyPackGrant = "letramento.pacote_lancar"
 	// Módulos por escola (SPEC-022).
 	ActionModulesSet     = "modulos.alterar"
 	ActionModulesMigrate = "modulos.migrar"

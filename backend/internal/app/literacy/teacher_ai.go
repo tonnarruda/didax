@@ -23,8 +23,8 @@ type CorrectionRequest struct {
 
 // CorrectWithAI é a ação do professor que põe na fila a correção por IA das
 // produções entregues (D-18). Manuscrito sem leitura começa pela leitura das
-// fotos; a correção segue sozinha depois dela. O crédito sai do professor dono
-// da atividade, como antes.
+// fotos; a correção segue sozinha depois dela. Cada texto corrigido consome uma
+// correção do pacote da escola (DIDAX-COM-002).
 func (s *Service) CorrectWithAI(ctx context.Context, actor lessonplan.Actor, ids []string) (*CorrectionRequest, error) {
 	if err := s.submissionsReady(); err != nil {
 		return nil, err
@@ -185,11 +185,11 @@ func (s *Service) RunIdleDrafts(ctx context.Context, log *slog.Logger) {
 
 // O que a redação espera do professor (seção "Esperando você" das correções pendentes).
 const (
-	WaitCorrect  = "correct"    // entregue: pedir a correção por IA
-	WaitValidate = "validate"   // leitura das fotos com baixa confiança: conferir
-	WaitRetry    = "retry"      // a correção falhou: tentar de novo
-	WaitQueued   = "queued"     // já pedida: na fila ou com a IA (só informa)
-	WaitCredits  = "no_credits" // pedida, mas a escola ou o professor está sem crédito de IA
+	WaitCorrect  = "correct"  // entregue: pedir a correção por IA
+	WaitValidate = "validate" // leitura das fotos com baixa confiança: conferir
+	WaitRetry    = "retry"    // a correção falhou: tentar de novo
+	WaitQueued   = "queued"   // já pedida: na fila ou com a IA (só informa)
+	WaitPack     = "no_pack"  // pedida, mas a escola está sem correções do Letramento
 )
 
 // WaitingItem é uma redação que só anda com uma ação do professor.
@@ -245,8 +245,8 @@ func (s *Service) WaitingForTeacher(ctx context.Context, actor lessonplan.Actor)
 				switch {
 				case !sub.AwaitingTeacherAI():
 					continue
-				case job == string(lit.JobWaitingCredits):
-					action = WaitCredits
+				case job == string(lit.JobWaitingPack):
+					action = WaitPack
 				case job == string(lit.JobQueued) || job == string(lit.JobProcessing):
 					action = WaitQueued
 				default:

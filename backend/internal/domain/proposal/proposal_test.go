@@ -13,55 +13,92 @@ func draft() *Proposal {
 		Status:   StatusDraft,
 		Customer: Customer{Name: "Colégio Exemplo"},
 		Terms: Terms{
-			Mode: ModePerTeacher, Package: school.PackageGestao, Teachers: 30,
-			LevelPriceCents: 8_000, CreditsPerTeacher: 100, BRLPerUSDCents: 600,
+			Mode: ModePerStudent, Package: school.PackageCore, Students: 400,
+			StudentPriceCents: 490, MinimumCents: 99_000, SetupFeeCents: 150_000,
 			Months: 12, ValidUntil: "2026-12-31",
 		},
 	}
 }
 
-// Exemplo de prd/cobranca-ia.md: 30 professores a R$ 80 = R$ 2.400 por mês;
-// 3.000 créditos × US$ 0,009 × R$ 6 = R$ 162 de IA, 7% do valor.
-func TestComputePerTeacher(t *testing.T) {
+// Escola média no Core (DIDAX-COM-001 §6): 400 × R$ 4,90 = R$ 1.960 por mês,
+// mais R$ 1.500 de implantação.
+func TestComputePerStudent(t *testing.T) {
 	got := draft().Terms.Compute()
-	if got.MonthlyCents != 240_000 || got.TotalCents != 2_880_000 {
-		t.Fatalf("mensal %d, total %d", got.MonthlyCents, got.TotalCents)
+	if got.GrossCents != 196_000 || got.MonthlyCents != 196_000 || got.MinimumApplied {
+		t.Fatalf("mensal %+v", got)
 	}
-	if got.MonthlyCredits != 3_000 || got.AICostCents != 16_200 || got.AISharePct != 7 {
-		t.Fatalf("créditos %d, IA %d, %d%%", got.MonthlyCredits, got.AICostCents, got.AISharePct)
+	if got.SetupFeeCents != 150_000 || got.TotalCents != 196_000*12+150_000 {
+		t.Fatalf("total %d", got.TotalCents)
 	}
 }
 
-func TestComputeLetramentoAndDiscount(t *testing.T) {
+// Escola pequena: 150 × R$ 4,90 = R$ 735, abaixo do mínimo de R$ 990.
+func TestComputeMinimum(t *testing.T) {
 	p := draft()
-	p.Terms.Fluency, p.Terms.LetramentoPriceCents, p.Terms.DiscountPct = true, 2_000, 10
-	// Sem o número (proposta antiga): Letramento para todos. 80 × 30 + 20 × 30 = 3.000; 10% = 300.
+	p.Terms.Students = 150
 	got := p.Terms.Compute()
-	if got.LetramentoCents != 60_000 || got.GrossCents != 300_000 || got.DiscountCents != 30_000 || got.MonthlyCents != 270_000 {
+	if got.GrossCents != 73_500 || got.MonthlyCents != 99_000 || !got.MinimumApplied {
 		t.Fatalf("%+v", got)
 	}
-	// Só os 8 de Português: 80 × 30 + 20 × 8 = 2.560; 10% = 256.
-	p.Terms.LetramentoTeachers = 8
+}
+
+func TestComputeUpfrontAndPilot(t *testing.T) {
+	p := draft()
+	p.Terms.Upfront, p.Terms.UpfrontDiscountPct = true, 8
+	got := p.Terms.Compute()
+	year := int64(196_000 * 12)
+	if got.AnnualCents != year-188_160 || got.UpfrontDiscountCents != 188_160 || got.TotalCents != got.AnnualCents+150_000 {
+		t.Fatalf("à vista: %+v", got)
+	}
+	p = draft()
+	p.Terms.Pilot, p.Terms.PilotMonths, p.Terms.PilotDiscountPct = true, 3, 50
 	got = p.Terms.Compute()
-	if got.LetramentoCents != 16_000 || got.GrossCents != 256_000 || got.MonthlyCents != 230_400 {
-		t.Fatalf("8 professores: %+v", got)
+	if got.SetupFeeCents != 0 || got.PilotMonths != 3 || got.PilotDiscountCents != 3*98_000 || got.TotalCents != 196_000*12-3*98_000 {
+		t.Fatalf("piloto: %+v", got)
+	}
+	p.Terms.Upfront = true
+	if err := p.Validate(); err == nil {
+		t.Fatal("piloto com pagamento à vista aceito")
+	}
+	p = draft()
+	p.Terms.Upfront, p.Terms.Months = true, 18
+	if err := p.Validate(); err == nil {
+		t.Fatal("à vista com 18 meses aceito")
 	}
 }
 
-func TestComputeFixedIgnoresTeacherPrice(t *testing.T) {
+func TestComputeFixedIgnoresStudentPrice(t *testing.T) {
 	p := draft()
 	p.Terms.Mode, p.Terms.FixedCents = ModeFixed, 541_667
 	p.Normalize()
 	got := p.Terms.Compute()
-	if got.MonthlyCents != 541_667 || got.UnitCents != 0 || got.DiscountCents != 0 {
+	if got.MonthlyCents != 541_667 || got.GrossCents != 0 || p.Terms.StudentPriceCents != 0 {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestApplyPricesCopiesPlanAndConditions(t *testing.T) {
+	p := draft()
+	p.Terms.StudentPriceCents, p.Terms.MinimumCents, p.Terms.SetupFeeCents = 0, 0, 0
+	p.Terms.Pilot = true
+	p.ApplyPrices(DefaultTable(), &PlanPrice{PlanID: "plan_core", PlanVersion: 2, StudentPriceCents: 490, MinimumCents: 99_000})
+	t2 := p.Terms
+	if t2.PlanID != "plan_core" || t2.PlanVersion != 2 || t2.StudentPriceCents != 490 || t2.MinimumCents != 99_000 {
+		t.Fatalf("plano: %+v", t2)
+	}
+	if t2.SetupFeeCents != DefaultSetupFeeCents || t2.PilotMonths != DefaultPilotMonths || t2.PilotDiscountPct != DefaultPilotDiscountPct {
+		t.Fatalf("condições: %+v", t2)
+	}
+	p.ApplyPrices(DefaultTable(), nil)
+	if p.Terms.StudentPriceCents != 0 || p.ReadyToSend() == nil {
+		t.Fatal("sem plano ativo não pode enviar")
 	}
 }
 
 func TestValidateFields(t *testing.T) {
 	p := draft()
 	p.Customer.Name, p.Customer.UF, p.Customer.ContactEmail = "", "XX", "não é e-mail"
-	p.Terms.Teachers, p.Terms.Months, p.Terms.ValidUntil = 0, 61, "31/12/2026"
+	p.Terms.Students, p.Terms.Months, p.Terms.ValidUntil = 0, 61, "31/12/2026"
 	err := p.Validate()
 	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("err = %v", err)
@@ -70,7 +107,7 @@ func TestValidateFields(t *testing.T) {
 	for _, f := range err.(*lessonplan.Error).Fields {
 		fields[f.Field] = true
 	}
-	for _, want := range []string{"customer.name", "customer.uf", "customer.contact_email", "terms.teachers", "terms.months", "terms.valid_until"} {
+	for _, want := range []string{"customer.name", "customer.uf", "customer.contact_email", "terms.students", "terms.months", "terms.valid_until"} {
 		if !fields[want] {
 			t.Errorf("faltou %s em %v", want, fields)
 		}
@@ -83,11 +120,11 @@ func TestValidateFields(t *testing.T) {
 func TestTransitions(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	p := draft()
-	p.Terms.LevelPriceCents = 0
+	p.Terms.StudentPriceCents = 0
 	if err := p.Transition(StatusSent, now); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("enviar sem preço: %v", err)
 	}
-	p.Terms.LevelPriceCents = 8_000
+	p.Terms.StudentPriceCents = 490
 	if err := p.Transition(StatusAccepted, now); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
 		t.Fatalf("aceitar rascunho: %v", err)
 	}
@@ -106,41 +143,17 @@ func TestTransitions(t *testing.T) {
 }
 
 func TestFeaturesFollowLadder(t *testing.T) {
-	base := len(Features(school.PackageCore, false))
-	gestao := Features(school.PackageGestao, false)
+	base := len(Features(school.PackageCore))
+	gestao := Features(school.PackageGestao)
 	if len(gestao) != base+7 || gestao[len(gestao)-1] != "Boletim e fechamento de bimestre" {
 		t.Fatalf("gestão: %v", gestao)
-	}
-	if f := Features(school.PackageCore, true); f[len(f)-1] != "Avaliação de fluência leitora" {
-		t.Fatalf("letramento: %v", f)
-	}
-}
-
-// A tabela gravada na escada antiga continua valendo: Essencial vira Core,
-// Vida escolar vira Gestão, e o Engajamento sozinho sai. Nível novo vence.
-func TestTableCurrentMigratesLegacyLevels(t *testing.T) {
-	old := DefaultTable()
-	old.Levels = map[string]int64{"essencial": 6_000, "engajamento": 8_000, "vida_escolar": 9_500}
-	got := old.Current().Levels
-	if len(got) != 2 || got[school.PackageCore] != 6_000 || got[school.PackageGestao] != 9_500 {
-		t.Fatalf("migrada = %v", got)
-	}
-	if len(old.Levels) != 3 {
-		t.Fatalf("Current mexeu na tabela original: %v", old.Levels)
-	}
-	mixed := PriceTable{Levels: map[string]int64{"essencial": 6_000, school.PackageCore: 7_000}}
-	if got := mixed.Current().Levels[school.PackageCore]; got != 7_000 {
-		t.Fatalf("nível novo deveria vencer: %d", got)
-	}
-	if err := old.Current().Validate(); err != nil {
-		t.Fatalf("tabela migrada inválida: %v", err)
 	}
 }
 
 func TestTableValidate(t *testing.T) {
 	tb := DefaultTable()
-	tb.Levels["premium"] = 10
-	tb.Letramento = -1
+	tb.PilotDiscountPct = 101
+	tb.SetupFeeCents = -1
 	if err := tb.Validate(); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("err = %v", err)
 	}
@@ -153,7 +166,7 @@ func TestTableValidate(t *testing.T) {
 // centavo que sobraria de 5.416,67 × 12.
 func TestComputeFixedAnnual(t *testing.T) {
 	p := draft()
-	p.Terms.Mode, p.Terms.FixedCents, p.Terms.FixedPeriod, p.Terms.Teachers = ModeFixed, 6_500_000, PeriodYear, 120
+	p.Terms.Mode, p.Terms.FixedCents, p.Terms.FixedPeriod, p.Terms.SetupFeeCents = ModeFixed, 6_500_000, PeriodYear, 0
 	p.Normalize()
 	got := p.Terms.Compute()
 	if got.TotalCents != 6_500_000 || got.AnnualCents != 6_500_000 || got.MonthlyCents != 541_667 {
@@ -183,29 +196,9 @@ func TestNormalizeFixedPeriod(t *testing.T) {
 	if p.Terms.FixedPeriod != PeriodMonth {
 		t.Fatalf("padrão = %q", p.Terms.FixedPeriod)
 	}
-	p.Terms.Mode = ModePerTeacher
+	p.Terms.Mode = ModePerStudent
 	p.Normalize()
 	if p.Terms.FixedPeriod != "" || p.Terms.FixedCents != 0 {
-		t.Fatal("por professor guardou valor fechado")
-	}
-}
-
-func TestValidateLetramentoTeachers(t *testing.T) {
-	p := draft()
-	p.Terms.Fluency = true
-	for _, n := range []int{0, 31} {
-		p.Terms.LetramentoTeachers = n
-		if err := p.Validate(); err == nil {
-			t.Errorf("%d professores com Letramento aceito (de 30)", n)
-		}
-	}
-	p.Terms.LetramentoTeachers = 30
-	if err := p.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	p.Terms.Fluency = false
-	p.Normalize()
-	if p.Terms.LetramentoTeachers != 0 {
-		t.Fatal("sem Letramento guardou o número")
+		t.Fatal("por aluno guardou valor fechado")
 	}
 }

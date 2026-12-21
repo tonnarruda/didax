@@ -16,7 +16,7 @@ import (
 
 // Fila de processamento e correção por IA (SPEC-023 Entregas G e H).
 
-// featureOf é a funcionalidade de crédito de cada tipo de tarefa.
+// featureOf é a funcionalidade de IA de cada tipo de tarefa.
 func featureOf(k lit.JobKind) usage.Feature {
 	if k == lit.JobTranscribe {
 		return usage.FeatureLiteracyTranscribe
@@ -43,18 +43,39 @@ func (s *Service) evaluateFeature(ctx context.Context, a *lit.Activity) usage.Fe
 	return usage.FeatureLiteracyEvaluate
 }
 
-func noCredits(err error) bool {
-	c := lessonplan.CodeOf(err)
-	return c == lessonplan.CodeAIQuotaExhausted || c == lessonplan.CodeAICreditsInsufficient
+func noPack(err error) bool { return lessonplan.CodeOf(err) == lessonplan.CodeLiteracyNoCorrections }
+
+// reserve consome a correção do pacote. Só a correção (JobEvaluate) consome,
+// uma vez por versão do texto; a transcrição da foto só confere se há
+// correção disponível; o reconhecimento de fala não é cobrado. ok=false: sem
+// pacote, a tarefa espera.
+func (s *Service) reserve(ctx context.Context, j *lit.Job, key string) (ok bool, err error) {
+	if s.packs == nil {
+		return true, nil
+	}
+	switch j.Kind {
+	case lit.JobEvaluate:
+		if err := s.packs.Charge(ctx, j.TenantID, j.ChargedTo, key); err != nil {
+			if noPack(err) {
+				return false, nil
+			}
+			return false, err
+		}
+		j.Charged, j.ChargeKey = true, key
+		return true, nil
+	case lit.JobTranscribe:
+		return s.packs.Available(ctx, j.TenantID)
+	}
+	return true, nil
 }
 
-// enqueue põe a tarefa na fila, idempotente pela versão (JB-03), e cobra a
-// franquia da escola no nome do professor dono da atividade (AV-09). Sem
-// saldo, a tarefa fica waiting_credits e a produção segue enviada.
+// enqueue põe a tarefa na fila, idempotente pela versão (JB-03), e consome
+// a correção do pacote da escola no nome do professor dono da atividade. Sem
+// pacote, a tarefa fica waiting_pack e a produção segue enviada.
 func (s *Service) enqueue(ctx context.Context, a *lit.Activity, sub *lit.Submission, kind lit.JobKind, ref string) error {
 	now := s.clock.Now()
 	j := lit.NewJob(s.ids.NewID("ljb"), sub.TenantID, kind, sub.ID, ref, lit.JobKey(kind, ref), s.ids.NewID("trc"), now)
-	j.ChargedTo, j.CreditKey = a.AuthorID, "lit:"+string(kind)+":"+ref
+	j.ChargedTo, j.ChargeKey = a.AuthorID, "lit:"+string(kind)+":"+ref
 	j.Feature = string(featureOf(kind))
 	if kind == lit.JobEvaluate {
 		j.Feature = string(s.evaluateFeature(ctx, a))
@@ -67,15 +88,13 @@ func (s *Service) enqueue(ctx context.Context, a *lit.Activity, sub *lit.Submiss
 		*j = *existing
 		return nil
 	}
-	if s.credits != nil && kind != lit.JobRecognize { // fala não é IA da Anthropic: sem crédito
-		if err := s.credits.Charge(ctx, j.TenantID, j.ChargedTo, jobFeature(j), j.CreditKey); err != nil {
-			if !noCredits(err) {
-				return err
-			}
-			j.WaitCredits(now)
-			j.NotBefore = now.Add(lit.CreditsRetry)
-		} else {
-			j.Charged = true
+	if s.packs != nil && kind != lit.JobRecognize { // fala não é cobrada
+		ok, err := s.reserve(ctx, j, j.ChargeKey)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			j.WaitPack(now)
 		}
 		if err := s.jobs.UpdateLiteracyJob(ctx, j); err != nil {
 			return err
@@ -138,16 +157,16 @@ func (s *Service) ProcessNext(ctx context.Context) (worked bool, err error) {
 				slog.Duration("duracao", s.clock.Now().Sub(now)), slog.String("erro", truncate(j.LastError, 200)))
 		}
 	}()
-	// Tarefa que esperava crédito: tenta cobrar de novo antes de gastar IA.
-	if !j.Charged && s.credits != nil && j.Kind != lit.JobRecognize {
-		if err := s.credits.Charge(ctx, j.TenantID, j.ChargedTo, jobFeature(j), j.CreditKey); err != nil {
-			if noCredits(err) {
-				j.WaitCredits(now)
-				return true, s.jobs.UpdateLiteracyJob(ctx, j)
-			}
-			return true, s.failJob(ctx, j, "cobrança: "+err.Error())
+	// Tarefa sem consumo ainda: confere o pacote antes de gastar IA.
+	if !j.Charged && s.packs != nil && j.Kind != lit.JobRecognize {
+		ok, err := s.reserve(ctx, j, j.ChargeKey)
+		if err != nil {
+			return true, s.failJob(ctx, j, "pacote de correções: "+err.Error())
 		}
-		j.Charged = true
+		if !ok {
+			j.WaitPack(now)
+			return true, s.jobs.UpdateLiteracyJob(ctx, j)
+		}
 	}
 	switch j.Kind {
 	case lit.JobEvaluate:
@@ -167,8 +186,8 @@ func (s *Service) ProcessNext(ctx context.Context) (worked bool, err error) {
 }
 
 // failJob registra a falha. Resposta inválida da IA conta como tentativa e
-// tem uma única nova chamada (JB-05). Morta: produção em failed e crédito
-// devolvido (JB-04).
+// tem uma única nova chamada (JB-05). Morta: produção em failed e correção
+// devolvida ao pacote (JB-04).
 func (s *Service) failJob(ctx context.Context, j *lit.Job, reason string) error {
 	now := s.clock.Now()
 	if strings.Contains(reason, string(lessonplan.CodeAIInvalidOutput)) && j.Attempts >= 2 {
@@ -181,8 +200,8 @@ func (s *Service) failJob(ctx context.Context, j *lit.Job, reason string) error 
 	if !dead {
 		return nil
 	}
-	if j.Charged && s.credits != nil {
-		_ = s.credits.Refund(ctx, j.TenantID, j.ChargedTo, jobFeature(j), j.CreditKey)
+	if j.Charged && s.packs != nil {
+		_ = s.packs.Refund(ctx, j.TenantID, j.ChargeKey)
 		j.Charged = false
 		_ = s.jobs.UpdateLiteracyJob(ctx, j)
 	}
@@ -199,7 +218,7 @@ func (s *Service) failJob(ctx context.Context, j *lit.Job, reason string) error 
 }
 
 // notifyFailed pede ao professor que corrija à mão a redação que a IA não
-// conseguiu corrigir (o crédito já foi devolvido).
+// conseguiu corrigir (a correção voltou ao pacote).
 func (s *Service) notifyFailed(ctx context.Context, sub *lit.Submission) {
 	if s.notify == nil {
 		return
@@ -211,7 +230,7 @@ func (s *Service) notifyFailed(ctx context.Context, sub *lit.Submission) {
 	now := s.clock.Now()
 	_, _ = s.notify.AddNotification(ctx, &notification.Notification{TenantID: sub.TenantID, UserID: a.AuthorID,
 		Key: "literacy_failed:" + sub.ID, Kind: notification.KindLiteracyPending, Title: "A IA não conseguiu corrigir uma redação",
-		Body: a.Prompt.Title + " · " + sub.StudentName, Reason: "Corrija manualmente em Correções pendentes. O crédito foi devolvido.",
+		Body: a.Prompt.Title + " · " + sub.StudentName, Reason: "Corrija manualmente em Correções pendentes.",
 		Link: "/letramento/producao-textual?aba=pendentes", CreatedAt: now, UpdatedAt: now})
 }
 
@@ -377,13 +396,12 @@ func (s *Service) RetrySubmission(ctx context.Context, actor lessonplan.Actor, i
 	}
 	now := s.clock.Now()
 	j.Retry(now)
-	if !j.Charged && s.credits != nil {
-		if err := s.credits.Charge(ctx, j.TenantID, a.AuthorID, jobFeature(j), j.CreditKey+":retry"); err == nil {
-			j.Charged, j.CreditKey = true, j.CreditKey+":retry"
-		} else if !noCredits(err) {
+	if !j.Charged && s.packs != nil {
+		j.ChargedTo = a.AuthorID
+		if ok, err := s.reserve(ctx, j, j.ChargeKey+":retry"); err != nil {
 			return nil, err
-		} else {
-			j.WaitCredits(now)
+		} else if !ok {
+			j.WaitPack(now)
 		}
 	}
 	if err := s.jobs.UpdateLiteracyJob(ctx, j); err != nil {

@@ -1,27 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import {
-  IconBell,
-  IconMenu,
-  IconSearch,
-  IconSparkles,
-} from './icons/Icons.jsx'
+import { IconBell, IconMenu, IconSearch } from './icons/Icons.jsx'
 import { listNotifications, markNotificationRead } from '../api/notifications.js'
 import { isExternalLink, notificationTarget, notificationWhen } from '../lib/notifications.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
-import { useAICredits } from '../hooks/useAICredits.jsx'
-import { costLabel, teacherBalance } from '../lib/aiCredits.js'
 import './Topbar.css'
 
 /**
- * Header fixo: busca global (Biblioteca), créditos de IA e notificações.
+ * Header fixo: busca global (Biblioteca) e notificações.
  */
 export default function Topbar({ menuOpen = false, onOpenMenu }) {
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
   const { href } = useRole()
-  const credits = teacherBalance(useAICredits().data)
 
   const [term, setTerm] = useState(() => {
     if (pathname.startsWith('/biblioteca')) {
@@ -83,17 +75,6 @@ export default function Topbar({ menuOpen = false, onOpenMenu }) {
 
       <div className="topbar__actions">
         {/* "Novo plano" fica só no cabeçalho da lista de planos. */}
-        {credits && (
-          <span
-            className={`ai-chip${credits.total > 0 && credits.remaining <= credits.total * 0.2 ? ' ai-chip--low' : ''}`}
-            role="status"
-            title="Seus créditos de IA restantes neste mês. O detalhe e o custo de cada ação estão em Configurações."
-          >
-            <IconSparkles aria-hidden="true" />
-            <span className="ai-chip__label">IA ·</span> {costLabel(credits.remaining)}
-          </span>
-        )}
-
         <div className="bell-wrap">
           <button
             type="button"

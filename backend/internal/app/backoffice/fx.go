@@ -54,9 +54,8 @@ func (s *Service) AddFXRate(ctx context.Context, brlPerUSDCents int64, validFrom
 	return &r, s.record(ctx, operator.ActionFXRate, "", r.ID, detail)
 }
 
-// EnsureFXSeed cria a primeira cotação a partir da tabela de preços, uma vez,
-// quando o cadastro está vazio. Vale a partir de hoje: antes dela, o custo
-// segue convertido como era (câmbio do contrato ou da tabela).
+// EnsureFXSeed cria a primeira cotação (R$ 6,00), uma vez, quando o
+// cadastro está vazio. Vale a partir de hoje.
 func (s *Service) EnsureFXSeed(ctx context.Context) error {
 	if s.fx == nil {
 		return nil
@@ -65,20 +64,9 @@ func (s *Service) EnsureFXSeed(ctx context.Context) error {
 	if err != nil || len(list) > 0 {
 		return err
 	}
-	cents := int64(0)
-	if s.proposals != nil {
-		t, err := s.proposals.PriceTable(ctx)
-		if err != nil {
-			return err
-		}
-		cents = t.Current().BRLPerUSDCents
-	}
-	if cents < fx.MinBRLPerUSDCents || cents > fx.MaxBRLPerUSDCents {
-		return nil
-	}
 	return s.fx.AppendFXRate(ctx, fx.Rate{
-		ID: s.ids.NewID("fx"), BRLPerUSDCents: cents, ValidFrom: s.today(),
-		Note: "Migrada da tabela de preços ao criar o cadastro de câmbio", CreatedAt: s.clock.Now(), CreatedBy: "migracao",
+		ID: s.ids.NewID("fx"), BRLPerUSDCents: defaultBRLPerUSDCents, ValidFrom: s.today(),
+		Note: "Cotação inicial ao criar o cadastro de câmbio", CreatedAt: s.clock.Now(), CreatedBy: "migracao",
 	})
 }
 

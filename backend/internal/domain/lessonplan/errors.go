@@ -9,16 +9,16 @@ import (
 type Code string
 
 const (
-	CodeValidation              Code = "validation_failed"
-	CodeForbidden               Code = "forbidden"
-	CodeNotFound                Code = "not_found"
-	CodeConflict                Code = "conflict"
-	CodeVersionConflict         Code = "version_conflict"
-	CodeAIUnavailable           Code = "ai_unavailable"
-	CodeAIInvalidOutput         Code = "ai_invalid_output"
-	CodeAIQuotaExhausted        Code = "ai_quota_exhausted"
-	CodeAITeacherLimit          Code = "ai_teacher_limit_reached"
-	CodeAICreditsInsufficient   Code = "ai_credits_insufficient"
+	CodeValidation      Code = "validation_failed"
+	CodeForbidden       Code = "forbidden"
+	CodeNotFound        Code = "not_found"
+	CodeConflict        Code = "conflict"
+	CodeVersionConflict Code = "version_conflict"
+	CodeAIUnavailable   Code = "ai_unavailable"
+	CodeAIInvalidOutput Code = "ai_invalid_output"
+	// CodeLiteracyNoCorrections: a escola está sem pacote de correções do
+	// Letramento válido (402). Só a correção do Letramento para.
+	CodeLiteracyNoCorrections   Code = "literacy_no_corrections"
 	CodeUnsupportedExportFormat Code = "unsupported_export_format"
 	// CodeLetramentoNotAllowed: o contrato de Letramento cobre só parte dos
 	// professores e este não foi escolhido (SPEC-023 LF-04).
@@ -130,39 +130,10 @@ func Internal(msg string, cause error) *Error {
 	return &Error{Code: CodeInternal, Message: msg, Retryable: true, cause: cause}
 }
 
-// AIQuotaExhausted indica que a escola não tem créditos de IA para a ação
-// (402, SPEC-018 CR-08). Não é tentativa repetível: só volta com crédito novo.
-func AIQuotaExhausted() *Error {
-	return &Error{Code: CodeAIQuotaExhausted, Message: "A cota de IA da escola acabou este mês. Fale com a coordenação."}
-}
-
-// AITeacherLimitReached indica que o professor atingiu o teto mensal de IA
-// definido pela coordenação (402, SPEC-018 CR-18). A escola pode ter saldo.
-func AITeacherLimitReached() *Error {
-	return &Error{Code: CodeAITeacherLimit, Message: "Você atingiu o seu limite mensal de IA. Fale com a coordenação."}
-}
-
-// AICreditsInsufficient indica saldo que não cobre a ação inteira (402): há
-// crédito, mas menos do que a ação custa. available é o que dá para usar numa
-// ação só (franquia, um pacote ou o que sobra do teto do professor).
-func AICreditsInsufficient(available, cost int) *Error {
-	return &Error{Code: CodeAICreditsInsufficient, Message: fmt.Sprintf(
-		"Esta ação custa %s e você tem %s. Fale com a coordenação.",
-		creditsLabel(cost), availableLabel(available))}
-}
-
-func availableLabel(n int) string {
-	if n == 1 {
-		return "1 crédito disponível"
-	}
-	return fmt.Sprintf("%d créditos disponíveis", n)
-}
-
-func creditsLabel(n int) string {
-	if n == 1 {
-		return "1 crédito"
-	}
-	return fmt.Sprintf("%d créditos", n)
+// LiteracyNoCorrections: a escola não tem pacote de correções do Letramento
+// válido (402). O professor não vê saldo: a mensagem manda à coordenação.
+func LiteracyNoCorrections() *Error {
+	return &Error{Code: CodeLiteracyNoCorrections, Message: "A correção do Letramento está indisponível para a escola no momento. Fale com a coordenação."}
 }
 
 // CodeOf extrai o código de um erro, devolvendo CodeInternal para erros que não

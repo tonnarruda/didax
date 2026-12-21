@@ -2,9 +2,9 @@ import type { RouteObject } from 'react-router-dom'
 import { RequirePermission } from '@/permissions/RequirePermission'
 import { AILayout } from './AILayout'
 import { ConsumptionTab } from './ConsumptionTab'
-import { CreditsTab } from './CreditsTab'
 import { FairUseTab } from './FairUseTab'
 import { LimitsTab } from './LimitsTab'
+import { SchoolSpendTab } from './SchoolSpendTab'
 
 export const aiRoutes: RouteObject[] = [
   {
@@ -16,8 +16,8 @@ export const aiRoutes: RouteObject[] = [
     ),
     children: [
       { index: true, element: <ConsumptionTab /> },
+      { path: 'escolas', element: <SchoolSpendTab /> },
       { path: 'limites', element: <LimitsTab /> },
-      { path: 'creditos', element: <CreditsTab /> },
       { path: 'uso-justo', element: <FairUseTab /> },
     ],
   },

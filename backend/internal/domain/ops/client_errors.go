@@ -7,7 +7,7 @@ import (
 )
 
 // Respostas 4xx: o pedido foi recusado (sessão vencida, sem permissão,
-// validação, sem crédito). Não são falha nossa uma a uma, então não viram
+// validação). Não são falha nossa uma a uma, então não viram
 // ocorrência com código: viram contagem por minuto, rota, status e código.
 // Um pico mostra o problema (ex.: 403 em massa depois de uma mudança de
 // permissão) sem enterrar os 5xx.

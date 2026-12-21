@@ -19,34 +19,13 @@ import (
 // envio (o professor só envia com saldo) e o que a fila não completar volta
 // na entrega. Um worker confere a fila e aplica o resultado.
 
-// jobTimeout é quanto um job espera a fila antes de desistir e devolver o
-// débito. A Anthropic encerra o lote em até 24 h; a folga cobre o atraso do
+// jobTimeout é quanto um job espera a fila antes de desistir. A Anthropic encerra o lote em até 24 h; a folga cobre o atraso do
 // worker.
 const jobTimeout = 25 * time.Hour
 
-// OpenGradeRefunder devolve créditos de uma cobrança já feita, pela chave
-// (o worker devolve fora da requisição que cobrou).
-type OpenGradeRefunder interface {
-	RefundByKey(ctx context.Context, tenantID, key string, amount int, tag string) error
-}
-
-// WithOpenGradeRefunder liga a devolução do que a fila não completar.
-func (s *Service) WithOpenGradeRefunder(r OpenGradeRefunder) *Service {
-	s.refunder = r
-	return s
-}
-
-// OpenCharge é o débito feito pelo handler antes de enviar à fila.
-type OpenCharge struct {
-	Key        string
-	Credits    int
-	UnitWeight int
-}
-
 // StartOpenAIJob aplica já o que sai do cache e envia as partes restantes à
-// fila. Plano sem parte não abre job: o cache basta. Erro no envio devolve o
-// erro, e o handler devolve o débito.
-func (s *Service) StartOpenAIJob(ctx context.Context, plan *OpenAIPlan, charge OpenCharge) (*OpenAIRun, *opengrade.Job, error) {
+// fila. Plano sem parte não abre job: o cache basta.
+func (s *Service) StartOpenAIJob(ctx context.Context, plan *OpenAIPlan) (*OpenAIRun, *opengrade.Job, error) {
 	if s.jobs == nil {
 		return nil, nil, lessonplan.Internal("correção em segundo plano indisponível", nil)
 	}
@@ -68,7 +47,6 @@ func (s *Service) StartOpenAIJob(ctx context.Context, plan *OpenAIPlan, charge O
 	job := &opengrade.Job{
 		ID: s.ids.NewID("ogj"), TenantID: plan.actor.TenantID, OwnerID: plan.actor.UserID,
 		AssessmentID: plan.bundle.asm.ID, ClassID: plan.bundle.classID, Status: opengrade.JobRunning,
-		ChargeKey: charge.Key, ChargedCredits: charge.Credits, UnitWeight: charge.UnitWeight,
 		CreatedAt: now, UpdatedAt: now,
 	}
 	reqs := make([]ports.OpenBatchRequest, 0, len(plan.parts))
@@ -199,7 +177,6 @@ func (s *Service) processJob(ctx context.Context, job *opengrade.Job) error {
 	if _, err := s.applySuggestions(ctx, actor, b, grades); err != nil {
 		return err
 	}
-	s.refundJob(ctx, job, job.FailedUnits())
 	job.Status, job.UpdatedAt, job.FinishedAt = opengrade.JobDone, now, now
 	if err := s.jobs.UpdateOpenGradeJob(ctx, job); err != nil {
 		return err
@@ -213,7 +190,6 @@ func (s *Service) failJob(ctx context.Context, job *opengrade.Job, reason string
 	for i := range job.Parts {
 		job.Parts[i].Failed = true
 	}
-	s.refundJob(ctx, job, job.TotalUnits())
 	now := s.clock.Now()
 	job.Status, job.Error, job.UpdatedAt, job.FinishedAt = opengrade.JobFailed, reason, now, now
 	if err := s.jobs.UpdateOpenGradeJob(ctx, job); err != nil {
@@ -221,21 +197,6 @@ func (s *Service) failJob(ctx context.Context, job *opengrade.Job, reason string
 	}
 	s.notifyJob(ctx, job, "")
 	return nil
-}
-
-// refundJob devolve os blocos que a fila não completou (RN-P3-30).
-func (s *Service) refundJob(ctx context.Context, job *opengrade.Job, units int) {
-	units -= job.RefundedUnits
-	if s.refunder == nil || job.ChargeKey == "" || units <= 0 || job.UnitWeight <= 0 {
-		return
-	}
-	amount := min(units*job.UnitWeight, job.ChargedCredits)
-	if amount <= 0 {
-		return
-	}
-	if err := s.refunder.RefundByKey(context.WithoutCancel(ctx), job.TenantID, job.ChargeKey, amount, "fila"); err == nil {
-		job.RefundedUnits += units
-	}
 }
 
 // notifyJob avisa o professor que a correção da turma terminou.
@@ -253,9 +214,9 @@ func (s *Service) notifyJob(ctx context.Context, job *opengrade.Job, title strin
 	head := "Correção da turma pronta"
 	if job.Status == opengrade.JobFailed {
 		head = "A correção em segundo plano não terminou"
-		body = fmt.Sprintf("%s · %s: %s. O crédito voltou; corrija na hora.", title, className, job.Error)
+		body = fmt.Sprintf("%s · %s: %s. Corrija na hora.", title, className, job.Error)
 	} else if n := job.FailedUnits(); n > 0 {
-		body += " Parte das respostas ficou sem nota da IA e o crédito delas voltou."
+		body += " Parte das respostas ficou sem nota da IA: corrija essas na hora."
 	}
 	now := s.clock.Now()
 	_, _ = s.notes.AddNotification(context.WithoutCancel(ctx), &notification.Notification{

@@ -39,7 +39,7 @@ func (r *Repo) ClaimLiteracyJob(_ context.Context, now time.Time, lease time.Dur
 	defer s.mu.Unlock()
 	var ready []*literacy.Job
 	for _, j := range s.jobs {
-		due := (j.Status == literacy.JobQueued || j.Status == literacy.JobWaitingCredits) && !j.NotBefore.After(now)
+		due := (j.Status == literacy.JobQueued || j.Status == literacy.JobWaitingPack) && !j.NotBefore.After(now)
 		stale := j.Status == literacy.JobProcessing && j.LeaseUntil != nil && !j.LeaseUntil.After(now)
 		if due || stale {
 			ready = append(ready, j)

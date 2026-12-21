@@ -23,18 +23,18 @@ test('originLabel segue o cache antes da origem', () => {
   assert.equal(originLabel(question.groups[2]), 'sem nota ainda')
 })
 
-test('estimateText mostra o que vai para a IA e quanto custa', () => {
+test('estimateText mostra o que vai para a IA', () => {
   assert.equal(
-    estimateText({ answers: 33, groups: 20, suggested: 0, cached: 8, new: 12, credits: 2 }),
-    '33 respostas · 20 distintas · 8 já corrigidas antes · 12 novas para a IA · 2 créditos',
+    estimateText({ answers: 33, groups: 20, suggested: 0, cached: 8, new: 12, blocks: 2 }),
+    '33 respostas · 20 distintas · 8 já corrigidas antes · 12 novas para a IA',
   )
-  assert.equal(estimateText({ answers: 1, groups: 1, new: 1, credits: 1 }), '1 resposta · 1 nova para a IA · 1 crédito')
+  assert.equal(estimateText({ answers: 1, groups: 1, new: 1, blocks: 1 }), '1 resposta · 1 nova para a IA')
   assert.equal(estimateText({ answers: 0 }), 'Nenhuma resposta escrita nesta turma ainda')
 })
 
-test('aiButton: tudo em cache aplica sem crédito; nada a fazer desliga', () => {
+test('aiButton: tudo em cache só aplica as notas; nada a fazer desliga', () => {
   assert.deepEqual(aiButton({ new: 3, cached: 1 }), { label: 'Corrigir a turma com IA', disabled: false })
-  assert.equal(aiButton({ new: 0, cached: 4 }).label, 'Aplicar as notas já corrigidas · 0 crédito')
+  assert.equal(aiButton({ new: 0, cached: 4 }).label, 'Aplicar as notas já corrigidas')
   assert.equal(aiButton({ new: 0, cached: 0 }).disabled, true)
 })
 
@@ -86,5 +86,5 @@ test('jobText e runSummary', () => {
   assert.equal(jobText({ status: 'failed', error: 'x' }).tone, 'warning')
   assert.equal(jobText({ status: 'done', failed_units: 1, finished_at: '2026-12-16T14:10:00Z' }).tone, 'warning')
   assert.equal(jobText({ status: 'done', failed_units: 0, finished_at: '2026-12-16T14:10:00Z' }).tone, 'success')
-  assert.equal(runSummary({ from_ai: 3, from_cache: 2, credits: 1 }), '3 respostas corrigidas pela IA · 2 vieram de correções anteriores · 1 crédito.')
+  assert.equal(runSummary({ from_ai: 3, from_cache: 2, blocks: 1 }), '3 respostas corrigidas pela IA · 2 vieram de correções anteriores.')
 })

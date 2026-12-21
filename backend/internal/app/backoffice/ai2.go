@@ -9,7 +9,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
-	"github.com/tonnarruda/didax/backend/internal/domain/proposal"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -109,18 +108,9 @@ func (s *Service) consumptionRange(f ConsumptionFilter) (string, string, error) 
 	return from, to, nil
 }
 
-// fxConverter devolve o câmbio de cada dia (cadastro; antes dele, a tabela).
+// fxConverter devolve o câmbio de cada dia (cadastro; antes dele, o padrão).
 func (s *Service) fxConverter(ctx context.Context) (func(day string) int64, int64, error) {
-	fallback := int64(proposal.DefaultBRLPerUSDCents)
-	if s.proposals != nil {
-		t, err := s.proposals.PriceTable(ctx)
-		if err != nil {
-			return nil, 0, err
-		}
-		if c := t.Current(); c.BRLPerUSDCents > 0 {
-			fallback = c.BRLPerUSDCents
-		}
-	}
+	fallback := int64(defaultBRLPerUSDCents)
 	sched, err := s.fxSchedule(ctx)
 	if err != nil {
 		return nil, 0, err

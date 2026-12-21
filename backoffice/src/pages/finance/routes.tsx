@@ -1,10 +1,10 @@
 import type { RouteObject } from 'react-router-dom'
 import { RequirePermission } from '@/permissions/RequirePermission'
-import { AiCostsPage } from './AiCostsPage'
 import { BillingPage } from './BillingPage'
 import { FinanceLayout } from './FinanceLayout'
 import { FxPage } from './FxPage'
 import { OverviewPage } from './OverviewPage'
+import { ProviderBalancePage } from './ProviderBalancePage'
 
 /** Financeiro (RF-006). Consulta com financeiro.ler; edição exige financeiro.editar. */
 export const financeRoutes: RouteObject[] = [
@@ -20,10 +20,10 @@ export const financeRoutes: RouteObject[] = [
       { path: 'cobrancas', element: <BillingPage /> },
       { path: 'cambio', element: <FxPage /> },
       {
-        path: 'custos-ia',
+        path: 'saldo-provedor',
         element: (
           <RequirePermission permission="ia_consumo.ler">
-            <AiCostsPage />
+            <ProviderBalancePage />
           </RequirePermission>
         ),
       },

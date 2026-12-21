@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { commercialApi } from '@/api/commercial'
-import { contractOpsApi, type ContractMode, type PriceTable, type Proposal, type ProposalInput, type ProposalStatus } from '@/api/contractOps'
+import { contractOpsApi, type ContractMode, type Proposal, type ProposalInput, type ProposalStatus, type ProposalTotals } from '@/api/contractOps'
 import { useAsync } from '@/hooks/useAsync'
 import { useCan } from '@/permissions/RequirePermission'
 import { ApiError, errorMessage } from '@/services/errors'
@@ -9,7 +9,8 @@ import { Button, Card, ConfirmDialog, ErrorState, Field, FormGrid, LoadingState,
 import { formatCents, formatDate, formatNumber } from '@/utils/format'
 import { centsToInput, isISODate, parseMoney } from '../finance/money'
 import { ApplyProposalDialog } from './ApplyProposalDialog'
-import { LETRAMENTO_LABEL, PACKAGES, PROPOSAL_STATUS, ProposalStatusBadge, proposalNumber } from './labels'
+import { PACKAGES, packageLabel, PROPOSAL_STATUS, ProposalStatusBadge, proposalNumber } from './labels'
+import { computeTotals, currentPrices, perStudentPlan, type PriceInputs } from './pricing'
 
 interface Draft {
   school_id: string
@@ -23,13 +24,11 @@ interface Draft {
   contact_phone: string
   mode: ContractMode
   package: string
-  fluency: boolean
-  teachers: string
-  letramento_teachers: string
-  discount_pct: string
+  students: string
+  upfront: boolean
+  pilot: boolean
   fixed_value: string
   fixed_period: 'mes' | 'ano'
-  credits_per_teacher: string
   months: string
   valid_until: string
   notes: string
@@ -43,11 +42,11 @@ function inDays(n: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-function emptyDraft(t?: PriceTable | null): Draft {
+export function emptyDraft(): Draft {
   return {
     school_id: '', name: '', legal_name: '', cnpj: '', city: '', uf: '', contact_name: '', contact_email: '', contact_phone: '',
-    mode: 'por_professor', package: 'core', fluency: false, teachers: '', letramento_teachers: '', discount_pct: '', fixed_value: '',
-    fixed_period: 'mes', credits_per_teacher: String(t?.credits_per_teacher ?? 100), months: '12', valid_until: inDays(5), notes: '',
+    mode: 'por_aluno', package: 'core', students: '', upfront: false, pilot: false, fixed_value: '', fixed_period: 'mes',
+    months: '12', valid_until: inDays(5), notes: '',
   }
 }
 
@@ -56,9 +55,8 @@ function draftOf(p: Proposal): Draft {
   const t = p.terms
   return {
     ...c,
-    mode: t.mode, package: t.package, fluency: !!t.fluency, teachers: t.teachers ? String(t.teachers) : '',
-    letramento_teachers: t.fluency ? String(t.letramento_teachers || t.teachers || '') : '', discount_pct: t.discount_pct ? String(t.discount_pct) : '',
-    fixed_value: centsToInput(t.fixed_cents), fixed_period: t.fixed_period === 'ano' ? 'ano' : 'mes', credits_per_teacher: String(t.credits_per_teacher ?? 0),
+    mode: t.mode === 'valor_fechado' ? 'valor_fechado' : 'por_aluno', package: t.package, students: t.students ? String(t.students) : '',
+    upfront: !!t.upfront, pilot: !!t.pilot, fixed_value: centsToInput(t.fixed_cents), fixed_period: t.fixed_period === 'ano' ? 'ano' : 'mes',
     months: t.months ? String(t.months) : '', valid_until: t.valid_until ?? '', notes: t.notes ?? '',
   }
 }
@@ -73,16 +71,16 @@ export function proposalBody(d: Draft): { body?: ProposalInput; errors: Record<s
   if (d.contact_email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.contact_email.trim())) e.contact_email = 'E-mail inválido.'
   const phone = d.contact_phone.replace(/\D/g, '')
   if (phone && (phone.length < 10 || phone.length > 11)) e.contact_phone = 'Use DDD e número.'
-  const teachers = num(d.teachers)
-  if (teachers < 1 || teachers > 5000) e.teachers = 'De 1 a 5.000 professores.'
-  const lt = num(d.letramento_teachers)
-  if (d.fluency && (lt < 1 || lt > teachers)) e.letramento_teachers = 'De 1 até o total de professores.'
-  if (!fixed && num(d.discount_pct) > 100) e.discount_pct = 'De 0 a 100%.'
+  const students = fixed ? 0 : num(d.students)
+  if (!fixed && (students < 1 || students > 1_000_000)) e.students = 'De 1 a 1.000.000 alunos.'
   const fixedCents = fixed && d.fixed_value.trim() ? parseMoney(d.fixed_value) : 0
   if (!Number.isFinite(fixedCents)) e.fixed_value = 'Use um valor como 65.000,00.'
-  if (num(d.credits_per_teacher) > 10000) e.credits_per_teacher = 'Até 10.000 créditos.'
   const months = num(d.months)
   if (months < 1 || months > 60) e.months = 'De 1 a 60 meses.'
+  const upfront = !fixed && d.upfront
+  if (upfront && months % 12 !== 0) e.upfront = 'À vista só com duração em anos completos (12, 24, 36… meses).'
+  if (d.pilot && upfront) e.pilot = 'Escola-piloto não combina com pagamento anual à vista.'
+  else if (d.pilot && fixed && d.fixed_period === 'ano') e.pilot = 'Escola-piloto não combina com valor fechado por ano.'
   if (!isISODate(d.valid_until)) e.valid_until = 'Escolha a data.'
   if (d.notes.length > 2000) e.notes = 'Até 2.000 caracteres.'
   if (Object.keys(e).length) return { errors: e }
@@ -94,15 +92,24 @@ export function proposalBody(d: Draft): { body?: ProposalInput; errors: Record<s
         contact_name: d.contact_name.trim(), contact_email: d.contact_email.trim(), contact_phone: phone,
       },
       terms: {
-        mode: d.mode, package: d.package, fluency: d.fluency, teachers, letramento_teachers: d.fluency ? lt : 0,
-        discount_pct: fixed ? 0 : num(d.discount_pct), fixed_cents: fixed ? fixedCents : 0, fixed_period: fixed ? d.fixed_period : '',
-        credits_per_teacher: num(d.credits_per_teacher), months, valid_until: d.valid_until, notes: d.notes,
+        mode: d.mode, package: d.package, students, upfront, pilot: d.pilot, fixed_cents: fixed ? fixedCents : 0,
+        fixed_period: fixed ? d.fixed_period : '', months, valid_until: d.valid_until, notes: d.notes,
       },
     },
   }
 }
 
 const fieldOf = (f = '') => f.replace(/^(customer|terms)\./, '')
+
+/** Prévia a partir do rascunho (números inválidos contam como 0). */
+export function draftPriceInputs(d: Draft, prices: ReturnType<typeof currentPrices>): PriceInputs {
+  const fixed = d.mode === 'valor_fechado'
+  const fixedCents = fixed && d.fixed_value.trim() ? parseMoney(d.fixed_value) : 0
+  return {
+    mode: d.mode, students: fixed ? 0 : num(d.students), upfront: !fixed && d.upfront, pilot: d.pilot,
+    fixed_cents: Number.isFinite(fixedCents) ? fixedCents : 0, fixed_period: fixed ? d.fixed_period : '', months: num(d.months), ...prices,
+  }
+}
 
 const STATUS_CONFIRM: Partial<Record<ProposalStatus, { title: string; message: string; label: string }>> = {
   enviada: { title: 'Marcar como enviada?', message: 'Depois de enviada, a proposta não pode mais ser editada nem excluída. Para mudar as condições, duplique.', label: 'Marcar como enviada' },
@@ -120,7 +127,8 @@ export function ProposalEditorPage() {
   const toast = useToast()
   const canEdit = useCan('contratos.editar')
   const loaded = useAsync(() => (id ? contractOpsApi.proposal(id) : Promise.resolve(null)), [id])
-  const table = useAsync(() => (creating ? contractOpsApi.priceTable() : Promise.resolve(null)), [creating])
+  const conditions = useAsync(() => contractOpsApi.conditions(), [])
+  const plans = useAsync(() => commercialApi.plans().then((r) => r.items), [])
   const schools = useAsync(() => commercialApi.contracts().then((r) => r.items), [])
   const [saved, setSaved] = useState<Proposal | null>(null)
   const [d, setD] = useState<Draft | null>(null)
@@ -136,8 +144,8 @@ export function ProposalEditorPage() {
     }
   }, [loaded.data])
   useEffect(() => {
-    if (creating && !table.loading) setD((x) => x ?? emptyDraft(table.data))
-  }, [creating, table.loading, table.data])
+    if (creating) setD((x) => x ?? emptyDraft())
+  }, [creating])
 
   if (!creating && loaded.error && !saved) return <ErrorState message={loaded.error} onRetry={loaded.reload} />
   if (!d) return <LoadingState />
@@ -207,8 +215,19 @@ export function ProposalEditorPage() {
   }
 
   const confirmCfg = pending?.kind === 'status' ? STATUS_CONFIRM[pending.to] : null
-  const x = saved?.totals
   const st = saved?.status
+  const plan = perStudentPlan(plans.data, d.package)
+  // Editando: prévia com o plano e as condições de hoje. Só leitura: o que o servidor gravou.
+  const preview: { totals: ProposalTotals; inputs: PriceInputs } | null = editable
+    ? (() => {
+        const inputs = draftPriceInputs(d, currentPrices(plan, conditions.data))
+        return { inputs, totals: computeTotals(inputs) }
+      })()
+    : saved
+      ? { inputs: saved.terms, totals: saved.totals }
+      : null
+  const unpriced = !fixed && (editable ? !plans.loading && !plan : !!saved && saved.terms.student_price_cents <= 0)
+  const savedUnpriced = !!saved && saved.terms.mode === 'por_aluno' && saved.terms.student_price_cents <= 0
 
   return (
     <>
@@ -221,7 +240,7 @@ export function ProposalEditorPage() {
               <ProposalStatusBadge p={saved} /> {saved.customer.name}
             </span>
           ) : (
-            'Rascunho: os valores são calculados ao salvar.'
+            'Rascunho: a prévia usa o plano e as condições comerciais de hoje.'
           )
         }
         actions={
@@ -231,7 +250,7 @@ export function ProposalEditorPage() {
                 Baixar PDF
               </Button>
               {canEdit && st === 'rascunho' && (
-                <Button variant="primary" onClick={() => setPending({ kind: 'status', to: 'enviada' })}>
+                <Button variant="primary" disabled={savedUnpriced} onClick={() => setPending({ kind: 'status', to: 'enviada' })}>
                   Marcar como enviada
                 </Button>
               )}
@@ -242,11 +261,6 @@ export function ProposalEditorPage() {
                   </Button>
                   <Button onClick={() => setPending({ kind: 'status', to: 'recusada' })}>Recusada</Button>
                 </>
-              )}
-              {canEdit && st === 'aceita' && !saved.contract_id && (
-                <Button variant="primary" onClick={() => setApplying(true)}>
-                  Aplicar a uma escola
-                </Button>
               )}
               {canEdit && (
                 <Button variant="ghost" onClick={() => void duplicate()}>
@@ -263,18 +277,31 @@ export function ProposalEditorPage() {
         }
       />
       {saved?.contract_id && (
-        <p className="notice">
-          Proposta aplicada: o contrato já foi criado
+        <p className="notice notice--ok">
+          Contrato gerado
           {saved.customer.school_id && (
             <>
-              {' '}
-              (<Link to={`/contratos/escola/${encodeURIComponent(saved.customer.school_id)}`}>ver contrato da escola</Link>)
+              {': '}
+              <Link to={`/contratos/escola/${encodeURIComponent(saved.customer.school_id)}`}>ver contrato e mensalidades</Link>
             </>
           )}
           .
         </p>
       )}
-      {!editable && saved && st !== 'rascunho' && <p className="muted small">Proposta {PROPOSAL_STATUS[st!].label.toLowerCase()}: só leitura. Para mudar as condições, duplique.</p>}
+      {canEdit && st === 'aceita' && saved && !saved.contract_id && (
+        <div className="notice notice--warn row row--between">
+          <span>
+            Proposta aceita. Próximo passo: gerar o contrato
+            {saved.customer.school_id ? '.' : ' — a escola ainda não está no Didax e é cadastrada no mesmo passo.'}
+          </span>
+          <Button variant="primary" size="sm" onClick={() => setApplying(true)}>
+            Gerar contrato
+          </Button>
+        </div>
+      )}
+      {!editable && saved ? (
+        <ProposalSummary p={saved} />
+      ) : (
       <div className="proposal-layout">
         <form
           className="stack"
@@ -336,7 +363,7 @@ export function ProposalEditorPage() {
               <FormGrid>
                 <Field label="Forma de cobrança" error={errors.mode}>
                   <select className="input" value={d.mode} onChange={(e) => set('mode', e.target.value as ContractMode)}>
-                    <option value="por_professor">Por professor (preço da tabela)</option>
+                    <option value="por_aluno">Por aluno (preço do plano)</option>
                     <option value="valor_fechado">Valor fechado</option>
                   </select>
                 </Field>
@@ -349,21 +376,6 @@ export function ProposalEditorPage() {
                     ))}
                   </select>
                 </Field>
-                <Field label="Professores" required error={errors.teachers}>
-                  <input className="input" inputMode="numeric" value={d.teachers} onChange={(e) => set('teachers', e.target.value.replace(/\D/g, ''))} />
-                </Field>
-                <Field label="Créditos de IA por professor/mês" error={errors.credits_per_teacher}>
-                  <input className="input" inputMode="numeric" value={d.credits_per_teacher} onChange={(e) => set('credits_per_teacher', e.target.value.replace(/\D/g, ''))} />
-                </Field>
-                <label className="check">
-                  <input type="checkbox" checked={d.fluency} onChange={(e) => set('fluency', e.target.checked)} />
-                  <span>Incluir {LETRAMENTO_LABEL}</span>
-                </label>
-                {d.fluency && (
-                  <Field label={`Professores com ${LETRAMENTO_LABEL}`} required error={errors.letramento_teachers}>
-                    <input className="input" inputMode="numeric" value={d.letramento_teachers} onChange={(e) => set('letramento_teachers', e.target.value.replace(/\D/g, ''))} />
-                  </Field>
-                )}
                 {fixed ? (
                   <>
                     <Field label="Valor fechado (R$)" error={errors.fixed_value} hint="Obrigatório para enviar.">
@@ -377,8 +389,8 @@ export function ProposalEditorPage() {
                     </Field>
                   </>
                 ) : (
-                  <Field label="Desconto (%)" error={errors.discount_pct}>
-                    <input className="input" inputMode="numeric" value={d.discount_pct} onChange={(e) => set('discount_pct', e.target.value.replace(/\D/g, ''))} />
+                  <Field label="Alunos" required error={errors.students} hint="Alunos ativos no cadastro da escola. Professores são ilimitados.">
+                    <input className="input" inputMode="numeric" value={d.students} onChange={(e) => set('students', e.target.value.replace(/\D/g, ''))} />
                   </Field>
                 )}
                 <Field label="Duração (meses)" required error={errors.months}>
@@ -387,7 +399,36 @@ export function ProposalEditorPage() {
                 <Field label="Validade da proposta" required error={errors.valid_until}>
                   <input className="input" type="date" value={d.valid_until} onChange={(e) => set('valid_until', e.target.value)} />
                 </Field>
-                <Field label="Condições comerciais" error={errors.notes} wide>
+                {!fixed && (
+                  <div className="field">
+                    <label className="check">
+                      <input type="checkbox" checked={d.upfront} onChange={(e) => set('upfront', e.target.checked)} />
+                      <span>Pagamento anual à vista{conditions.data ? ` (${conditions.data.upfront_discount_pct}% de desconto)` : ''}</span>
+                    </label>
+                    {errors.upfront && (
+                      <span className="field__error" role="alert">
+                        {errors.upfront}
+                      </span>
+                    )}
+                  </div>
+                )}
+                <div className="field">
+                  <label className="check">
+                    <input type="checkbox" checked={d.pilot} onChange={(e) => set('pilot', e.target.checked)} />
+                    <span>Escola-piloto</span>
+                  </label>
+                  {conditions.data && (
+                    <span className="field__hint">
+                      Implantação isenta e {conditions.data.pilot_months} primeiros meses com {conditions.data.pilot_discount_pct}% de desconto.
+                    </span>
+                  )}
+                  {errors.pilot && (
+                    <span className="field__error" role="alert">
+                      {errors.pilot}
+                    </span>
+                  )}
+                </div>
+                <Field label="Observações" error={errors.notes} wide>
                   <textarea className="input" rows={3} maxLength={2000} value={d.notes} onChange={(e) => set('notes', e.target.value)} />
                 </Field>
               </FormGrid>
@@ -401,47 +442,22 @@ export function ProposalEditorPage() {
             </div>
           )}
         </form>
-        <Card title="Valores" subtitle={saved ? 'Calculados pelo servidor com a tabela de preços.' : 'Salve o rascunho para calcular.'}>
-          {x ? (
-            <dl className="dl">
-              {!fixed && (
-                <>
-                  <dt>Por professor</dt>
-                  <dd>{formatCents(x.unit_cents)}</dd>
-                  {x.letramento_cents > 0 && (
-                    <>
-                      <dt>{LETRAMENTO_LABEL}</dt>
-                      <dd>{formatCents(x.letramento_cents)}</dd>
-                    </>
-                  )}
-                  <dt>Bruto</dt>
-                  <dd>{formatCents(x.gross_cents)}</dd>
-                  <dt>Desconto</dt>
-                  <dd>{formatCents(x.discount_cents)}</dd>
-                </>
-              )}
-              <dt>Mensal</dt>
-              <dd className="strong">{formatCents(x.monthly_cents)}</dd>
-              <dt>Total da vigência</dt>
-              <dd>{formatCents(x.total_cents)}</dd>
-              <dt>Créditos de IA/mês</dt>
-              <dd>{formatNumber(x.monthly_credits)}</dd>
-              <dt>Custo de IA estimado</dt>
-              <dd>
-                {formatCents(x.ai_cost_cents)} ({x.ai_share_pct}% do mensal)
-              </dd>
-              {saved && (
-                <>
-                  <dt>Validade</dt>
-                  <dd>{formatDate(saved.terms.valid_until)}</dd>
-                </>
-              )}
-            </dl>
-          ) : (
-            <p className="muted">Sem valores ainda.</p>
-          )}
+        <Card title="Valores" subtitle={editable ? 'Prévia com o plano e as condições de hoje. O servidor recalcula ao salvar.' : 'Gravados na proposta.'}>
+          <div className="stack">
+            {unpriced && (
+              <p className="notice notice--warn" role="alert">
+                O nível {packageLabel(d.package)} está sem plano por aluno ativo: a proposta pode ser salva como rascunho, mas não pode ser enviada. Cadastre o preço em{' '}
+                <Link to="/contratos/planos">Planos</Link> ou use valor fechado.
+              </p>
+            )}
+            {preview ? <TotalsList totals={preview.totals} inputs={preview.inputs} /> : <p className="muted">Sem valores ainda.</p>}
+            {saved && (
+              <p className="muted small">Validade da proposta: {formatDate(saved.terms.valid_until)}</p>
+            )}
+          </div>
         </Card>
       </div>
+      )}
       {pending && (
         <ConfirmDialog
           danger={pending.kind === 'delete'}
@@ -462,5 +478,131 @@ export function ProposalEditorPage() {
         />
       )}
     </>
+  )
+}
+
+/** Prévia da conta: bruto, mínimo, mensal, à vista, piloto, implantação e total da vigência. */
+export function TotalsList({ totals: x, inputs: t }: { totals: ProposalTotals; inputs: PriceInputs }) {
+  const fixed = t.mode === 'valor_fechado'
+  return (
+    <dl className="dl" aria-label="Prévia dos valores">
+      {fixed ? (
+        <>
+          <dt>Valor fechado</dt>
+          <dd>
+            {formatCents(t.fixed_cents)} por {t.fixed_period === 'ano' ? 'ano' : 'mês'}
+          </dd>
+        </>
+      ) : (
+        <>
+          <dt>Alunos × preço por aluno</dt>
+          <dd>
+            {formatNumber(t.students)} × {t.student_price_cents > 0 ? formatCents(t.student_price_cents) : 'sem preço'} = {formatCents(x.gross_cents)}
+          </dd>
+          {x.minimum_applied && (
+            <>
+              <dt>Mínimo do plano aplicado</dt>
+              <dd>{formatCents(t.minimum_cents)}/mês (o bruto fica abaixo do mínimo)</dd>
+            </>
+          )}
+        </>
+      )}
+      <dt>Mensal</dt>
+      <dd className="strong">{formatCents(x.monthly_cents)}</dd>
+      {x.upfront_discount_cents > 0 && (
+        <>
+          <dt>Desconto à vista ({t.upfront_discount_pct}%)</dt>
+          <dd>− {formatCents(x.upfront_discount_cents)} por ano</dd>
+        </>
+      )}
+      {x.annual_cents > 0 && (
+        <>
+          <dt>{fixed ? 'Por ano' : 'Anual à vista'}</dt>
+          <dd>{formatCents(x.annual_cents)}</dd>
+        </>
+      )}
+      {t.pilot && (
+        <>
+          <dt>Desconto de piloto</dt>
+          <dd>
+            {x.pilot_months > 0 ? `− ${formatCents(x.pilot_discount_cents)} (${x.pilot_months} ${x.pilot_months === 1 ? 'mês' : 'meses'} com ${t.pilot_discount_pct}%)` : '—'}
+          </dd>
+        </>
+      )}
+      <dt>Implantação</dt>
+      <dd>{t.pilot ? 'Isenta (escola-piloto)' : formatCents(x.setup_fee_cents)}</dd>
+      <dt>Total da vigência</dt>
+      <dd className="strong">
+        {formatCents(x.total_cents)}
+        {t.months > 0 && <span className="cell-sub">{t.months} meses{x.setup_fee_cents > 0 ? ', implantação na 1ª mensalidade' : ''}</span>}
+      </dd>
+    </dl>
+  )
+}
+
+/** Proposta fechada (enviada, aceita, recusada): resumo para leitura, sem formulário. */
+function ProposalSummary({ p }: { p: Proposal }) {
+  const c = p.customer
+  const t = p.terms
+  const place = [c.city, c.uf].filter(Boolean).join('/')
+  const contact = [c.contact_name, c.contact_email, c.contact_phone].filter(Boolean).join(' · ')
+  return (
+    <div className="proposal-layout">
+      <div className="stack">
+        <Card title="Cliente">
+          <dl className="dl">
+            <dt>Escola</dt>
+            <dd>
+              {c.school_id ? <Link to={`/contratos/escola/${encodeURIComponent(c.school_id)}`}>{c.name}</Link> : c.name}
+              {!c.school_id && <span className="cell-sub">Ainda não é escola no Didax</span>}
+            </dd>
+            {(c.legal_name || c.cnpj) && (
+              <>
+                <dt>Razão social</dt>
+                <dd>{[c.legal_name, c.cnpj && `CNPJ ${c.cnpj}`].filter(Boolean).join(' · ')}</dd>
+              </>
+            )}
+            {place && (
+              <>
+                <dt>Cidade</dt>
+                <dd>{place}</dd>
+              </>
+            )}
+            {contact && (
+              <>
+                <dt>Contato</dt>
+                <dd>{contact}</dd>
+              </>
+            )}
+          </dl>
+        </Card>
+        <Card title="Condições">
+          <dl className="dl">
+            <dt>Plano</dt>
+            <dd>
+              {packageLabel(t.package)} · {t.mode === 'valor_fechado' ? `valor fechado por ${t.fixed_period === 'ano' ? 'ano' : 'mês'}` : `${formatNumber(t.students)} alunos`}
+            </dd>
+            <dt>Vigência</dt>
+            <dd>{t.months} meses</dd>
+            <dt>Pagamento</dt>
+            <dd>{t.upfront ? `Anual à vista (${t.upfront_discount_pct}% de desconto)` : t.mode === 'valor_fechado' && t.fixed_period === 'ano' ? 'Anual' : 'Mensal'}</dd>
+            <dt>Escola-piloto</dt>
+            <dd>{t.pilot ? `Sim: implantação isenta e ${t.pilot_months} meses com ${t.pilot_discount_pct}%` : 'Não'}</dd>
+            <dt>Validade da proposta</dt>
+            <dd>{formatDate(t.valid_until)}</dd>
+            {t.notes && (
+              <>
+                <dt>Observações</dt>
+                <dd className="pre">{t.notes}</dd>
+              </>
+            )}
+          </dl>
+          <p className="muted small">Proposta fechada: só leitura. Para mudar as condições, duplique.</p>
+        </Card>
+      </div>
+      <Card title="Valores" subtitle="Gravados na proposta.">
+        <TotalsList totals={p.totals} inputs={p.terms} />
+      </Card>
+    </div>
   )
 }
