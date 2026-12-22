@@ -335,3 +335,9 @@
   width: 44px;
   height: 44px;
 }
+
+/* Estado do salvamento automático, ao lado da situação da avaliação. */
+.ae-save { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 13px; }
+.ae-save--warn { color: var(--pe-warning); }
+.ae-save__retry { border: 0; background: none; padding: 0; color: var(--didax-link); font: inherit; font-weight: var(--w-semibold); cursor: pointer; text-decoration: underline; }
+.ae-save--error { color: var(--negative-strong); }

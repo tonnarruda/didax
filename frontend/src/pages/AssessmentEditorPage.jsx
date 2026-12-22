@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useModules } from '../hooks/useModules.js'
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import * as assessments from '../api/assessments.js'
 import { getHandoff } from '../api/lessonPlans.js'
@@ -28,6 +28,7 @@ import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { assessmentKinds, countsByDefault, countsForGrade, gradeHint } from '../lib/format.js'
 import { pruneTargets } from '../lib/targeting.js'
+import { draftBlocker, draftKey, draftPayload } from '../lib/assessmentDraft.js'
 import './ModulePages.css'
 import './PlanEditorPage.css'
 import './AssessmentEditorPage.css'
@@ -45,6 +46,9 @@ function fromApi(value) {
     counts_override: value.counts_for_grade_default === false ? Boolean(value.counts_for_grade) : null,
   }
 }
+const AUTOSAVE_DELAY = 1500
+const TIME_FMT = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' })
+
 const blankItem = {
   prompt: '', type: 'open', choices: [], answer: '', points: 1, question_id: '',
   difficulty: 'medium', skill_codes: [],
@@ -87,9 +91,86 @@ export default function AssessmentEditorPage() {
   const gradingLocked = submissions > 0
   const { data: term } = useAsync((signal) => getTerm(undefined, signal))
 
+  // Salvamento automático do rascunho. savedKey é o que o servidor tem (o
+  // corpo do último PUT aceito); a tela fica "com alterações" quando difere.
+  const [savedKey, setSavedKey] = useState('')
+  // idle | saving | error (key: o que falhou, para não repetir o mesmo PUT).
+  const [autoState, setAutoState] = useState({ status: 'idle' })
+  const formRef = useRef(form)
+  const inFlight = useRef(null)
+
   useEffect(() => {
-    if (data) setForm(fromApi(data))
+    if (!data) return
+    const loadedForm = fromApi(data)
+    setForm(loadedForm)
+    setSavedKey(draftKey(loadedForm))
   }, [data])
+
+  useEffect(() => {
+    formRef.current = form
+  }, [form])
+
+  const currentKey = draftKey(form)
+  const dirty = !isNew && !readOnly && Boolean(form) && savedKey !== '' && currentKey !== savedKey
+  // Só rascunho salva sozinho: publicada já está com os alunos, e meia edição
+  // não deve chegar a eles. Nela, a tela avisa e o Salvar continua manual.
+  const autoOn = !isNew && !readOnly && form?.status === 'draft'
+  const waitReason = autoOn && dirty ? draftBlocker(form) : ''
+  const autoFailed = autoState.status === 'error' && autoState.key === currentKey
+
+  const autosave = useCallback(async () => {
+    const current = formRef.current
+    if (!current) return
+    const key = draftKey(current)
+    setAutoState({ status: 'saving' })
+    const run = assessments.update(id, draftPayload(current))
+    inFlight.current = run.catch(() => {})
+    try {
+      await run
+      setSavedKey(key)
+      setAutoState({ status: 'idle', at: new Date() })
+    } catch (err) {
+      setAutoState({ status: 'error', key, text: err.userMessage || err.message })
+    } finally {
+      inFlight.current = null
+    }
+  }, [id])
+
+  useEffect(() => {
+    if (!autoOn || !dirty || waitReason || busy || autoFailed || autoState.status === 'saving') return undefined
+    const timer = setTimeout(autosave, AUTOSAVE_DELAY)
+    return () => clearTimeout(timer)
+  }, [autoOn, dirty, waitReason, busy, autoFailed, autoState.status, currentKey, autosave])
+
+  // Saindo da página com o rascunho pendente (antes do debounce): grava.
+  const pendingRef = useRef(null)
+  useEffect(() => {
+    pendingRef.current = autoOn && dirty && !waitReason && form ? { id, body: draftPayload(form) } : null
+  })
+  useEffect(() => () => {
+    const pending = pendingRef.current
+    if (pending) assessments.update(pending.id, pending.body).catch(() => {})
+  }, [])
+
+  // O que não vai ser salvo sozinho (publicada, questão incompleta, erro)
+  // pede confirmação antes de sair: fechando a aba ou navegando no app.
+  const unsavedOnLeave = dirty && (!autoOn || Boolean(waitReason) || autoFailed)
+  useEffect(() => {
+    if (!dirty && autoState.status !== 'saving') return undefined
+    const warn = (e) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty, autoState.status])
+  const leaveGuard = useBlocker(({ currentLocation, nextLocation }) =>
+    unsavedOnLeave && currentLocation.pathname !== nextLocation.pathname)
+  useEffect(() => {
+    if (leaveGuard.state !== 'blocked') return
+    if (window.confirm('Esta avaliação tem alterações não salvas. Sair mesmo assim?')) leaveGuard.proceed()
+    else leaveGuard.reset()
+  }, [leaveGuard])
 
   useEffect(() => {
     if (!isNew || params.get('handoff') !== '1' || readOnly) return
@@ -150,20 +231,17 @@ export default function AssessmentEditorPage() {
     }
   }, [href, isNew, navigate, params, readOnly])
 
-  const payload = () => ({
-    title: form.title, subject: form.subject, grade: form.grade,
-    class_ids: form.class_ids, student_ids: form.student_ids ?? [], rubric: form.rubric,
-    kind: form.kind, counts_for_grade: form.counts_override,
-    shuffle_items: Boolean(form.shuffle_items),
-    // Vazio na criação: o servidor usa o período de hoje.
-    ...(form.period_id ? { period_id: form.period_id } : {}),
-    items: form.items.map((item) => ({ ...item, points: Number(item.points) })),
-  })
+  const payload = () => draftPayload(form)
 
-  // Grava o que está na tela e devolve a avaliação salva.
+  // Grava o que está na tela e devolve a avaliação salva. Espera o
+  // salvamento automático em curso, para os dois PUTs não se cruzarem.
   const persist = async () => {
+    if (inFlight.current) await inFlight.current
     const updated = await assessments.update(id, payload())
-    setForm(fromApi(updated))
+    const next = fromApi(updated)
+    setForm(next)
+    setSavedKey(draftKey(next))
+    setAutoState({ status: 'idle', at: new Date() })
     setSavedShuffle(Boolean(updated.shuffle_items))
     return updated
   }
@@ -340,10 +418,17 @@ export default function AssessmentEditorPage() {
     setForm((value) => ({ ...value, items: value.items.map(acceptAllSuggestions) }))
     setFeedback({
       tone: 'success',
-      text: `${pendingSuggestions} ${pendingSuggestions === 1 ? 'habilidade aceita' : 'habilidades aceitas'}. Salve para manter.`,
+      text: `${pendingSuggestions} ${pendingSuggestions === 1 ? 'habilidade aceita' : 'habilidades aceitas'}.${autoOn ? '' : ' Salve para manter.'}`,
     })
   }
   const set = (patch) => setForm((value) => ({ ...value, ...patch }))
+  const saveState = isNew || readOnly ? null
+    : autoState.status === 'saving' ? { text: 'Salvando…' }
+      : autoFailed ? { text: `Não salvou: ${autoState.text}`, tone: 'error', retry: true }
+        : waitReason ? { text: waitReason, tone: 'warn' }
+          : dirty ? { text: autoOn ? 'Alterações não salvas' : 'Alterações não salvas: clique em Salvar', tone: autoOn ? undefined : 'warn' }
+            : autoOn ? { text: autoState.at ? `Salvo às ${TIME_FMT.format(autoState.at)}` : 'Salvo automaticamente' }
+              : null
 
   return (
     <div className="pe ae">
@@ -370,6 +455,14 @@ export default function AssessmentEditorPage() {
               ].filter(Boolean).join(' · ')}
             </span>
             {!isNew && <Tag tone={status.tone}>{status.label}</Tag>}
+            {saveState && (
+              <span className={`ae-save${saveState.tone ? ` ae-save--${saveState.tone}` : ''}`} role={saveState.tone === 'error' ? 'alert' : undefined} aria-live="polite">
+                {autoState.status === 'saving' && <Spinner />} {saveState.text}
+                {saveState.retry && (
+                  <> <button type="button" className="ae-save__retry" onClick={() => setAutoState({ status: 'idle' })}>Tentar de novo</button></>
+                )}
+              </span>
+            )}
           </div>
         </div>
         <div className="pe-head__actions">
@@ -674,7 +767,7 @@ export default function AssessmentEditorPage() {
             setForm((value) => ({ ...value, items: [...value.items, ...picked.map(bankQuestionToItem)] }))
             setPickingFromBank(false)
             const count = picked.length
-            setFeedback({ tone: 'success', text: `${count} ${count === 1 ? 'questão adicionada' : 'questões adicionadas'} do banco. Salve para manter.` })
+            setFeedback({ tone: 'success', text: `${count} ${count === 1 ? 'questão adicionada' : 'questões adicionadas'} do banco.${autoOn ? '' : ' Salve para manter.'}` })
           }}
         />
       )}
