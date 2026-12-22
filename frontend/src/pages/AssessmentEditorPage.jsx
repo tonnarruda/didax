@@ -20,6 +20,8 @@ import { compositionLabel, pointsLabel, questionCountLabel } from '../lib/questi
 import ExportExamModal from '../components/ExportExamModal.jsx'
 import AnswerSheetsModal from '../components/AnswerSheetsModal.jsx'
 import { Banner, Menu, Spinner } from '../components/ui.jsx'
+import { useConfirm } from '../components/Confirm.jsx'
+import UndoToast from '../components/UndoToast.jsx'
 import { Button, Field, SectionCard, Tag, TitleField } from '../components/planEditor/PlanEditorParts.jsx'
 import { assessmentStatus } from '../lib/planStatus.js'
 import RecoveryOrigin from '../components/RecoveryOrigin.jsx'
@@ -29,6 +31,7 @@ import { useRole } from '../hooks/useRole.jsx'
 import { assessmentKinds, countsByDefault, countsForGrade, gradeHint } from '../lib/format.js'
 import { pruneTargets } from '../lib/targeting.js'
 import { draftBlocker, draftKey, draftPayload } from '../lib/assessmentDraft.js'
+import { editingAfterRemove, editingAfterRestore, removeAt, undoLast } from '../lib/undoRemove.js'
 import './ModulePages.css'
 import './PlanEditorPage.css'
 import './AssessmentEditorPage.css'
@@ -60,6 +63,7 @@ export default function AssessmentEditorPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const { readOnly, href } = useRole()
+  const confirm = useConfirm()
   // Intervenções são do módulo Gestão (MD-03).
   const interventionsOn = useModules().hasModule('gestao')
   const [form, setForm] = useState(isNew ? blank : null)
@@ -76,6 +80,9 @@ export default function AssessmentEditorPage() {
   const [exportOpen, setExportOpen] = useState(false)
   const [sheetsOpen, setSheetsOpen] = useState(false)
   const [pickingFromBank, setPickingFromBank] = useState(false)
+  // Questões removidas que ainda dá para desfazer (pilha), e a versão do aviso.
+  const [removedStack, setRemovedStack] = useState([])
+  const [toastVersion, setToastVersion] = useState(0)
   // Ordem das questões já gravada: mudar no modal de impressão salva na hora,
   // sem salvar o resto do formulário (que pode ter edição pendente).
   const [savedShuffle, setSavedShuffle] = useState(null)
@@ -166,11 +173,24 @@ export default function AssessmentEditorPage() {
   }, [dirty, autoState.status])
   const leaveGuard = useBlocker(({ currentLocation, nextLocation }) =>
     unsavedOnLeave && currentLocation.pathname !== nextLocation.pathname)
+  // Diálogo do Didax (não o confirm do navegador). asking evita abrir dois
+  // enquanto o primeiro está na tela.
+  const asking = useRef(false)
   useEffect(() => {
-    if (leaveGuard.state !== 'blocked') return
-    if (window.confirm('Esta avaliação tem alterações não salvas. Sair mesmo assim?')) leaveGuard.proceed()
-    else leaveGuard.reset()
-  }, [leaveGuard])
+    if (leaveGuard.state !== 'blocked' || asking.current) return
+    asking.current = true
+    confirm({
+      title: 'Sair sem salvar?',
+      message: 'Esta avaliação tem alterações que ainda não foram salvas. Se sair agora, elas se perdem.',
+      confirmLabel: 'Sair sem salvar',
+      cancelLabel: 'Continuar editando',
+      tone: 'danger',
+    }).then((leave) => {
+      asking.current = false
+      if (leave) leaveGuard.proceed()
+      else leaveGuard.reset()
+    })
+  }, [leaveGuard, confirm])
 
   useEffect(() => {
     if (!isNew || params.get('handoff') !== '1' || readOnly) return
@@ -356,7 +376,6 @@ export default function AssessmentEditorPage() {
     ...current,
     items: current.items.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item),
   }))
-  const removeItem = (index) => setForm((current) => ({ ...current, items: current.items.filter((_, itemIndex) => itemIndex !== index) }))
   const toggleClass = (classID) => setForm((current) => {
     const nextClasses = current.class_ids.includes(classID)
       ? current.class_ids.filter((value) => value !== classID)
@@ -422,6 +441,28 @@ export default function AssessmentEditorPage() {
     })
   }
   const set = (patch) => setForm((value) => ({ ...value, ...patch }))
+  // Remover questão: sai na hora, com Desfazer no rodapé (sem diálogo, para
+  // apagar várias seguidas). Questão ainda vazia sai sem aviso.
+  const removeQuestion = (index) => {
+    const item = form.items[index]
+    const hasContent = String(item?.prompt ?? '').trim() || (item?.choices ?? []).some((c) => String(c).trim())
+    const { items, removed } = removeAt(form.items, index)
+    if (!removed) return
+    setForm((current) => ({ ...current, items }))
+    setEditingIndex((current) => editingAfterRemove(current, index))
+    if (!hasContent) return
+    setRemovedStack((stack) => [...stack, removed])
+    setToastVersion((v) => v + 1)
+  }
+  const undoRemove = () => {
+    const { items, stack, restored } = undoLast(form.items, removedStack)
+    if (!restored) return
+    setForm((current) => ({ ...current, items }))
+    setEditingIndex((current) => editingAfterRestore(current, restored.index))
+    setRemovedStack(stack)
+    setToastVersion((v) => v + 1)
+  }
+  const lastRemoved = removedStack[removedStack.length - 1]
   const saveState = isNew || readOnly ? null
     : autoState.status === 'saving' ? { text: 'Salvando…' }
       : autoFailed ? { text: `Não salvou: ${autoState.text}`, tone: 'error', retry: true }
@@ -700,7 +741,7 @@ export default function AssessmentEditorPage() {
                       index={index}
                       onChange={(next) => updateItem(index, next)}
                       onDone={() => setEditingIndex(null)}
-                      onRemove={() => { removeItem(index); setEditingIndex(null) }}
+                      onRemove={() => removeQuestion(index)}
                       locked={gradingLocked}
                       subject={form.subject}
                       grade={form.grade}
@@ -715,7 +756,7 @@ export default function AssessmentEditorPage() {
                       onAcceptSuggestion={readOnly ? undefined : (code) => updateItem(index, acceptSuggestion(item, code))}
                       onDismissSuggestion={readOnly ? undefined : (code) => updateItem(index, dismissSuggestion(item, code))}
                       onEdit={readOnly ? undefined : () => setEditingIndex(index)}
-                      onRemove={readOnly || gradingLocked ? undefined : () => removeItem(index)}
+                      onRemove={readOnly || gradingLocked ? undefined : () => removeQuestion(index)}
                     />
                   )
                 ))}
@@ -800,6 +841,14 @@ export default function AssessmentEditorPage() {
           onDownloadPdf={runExportPdf}
           feedback={modalFeedback}
           onDismissFeedback={() => setModalFeedback(null)}
+        />
+      )}
+      {lastRemoved && (
+        <UndoToast
+          version={toastVersion}
+          message={`Questão ${lastRemoved.index + 1} removida.`}
+          onUndo={undoRemove}
+          onClose={() => setRemovedStack([])}
         />
       )}
     </div>

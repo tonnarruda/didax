@@ -1,0 +1,86 @@
+/* Aviso com Desfazer, fixo no rodapé e centralizado na área visível. */
+.undo-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  z-index: 90;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 4px 4px 4px 16px;
+  border-radius: var(--r-md);
+  background: var(--text-strong);
+  color: var(--surface);
+  box-shadow: var(--shadow-hover);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: var(--w-medium);
+  animation: undo-toast-in 160ms ease-out;
+}
+
+.undo-toast__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.undo-toast__undo,
+.undo-toast__close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.undo-toast__undo {
+  padding: 0 12px;
+  color: var(--surface-tuco);
+  font-weight: var(--w-bold);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.undo-toast__close {
+  width: 44px;
+  opacity: 0.8;
+}
+
+.undo-toast__undo:hover,
+.undo-toast__close:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--surface) 12%, transparent);
+}
+
+.undo-toast__undo:focus-visible,
+.undo-toast__close:focus-visible {
+  outline: 2px solid var(--surface-tuco);
+  outline-offset: -2px;
+}
+
+.undo-toast__close svg {
+  width: 16px;
+  height: 16px;
+}
+
+@keyframes undo-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .undo-toast {
+    animation: none;
+  }
+}
