@@ -193,7 +193,7 @@ export default function AssessmentCorrectionPage() {
   const students = roster.students ?? []
 
   return (
-    <div className="pe co ac">
+    <div className="pe co ac-page">
       <nav aria-label="Caminho" className="pe-crumbs">
         <Link to={href('/correcoes')}>Correções</Link> / <span className="pe-crumbs__here">{assessment.title}</span>
       </nav>
