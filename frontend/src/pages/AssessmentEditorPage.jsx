@@ -150,27 +150,34 @@ export default function AssessmentEditorPage() {
     }
   }, [href, isNew, navigate, params, readOnly])
 
+  const payload = () => ({
+    title: form.title, subject: form.subject, grade: form.grade,
+    class_ids: form.class_ids, student_ids: form.student_ids ?? [], rubric: form.rubric,
+    kind: form.kind, counts_for_grade: form.counts_override,
+    shuffle_items: Boolean(form.shuffle_items),
+    // Vazio na criação: o servidor usa o período de hoje.
+    ...(form.period_id ? { period_id: form.period_id } : {}),
+    items: form.items.map((item) => ({ ...item, points: Number(item.points) })),
+  })
+
+  // Grava o que está na tela e devolve a avaliação salva.
+  const persist = async () => {
+    const updated = await assessments.update(id, payload())
+    setForm(fromApi(updated))
+    setSavedShuffle(Boolean(updated.shuffle_items))
+    return updated
+  }
+
   const save = async (event) => {
     event.preventDefault()
     if (readOnly) return
     setBusy(true)
     try {
-      const payload = {
-        title: form.title, subject: form.subject, grade: form.grade,
-        class_ids: form.class_ids, student_ids: form.student_ids ?? [], rubric: form.rubric,
-        kind: form.kind, counts_for_grade: form.counts_override,
-        shuffle_items: Boolean(form.shuffle_items),
-        // Vazio na criação: o servidor usa o período de hoje.
-        ...(form.period_id ? { period_id: form.period_id } : {}),
-        items: form.items.map((item) => ({ ...item, points: Number(item.points) })),
-      }
       if (isNew) {
-        const created = await assessments.create(payload)
+        const created = await assessments.create(payload())
         navigate(href(`/avaliacoes/${created.id}`), { replace: true })
       } else {
-        const updated = await assessments.update(id, payload)
-        setForm(fromApi(updated))
-        setSavedShuffle(Boolean(updated.shuffle_items))
+        await persist()
         setFeedback({ tone: 'success', text: 'Avaliação salva.' })
       }
     } catch (err) {
@@ -180,9 +187,14 @@ export default function AssessmentEditorPage() {
     }
   }
 
+  // Publicar salva antes: sem isso, a turma marcada e qualquer edição ainda
+  // não salva ficavam de fora, e a tela voltava ao que estava no servidor.
+  // Se salvar falhar, não publica.
   const publish = async () => {
+    if (readOnly) return
     setBusy(true)
     try {
+      await persist()
       setForm(fromApi(await assessments.publish(id)))
       setFeedback({ tone: 'success', text: 'Avaliação publicada.' })
     } catch (err) {
