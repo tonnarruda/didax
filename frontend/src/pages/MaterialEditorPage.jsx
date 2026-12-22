@@ -266,9 +266,12 @@ export default function MaterialEditorPage() {
     }
   }
 
-  const runOutput = async (action, successMessage) => {
+  // saveFirst: grava o que está na tela antes, para o arquivo não sair com a
+  // versão anterior às edições ainda não salvas.
+  const runOutput = async (action, successMessage, { saveFirst = false } = {}) => {
     setBusy(true)
     try {
+      if (saveFirst && !readOnly && !isNew) setForm(await materials.update(id, payload()))
       await action(id)
       if (successMessage) setFeedback({ tone: 'success', text: successMessage })
     } catch (err) {
@@ -336,7 +339,7 @@ export default function MaterialEditorPage() {
     </div>
   )
   const downloads = [
-    { label: 'Baixar PDF', onSelect: () => runOutput(materials.downloadPDF, 'PDF baixado.') },
+    { label: 'Baixar PDF', onSelect: () => runOutput(materials.downloadPDF, 'PDF baixado.', { saveFirst: true }) },
     { label: 'Exportar HTML', onSelect: () => runOutput(materials.exportHTML, 'Material exportado.') },
   ]
 

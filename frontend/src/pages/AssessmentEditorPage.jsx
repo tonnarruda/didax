@@ -229,10 +229,14 @@ export default function AssessmentEditorPage() {
     }
   }
 
+  // Imprimir salva antes: a prova e as folhas de resposta saem com o que
+  // está na tela. Folha impressa com a versão antiga deixa de ser lida
+  // depois que a edição for salva (layout mudou).
   const runExportDocx = async (options) => {
     setBusy(true)
     setModalFeedback(null)
     try {
+      if (!readOnly) await persist()
       await assessments.exportAssessment(id, 'docx', options)
       setModalFeedback({ tone: 'success', text: 'Prova baixada em DOCX.' })
     } catch (err) {
@@ -246,6 +250,7 @@ export default function AssessmentEditorPage() {
     setBusy(true)
     setModalFeedback(null)
     try {
+      if (!readOnly) await persist()
       await assessments.exportAssessment(id, 'pdf', options)
       setModalFeedback({ tone: 'success', text: options.with_sheets ? 'Prova baixada com a folha de resposta de cada aluno.' : 'Prova baixada em PDF.' })
     } catch (err) {
