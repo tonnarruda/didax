@@ -93,6 +93,10 @@ const (
 	ActionFairUseLimit   = "uso_justo.limite"
 	// ActionAIReserve: parâmetros da reserva de IA na Anthropic por escola.
 	ActionAIReserve = "ia.reserva"
+	// ActionAIBudget e ActionAIBudgetExtra: franquia mensal de IA da escola e
+	// valor extra liberado no mês (DIDAX-COM-003 §6).
+	ActionAIBudget      = "ia.franquia"
+	ActionAIBudgetExtra = "ia.franquia_extra"
 	// Pacotes de correções do Letramento (DIDAX-COM-002).
 	ActionLiteracyPackOffer = "letramento.pacote_catalogo"
 	ActionLiteracyPackGrant = "letramento.pacote_lancar"

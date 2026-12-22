@@ -61,6 +61,11 @@ func (s *Service) processDisc(ctx context.Context, p *scan.Page, im *omr.Image, 
 		p.LastError = "transcrição da letra indisponível"
 		return
 	}
+	if s.aiBudget != nil && !s.aiBudget(ctx, p.TenantID) {
+		p.Answers = numbered(writtenPlaceholders(pages[page-1]), numbers)
+		p.Status, p.Reason = scan.StatusNeedsReview, scan.ReasonAIBudget
+		return
+	}
 	data, _, err := s.store.Get(ctx, p.ImageKey)
 	if err != nil {
 		retry(err)

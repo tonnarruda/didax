@@ -280,6 +280,9 @@ func (s *Service) applyContract(ctx context.Context, schoolID string, c contract
 			}
 		}
 	}
+	if err := s.ensureContractBudget(ctx, schoolID, c); err != nil {
+		return fmt.Errorf("contrato aplicado, mas criar a franquia de IA falhou: %w", err)
+	}
 	if mods := contractModules(*sc, c); !sameModules(sc.EnabledModules(), mods) && s.modules != nil {
 		if _, err := s.SetSchoolModules(ctx, schoolID, mods, sc.ModulesVersion); err != nil {
 			return fmt.Errorf("contrato aplicado, mas trocar os módulos falhou: %w", err)

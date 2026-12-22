@@ -135,6 +135,10 @@ func (s *Service) SaveAIReserveParams(ctx context.Context, p AIReserveParams) (A
 		brl(p.CorrectionPerStudentCents), brl(p.TeacherCents[school.PackageCore]), brl(p.TeacherCents[school.PackageGestao]), p.StudentsPerTeacher))
 }
 
+// CurrentFX é o câmbio de hoje do cadastro (centavos de real por dólar);
+// sem cadastro, o padrão. Usado pela franquia de IA das escolas.
+func (s *Service) CurrentFX(ctx context.Context) (int64, error) { return s.reserveFX(ctx) }
+
 // reserveFX é a cotação de hoje do cadastro; sem cadastro, o padrão.
 func (s *Service) reserveFX(ctx context.Context) (int64, error) {
 	cents, ok, err := s.currentFX(ctx)

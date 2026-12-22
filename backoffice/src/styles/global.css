@@ -284,3 +284,7 @@ textarea.input { resize: vertical; }
   .dl dd { margin-bottom: 8px; }
   .toasts { left: 16px; right: 16px; bottom: 16px; max-width: none; }
 }
+
+/* Franquia de IA (contrato da escola): selo, projeção e medidor. */
+.ai-budget-bo { display: flex; flex-direction: column; gap: 8px; }
+.ai-budget-bo .meter { display: block; width: 100%; height: 12px; }

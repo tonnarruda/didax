@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 
 import { getCoordinatorHome } from '../api/coordinator.js'
 import { approvePlan, returnPlan } from '../api/lessonPlans.js'
+import AIBudgetCard from '../components/AIBudgetCard.jsx'
 import IndicatorsDashboard from '../components/IndicatorsDashboard.jsx'
 import GreetingPanel from '../components/GreetingPanel.jsx'
 import RecentContent from '../components/RecentContent.jsx'
@@ -65,6 +66,9 @@ export default function HomeCoordinatorPage() {
   return (
     <div className="home home--coordinator">
       <GreetingPanel actions={[]} subtitle="Veja como está a sua escola hoje: fila de aprovação, planos recentes e indicadores." />
+
+      {/* Franquia de IA do mês secando (DIDAX-COM-003 §6); some sem franquia. */}
+      <AIBudgetCard />
 
       <section className="coord-stats" aria-label="Conteúdo da escola">
         <Stat label="Planos" value={stats.plans ?? 0} to={href('/planos')} />

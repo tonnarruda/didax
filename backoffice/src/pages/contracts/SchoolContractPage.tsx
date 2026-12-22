@@ -9,6 +9,7 @@ import { Async, Badge, Button, Card, DataTable, EmptyState, ErrorState, Kpi, Kpi
 import { formatCents, formatDate, formatDateTime, formatMicroUSD, formatNumber } from '@/utils/format'
 import { CONTRACT_VERSION_STATUS } from '../finance/labels'
 import { LedgerPanel } from '../finance/ledger/LedgerPanel'
+import { AIBudgetCard } from './AIBudgetCard'
 import { EditContractForm, EndContractForm, RegisterContractForm, RenewContractForm } from './ContractForms'
 import { ContractStatusBadge, MODE_LABEL, packageLabel } from './labels'
 
@@ -91,6 +92,7 @@ export function SchoolContractPage() {
                 <ContractDetails c={v.current} reserve={v.ai_reserve} />
               </Card>
             )}
+            {v.current && <AIBudgetCard schoolId={schoolId} canEdit={canEdit} />}
             {canFinance ? <LedgerPanel view={v} onChange={onSaved} /> : <p className="muted small">Mensalidades e pagamentos ficam no Financeiro (sem acesso para o seu perfil).</p>}
             {v.versions.length > 1 && <Versions versions={v.versions} />}
           </div>

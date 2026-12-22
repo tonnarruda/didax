@@ -84,6 +84,7 @@ func isCrossTenant(ctx context.Context) bool {
 var tenantKeyed = map[string]string{
 	CollLiteracyPackUses:  "|", // escola|chave
 	CollAIWeeklyActions:   "|", // escola|usuário|semana
+	CollAIBudgets:         "|", // escola|config ou escola|mês
 	CollAIUsage:           "|", // escola|usuário|dia|funcionalidade|modelo
 	CollHandoffs:          "/", // escola/dono/módulo
 	CollNotificationReads: "/", // escola/dono/aviso

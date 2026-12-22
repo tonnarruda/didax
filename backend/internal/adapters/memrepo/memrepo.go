@@ -114,7 +114,9 @@ type Repo struct {
 	packs    map[string]correctionpack.Pack // chave: ID do pacote
 	packUses map[string]correctionpack.Use  // chave: tenant|chave
 	// weekly: ações de IA por pessoa e semana (tenant|usuário|semana).
-	weekly map[string]int
+	weekly         map[string]int
+	aiBudgets      map[string]ports.AIBudget
+	aiBudgetMonths map[string]ports.AIBudgetMonth
 }
 
 // New cria um repositório vazio.

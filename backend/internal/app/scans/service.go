@@ -49,6 +49,8 @@ type Service struct {
 	// Página de respostas discursivas: a IA transcreve a letra do aluno
 	// (PRD correcao-unificada, RN-U05).
 	handwriting ports.HandwritingAI
+	// aiBudget diz se a escola ainda tem franquia de IA no mês (nil: sempre).
+	aiBudget func(ctx context.Context, tenantID string) bool
 
 	wake     chan struct{}
 	commitMu sync.Mutex
@@ -66,6 +68,13 @@ func New(sheets ports.AnswerSheetRepository, repo ports.ScanRepository, assessme
 // WithHandwriting liga a leitura das páginas de respostas discursivas.
 func (s *Service) WithHandwriting(ai ports.HandwritingAI) *Service {
 	s.handwriting = ai
+	return s
+}
+
+// WithAIBudget liga a franquia de IA: esgotada, a página discursiva não vai à
+// IA e fica para o professor digitar (DIDAX-COM-003 §6).
+func (s *Service) WithAIBudget(allow func(ctx context.Context, tenantID string) bool) *Service {
+	s.aiBudget = allow
 	return s
 }
 

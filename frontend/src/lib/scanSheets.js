@@ -31,6 +31,7 @@ const reasons = {
   unsupported_image: 'Arquivo não suportado.',
   pdf_page_without_image: 'Página do PDF sem imagem: envie o PDF do scanner ou fotos.',
   blurry: 'Foto tremida: confira a leitura antes de lançar.',
+  ai_budget: 'A IA da escola atingiu o limite do mês: digite as respostas discursivas.',
   pending_items: 'Há questões com leitura duvidosa ou nota do professor em branco para você decidir.',
   commit_blocked: 'A nota não pôde ser lançada.',
   already_graded: 'Esta página já foi lançada, ou a correção do aluno já está concluída: não foi lançada de novo.',

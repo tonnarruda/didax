@@ -24,6 +24,7 @@ import (
 	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
 	"github.com/tonnarruda/didax/backend/internal/adapters/objectstore"
 	"github.com/tonnarruda/didax/backend/internal/adapters/stt"
+	"github.com/tonnarruda/didax/backend/internal/app/aibudget"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
 	appanalytics "github.com/tonnarruda/didax/backend/internal/app/analytics"
 	"github.com/tonnarruda/didax/backend/internal/app/assessments"
@@ -127,8 +128,24 @@ func runWithContext(rootCtx context.Context) error {
 	}
 	// Painel do backoffice: cada chamada real ao modelo, por escola,
 	// funcionalidade e modelo (BO-15).
+	// Franquia mensal de IA da escola (DIDAX-COM-003 §6): cada chamada fora do
+	// Letramento desconta do mês; acabou, a IA da escola para. O câmbio vem
+	// do cadastro do backoffice (ligado mais abaixo).
+	var budgetFXSource func(context.Context) (int64, error)
+	var budgetSvc *aibudget.Service
+	if st, ok := repo.(ports.AIBudgetStore); ok {
+		budgetSvc = aibudget.New(st, clock, func(ctx context.Context) (int64, error) {
+			if budgetFXSource == nil {
+				return aibudget.DefaultBRLPerUSDCents, nil
+			}
+			return budgetFXSource(ctx)
+		}, log)
+	}
 	if rec, ok := repo.(ports.AIUsageRecorder); ok {
 		if c, ok := contentAI.(*ai.Engine); ok {
+			if budgetSvc != nil {
+				rec = budgetSvc.Recorder(rec)
+			}
 			c.SetUsageRecorder(rec, log)
 		}
 	}
@@ -318,6 +335,15 @@ func runWithContext(rootCtx context.Context) error {
 	homeSvc := home.New(repo, assessmentRepo, materialRepo, classRepo, correctionRepo, calendarSvc, reportsSvc, aichatSvc, settingsSvc, clock)
 	// B6: as preferências de notificação do usuário passam a valer.
 	notificationsSvc := notifications.New(calendarSvc, correctionRepo, repo, clock).WithPreferences(settingsSvc)
+	if budgetSvc != nil {
+		notificationsSvc.WithAIBudget(budgetSvc)
+		if scansSvc != nil {
+			scansSvc.WithAIBudget(func(ctx context.Context, tenantID string) bool {
+				_, ok, _ := budgetSvc.Allow(ctx, tenantID)
+				return ok
+			})
+		}
+	}
 
 	// Áudios da Fluência antiga (removida): o store fica só para a exclusão LGPD
 	// apagar os arquivos de um aluno e para a purga de 90 dias, que o esvazia.
@@ -561,6 +587,7 @@ func runWithContext(rootCtx context.Context) error {
 			Letramento:      letramentoSvc,
 			LiteracyResults: literacyResults(repo),
 			Packs:           packsSvc, Topups: anthropicTopups(repo),
+			AIBudget: budgetSvc,
 			Auth: &backoffice.OperatorAuth{
 				Signer: appidentity.NewSigner(priv, cfg.JWTIssuer, backoffice.OperatorAudience, backoffice.OperatorTokenTTL, clock, ids),
 				Public: pub,
@@ -570,6 +597,7 @@ func runWithContext(rootCtx context.Context) error {
 	}
 
 	if backofficeSvc != nil {
+		budgetFXSource = backofficeSvc.CurrentFX
 		// Cadastro de câmbio (DIDAX-BACKOFFICE-001 §3.6): na primeira subida,
 		// nasce com a cotação padrão, vigente a partir de hoje.
 		seedCtx, cancelSeed := context.WithTimeout(context.Background(), 10*time.Second)
@@ -683,6 +711,9 @@ func runWithContext(rootCtx context.Context) error {
 			perClass = backofficeSvc.AIWeeklyPerClass
 		}
 		apiHandler.SetWeeklyAIActions(weekly, perClass)
+	}
+	if budgetSvc != nil {
+		apiHandler.SetAIBudget(budgetSvc)
 	}
 	apiHandler.SetLiveJoinRateLimit(cfg.LiveJoinPerMinute, cfg.LiveJoinMissesPerMinute)
 	proxies, err := httpapi.ParseTrustedProxies(cfg.TrustedProxies)

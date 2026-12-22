@@ -48,6 +48,9 @@ const (
 	// LiteracyPacks é o saldo do pacote de correções do Letramento: a gestão
 	// vê; o professor nunca (DIDAX-COM-002).
 	LiteracyPacks Resource = "literacy_packs"
+	// AIBudget é a franquia mensal de IA da escola (DIDAX-COM-003 §6): a gestão
+	// vê o percentual usado; o professor só sabe quando acaba.
+	AIBudget Resource = "ai_budget"
 	// SchoolBilling é a situação das mensalidades da escola com o Didax: só
 	// direção e administração veem o aviso de atraso (SPEC-026 AV-02).
 	SchoolBilling Resource = "school_billing"
@@ -170,6 +173,11 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 		lessonplan.RoleAdmin:       {Manage: Tenant},
 	},
 	SchoolOverview: {
+		lessonplan.RoleCoordinator: {View: Tenant},
+		lessonplan.RoleAdmin:       {View: Tenant},
+		lessonplan.RoleDirector:    {View: Tenant},
+	},
+	AIBudget: {
 		lessonplan.RoleCoordinator: {View: Tenant},
 		lessonplan.RoleAdmin:       {View: Tenant},
 		lessonplan.RoleDirector:    {View: Tenant},

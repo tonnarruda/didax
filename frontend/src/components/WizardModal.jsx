@@ -6,6 +6,7 @@ import { listClasses } from '../api/classes.js'
 import { clarifyPlan, generatePlan, searchBNCCSkills } from '../api/lessonPlans.js'
 import { ALL_GRADES, gradesForStage, stageOfGrade, stagesFor } from '../lib/schoolStage.js'
 import { examScope } from '../lib/teacherOptions.js'
+import { aiLimitReached } from '../lib/aiBudget.js'
 import { Banner, Spinner } from './ui.jsx'
 import Tuco from './Tuco.jsx'
 import {
@@ -812,7 +813,8 @@ export default function WizardModal() {
 
           {step === 2 && (
             <GenerateStep done={genDone} pct={progressPct} waiting={genActive} failed={genFailed} steps={genSteps}
-              invalidTheme={error?.details?.some?.((d) => d?.field === 'theme' && d?.reason === 'not_a_topic')} />
+              invalidTheme={error?.details?.some?.((d) => d?.field === 'theme' && d?.reason === 'not_a_topic')}
+              limitMessage={aiLimitReached(error) ? error.userMessage : ''} />
           )}
         </div>
 
@@ -853,10 +855,13 @@ export default function WizardModal() {
                 <button type="button" className="btn btn--ghost" onClick={() => setStep(annual ? 0 : 1)}>
                   {annual ? 'Voltar ao briefing' : 'Voltar ao refinamento'}
                 </button>
-                <button type="button" className="btn btn--primary" onClick={startGeneration}>
-                  Tentar novamente
-                  <IconArrowRight />
-                </button>
+                {/* Limite de IA (franquia da escola ou semanal): tentar de novo não adianta até renovar. */}
+                {!aiLimitReached(error) && (
+                  <button type="button" className="btn btn--primary" onClick={startGeneration}>
+                    Tentar novamente
+                    <IconArrowRight />
+                  </button>
+                )}
               </>
             )}
           </footer>
@@ -1521,7 +1526,7 @@ function RefineStep({ form, set, clarify, answers, setAnswer, chatInput, setChat
   )
 }
 
-function GenerateStep({ done, pct, waiting, failed = false, steps = GEN_STEPS, invalidTheme = false }) {
+function GenerateStep({ done, pct, waiting, failed = false, steps = GEN_STEPS, invalidTheme = false, limitMessage = '' }) {
   if (failed) {
     return (
       <div className="ac-gen" data-testid="wizard-gen-failed">
@@ -1530,7 +1535,9 @@ function GenerateStep({ done, pct, waiting, failed = false, steps = GEN_STEPS, i
           {/* Assunto que não é tema de aula (QA IA-PROFESSOR A-44): tentar de
               novo daria o mesmo resultado; o caminho é corrigir o assunto. */}
           <p className="ac-gen__sub">
-            {invalidTheme
+            {limitMessage
+              ? limitMessage
+              : invalidTheme
               ? 'O assunto informado não é um tema de aula. Volte ao briefing e escreva o conteúdo que a aula vai trabalhar.'
               : 'O Tuco não conseguiu montar um plano completo desta vez. Use Tentar novamente ou volte ao refinamento para ajustar o pedido.'}
           </p>

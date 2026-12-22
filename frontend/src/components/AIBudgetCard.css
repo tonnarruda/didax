@@ -1,0 +1,76 @@
+.ai-budget {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 24px;
+}
+
+.ai-budget__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.ai-budget__title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.ai-budget__resets {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+.ai-budget__track {
+  height: 12px;
+  border-radius: var(--r-pill);
+  background: var(--border-soft);
+  overflow: hidden;
+}
+
+.ai-budget__fill {
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--didax-primary);
+  transition: width 0.3s;
+}
+
+.ai-budget--warn .ai-budget__fill {
+  background: var(--status-warn-fg);
+}
+
+.ai-budget--danger .ai-budget__fill {
+  background: var(--status-danger-fg);
+}
+
+.ai-budget__line {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--text);
+}
+
+.ai-budget__line strong {
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.ai-budget__note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+/* No celular, o mesmo recuo horizontal da "Fila de aprovação" (.coord-panel). */
+@media (max-width: 640px) {
+  .ai-budget {
+    padding: 16px 20px;
+  }
+}

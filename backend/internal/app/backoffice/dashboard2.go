@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/app/aibudget"
 	"github.com/tonnarruda/didax/backend/internal/domain/organization"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/ports"
@@ -322,6 +323,16 @@ func (s *Service) businessAlerts(ctx context.Context, included []SchoolStats, an
 			}
 			if b.Expired {
 				out = append(out, Alert{Kind: "vencimento", Severity: "critico", Title: "Contrato de " + sc.Name + " venceu em " + b.EndsOn, Detail: "sem renovação registrada", SchoolID: sc.ID, Link: "contratos"})
+			}
+		}
+		if s.aiBudget != nil {
+			if bs, err := s.aiBudget.Status(ctx, sc.ID); err == nil && bs.Configured && bs.Level != aibudget.LevelOK {
+				sev, title := "aviso", fmt.Sprintf("%s: franquia de IA em %d%%", sc.Name, bs.Percent)
+				if bs.Exhausted() {
+					sev, title = "critico", sc.Name+": franquia de IA esgotada, IA parada"
+				}
+				out = append(out, Alert{Kind: "franquia_ia", Severity: sev, Title: title,
+					Detail: fmt.Sprintf("%s de %s no mês", brl(bs.SpentCents), brl(bs.LimitCents)), SchoolID: sc.ID, Link: "contratos"})
 			}
 		}
 		if lic := licensed[sc.ID]; lic > 0 {

@@ -2,7 +2,7 @@
 
 Todos os limites e controles de uso da IA do Didax num lugar só: o que já está no produto, o que é só alerta e o que ainda depende de decisão. Complementa o [DIDAX-COM-001](DIDAX-COM-001-precificacao-escolas.md) (preço) e o [DIDAX-COM-002](DIDAX-COM-002-implementacao-cobranca-por-aluno.md) (implementação).
 
-**Data:** 21/12/2026 · **Status:** limites 1 a 4 em produção ou prontos para subir; franquia de correção (seção 5) é proposta para decisão dos sócios.
+**Data:** 21/12/2026 · **Status:** limites 1 a 4 em produção; franquia mensal de IA (item 6, seção 6) implementada na branch `franquia-ia`; franquia de correção por aluno (seção 5) foi substituída pela franquia de IA, que vale para toda a IA exceto o Letramento.
 
 ## 1. Princípio
 
@@ -14,11 +14,12 @@ Todos os limites e controles de uso da IA do Didax num lugar só: o que já est�
 
 | # | Limite | Valor | Vale para | O que acontece ao atingir | Situação |
 |---|---|---|---|---|---|
-| 1 | **Ações de IA por semana** | **35 por turma do professor** (5 por dia × 7). Sem turma: 35 | Cada pessoa | Bloqueia até segunda-feira, com aviso | Pronto para subir |
+| 1 | **Ações de IA por semana** | **35 por turma do professor** (5 por dia × 7). Sem turma: 35 | Cada pessoa | Bloqueia até segunda-feira, com aviso | Em produção (PR #117) |
 | 2 | Rajada por pessoa | 60 ações por minuto | Cada pessoa | Bloqueia por instantes ("tente em instantes") | Em produção |
 | 3 | Teto da escola | 1.000 ações por hora | A escola inteira | Bloqueia a escola até a hora virar | Em produção |
 | 4 | Correções do Letramento | Pacote comprado (ex.: 1.000 correções em 12 meses) | A escola | A correção do Letramento espera na fila | Em produção |
-| 5 | Correção discursiva | Franquia por aluno, somada no ano e na escola | A escola | A decidir: cobrar excedente ou bloquear | **Proposta** |
+| 5 | Correção discursiva | Franquia de correção por aluno, somada no ano e na escola | A escola | — | Substituída pelo item 6 |
+| 6 | **Franquia mensal de IA** | Valor em R$ por mês, definido pela Didax por contrato (sugestão: a reserva D-20) | A escola inteira, toda a IA exceto o Letramento | **Para a IA da escola** até virar o mês ou a Didax liberar extra | Implementada (`franquia-ia`) |
 
 Alertas internos, que não bloqueiam ninguém (só a Didax vê):
 
@@ -70,7 +71,7 @@ Já existiam e continuam:
 - **60 ações por minuto por pessoa:** impede scripts e cliques repetidos.
 - **1.000 ações por hora por escola** (`AI_SCHOOL_QUOTA`): teto de segurança. Antes do limite semanal, uma única pessoa podia gastar até ~R$ 22 por hora e travar a IA dos colegas; com o limite semanal, isso deixa de ser possível.
 
-## 5. Correção discursiva: franquia (proposta, não implementada)
+## 5. Correção discursiva: franquia de correção por aluno (proposta, substituída pela franquia de IA da seção 6)
 
 ### 5.1 Por que é preciso
 
@@ -120,14 +121,34 @@ Considera a franquia usada até o fim. Na escola do contrato mínimo (202 alunos
 3. Contar por aluno (mais simples de explicar) ou por resposta diferente enviada à IA (respostas iguais são agrupadas).
 4. Franquia de contrato de valor fechado sem número de alunos (rede pública): escrita no contrato.
 
-## 6. Reserva na Anthropic
+## 6. Franquia mensal de IA por escola (item 6)
 
-O saldo pré-pago na Anthropic é da Didax. O backoffice mostra, por contrato e somado, quanto reservar no mês (Financeiro › Saldo no provedor) e o aporte sugerido. A fórmula atual (COM-002 D-20) usa o custo de correção do COM-001 e deve passar a usar o medido (R$ 0,0070 por resposta) e a franquia, quando decidida.
+Decisão do Ton (21/12/2026): em vez da franquia só de correção, a Didax libera **um valor em reais por mês** para a escola, e **toda a IA** desconta dele, **exceto o Letramento** (pacote próprio). Ex.: escola de 200 alunos, franquia de IA de R$ 150/mês. Acabou, **a IA para**; a escola precisa ver a franquia secando.
 
-## 7. O que muda para quem
+| Regra | Como ficou |
+|---|---|
+| Valor | Por escola, em R$ por mês. Ao aplicar o contrato, a escola sem franquia recebe a reserva sugerida (D-20) como ponto de partida; o operador ajusta em Contratos › escola › **Franquia de IA**. 0 desliga. |
+| Consumo | O custo real de cada chamada ao modelo (o mesmo do painel de consumo), em dólar, convertido pelo câmbio do cadastro na hora da leitura. Inclui chamadas que falharam (o custo existe). Letramento fora. |
+| Mês | Calendário, horário de Brasília. Zera no dia 1º. Não acumula sobra. |
+| Ao acabar | Toda rota de IA responde 429 `ai_budget_exhausted`: "A IA da escola atingiu o limite deste mês. Fale com a coordenação. O limite renova em 01/MM." A leitura de folha escaneada com discursivas não vai à IA: a página fica para o professor digitar. Correção em lote já enviada termina (pode passar um pouco do valor). |
+| Extra | O operador libera R$ a mais só no mês corrente (**Liberar mais neste mês**), com motivo; fica na auditoria (`ia.franquia_extra`). |
+| Quem vê | Coordenação e direção: cartão **IA do Didax neste mês** no Início, em **percentual** com previsão ("acaba em 27/12") e data de renovação; nunca valores em reais. Avisos no sino aos 80% e aos 100%. Professor: só a mensagem ao bater no limite. Didax: valores em reais no contrato e alerta no Painel (aviso ≥ 80%, crítico esgotado). |
+| Limite semanal | Continua (item 1): a franquia protege a margem; o semanal impede uma pessoa de gastar a franquia da escola sozinha. |
+
+Pontos de atenção:
+
+- O contador do mês só existe a partir da subida da franquia: o gasto de dezembro anterior à subida não entra.
+- R$ 150 para 200 alunos é ~15% de um contrato de R$ 990, acima da meta de 8% do COM-001. O sistema aceita qualquer valor; a sugestão automática parte da reserva.
+- Como o custo é em dólar e convertido na leitura, uma troca de câmbio no meio do mês muda o percentual já usado.
+
+## 7. Reserva na Anthropic
+
+O saldo pré-pago na Anthropic é da Didax. O backoffice mostra, por contrato e somado, quanto reservar no mês (Financeiro › Saldo no provedor) e o aporte sugerido. A fórmula atual (COM-002 D-20) usa o custo de correção do COM-001 e deve passar a usar o medido (R$ 0,0070 por resposta) e a franquia de IA de cada escola.
+
+## 8. O que muda para quem
 
 | Quem | O que vê |
 |---|---|
-| Professor | Nada no uso normal. Aviso só se atingir o limite semanal ou se o Letramento estiver sem pacote |
-| Coordenação e direção | Cartão do Letramento (saldo de correções). Com a franquia aprovada: cartão de correções discursivas com projeção |
-| Didax (backoffice) | Custo por escola e % do contrato, uso justo por pessoa, pacotes, reserva na Anthropic, parâmetro do limite semanal |
+| Professor | Nada no uso normal. Aviso só se atingir o limite semanal, a franquia do mês da escola ou se o Letramento estiver sem pacote |
+| Coordenação e direção | Cartão **IA do Didax neste mês** (percentual, previsão, renovação) e avisos aos 80% e 100%; cartão do Letramento (saldo de correções) |
+| Didax (backoffice) | Franquia por escola em R$ (definir, liberar extra), alerta no Painel, custo por escola e % do contrato, uso justo por pessoa, pacotes, reserva na Anthropic, parâmetro do limite semanal |

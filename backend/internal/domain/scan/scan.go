@@ -37,10 +37,13 @@ const (
 	ReasonUnsupported     = "unsupported_image"
 	ReasonNoImage         = "pdf_page_without_image"
 	ReasonBlurry          = "blurry"
-	ReasonPendingItems    = "pending_items"
-	ReasonCommitBlocked   = "commit_blocked"
-	ReasonAlreadyGraded   = "already_graded"
-	ReasonProcessing      = "processing_error"
+	// ReasonAIBudget: a franquia de IA da escola acabou no mês; a página fica
+	// para o professor digitar as respostas (DIDAX-COM-003 §6).
+	ReasonAIBudget      = "ai_budget"
+	ReasonPendingItems  = "pending_items"
+	ReasonCommitBlocked = "commit_blocked"
+	ReasonAlreadyGraded = "already_graded"
+	ReasonProcessing    = "processing_error"
 	// Página de respostas discursivas (PRD correcao-unificada, RN-U06):
 	// letra ilegível em algum quadro.
 	ReasonIllegible = "illegible"
