@@ -11,7 +11,7 @@ export const UNDO_TOAST_MS = 8000
  * com o mouse em cima ou o foco dentro, e some sozinho depois de UNDO_TOAST_MS.
  * `version` muda a cada nova ação e reinicia a contagem.
  */
-export default function UndoToast({ message, version, onUndo, onClose, undoLabel = 'Desfazer' }) {
+export default function UndoToast({ message, detail, version, onUndo, onClose, undoLabel = 'Desfazer' }) {
   const [paused, setPaused] = useState(false)
   const onCloseRef = useRef(onClose)
   useEffect(() => {
@@ -34,7 +34,10 @@ export default function UndoToast({ message, version, onUndo, onClose, undoLabel
       onFocus={() => setPaused(true)}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setPaused(false)}
     >
-      <span className="undo-toast__text">{message}</span>
+      <span className="undo-toast__text">
+        <span className="undo-toast__title">{message}</span>
+        {detail && <span className="undo-toast__detail">{detail}</span>}
+      </span>
       <button type="button" className="undo-toast__undo" onClick={onUndo}>{undoLabel}</button>
       <button type="button" className="undo-toast__close" onClick={onClose} aria-label="Fechar aviso">
         <IconClose />

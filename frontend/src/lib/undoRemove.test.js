@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { editingAfterRemove, editingAfterRestore, removeAt, undoLast } from './undoRemove.js'
+import { editingAfterRemove, editingAfterRestore, promptSnippet, removeAt, removedLabel, undoLast } from './undoRemove.js'
 
 const q = ['q1', 'q2', 'q3', 'q4', 'q5']
 
@@ -57,4 +57,22 @@ test('falsificação: desfazer com a pilha vazia não muda nada', () => {
   const back = undoLast(q, [])
   assert.equal(back.items, q)
   assert.equal(back.restored, null)
+})
+
+test('o aviso diz qual questão saiu pelo enunciado, não pelo número', () => {
+  const a = { item: { prompt: 'Em um debate regrado, a moderação organiza as falas' }, index: 0 }
+  const b = { item: { prompt: 'Um jornal publica uma notícia' }, index: 0 }
+  assert.deepEqual(removedLabel([a]), { title: 'Questão removida', detail: '“Em um debate regrado, a moderação organiza as falas”' })
+  assert.deepEqual(removedLabel([a, b]), { title: '2 questões removidas', detail: 'Última: “Um jornal publica uma notícia”' })
+  assert.deepEqual(removedLabel([]), { title: '', detail: '' })
+})
+
+test('trecho limpa formatação e corta enunciado longo', () => {
+  assert.equal(promptSnippet('  **Leia**   o\ntexto  '), 'Leia o texto')
+  assert.equal(promptSnippet('a'.repeat(80)), `${'a'.repeat(60)}…`)
+  assert.equal(promptSnippet(''), '')
+})
+
+test('falsificação: sem enunciado, cai no número da questão', () => {
+  assert.deepEqual(removedLabel([{ item: { prompt: '' }, index: 4 }]), { title: 'Questão removida', detail: 'Questão 5' })
 })

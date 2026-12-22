@@ -31,7 +31,7 @@ import { useRole } from '../hooks/useRole.jsx'
 import { assessmentKinds, countsByDefault, countsForGrade, gradeHint } from '../lib/format.js'
 import { pruneTargets } from '../lib/targeting.js'
 import { draftBlocker, draftKey, draftPayload } from '../lib/assessmentDraft.js'
-import { editingAfterRemove, editingAfterRestore, removeAt, undoLast } from '../lib/undoRemove.js'
+import { editingAfterRemove, editingAfterRestore, removeAt, removedLabel, undoLast } from '../lib/undoRemove.js'
 import './ModulePages.css'
 import './PlanEditorPage.css'
 import './AssessmentEditorPage.css'
@@ -846,7 +846,8 @@ export default function AssessmentEditorPage() {
       {lastRemoved && (
         <UndoToast
           version={toastVersion}
-          message={`Questão ${lastRemoved.index + 1} removida.`}
+          message={removedLabel(removedStack).title}
+          detail={removedLabel(removedStack).detail}
           onUndo={undoRemove}
           onClose={() => setRemovedStack([])}
         />

@@ -8,9 +8,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  width: max-content;
-  max-width: calc(100vw - 32px);
-  padding: 4px 4px 4px 16px;
+  width: min(480px, calc(100vw - 32px));
+  padding: 8px 4px 8px 16px;
   border-radius: var(--r-md);
   background: var(--text-strong);
   color: var(--surface);
@@ -25,6 +24,22 @@
 .undo-toast__text {
   flex: 1 1 auto;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.undo-toast__title {
+  font-weight: var(--w-semibold);
+}
+
+/* Trecho do enunciado: uma linha, cortada com reticências. */
+.undo-toast__detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 16px;
+  opacity: 0.8;
 }
 
 .undo-toast__undo,
