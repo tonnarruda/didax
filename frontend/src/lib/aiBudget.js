@@ -20,10 +20,10 @@ export function aiBudgetView(data) {
   const resets = dayMonth(data.resets_on)
   const level = data.level === 'exhausted' || data.level === 'warn' ? data.level : 'ok'
   const bar = Math.min(percent, 100)
-  let forecast
+  // Sem projeção de fim antes de virar o mês, o cartão mostra só o percentual.
+  let forecast = ''
   if (level === 'exhausted') forecast = `Pausada até ${resets}`
   else if (data.projected_end_on) forecast = `No ritmo atual, acaba em ${dayMonth(data.projected_end_on)}`
-  else forecast = 'No ritmo atual, dura até o fim do mês'
   return {
     level,
     percent,
