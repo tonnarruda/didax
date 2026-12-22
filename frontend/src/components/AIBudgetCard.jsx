@@ -5,7 +5,7 @@ import { Banner } from './ui.jsx'
 import './AIBudgetCard.css'
 
 /**
- * IA do Didax neste mês (DIDAX-COM-003 §6): a franquia que a Didax libera para
+ * Franquia IA neste mês (DIDAX-COM-003 §6): a franquia que a Didax libera para
  * a escola secando, em percentual. Só para a gestão; sem franquia, sem
  * permissão ou com erro, o cartão não aparece (não é o assunto da tela).
  */
@@ -18,7 +18,7 @@ export default function AIBudgetCard() {
   return (
     <section className={`card ai-budget ai-budget--${view.tone}`} aria-labelledby="ai-budget-title">
       <header className="ai-budget__head">
-        <h2 id="ai-budget-title" className="ai-budget__title">IA do Didax neste mês</h2>
+        <h2 id="ai-budget-title" className="ai-budget__title">Franquia IA neste mês</h2>
         <span className="ai-budget__resets">{view.resets}</span>
       </header>
       <div
@@ -28,17 +28,20 @@ export default function AIBudgetCard() {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={view.bar}
-        aria-valuetext={`${view.used}. ${view.forecast}.`}
+        aria-valuetext={view.forecast ? `${view.used}. ${view.forecast}.` : view.used}
       >
         <div className="ai-budget__fill" style={{ width: `${view.bar}%` }} />
       </div>
       <p className="ai-budget__line">
         <strong>{view.used}</strong>
-        <span aria-hidden="true"> · </span>
-        <span>{view.forecast}</span>
+        {view.forecast && (
+          <>
+            <span aria-hidden="true"> · </span>
+            <span>{view.forecast}</span>
+          </>
+        )}
       </p>
       {view.alert && <Banner tone={view.tone === 'danger' ? 'error' : 'warning'} autoCloseMs={0}>{view.alert}</Banner>}
-      <p className="ai-budget__note">Vale para toda a IA do Didax, exceto o Letramento, que usa o pacote de correções.</p>
     </section>
   )
 }

@@ -8,10 +8,10 @@ test('sem franquia, o cartão não aparece', () => {
   assert.equal(aiBudgetView({ configured: false, percent: 0 }), null)
 })
 
-test('ritmo baixo: dura o mês', () => {
+test('ritmo baixo: só o percentual, sem previsão', () => {
   const v = aiBudgetView({ configured: true, percent: 32, level: 'ok', resets_on: '2027-01-01' })
   assert.equal(v.used, '32% usado')
-  assert.equal(v.forecast, 'No ritmo atual, dura até o fim do mês')
+  assert.equal(v.forecast, '')
   assert.equal(v.resets, 'Renova em 01/01')
   assert.equal(v.tone, 'ok')
   assert.equal(v.alert, '')
