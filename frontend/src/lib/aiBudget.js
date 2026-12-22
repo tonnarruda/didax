@@ -10,33 +10,49 @@ export function dayMonth(iso) {
   return m ? `${m[3]}/${m[2]}` : ''
 }
 
+/** Dias de hoje (Brasília) até a data ISO; null se a data for inválida. */
+export function daysUntil(iso, now = new Date()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '')
+  if (!m) return null
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(now)
+  const [y, mo, d] = today.split('-').map(Number)
+  return Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(y, mo - 1, d)) / 86400000)
+}
+
 /**
- * Monta o que o cartão mostra. null quando a escola não tem franquia (o cartão
- * não aparece).
+ * Monta o que o cartão mostra, no padrão de franquia das operadoras: o que
+ * resta em destaque, quando renova e, se o ritmo esgota antes, quando acaba.
+ * A cor segue o que resta: verde com folga, âmbar da metade para baixo e
+ * vermelho só quando a IA parou. null quando a escola não tem franquia.
  */
-export function aiBudgetView(data) {
+export function aiBudgetView(data, now = new Date()) {
   if (!data?.configured) return null
   const percent = Math.max(0, Number(data.percent) || 0)
-  const resets = dayMonth(data.resets_on)
+  const left = Math.max(0, 100 - Math.min(percent, 100))
   const level = data.level === 'exhausted' || data.level === 'warn' ? data.level : 'ok'
-  const bar = Math.min(percent, 100)
-  // Sem projeção de fim antes de virar o mês, o cartão mostra só o percentual.
+  const resets = dayMonth(data.resets_on)
+  const days = daysUntil(data.resets_on, now)
+  const ends = dayMonth(data.projected_end_on)
+  const tone = level === 'exhausted' ? 'danger' : left > 50 ? 'ok' : 'warn'
+  const renews = `Renova em ${resets}`
+  const countdown = days === 1 ? 'amanhã' : days > 1 ? `faltam ${days} dias` : ''
   let forecast = ''
-  if (level === 'exhausted') forecast = `Pausada até ${resets}`
-  else if (data.projected_end_on) forecast = `No ritmo atual, acaba em ${dayMonth(data.projected_end_on)}`
+  if (level === 'exhausted') forecast = 'A IA está pausada até renovar.'
+  else if (ends) forecast = `No ritmo atual, acaba em ${ends}.`
   return {
     level,
-    percent,
-    bar,
-    used: `${Math.min(percent, 100)}% usado`,
+    tone,
+    left,
+    value: `${left}%`,
+    label: `${left}% disponível`,
+    renews,
+    countdown,
     forecast,
-    resets: `Renova em ${resets}`,
-    tone: level === 'exhausted' ? 'danger' : level === 'warn' ? 'warn' : 'ok',
     alert:
       level === 'exhausted'
-        ? `A IA do Didax está pausada na escola até ${resets}. O Letramento segue pelo pacote de correções. Para liberar antes, fale com a Didax.`
+        ? 'O Letramento segue pelo pacote de correções. Para liberar a IA antes, fale com a Didax.'
         : level === 'warn'
-          ? 'A IA do mês está acabando. Quando chegar a 100%, a IA para até o mês virar.'
+          ? 'A franquia de IA do mês está acabando. Quando chegar a 0%, a IA para até renovar.'
           : '',
   }
 }
