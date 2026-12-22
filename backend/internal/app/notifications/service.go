@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/app/aibudget"
 	"github.com/tonnarruda/didax/backend/internal/app/analytics"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
@@ -48,6 +49,8 @@ type Service struct {
 	// packs é opcional: com ele, a gestão recebe o aviso do pacote de
 	// correções do Letramento acabando, vencendo ou esgotado.
 	packs PackBalances
+	// budget é opcional: com ele, a gestão recebe o aviso da franquia de IA.
+	budget AIBudgetStatus
 	// billing é opcional: com ele, direção e administração veem o aviso de
 	// mensalidade em atraso (SPEC-026 AV); whatsapp é o número do Didax.
 	billing  BillingNotice
@@ -92,6 +95,17 @@ func (s *Service) WithAlerts(a *analytics.Service, users ports.UserDirectory, cl
 // PackBalances lê o saldo do pacote de correções do Letramento.
 type PackBalances interface {
 	Balance(ctx context.Context, tenantID string) (correctionpack.Balance, error)
+}
+
+// AIBudgetStatus lê a franquia mensal de IA da escola.
+type AIBudgetStatus interface {
+	Status(ctx context.Context, tenantID string) (aibudget.Status, error)
+}
+
+// WithAIBudget liga o aviso da franquia de IA (80% e esgotada).
+func (s *Service) WithAIBudget(b AIBudgetStatus) *Service {
+	s.budget = b
+	return s
 }
 
 // WithPacks liga o aviso do pacote de correções do Letramento.
@@ -300,6 +314,13 @@ func (s *Service) synthesize(ctx context.Context, actor lessonplan.Actor) ([]Ite
 			})
 		}
 	}
+	if item, ok, err := s.budgetAlert(ctx, actor); err != nil {
+		return nil, err
+	} else if ok {
+		item.Kind = notification.KindAIBudget
+		item.Reason = "Você acompanha o uso de IA da escola."
+		items = append(items, item)
+	}
 	if item, ok, err := s.packAlert(ctx, actor); err != nil {
 		return nil, err
 	} else if ok {
@@ -377,6 +398,40 @@ func (s *Service) packAlert(ctx context.Context, actor lessonplan.Actor) (Item, 
 		return Item{ID: "literacy-pack-expiring-" + b.NextExpiry.Format(time.DateOnly), Title: "Letramento: correções vencendo",
 			Body:      fmt.Sprintf("%d correções do Letramento vencem em %s.", b.NextExpiryRemaining, b.NextExpiry.Format("02/01/2006")),
 			CreatedAt: now}, true, nil
+	}
+	return Item{}, false, nil
+}
+
+// budgetAlert é o aviso da franquia mensal de IA para a gestão: passou de 80%
+// ou acabou. O ID leva o mês e o nível: cada situação aparece uma vez por mês.
+func (s *Service) budgetAlert(ctx context.Context, actor lessonplan.Actor) (Item, bool, error) {
+	if s.budget == nil || !access.Allows(actor, access.AIBudget, access.View) {
+		return Item{}, false, nil
+	}
+	st, err := s.budget.Status(ctx, actor.TenantID)
+	if err != nil || !st.Configured {
+		return Item{}, false, err
+	}
+	resets := st.ResetsOn
+	if t, err := time.Parse(time.DateOnly, st.ResetsOn); err == nil {
+		resets = t.Format("02/01")
+	}
+	link := "/"
+	switch st.Level {
+	case aibudget.LevelExhausted:
+		return Item{ID: "ai-budget-exhausted-" + st.Month, Title: "IA da escola: limite do mês atingido",
+			Body: fmt.Sprintf("A IA do Didax está pausada na escola até %s (o Letramento segue pelo pacote). Para liberar antes, fale com a Didax.", resets),
+			Link: link, CreatedAt: s.clock.Now()}, true, nil
+	case aibudget.LevelWarn:
+		body := fmt.Sprintf("A escola já usou %d%% da IA do mês.", st.Percent)
+		if st.ProjectedEndOn != "" {
+			if t, err := time.Parse(time.DateOnly, st.ProjectedEndOn); err == nil {
+				body += fmt.Sprintf(" No ritmo atual, acaba em %s.", t.Format("02/01"))
+			}
+		}
+		body += fmt.Sprintf(" Renova em %s.", resets)
+		return Item{ID: "ai-budget-warn-" + st.Month, Title: "IA da escola: limite do mês acabando",
+			Body: body, Link: link, CreatedAt: s.clock.Now()}, true, nil
 	}
 	return Item{}, false, nil
 }

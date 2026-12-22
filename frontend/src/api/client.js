@@ -32,6 +32,8 @@ export const ErrorCode = {
   rateLimited: 'rate_limited',
   /** Limite semanal de ações de IA da pessoa (35 por turma; HTTP 429, renova na segunda). */
   aiWeeklyLimit: 'ai_weekly_limit',
+  /** Franquia mensal de IA da escola esgotada (HTTP 429; a mensagem do servidor diz quando renova). */
+  aiBudgetExhausted: 'ai_budget_exhausted',
   /** A escola está sem pacote válido de correções do Letramento (HTTP 402). */
   literacyNoCorrections: 'literacy_no_corrections',
   /** Recurso de módulo fora do plano da escola (SPEC-022 MD-11, HTTP 403). */

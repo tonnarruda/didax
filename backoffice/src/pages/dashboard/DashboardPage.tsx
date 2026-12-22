@@ -125,7 +125,9 @@ function Alerts({ alerts }: { alerts: DashAlert[] }) {
               <strong>{a.title}</strong>
               {a.detail && <span className="muted">{a.detail}</span>}
             </span>
-            {a.school_id ? (
+            {a.kind === 'franquia_ia' && a.school_id ? (
+              <Link to={`/contratos/escola/${encodeURIComponent(a.school_id)}`}>Ver franquia</Link>
+            ) : a.school_id ? (
               <Link to={`/escolas/${a.school_id}`}>Ver escola</Link>
             ) : (
               a.link && ALERT_LINKS[a.link] && <Link to={ALERT_LINKS[a.link]}>Ver</Link>

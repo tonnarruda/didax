@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/app/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -68,6 +69,19 @@ const codeAIWeeklyLimit = "ai_weekly_limit"
 func errAIWeeklyLimit() error {
 	return &rateLimitedError{code: codeAIWeeklyLimit, final: true,
 		message: "Você atingiu o limite de uso da IA desta semana. Ele renova na segunda-feira."}
+}
+
+const codeAIBudgetExhausted = "ai_budget_exhausted"
+
+// errAIBudgetExhausted: a franquia de IA da escola acabou no mês (COM-003 §6).
+// resetsOn é AAAA-MM-DD.
+func errAIBudgetExhausted(resetsOn string) error {
+	when := "no próximo mês"
+	if t, err := time.Parse(time.DateOnly, resetsOn); err == nil {
+		when = "em " + t.Format("02/01")
+	}
+	return &rateLimitedError{code: codeAIBudgetExhausted, final: true,
+		message: "A IA da escola atingiu o limite deste mês. Fale com a coordenação. O limite renova " + when + "."}
 }
 
 const codeFeatureDisabled = "feature_disabled"

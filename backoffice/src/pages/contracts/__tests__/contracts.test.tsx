@@ -337,7 +337,8 @@ describe('Planos e contratos (RF-005)', () => {
     expect(screen.getByText('3 primeiros meses com 50% de desconto')).toBeInTheDocument()
     expect(screen.getByText(/Alunos ativos acima dos contratados: contrato 400, escola 420/)).toBeInTheDocument()
     expect(screen.getByText(/Limite de professores/)).toBeInTheDocument()
-    expect(screen.queryByText(/[Cc]r[ée]dito|[Ff]ranquia|IA reservada|Vagas de professor/)).not.toBeInTheDocument()
+    // "Franquia de IA" (COM-003 §6) é a única franquia: sem créditos nem franquia por aluno.
+    expect(screen.queryByText(/[Cc]r[ée]dito|[Ff]ranquia (de cr[ée]ditos|por aluno|de corre)|IA reservada|Vagas de professor/)).not.toBeInTheDocument()
   })
 
   it('editar contrato por aluno envia "students" e nenhum campo do modelo antigo', async () => {
@@ -459,5 +460,30 @@ describe('Planos e contratos (RF-005)', () => {
     expect(await screen.findByText('Reserva de IA (Anthropic)')).toBeInTheDocument()
     expect(screen.getByText(/US\$\s?35,75\/mês \(R\$\s?214,50\) · US\$\s?429,00 na vigência/)).toBeInTheDocument()
     expect(screen.getByText(/600 alunos × R\$\s?0,25 de correção \+ 30 professores estimados × R\$\s?2,15/)).toBeInTheDocument()
+  })
+
+  it('franquia de IA: mostra o mês em reais e libera extra', async () => {
+    signIn('financeiro')
+    const budget = {
+      configured: true, month: '2026-12', monthly_cents: 15_000, extra_cents: 0, limit_cents: 15_000, spent_cents: 12_600, percent: 84,
+      level: 'warn', resets_on: '2027-01-01', projected_end_on: '2026-12-26', suggested_cents: 8_000, brl_per_usd_cents: 600,
+    }
+    const api = mockApi(schoolMocks({
+      'GET /schools/sch_1/ai-budget': budget,
+      'POST /schools/sch_1/ai-budget/extra': { ...budget, extra_cents: 5_000, limit_cents: 20_000, percent: 63, level: 'ok', projected_end_on: '' },
+    }))
+    renderRoutes(routes, '/contratos/escola/sch_1')
+    expect(await screen.findByText('Franquia de IA')).toBeInTheDocument()
+    expect(screen.getByText('Acabando')).toBeInTheDocument()
+    expect(screen.getByText(/No ritmo do mês, acaba em 26\/12\/2026/)).toBeInTheDocument()
+    expect(screen.getByText(/R\$\s?126,00 de R\$\s?150,00/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Liberar mais neste mês' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.type(within(dialog).getByLabelText(/Valor extra/), '50,00')
+    await userEvent.type(within(dialog).getByLabelText(/Motivo/), 'semana de provas')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Liberar' }))
+    const call = api.calls.find((c) => c.method === 'POST' && c.path === '/schools/sch_1/ai-budget/extra')
+    expect(call?.body).toEqual({ cents: 5_000, note: 'semana de provas' })
+    expect(await screen.findByText('Dentro da franquia')).toBeInTheDocument()
   })
 })

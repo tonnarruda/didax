@@ -346,6 +346,27 @@ export interface FxRates {
 
 
 const enc = encodeURIComponent
+/**
+ * Franquia mensal de IA da escola (DIDAX-COM-003 §6): toda a IA, exceto o
+ * Letramento, desconta dele; acabou, a IA da escola para. Só a Didax vê reais.
+ */
+export interface SchoolAIBudget {
+  configured: boolean
+  month: string
+  monthly_cents: number
+  extra_cents: number
+  limit_cents: number
+  spent_cents: number
+  percent: number
+  level: 'ok' | 'warn' | 'exhausted'
+  resets_on: string
+  projected_end_on?: string
+  suggested_cents: number
+  brl_per_usd_cents: number
+  updated_at?: string
+  updated_by?: string
+}
+
 const school = (id: string) => `/schools/${enc(id)}`
 const proposal = (id: string) => `/proposals/${enc(id)}`
 
@@ -382,6 +403,11 @@ export const contractOpsApi = {
   deleteProposal: (id: string) => http.del<null>(proposal(id)),
   downloadProposalPDF: (id: string, number: number) => download(`${proposal(id)}/pdf`, `proposta-didax-${String(number).padStart(4, '0')}.pdf`),
   applyProposal: (id: string, body: ApplyProposalBody) => http.post<ContractView>(`${proposal(id)}/apply`, body),
+
+  // Franquia mensal de IA da escola (DIDAX-COM-003 §6)
+  aiBudget: (schoolId: string) => http.get<SchoolAIBudget>(`${school(schoolId)}/ai-budget`),
+  setAIBudget: (schoolId: string, monthlyCents: number) => request<SchoolAIBudget>(`${school(schoolId)}/ai-budget`, { method: 'PUT', body: { monthly_cents: monthlyCents } }),
+  releaseAIBudget: (schoolId: string, cents: number, note: string) => http.post<SchoolAIBudget>(`${school(schoolId)}/ai-budget/extra`, { cents, note }),
 
   // Câmbio
   fxRates: () => http.get<FxRates>('/fx-rates'),

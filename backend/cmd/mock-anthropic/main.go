@@ -94,6 +94,14 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		usage = cacheUsage(req)
 	case "emitir_transcricao_discursiva":
 		input = transcribeDiscursive(text, imageSeed(req))
+	case "emitir_perguntas":
+		// Etapa de perguntas do plano de aula: uma pergunta fixa, com o uso de
+		// tokens de um briefing típico (o custo entra no painel e na franquia).
+		input = map[string]any{"questions": []map[string]any{{
+			"question": "Qual será o foco principal desta aula?",
+			"options":  []string{"Compreender o conceito", "Resolver problemas", "Aplicações no cotidiano"},
+		}}}
+		usage = `{"input_tokens":2000,"output_tokens":0}`
 	default:
 		log.Printf("recusado: ferramenta %q não é imitada pelo mock (modelo %s)", tool, req.Model)
 		w.Header().Set("Content-Type", "application/json")

@@ -21,6 +21,9 @@ const (
 	AttentionAIExceptional = "ia_uso_excepcional"
 	// AttentionAIShare: custo de IA do mês acima de 15% do contrato (§8.3).
 	AttentionAIShare = "ia_acima_do_limite"
+	// AttentionAIBudget: franquia mensal de IA da escola esgotada (a IA está
+	// parada) ou acima de 80% (DIDAX-COM-003 §6).
+	AttentionAIBudget = "ia_franquia"
 	// AttentionLiteracyPack: Letramento ligado sem pacote de correções
 	// válido, ou com o pacote acabando ou vencendo.
 	AttentionLiteracyPack = "letramento_pacote"
@@ -38,8 +41,8 @@ const (
 )
 
 var attentionOrder = map[string]int{
-	AttentionOverdue: 0, AttentionNegative: 1, AttentionAIExceptional: 2, AttentionAIShare: 3, AttentionLiteracyPack: 4,
-	AttentionExpired: 5, AttentionExpiring: 6, AttentionOnboarding: 7,
+	AttentionOverdue: 0, AttentionNegative: 1, AttentionAIBudget: 2, AttentionAIExceptional: 3, AttentionAIShare: 4,
+	AttentionLiteracyPack: 5, AttentionExpired: 6, AttentionExpiring: 7, AttentionOnboarding: 8,
 }
 
 // AttentionItem é uma escola que pede ação da operação.
@@ -128,6 +131,13 @@ func (s *Service) attention(ctx context.Context, d *Dashboard, costMonth map[str
 				add(AttentionExpired, "vigência terminou em "+b.EndsOn)
 			} else if b.Expiring {
 				add(AttentionExpiring, "vence em "+b.EndsOn)
+			}
+		}
+		if s.aiBudget != nil && st.School.Active() {
+			if detail, ok, err := s.budgetAttention(ctx, st.School.ID); err != nil {
+				return err
+			} else if ok {
+				add(AttentionAIBudget, detail)
 			}
 		}
 		if s.packs != nil && st.School.Active() && st.School.HasModule(school.ModuleFluencia) {

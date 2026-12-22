@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/app/aibudget"
 	"github.com/tonnarruda/didax/backend/internal/app/correctionpacks"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	appletramento "github.com/tonnarruda/didax/backend/internal/app/letramento"
@@ -44,6 +45,8 @@ type Deps struct {
 	// Pacotes de correções do Letramento (DIDAX-COM-002). Opcional: sem ele
 	// as rotas de pacotes falham.
 	Packs *correctionpacks.Service
+	// AIBudget é a franquia mensal de IA das escolas (DIDAX-COM-003 §6).
+	AIBudget *aibudget.Service
 	// Qualidade da IA (F2-10). Opcional: sem ele a rota falha.
 	AIContent ports.AIContentReader
 	// Módulos por escola (SPEC-022). Opcionais: sem Modules a troca falha;
@@ -109,6 +112,7 @@ type Service struct {
 	usage         ports.AIUsageReader
 	expiring      ports.ExpiringInvites
 	packs         *correctionpacks.Service
+	aiBudget      *aibudget.Service
 	topups        ports.AnthropicTopups
 	aiContent     ports.AIContentReader
 	modules       ports.SchoolModulesWriter
@@ -146,7 +150,7 @@ func New(d Deps) *Service {
 		identity: d.Identity, clock: d.Clock, ids: d.IDs,
 		operators: d.Operators, audit: d.Audit, sessions: d.Sessions, auth: d.Auth,
 		usage: d.Usage, expiring: d.Expiring, aiContent: d.AIContent,
-		packs: d.Packs, topups: d.Topups,
+		packs: d.Packs, topups: d.Topups, aiBudget: d.AIBudget,
 		modules: d.Modules, modCounts: d.ModuleCounts, live: d.LiveSessions, notifications: d.Notifications,
 		fairUse: d.FairUse, proposals: d.Proposals, letramento: d.Letramento, litResults: d.LiteracyResults,
 		contracts: d.Contracts, schoolAudit: d.SchoolAudit, fx: d.FX,

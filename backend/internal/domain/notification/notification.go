@@ -36,6 +36,9 @@ const (
 	// KindOpenGradeReady: a correção da turma em segundo plano terminou
 	// (PRD correcao-discursiva-por-questao, RN-P3-29). É do núcleo.
 	KindOpenGradeReady Kind = "open_grade_ready"
+	// KindAIBudget: a franquia mensal de IA da escola passou de 80% ou acabou
+	// (DIDAX-COM-003 §6), para a gestão. É do núcleo e não é gravado.
+	KindAIBudget Kind = "ai_budget"
 )
 
 // kindModules liga o tipo de aviso ao módulo pago que o produz (SPEC-022

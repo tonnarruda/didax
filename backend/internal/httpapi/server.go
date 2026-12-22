@@ -92,6 +92,8 @@ type Server struct {
 	// weekly conta as ações de IA por pessoa e semana (D-21). nil: sem limite.
 	weekly         ports.WeeklyAIActions
 	weeklyPerClass weeklyPerClass
+	// aiBudget é a franquia mensal de IA da escola (COM-003 §6). nil: sem franquia.
+	aiBudget aiBudgetChecker
 	// idem evita gerar duas vezes a mesma tentativa de IA. nil: sem proteção.
 	idem ports.IdempotencyStore
 	// SPEC-015/016: convites, backoffice e contador de IA por escola.
@@ -505,6 +507,8 @@ func (s *Server) Handler() http.Handler {
 	s.route(authed, "GET /v1/coordenador/home", ownCore, s.getCoordinatorHome)
 	s.route(authed, "GET /v1/aluno/home", ownCore, s.getStudentHome)
 	s.route(authed, "GET /v1/notifications", ownCore, s.listNotifications)
+	// Franquia mensal de IA da escola: percentual para a gestão (COM-003 §6).
+	s.route(authed, "GET /v1/ai-budget", ownCore, s.getAIBudget)
 	s.route(authed, "PATCH /v1/notifications/{id}/read", ownCore, s.markNotificationRead)
 	s.route(authed, "GET /v1/auth/me", ownCore, s.me)
 	s.route(authed, "GET /v1/school-history", ownCore, s.schoolHistory)
@@ -594,6 +598,9 @@ func (s *Server) debitAI(w http.ResponseWriter, r *http.Request, actor lessonpla
 	}
 	if pool != nil && !pool.Allow(actor.TenantID) {
 		s.writeError(w, r, errRateLimited())
+		return r, false
+	}
+	if !s.allowBudget(w, r, actor, feature) {
 		return r, false
 	}
 	r, ok := s.chargeWeekly(w, r, actor, feature)
