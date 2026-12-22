@@ -4,7 +4,14 @@ import { useAuth } from '@/auth/AuthProvider'
 import { can } from '@/permissions/permissions'
 import { ROLE_LABELS } from '@/types/auth'
 import { Button } from '@/ui'
+import { BriefcaseIcon, ChevronRightIcon, CloseIcon, CpuIcon, LayoutDashboardIcon, LogOutIcon, MenuIcon } from '@/ui/icons'
 import { activeItem, NAVIGATION } from './navigation'
+
+const GROUP_ICONS: Record<string, () => JSX.Element> = {
+  Operação: () => <LayoutDashboardIcon />,
+  Negócio: () => <BriefcaseIcon />,
+  Tecnologia: () => <CpuIcon />,
+}
 
 /**
  * Layout do backoffice: o menu lateral mostra só as áreas (§4.1: Operação,
@@ -28,21 +35,36 @@ export function Shell() {
         <div className="sidebar__brand">
           <img src="/didax-logo.png" alt="DIDAX" className="sidebar__logo" />
           <span className="sidebar__tag">Backoffice</span>
+          <button type="button" className="icon-btn sidebar__close" aria-label="Fechar menu" onClick={() => setOpen(false)}>
+            <CloseIcon />
+          </button>
         </div>
-        <nav>
-          {groups.map((g) => (
-            <Link key={g.label} to={g.items[0].to} className={`nav-item ${group === g ? 'is-active' : ''}`} aria-current={group === g ? 'page' : undefined}>
-              {g.label}
-            </Link>
-          ))}
+        <span className="sidebar__caption">Gerenciamento</span>
+        <nav className="sidebar__nav" aria-label="Áreas do backoffice">
+          {groups.map((g) => {
+            const icon = GROUP_ICONS[g.label]
+            return (
+              <Link key={g.label} to={g.items[0].to} className={`nav-item ${group === g ? 'is-active' : ''}`} aria-current={group === g ? 'page' : undefined}>
+                {icon && <span className="nav-item__icon">{icon()}</span>}
+                <span>{g.label}</span>
+                <ChevronRightIcon className="nav-item__chevron" />
+              </Link>
+            )
+          })}
         </nav>
       </aside>
       <div className="scrim" onClick={() => setOpen(false)} aria-hidden />
       <div className="shell__main">
         <header className="topbar">
           <button type="button" className="icon-btn topbar__menu" aria-label="Abrir menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-            ☰
+            <MenuIcon />
           </button>
+          {group && current && (
+            <div className="topbar__context">
+              <span>{group.label}</span>
+              <strong>{current.label}</strong>
+            </div>
+          )}
           <div className="topbar__spacer" />
           {operator && (
             <div className="topbar__user">
@@ -54,6 +76,7 @@ export function Shell() {
                 <span className="ellipsis">{ROLE_LABELS[operator.role] ?? operator.role}</span>
               </div>
               <Button variant="ghost" size="sm" onClick={() => void logout()}>
+                <LogOutIcon />
                 Sair
               </Button>
             </div>

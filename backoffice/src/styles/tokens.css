@@ -1,67 +1,79 @@
 /* ==========================================================================
    Didax — Design Tokens
-   Cores extraídas pixel a pixel de imagens/tela-inicial.png
+   Valores do protótipo do backoffice (didax-command-center, dez/2026)
    ========================================================================== */
 
 :root {
   /* --- Marca ---------------------------------------------------------- */
-  --didax-navy: #101738; /* logo "dida", títulos */
-  --didax-violet: #7560dd; /* logo "x" e faíscas */
-  --didax-primary: #5138cd; /* botões primários */
-  --didax-primary-hover: #4429b8;
-  --didax-link: #5b4fe0; /* links "Ver todos", "Ver calendário" */
-  --didax-active: #6b60d4; /* item de menu ativo */
-  --didax-active-bg: #e9e5f9; /* pill do menu ativo */
+  --didax-navy: oklch(22% 0.055 278); /* logo "dida", títulos */
+  --didax-violet: oklch(58% 0.19 293); /* logo "x" e faíscas */
+  --didax-primary: oklch(48% 0.22 282); /* botões primários */
+  --didax-primary-hover: oklch(41% 0.21 282);
+  --didax-link: oklch(48% 0.21 282); /* links "Ver todos", "Ver calendário" */
+  --didax-active: oklch(48% 0.21 282); /* item de menu ativo */
+  --didax-active-bg: oklch(95% 0.027 290); /* pill do menu ativo */
 
   /* --- Superfícies ---------------------------------------------------- */
-  --surface: #ffffff; /* cards, sidebar, header */
-  --surface-page: #fcfcfd; /* fundo da área de conteúdo */
-  --surface-soft: #fdfdfe; /* cards internos (ações rápidas, stats) */
-  --surface-tuco: #f1effb; /* banner Dica do Tuco */
+  --surface: oklch(100% 0 0); /* cards, sidebar, header */
+  --surface-page: oklch(97.5% 0.009 285); /* fundo da área de conteúdo */
+  --surface-soft: oklch(98.5% 0.007 285); /* cards internos (ações rápidas, stats) */
+  --surface-tuco: oklch(95.5% 0.025 290); /* banner Dica do Tuco */
+
+  /* --- Menu lateral escuro e texto sobre cor primária ---------------- */
+  --bo-sidebar: oklch(22% 0.055 278);
+  --bo-sidebar-text: oklch(84% 0.025 282);
+  --bo-sidebar-muted: oklch(67% 0.035 282);
+  --bo-on-primary: oklch(98.5% 0.005 280);
+
+  /* --- Gradientes ----------------------------------------------------- */
+  --gradient-brand: linear-gradient(135deg, var(--didax-primary), var(--didax-violet));
+  --gradient-login:
+    radial-gradient(circle at 88% 8%, color-mix(in oklab, var(--didax-violet) 48%, transparent), transparent 36%),
+    linear-gradient(145deg, var(--didax-navy), oklch(32% 0.13 282));
 
   /* --- Texto ---------------------------------------------------------- */
-  --text-strong: #101738; /* headings */
-  --text: #2e3552; /* corpo */
-  --text-muted: #59617d; /* subtítulos, metadados */
-  --text-placeholder: #8b93ab; /* placeholder da busca */
+  --text-strong: oklch(24% 0.045 278); /* headings */
+  --text: oklch(39% 0.035 278); /* corpo */
+  --text-muted: oklch(51% 0.035 278); /* subtítulos, metadados */
+  --text-placeholder: oklch(64% 0.025 278); /* placeholder da busca */
 
   /* --- Bordas --------------------------------------------------------- */
-  --border: #eceaf4;
-  --border-soft: #f1f0f6;
-  --border-input: #e6e4f0;
+  --border: oklch(90.5% 0.016 285);
+  --border-soft: oklch(94% 0.011 285);
+  --border-input: oklch(85.5% 0.021 285);
 
   /* --- Ícones das ações rápidas (tile bg / traço) ---------------------- */
-  --tile-violet-bg: #ece8fc;
-  --tile-violet-fg: #7c5cfc;
-  --tile-teal-bg: #e3f7f4;
-  --tile-teal-fg: #2bbfa8;
-  --tile-amber-bg: #fef2de;
-  --tile-amber-fg: #f5a623;
-  --tile-pink-bg: #fce8f2;
-  --tile-pink-fg: #ec4899;
+  --tile-violet-bg: oklch(94.5% 0.03 292);
+  --tile-violet-fg: oklch(53% 0.22 292);
+  --tile-teal-bg: oklch(94.5% 0.04 180);
+  --tile-teal-fg: oklch(58% 0.12 175);
+  --tile-amber-bg: oklch(95.5% 0.045 80);
+  --tile-amber-fg: oklch(68% 0.16 70);
+  --tile-pink-bg: oklch(95% 0.035 350);
+  --tile-pink-fg: oklch(58% 0.2 350);
 
   /* Gráficos: escala de um tom (violeta) para níveis ordenados, do mais baixo ao
      mais alto. Validada (luminosidade crescente, passos distintos, o mais claro
      visível no branco). Barra de série única usa o passo 3. */
-  --chart-level-1: #b9acf2;
-  --chart-level-2: #8b74e6;
-  --chart-level-3: #5d43cf;
-  --chart-level-4: #33208f;
-  --chart-track: #f1f0f6;
+  --chart-level-1: oklch(76% 0.09 290);
+  --chart-level-2: oklch(63% 0.15 288);
+  --chart-level-3: oklch(50% 0.21 283);
+  --chart-level-4: oklch(35% 0.16 280);
+  --chart-track: oklch(93.5% 0.014 285);
 
   /* --- Feedback / analytics ------------------------------------------- */
-  --positive: #22c55e;
-  --negative: #ef4444;
-  --negative-strong: #b01818; /* número "4" de alunos em risco */
-  --badge: #4f39d8; /* badge de notificações */
+  --positive: oklch(67% 0.17 155);
+  --negative: oklch(59% 0.22 27);
+  --negative-strong: oklch(45% 0.18 27); /* número "4" de alunos em risco */
+  --badge: oklch(48% 0.22 282); /* badge de notificações */
   /* Selos de situação (SPEC-024: cobrança, situação financeira, onboarding).
      Texto sobre fundo com contraste AA (≥ 5,5:1). */
-  --status-ok-bg: #e8f5ec;
-  --status-ok-fg: #1e6b3a;
+  --status-ok-bg: oklch(94% 0.04 155);
+  --status-ok-fg: oklch(42% 0.11 155);
   --status-warn-bg: var(--tile-amber-bg);
-  --status-warn-fg: #8a4b00;
-  --status-danger-bg: #fdeaea;
-  --status-danger-fg: #b91c1c;
+  --status-warn-fg: oklch(43% 0.1 65);
+  --status-danger-bg: oklch(95% 0.035 25);
+  --status-danger-fg: oklch(48% 0.18 27);
   --status-info-bg: var(--tile-violet-bg);
   --status-info-fg: var(--didax-primary);
 
@@ -78,21 +90,22 @@
   --w-bold: 700; /* títulos */
 
   /* --- Raios ---------------------------------------------------------- */
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 16px;
-  --r-xl: 20px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 18px;
+  --r-xl: 24px;
   --r-pill: 999px;
 
   /* --- Sombras -------------------------------------------------------- */
-  --shadow-card: 0 1px 2px rgba(16, 23, 56, 0.04);
-  --shadow-hover: 0 6px 20px rgba(81, 56, 205, 0.1);
+  --shadow-card: 0 1px 2px color-mix(in oklab, var(--didax-navy) 4%, transparent),
+    0 8px 24px color-mix(in oklab, var(--didax-navy) 3%, transparent);
+  --shadow-hover: 0 18px 44px color-mix(in oklab, var(--didax-primary) 15%, transparent);
 
   /* --- Sobreposição (modal, menu no celular) --------------------------- */
-  --overlay: rgba(16, 23, 56, 0.4);
-  --overlay-soft: rgba(16, 23, 56, 0.3);
+  --overlay: color-mix(in oklab, var(--didax-navy) 52%, transparent);
+  --overlay-soft: color-mix(in oklab, var(--didax-navy) 38%, transparent);
 
   /* --- Layout --------------------------------------------------------- */
-  --sidebar-w: 232px;
-  --header-h: 68px;
+  --sidebar-w: 248px;
+  --header-h: 76px;
 }

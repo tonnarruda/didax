@@ -1,8 +1,12 @@
 import type { ReactNode } from 'react'
+import { SearchIcon } from './icons'
 
 export function SearchInput({ value, onChange, placeholder = 'Buscar…', label = 'Buscar' }: { value: string; onChange: (v: string) => void; placeholder?: string; label?: string }) {
   return (
-    <input type="search" className="input input--search" aria-label={label} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+    <label className="search">
+      <SearchIcon />
+      <input type="search" className="input input--search" aria-label={label} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+    </label>
   )
 }
 

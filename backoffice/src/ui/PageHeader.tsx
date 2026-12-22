@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { ArrowLeftIcon } from './icons'
 
 export function PageHeader({ title, subtitle, actions, back }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; back?: { to: string; label: string } }) {
   return (
@@ -7,7 +8,7 @@ export function PageHeader({ title, subtitle, actions, back }: { title: ReactNod
       <div className="page-head__text">
         {back && (
           <Link to={back.to} className="page-head__back">
-            ← {back.label}
+            <ArrowLeftIcon /> {back.label}
           </Link>
         )}
         <h1 className="page-head__title">{title}</h1>
