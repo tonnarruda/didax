@@ -45,3 +45,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.fieldset-plain {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}

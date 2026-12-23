@@ -38,8 +38,9 @@ type School struct {
 	Address   Address
 	Contact   Contact
 	Status    Status
-	// Modules são os módulos pagos ligados (SPEC-022 MD-02). nil = escola
-	// gravada antes da SPEC-022 = todos; vazio = só o Essencial. Use HasModule.
+	// Modules são os recursos ligados (DIDAX-COM-004). nil = escola gravada
+	// antes da SPEC-022 = todos. A lista lida do banco já vem no formato novo
+	// (ModulesFromStored). Use HasModule.
 	Modules []Module
 	// ModulesVersion sobe a cada troca de módulos pelo backoffice: duas abas
 	// abertas não se sobrescrevem (MD-40).
@@ -72,7 +73,7 @@ func New(id, name string, now time.Time) (*School, error) {
 		ID:        strings.TrimSpace(id),
 		Name:      strings.TrimSpace(name),
 		Status:    StatusActive,
-		Modules:   []Module{}, // MD-05: escola nova nasce no Essencial
+		Modules:   CoreModules(), // MD-05: escola nova nasce no Core
 		CreatedAt: now,
 		UpdatedAt: now,
 	}

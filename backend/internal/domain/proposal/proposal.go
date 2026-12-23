@@ -106,10 +106,18 @@ func (t PriceTable) Validate() error {
 
 // PlanPrice é o preço do plano comercial do nível, copiado para a proposta.
 type PlanPrice struct {
-	PlanID            string
-	PlanVersion       int
+	PlanID      string
+	PlanVersion int
+	// PlanName e Modules: o nome e os recursos do plano (DIDAX-COM-004).
+	PlanName          string
+	Modules           []school.Module
 	StudentPriceCents int64
 	MinimumCents      int64
+	// Principal: o plano é principal (no máximo um por proposta).
+	Principal bool
+	// PerStudent: o plano cobra por aluno; senão, FixedCents por mês.
+	PerStudent bool
+	FixedCents int64
 }
 
 // Customer é a escola da proposta: copiada do cadastro quando SchoolID vem
@@ -133,6 +141,17 @@ type Terms struct {
 	// PlanID e PlanVersion: plano comercial de onde vieram o preço e o mínimo.
 	PlanID      string
 	PlanVersion int
+	// PlanName e Modules são o nome e os recursos do plano, congelados na
+	// proposta (DIDAX-COM-004 R-03). Proposta antiga não tem: vale o nível.
+	PlanName string
+	Modules  []school.Module
+	// Plans são os planos da proposta (decisão de 2026-12-23: até um
+	// principal e quantos adicionais quiser). PlanID/PlanVersion apontam o
+	// principal (ou o primeiro), para quem lê um plano só.
+	Plans []PlanRef
+	// AddonFixedCents: soma por mês dos planos de valor fixo, na cobrança por
+	// aluno (somada ao mensal por aluno).
+	AddonFixedCents int64
 	// Students: alunos ativos previstos (base da cobrança por aluno).
 	Students int
 	// StudentPriceCents e MinimumCents vêm do plano (por mês).
@@ -143,6 +162,8 @@ type Terms struct {
 	// Upfront: pagamento anual à vista, com UpfrontDiscountPct de desconto.
 	Upfront            bool
 	UpfrontDiscountPct int
+	// NoSetupFee: a proposta não cobra implantação (decisão de 2026-12-23).
+	NoSetupFee bool
 	// Pilot: escola-piloto (implantação isenta, PilotMonths meses com desconto).
 	Pilot            bool
 	PilotMonths      int
@@ -155,6 +176,29 @@ type Terms struct {
 	ValidUntil string
 	// Notes são as condições escritas para a escola (vão no PDF).
 	Notes string
+}
+
+// PlanRef é um plano da proposta, com a versão de preço da época.
+type PlanRef struct {
+	ID        string
+	Version   int
+	Name      string
+	Principal bool
+}
+
+// PlanIDs são os IDs dos planos da proposta; a antiga tem só PlanID.
+func (t Terms) PlanIDs() []string {
+	if len(t.Plans) > 0 {
+		out := make([]string, len(t.Plans))
+		for i, p := range t.Plans {
+			out[i] = p.ID
+		}
+		return out
+	}
+	if t.PlanID != "" {
+		return []string{t.PlanID}
+	}
+	return nil
 }
 
 // Proposal é uma proposta comercial.
@@ -219,6 +263,8 @@ func (t Terms) Compute() Totals {
 		if out.MonthlyCents < t.MinimumCents {
 			out.MonthlyCents, out.MinimumApplied = t.MinimumCents, true
 		}
+		// Planos adicionais de valor fixo somam ao mensal por aluno.
+		out.MonthlyCents += t.AddonFixedCents
 		if t.Upfront {
 			year := out.MonthlyCents * 12
 			out.UpfrontDiscountCents = (year*int64(t.UpfrontDiscountPct) + 50) / 100
@@ -235,7 +281,7 @@ func (t Terms) Compute() Totals {
 			out.TotalCents -= out.PilotDiscountCents
 		}
 	}
-	if !t.Pilot {
+	if !t.Pilot && !t.NoSetupFee {
 		out.SetupFeeCents = t.SetupFeeCents
 	}
 	out.TotalCents += out.SetupFeeCents
@@ -260,8 +306,10 @@ func (p *Proposal) Normalize() {
 	t.Notes = strings.TrimSpace(t.Notes)
 	t.ValidUntil = strings.TrimSpace(t.ValidUntil)
 	if t.Mode == ModeFixed {
+		// O plano fica: no valor fechado ele ainda define os recursos
+		// (DIDAX-COM-004); só o preço por aluno sai.
 		t.Upfront, t.Students = false, 0
-		t.PlanID, t.PlanVersion, t.StudentPriceCents, t.MinimumCents = "", 0, 0, 0
+		t.StudentPriceCents, t.MinimumCents, t.AddonFixedCents = 0, 0, 0
 		if t.FixedPeriod == "" {
 			t.FixedPeriod = PeriodMonth
 		}
@@ -318,8 +366,14 @@ func (p *Proposal) Validate() error {
 	if t.Mode != ModePerStudent && t.Mode != ModeFixed {
 		add("terms.mode", "invalid")
 	}
-	if _, ok := school.PackageModules(t.Package); !ok {
-		add("terms.package", "invalid")
+	if len(t.Modules) > 0 {
+		if err := school.ValidateSelection(t.Modules, "terms.modules"); err != nil {
+			add("terms.modules", "invalid")
+		}
+	} else if t.PlanID == "" {
+		if _, ok := school.PackageModules(t.Package); !ok {
+			add("terms.package", "invalid")
+		}
 	}
 	if t.Mode == ModePerStudent && (t.Students < 1 || t.Students > MaxStudents) {
 		add("terms.students", "out_of_range")
@@ -351,9 +405,11 @@ func (p *Proposal) Validate() error {
 	return nil
 }
 
-// ApplyPrices copia para o rascunho o preço do plano do nível e as
-// condições comerciais. plan nil: nível sem plano por aluno ativo.
-func (p *Proposal) ApplyPrices(t PriceTable, plan *PlanPrice) {
+// ApplyPrices copia para o rascunho os planos escolhidos e as condições
+// comerciais. Com mais de um plano, tudo soma (decisão de 2026-12-23): preço
+// por aluno, mínimo e, na cobrança por aluno, os planos de valor fixo; os
+// recursos são a união. Sem planos: nível sem plano por aluno ativo.
+func (p *Proposal) ApplyPrices(t PriceTable, plans []PlanPrice) {
 	tr := &p.Terms
 	tr.SetupFeeCents = t.SetupFeeCents
 	if tr.Upfront {
@@ -362,13 +418,48 @@ func (p *Proposal) ApplyPrices(t PriceTable, plan *PlanPrice) {
 	if tr.Pilot {
 		tr.PilotMonths, tr.PilotDiscountPct = t.PilotMonths, t.PilotDiscountPct
 	}
-	if tr.Mode == ModeFixed {
+	tr.PlanID, tr.PlanVersion, tr.PlanName, tr.Modules, tr.Plans = "", 0, "", nil, nil
+	tr.StudentPriceCents, tr.MinimumCents, tr.AddonFixedCents = 0, 0, 0
+	if len(plans) == 0 {
 		return
 	}
-	tr.PlanID, tr.PlanVersion, tr.StudentPriceCents, tr.MinimumCents = "", 0, 0, 0
-	if plan != nil {
-		tr.PlanID, tr.PlanVersion, tr.StudentPriceCents, tr.MinimumCents = plan.PlanID, plan.PlanVersion, plan.StudentPriceCents, plan.MinimumCents
+	names := make([]string, 0, len(plans))
+	var mods []school.Module
+	main := plans[0]
+	for _, pl := range plans {
+		tr.Plans = append(tr.Plans, PlanRef{ID: pl.PlanID, Version: pl.PlanVersion, Name: pl.PlanName, Principal: pl.Principal})
+		names = append(names, pl.PlanName)
+		mods = append(mods, pl.Modules...)
+		if pl.Principal {
+			main = pl
+		}
+		if tr.Mode == ModeFixed {
+			continue
+		}
+		if pl.PerStudent {
+			tr.StudentPriceCents += pl.StudentPriceCents
+			tr.MinimumCents += pl.MinimumCents
+		} else {
+			tr.AddonFixedCents += pl.FixedCents
+		}
 	}
+	tr.PlanID, tr.PlanVersion = main.PlanID, main.PlanVersion
+	tr.PlanName = strings.Join(names, " + ")
+	tr.Modules, _ = school.NormalizeModules(mods)
+}
+
+// ModulesOf são os recursos da proposta: os congelados do plano ou, na
+// proposta antiga, os do nível.
+func (t Terms) ModulesOf() []school.Module {
+	return school.ModulesOf(t.Modules, t.Package, nil)
+}
+
+// LevelLabel é o nome do que a escola contrata: o plano, ou o nível antigo.
+func (t Terms) LevelLabel() string {
+	if t.PlanName != "" {
+		return t.PlanName
+	}
+	return PackageLabel(t.Package)
 }
 
 // ReadyToSend diz o que falta para enviar.
@@ -381,9 +472,9 @@ func (p *Proposal) ReadyToSend() error {
 		}
 		return nil
 	}
-	if t.StudentPriceCents <= 0 {
-		return lessonplan.Invalid("o nível escolhido está sem plano por aluno ativo: cadastre o preço em Planos antes de enviar",
-			lessonplan.FieldError{Field: "terms.package", Reason: "unpriced"})
+	if t.StudentPriceCents <= 0 && t.AddonFixedCents <= 0 {
+		return lessonplan.Invalid("os planos escolhidos estão sem preço: confira os planos em Planos antes de enviar",
+			lessonplan.FieldError{Field: "terms.plan_id", Reason: "unpriced"})
 	}
 	return nil
 }

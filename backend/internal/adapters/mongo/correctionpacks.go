@@ -35,6 +35,7 @@ type packDoc struct {
 	Corrections int       `bson:"corrections"`
 	Used        int       `bson:"used"`
 	PriceCents  int64     `bson:"price_cents"`
+	Scope       []string  `bson:"scope,omitempty"`
 	StartsAt    time.Time `bson:"starts_at"`
 	ExpiresAt   time.Time `bson:"expires_at"`
 	Note        string    `bson:"note,omitempty"`
@@ -73,7 +74,7 @@ func (r *Repo) ensurePackIndexes(ctx context.Context) error {
 
 // InsertCorrectionPack grava um pacote.
 func (r *Repo) InsertCorrectionPack(ctx context.Context, p correctionpack.Pack) error {
-	_, err := r.packs.InsertOne(ctx, packDoc{ID: p.ID, TenantID: p.TenantID, OfferID: p.OfferID, Name: p.Name, Corrections: p.Corrections,
+	_, err := r.packs.InsertOne(ctx, packDoc{ID: p.ID, TenantID: p.TenantID, OfferID: p.OfferID, Name: p.Name, Corrections: p.Corrections, Scope: listToDoc(p.Scope),
 		Used: p.Used, PriceCents: p.PriceCents, StartsAt: p.StartsAt, ExpiresAt: p.ExpiresAt, Note: p.Note, CreatedBy: p.CreatedBy, CreatedAt: p.CreatedAt})
 	if mongo.IsDuplicateKeyError(err) {
 		return lessonplan.Conflict("pacote já existe")
@@ -94,7 +95,7 @@ func (r *Repo) ListCorrectionPacks(ctx context.Context, tenantID string) ([]corr
 		if err := cur.Decode(&d); err != nil {
 			return nil, err
 		}
-		out = append(out, correctionpack.Pack{ID: d.ID, TenantID: d.TenantID, OfferID: d.OfferID, Name: d.Name, Corrections: d.Corrections,
+		out = append(out, correctionpack.Pack{ID: d.ID, TenantID: d.TenantID, OfferID: d.OfferID, Name: d.Name, Corrections: d.Corrections, Scope: listFromDoc(d.Scope),
 			Used: d.Used, PriceCents: d.PriceCents, StartsAt: d.StartsAt.UTC(), ExpiresAt: d.ExpiresAt.UTC(), Note: d.Note,
 			CreatedBy: d.CreatedBy, CreatedAt: d.CreatedAt.UTC()})
 	}

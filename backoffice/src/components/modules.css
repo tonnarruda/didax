@@ -1,0 +1,35 @@
+/* Recursos por plano e por escola (DIDAX-COM-004). Variáveis de tokens.css; espaçamento em múltiplos de 4px. */
+.module-picker {
+  display: grid;
+  /* Lista corrida de recursos: colunas conforme a largura disponível
+     (modal largo, painel lateral, celular). */
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  column-gap: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.module-item__lock {
+  display: block;
+  font-weight: var(--w-medium);
+}
+.module-item {
+  align-items: flex-start;
+  padding: 8px 0;
+}
+.module-item input {
+  flex: none;
+}
+.module-picker > .field__error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.plan-chooser {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}

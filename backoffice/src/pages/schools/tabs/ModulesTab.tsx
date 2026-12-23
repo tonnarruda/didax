@@ -6,54 +6,66 @@ import { useCan } from '@/permissions/RequirePermission'
 import { ApiError, errorMessage } from '@/services/errors'
 import { Async, Badge, Button, Card, ConfirmDialog, EmptyState, Field, useToast } from '@/ui'
 import { formatNumber } from '@/utils/format'
-import { MODULE_LABELS, parseLimit } from '../profile'
+import { ModulePicker } from '@/components/ModulePicker'
+import { labelOf, modulesSummary, sameModules } from '@/utils/modules'
+import { parseLimit } from '../profile'
 
-const ALL_MODULES = ['gestao', 'fluencia']
+const LETRAMENTO_PARTS = ['producao_textual', 'redacao_enem', 'fluencia_leitora']
 
-const MODULE_HINTS: Record<string, string> = {
-  gestao: 'Materiais, quiz ao vivo, diagnóstico, intervenções, portal dos responsáveis, frequência e boletim.',
-  fluencia: 'Letramento: produção textual e fluência leitora.',
-}
-
-/** Aba Módulos: módulos ligados, limite de professores e Letramento. */
+/** Aba Módulos: recursos ligados (DIDAX-COM-004), limite de professores e Letramento. */
 export function ModulesTab({ school, onChanged }: { school: School; onChanged: () => void }) {
   const state = useAsync(() => schoolOpsApi.modules(school.id), [school.id])
   return (
     <Async state={state}>
       {(m) => (
         <div className="stack">
+          <ModulesCard schoolId={school.id} data={m} onSaved={(x) => (state.setData(x), onChanged())} onConflict={state.reload} />
           <div className="grid-2">
-            <ModulesCard schoolId={school.id} data={m} onSaved={(x) => (state.setData(x), onChanged())} onConflict={state.reload} />
             <TeacherLimitCard schoolId={school.id} data={m} onSaved={(x) => (state.setData(x), onChanged())} />
           </div>
-          {m.modules.includes('fluencia') ? <LetramentoCard schoolId={school.id} /> : null}
+          {m.modules.some((x) => LETRAMENTO_PARTS.includes(x)) ? <LetramentoCard schoolId={school.id} /> : null}
         </div>
       )}
     </Async>
   )
 }
 
+/** O que some da escola (sem apagar) quando cada recurso sai (MD-42). */
+function hiddenNotes(removed: string[], h: SchoolModules['hidden']): string[] {
+  const out: string[] = []
+  if (removed.includes('materiais') && h.materials) out.push(`${formatNumber(h.materials)} materiais`)
+  if (removed.includes('quiz_ao_vivo') && (h.quizzes || h.open_live_sessions))
+    out.push(`${formatNumber(h.quizzes)} quizzes (as ${formatNumber(h.open_live_sessions)} partidas ao vivo abertas terminam já)`)
+  if (removed.includes('familia_boletim') && h.guardian_links) out.push(`${formatNumber(h.guardian_links)} vínculos de responsáveis (o portal fecha)`)
+  if (removed.some((m) => LETRAMENTO_WRITING.includes(m)) && h.literacy_activities) out.push(`${formatNumber(h.literacy_activities)} atividades de letramento`)
+  return out
+}
+
+const LETRAMENTO_WRITING = ['producao_textual', 'redacao_enem']
+
 function ModulesCard({ schoolId, data, onSaved, onConflict }: { schoolId: string; data: SchoolModules; onSaved: (m: SchoolModules) => void; onConflict: () => void }) {
   const canEdit = useCan('organizacoes.editar')
   const toast = useToast()
+  const catalog = data.catalog ?? []
   const [sel, setSel] = useState<string[]>(data.modules)
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
-  const changed = sel.slice().sort().join() !== data.modules.slice().sort().join()
+  const changed = !sameModules(sel, data.modules)
   const removed = data.modules.filter((m) => !sel.includes(m))
-  const h = data.hidden
+  const added = sel.filter((m) => !data.modules.includes(m))
+  const notes = hiddenNotes(removed, data.hidden)
 
   async function save() {
     setBusy(true)
     try {
-      const r = await schoolOpsApi.setModules(schoolId, ALL_MODULES.filter((m) => sel.includes(m)), data.version)
+      const r = await schoolOpsApi.setModules(schoolId, sel, data.version)
       onSaved(r)
       setSel(r.modules)
-      toast.success('Módulos atualizados.')
+      toast.success('Recursos da escola atualizados.')
       setConfirm(false)
     } catch (e) {
       if (e instanceof ApiError && e.isConflict) {
-        toast.error('Outra pessoa mudou os módulos agora há pouco. Recarregamos a tela; confira e salve de novo.')
+        toast.error('Outra pessoa mudou os recursos agora há pouco. Recarregamos a tela; confira e salve de novo.')
         onConflict()
       } else toast.error(errorMessage(e))
     } finally {
@@ -63,55 +75,32 @@ function ModulesCard({ schoolId, data, onSaved, onConflict }: { schoolId: string
 
   return (
     <Card
-      title="Módulos contratados"
-      subtitle="O Core está sempre incluído."
+      title="Recursos da escola"
+      subtitle={`Hoje: ${modulesSummary(catalog, data.modules)}. Em geral vêm do contrato; mude aqui só para exceção.`}
       actions={
         canEdit && (
-          <Button size="sm" variant="primary" disabled={!changed} onClick={() => setConfirm(true)}>
-            Salvar módulos
+          <Button size="sm" variant="primary" disabled={!changed || !sel.length} onClick={() => setConfirm(true)}>
+            Salvar recursos
           </Button>
         )
       }
     >
-      <div className="stack stack--sm">
-        {ALL_MODULES.map((m) => (
-          <div key={m}>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={sel.includes(m)}
-                disabled={!canEdit}
-                onChange={(e) => setSel((x) => (e.target.checked ? [...x, m] : x.filter((y) => y !== m)))}
-              />
-              {MODULE_LABELS[m] ?? m}
-            </label>
-            <span className="cell-sub">{MODULE_HINTS[m]}</span>
-          </div>
-        ))}
-      </div>
+      <ModulePicker catalog={catalog} value={sel} onChange={setSel} disabled={!canEdit} error={canEdit && !sel.length ? 'A escola precisa de ao menos um recurso.' : undefined} />
       <p className="muted small">A mudança vale na hora nesta instância e em até {formatNumber(data.cache_seconds)} s nas demais.</p>
       {confirm && (
         <ConfirmDialog
           danger={removed.length > 0}
-          title="Alterar módulos"
-          confirmLabel="Salvar módulos"
+          title="Alterar recursos da escola"
+          confirmLabel="Salvar recursos"
           busy={busy}
           onClose={() => setConfirm(false)}
           onConfirm={() => void save()}
           message={
             <div className="stack stack--sm">
-              <p>
-                Fica: Core{sel.length ? ` + ${ALL_MODULES.filter((m) => sel.includes(m)).map((m) => MODULE_LABELS[m]).join(' + ')}` : ''}.
-              </p>
-              {removed.includes('gestao') && (
-                <p className="notice notice--warn">
-                  Sem o Gestão, somem da escola (sem apagar): {formatNumber(h.materials)} materiais, {formatNumber(h.quizzes)} quizzes,{' '}
-                  {formatNumber(h.open_live_sessions)} sessões ao vivo abertas e {formatNumber(h.guardian_links)} vínculos de responsáveis.
-                </p>
-              )}
-              {removed.includes('fluencia') && (
-                <p className="notice notice--warn">Sem o Letramento, somem da escola (sem apagar) {formatNumber(h.literacy_activities)} atividades de letramento.</p>
-              )}
+              <p>Fica: {modulesSummary(catalog, sel)}.</p>
+              {added.length > 0 && <p>Entra: {added.map((m) => labelOf(catalog, m)).join(', ')}.</p>}
+              {removed.length > 0 && <p>Sai: {removed.map((m) => labelOf(catalog, m)).join(', ')}.</p>}
+              {notes.length > 0 && <p className="notice notice--warn">Somem da escola (sem apagar; voltam se o recurso voltar): {notes.join('; ')}.</p>}
               <p className="muted">O contrato não muda; confira se ele está coerente. A ação fica na auditoria.</p>
             </div>
           }
@@ -182,7 +171,7 @@ function TeacherLimitCard({ schoolId, data, onSaved }: { schoolId: string; data:
 function LetramentoCard({ schoolId }: { schoolId: string }) {
   const state = useAsync(() => schoolOpsApi.letramento(schoolId), [schoolId])
   return (
-    <Card title="Letramento" subtitle="Quantos e quais professores usam o Letramento, e a Produção Textual.">
+    <Card title="Letramento" subtitle="Quantos e quais professores usam o Letramento, e a liberação do Letramento na escola.">
       <Async state={state}>{(v) => <LetramentoEditor schoolId={schoolId} view={v} onSaved={state.setData} />}</Async>
     </Card>
   )
@@ -222,7 +211,7 @@ function LetramentoEditor({ schoolId, view, onSaved }: { schoolId: string; view:
             {view.over_limit && <Badge tone="warn">Acima do limite</Badge>}
           </span>
         </dd>
-        <dt>Produção Textual</dt>
+        <dt>Letramento na escola</dt>
         <dd>
           <Badge tone={view.writing_enabled ? 'ok' : 'neutral'}>{view.writing_enabled ? 'Liberada' : 'Desligada'}</Badge>
         </dd>
@@ -249,10 +238,10 @@ function LetramentoEditor({ schoolId, view, onSaved }: { schoolId: string; view:
             variant={view.writing_enabled ? 'danger' : 'primary'}
             busy={busy === 'writing'}
             onClick={() =>
-              void act('writing', () => schoolOpsApi.setLiteracyWriting(schoolId, !view.writing_enabled), view.writing_enabled ? 'Produção Textual desligada.' : 'Produção Textual liberada.')
+              void act('writing', () => schoolOpsApi.setLiteracyWriting(schoolId, !view.writing_enabled), view.writing_enabled ? 'Letramento desligado na escola.' : 'Letramento liberado na escola.')
             }
           >
-            {view.writing_enabled ? 'Desligar Produção Textual' : 'Liberar Produção Textual'}
+            {view.writing_enabled ? 'Desligar Letramento' : 'Liberar Letramento'}
           </Button>
         </div>
       )}

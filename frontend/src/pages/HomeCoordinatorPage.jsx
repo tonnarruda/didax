@@ -9,7 +9,10 @@ import GreetingPanel from '../components/GreetingPanel.jsx'
 import RecentContent from '../components/RecentContent.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal } from '../components/ui.jsx'
+import LetramentoShortcut from '../components/LetramentoShortcut.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { useModules } from '../hooks/useModules.js'
+import { Module } from '../lib/modules.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { shortDate } from '../lib/format.js'
 import './HomePage.css'
@@ -18,6 +21,11 @@ import './HomeCoordinatorPage.css'
 /** Página inicial da área do coordenador — visão agregada da escola. */
 export default function HomeCoordinatorPage() {
   const { href } = useRole()
+  // Cada bloco é de um recurso: plano avulso não mostra o que não comprou (DIDAX-COM-004).
+  const { hasModule } = useModules()
+  const plansOn = hasModule(Module.planejamento)
+  const assessmentsOn = hasModule(Module.avaliacoes)
+  const panelsOn = hasModule(Module.paineis)
   const { data, error, loading, reload } = useAsync((signal) => getCoordinatorHome(signal))
   const [review, setReview] = useState(null)
   const [comment, setComment] = useState('')
@@ -65,22 +73,26 @@ export default function HomeCoordinatorPage() {
 
   return (
     <div className="home home--coordinator">
-      <GreetingPanel actions={[]} subtitle="Veja como está a sua escola hoje: fila de aprovação, planos recentes e indicadores." />
+      <GreetingPanel actions={[]} subtitle={plansOn || panelsOn ? 'Veja como está a sua escola hoje: fila de aprovação, planos recentes e indicadores.' : 'Veja como está a sua escola hoje.'} />
 
       {/* Franquia de IA do mês secando (DIDAX-COM-003 §6); some sem franquia. */}
       <AIBudgetCard />
 
-      <section className="coord-stats" aria-label="Conteúdo da escola">
-        <Stat label="Planos" value={stats.plans ?? 0} to={href('/planos')} />
-        <Stat label="Avaliações" value={stats.assessments ?? 0} to={href('/avaliacoes')} />
-        {/* Sem o Gestão a API não manda materials (SPEC-022 MD-22). */}
-        {stats.materials !== undefined && <Stat label="Materiais" value={stats.materials} to={href('/materiais')} />}
-      </section>
+      {(plansOn || assessmentsOn || stats.materials !== undefined) && (
+        <section className="coord-stats" aria-label="Conteúdo da escola">
+          {plansOn && <Stat label="Planos" value={stats.plans ?? 0} to={href('/planos')} />}
+          {assessmentsOn && <Stat label="Avaliações" value={stats.assessments ?? 0} to={href('/avaliacoes')} />}
+          {/* Sem Materiais a API não manda materials (SPEC-022 MD-22). */}
+          {stats.materials !== undefined && <Stat label="Materiais" value={stats.materials} to={href('/materiais')} />}
+        </section>
+      )}
 
       {/* F1-10: contagens reais, por turma e disciplina, distribuição e atenção. */}
-      <IndicatorsDashboard variant="coordinator" title="Desempenho da escola" />
+      {panelsOn && <IndicatorsDashboard variant="coordinator" title="Desempenho da escola" />}
 
-      <section className="card coord-panel" aria-label="Fila de aprovação">
+      <LetramentoShortcut />
+
+      {plansOn && <section className="card coord-panel" aria-label="Fila de aprovação">
         <header className="panel-head">
           <h2 className="panel-head__title">Fila de aprovação</h2>
           <Link className="panel-head__link" to={href('/planos')}>Ver planos</Link>
@@ -109,20 +121,14 @@ export default function HomeCoordinatorPage() {
             ))}
           </ul>
         )}
-      </section>
+      </section>}
 
-      <div className="home__row home__row--mid">
-        <RecentContent
-          title="Planos recentes"
-          items={recentPlans}
-          emptyMessage="Nenhum plano na escola ainda."
-        />
-        <RecentContent
-          title="Avaliações recentes"
-          items={recentAssessments}
-          emptyMessage="Nenhuma avaliação na escola ainda."
-        />
-      </div>
+      {(plansOn || assessmentsOn) && (
+        <div className="home__row home__row--mid">
+          {plansOn && <RecentContent title="Planos recentes" items={recentPlans} emptyMessage="Nenhum plano na escola ainda." />}
+          {assessmentsOn && <RecentContent title="Avaliações recentes" items={recentAssessments} emptyMessage="Nenhuma avaliação na escola ainda." />}
+        </div>
+      )}
 
       {review && (
         <Modal

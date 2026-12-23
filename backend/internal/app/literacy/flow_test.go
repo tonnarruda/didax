@@ -10,6 +10,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	lit "github.com/tonnarruda/didax/backend/internal/domain/literacy"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -20,16 +21,19 @@ type fakePacks struct {
 	Broke    bool
 	Charged  map[string]bool
 	Refunded map[string]bool
+	// Parts guarda a parte cobrada de cada chave (DIDAX-COM-004 R-04).
+	Parts map[string]school.Module
 }
 
-func (f *fakePacks) Charge(_ context.Context, _, _, key string) error {
+func (f *fakePacks) Charge(_ context.Context, _, _, key string, part school.Module) error {
 	if f.Broke {
 		return lessonplan.LiteracyNoCorrections()
 	}
 	if f.Charged == nil {
-		f.Charged = map[string]bool{}
+		f.Charged, f.Parts = map[string]bool{}, map[string]school.Module{}
 	}
 	f.Charged[key] = true
+	f.Parts[key] = part
 	return nil
 }
 
@@ -41,7 +45,9 @@ func (f *fakePacks) Refund(_ context.Context, _, key string) error {
 	return nil
 }
 
-func (f *fakePacks) Available(context.Context, string) (bool, error) { return !f.Broke, nil }
+func (f *fakePacks) Available(context.Context, string, school.Module) (bool, error) {
+	return !f.Broke, nil
+}
 
 type flow struct {
 	s       *Service

@@ -9,6 +9,7 @@ import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { pct } from '../lib/diagnosis.js'
 import { attentionByClass, delta, directionInfo, levelInfo, lowEvidence, ofTotal, score, signalLabel, trendCaveats, trendSections } from '../lib/management.js'
+import { Module } from '../lib/modules.js'
 import './ModulePages.css'
 import './PlanEditorPage.css'
 import './PlansListPage.css'
@@ -159,7 +160,7 @@ function Priorities({ data, href }) {
 function ClassCard({ entry, href }) {
   // Diagnóstico é do módulo Gestão (MD-03): sem ele, o atalho some.
   const { hasModule } = useModules()
-  const diagnosisOn = hasModule('gestao')
+  const diagnosisOn = hasModule(Module.diagnostico)
   const lv = entry.level ? levelInfo(entry.level) : null
   const shown = entry.critical.slice(0, SKILLS_FIRST)
   const more = entry.critical.length - shown.length

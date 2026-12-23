@@ -28,6 +28,10 @@ export interface Contract {
   mode: ContractMode
   package: string
   plan_id: string
+  /** Plano e recursos congelados no contrato (DIDAX-COM-004). */
+  plan_name?: string
+  modules?: string[]
+  level_label?: string
   plan_version: number
   /** Alunos contratados (0 no valor fechado sem contagem). */
   students: number
@@ -244,6 +248,12 @@ export interface ProposalCustomer {
 export interface ProposalTermsInput {
   mode: ContractMode
   package: PackageId | string
+  /** Plano escolhido (DIDAX-COM-004): define preço por aluno e recursos. Vazio na proposta antiga. */
+  plan_id?: string
+  /** Planos da proposta: no máximo um principal e quantos adicionais quiser. */
+  plan_ids?: string[]
+  /** A proposta não cobra implantação. */
+  no_setup_fee?: boolean
   /** Alunos (por aluno); 0 no valor fechado. */
   students: number
   /** Pagamento anual à vista: meses múltiplos de 12. */
@@ -260,6 +270,13 @@ export interface ProposalTermsInput {
 /** Na resposta: preço do plano e condições copiados para a proposta. */
 export interface ProposalTerms extends ProposalTermsInput {
   plan_id: string
+  /** Nome e recursos do plano, congelados na proposta. */
+  plan_name?: string
+  plans?: { id: string; version: number; name: string; principal: boolean }[]
+  /** Planos de valor fixo somados ao mensal por aluno. */
+  addon_fixed_cents?: number
+  modules?: string[]
+  level_label?: string
   plan_version: number
   student_price_cents: number
   minimum_cents: number

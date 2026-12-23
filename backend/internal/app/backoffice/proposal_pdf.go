@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/proposal"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/pkg/pdfdoc"
 )
 
@@ -37,7 +38,7 @@ type File struct {
 
 // ProposalLevelLabel: "Didax Gestão".
 func ProposalLevelLabel(t proposal.Terms) string {
-	return "Didax " + proposal.PackageLabel(t.Package)
+	return "Didax " + t.LevelLabel()
 }
 
 // scopeLine: "Didax Gestão para 400 alunos, com professores ilimitados."
@@ -136,7 +137,7 @@ func RenderProposalPDF(p proposal.Proposal, now time.Time) *pdfdoc.Doc {
 		pdfdoc.Para{Text: scopeLine(t), Size: 10, Before: 1.5},
 		pdfdoc.Space(1),
 	}
-	for _, f := range proposal.Features(t.Package) {
+	for _, f := range proposal.Features(t.ModulesOf()) {
 		includes = append(includes, pdfdoc.Para{Text: f, Size: 9.5, Hang: "•", HangW: 4, HangColor: violet, Before: 0.8})
 	}
 	d.Add(pdfdoc.Block{Items: includes, Keep: true, After: 6})
@@ -157,7 +158,10 @@ func RenderProposalPDF(p proposal.Proposal, now time.Time) *pdfdoc.Doc {
 	default:
 		invest.Rows = append(invest.Rows, []string{level, thousands(t.Students), brl(t.StudentPriceCents), brl(tot.GrossCents)})
 		if tot.MinimumApplied {
-			invest.Rows = append(invest.Rows, []string{"Mínimo mensal do plano", "", "", brl(tot.MonthlyCents)})
+			invest.Rows = append(invest.Rows, []string{"Mínimo mensal do plano", "", "", brl(t.MinimumCents)})
+		}
+		if t.AddonFixedCents > 0 {
+			invest.Rows = append(invest.Rows, []string{"Planos de valor fixo", "", "", brl(t.AddonFixedCents)})
 		}
 		if t.Upfront {
 			invest.Rows = append(invest.Rows, []string{fmt.Sprintf("Pagamento anual à vista: %d%% de desconto por ano", t.UpfrontDiscountPct), "", "", "−" + brl(tot.UpfrontDiscountCents)})
@@ -170,6 +174,8 @@ func RenderProposalPDF(p proposal.Proposal, now time.Time) *pdfdoc.Doc {
 	switch {
 	case t.Pilot:
 		invest.Rows = append(invest.Rows, []string{setup, "", "", "isenta"})
+	case t.NoSetupFee:
+		invest.Rows = append(invest.Rows, []string{setup, "", "", "não cobrada"})
 	case tot.SetupFeeCents > 0:
 		invest.Rows = append(invest.Rows, []string{setup, "", "", brl(tot.SetupFeeCents)})
 	}
@@ -193,8 +199,7 @@ func RenderProposalPDF(p proposal.Proposal, now time.Time) *pdfdoc.Doc {
 
 	d.Add(pdfdoc.Block{Items: []pdfdoc.Item{
 		pdfdoc.Para{Text: "Inteligência artificial incluída", Size: 11, Style: pdfdoc.Bold, Color: navy},
-		pdfdoc.Para{Text: "Os professores usam a IA do Didax à vontade, sem limite nem contador por professor. " +
-			"O Letramento (produção textual) é contratado à parte, em pacotes de correções.", Size: 9.5, Before: 1.5},
+		pdfdoc.Para{Text: "Os professores usam a IA do Didax à vontade, sem limite nem contador por professor. " + letramentoNote(t), Size: 9.5, Before: 1.5},
 	}, Keep: true, After: 6})
 
 	if t.Notes != "" {
@@ -205,4 +210,15 @@ func RenderProposalPDF(p proposal.Proposal, now time.Time) *pdfdoc.Doc {
 	}
 
 	return d
+}
+
+// letramentoNote: as correções do Letramento são pagas em pacotes; se a
+// proposta não tem o Letramento, ele é oferecido à parte.
+func letramentoNote(t proposal.Terms) string {
+	for _, m := range t.ModulesOf() {
+		if m == school.ModuleProducaoTextual || m == school.ModuleRedacaoEnem {
+			return "As correções do Letramento são pagas em pacotes de correções."
+		}
+	}
+	return "O Letramento (produção textual) é contratado à parte, em pacotes de correções."
 }

@@ -95,9 +95,9 @@ func (s *Service) mixed(ctx context.Context, actor lessonplan.Actor, draftsOnly 
 	if err != nil {
 		return nil, err
 	}
-	// Sem Engajamento, a home não traz materiais (SPEC-022 MD-20).
+	// Sem Materiais, a home não traz materiais (SPEC-022 MD-20).
 	var materials []*material.Material
-	if school.ModuleEnabled(ctx, school.ModuleGestao) {
+	if school.ModuleEnabled(ctx, school.ModuleMateriais) {
 		materials, err = s.materials.ListMaterials(ctx, actor.TenantID, access.ListOwner(actor, access.Material), materialFilter)
 		if err != nil {
 			return nil, err

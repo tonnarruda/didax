@@ -1,6 +1,9 @@
 import AIBudgetCard from '../components/AIBudgetCard.jsx'
 import GreetingPanel from '../components/GreetingPanel.jsx'
 import IndicatorsDashboard from '../components/IndicatorsDashboard.jsx'
+import LetramentoShortcut from '../components/LetramentoShortcut.jsx'
+import { useModules } from '../hooks/useModules.js'
+import { Module } from '../lib/modules.js'
 import './HomePage.css'
 import './HomeCoordinatorPage.css'
 
@@ -11,11 +14,14 @@ import './HomeCoordinatorPage.css'
  * indicadores (F1-08), no período atual ou no ano todo.
  */
 export default function HomeDirectorPage() {
+  // Sem Painéis (plano avulso, DIDAX-COM-004), a visão da escola não existe.
+  const panelsOn = useModules().hasModule(Module.paineis)
   return (
     <div className="home home--coordinator">
       <GreetingPanel actions={[]} subtitle="A escola em números: evolução no ano, séries, disciplinas e turmas que precisam de atenção." />
       <AIBudgetCard />
-      <IndicatorsDashboard variant="director" title="Visão da escola" />
+      {panelsOn && <IndicatorsDashboard variant="director" title="Visão da escola" />}
+      <LetramentoShortcut />
     </div>
   )
 }

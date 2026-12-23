@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom'
 
-import { filterByModule } from '../lib/modules.js'
+import { filterByModule, Module } from '../lib/modules.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { searchLibrary } from '../api/library.js'
 import { ContentTypeIcon } from '../components/ContentTypeIcon.jsx'
@@ -27,9 +27,9 @@ const LIMIT = 100
 
 const TYPES = [
   { id: '', label: 'Tudo' },
-  { id: 'plan', label: 'Planos' },
-  { id: 'assessment', label: 'Avaliações' },
-  { id: 'material', label: 'Materiais', module: 'gestao' },
+  { id: 'plan', label: 'Planos', module: Module.planejamento },
+  { id: 'assessment', label: 'Avaliações', module: Module.avaliacoes },
+  { id: 'material', label: 'Materiais', module: Module.materiais },
 ]
 
 const CREATE = [

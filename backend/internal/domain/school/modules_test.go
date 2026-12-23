@@ -8,178 +8,206 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
 )
 
-var all = []school.Module{school.ModuleGestao, school.ModuleFluencia}
+var (
+	core       = []school.Module{school.ModulePlanejamento, school.ModuleAvaliacoes, school.ModuleCorrecao, school.ModulePaineis}
+	gestao     = []school.Module{school.ModuleDiagnostico, school.ModuleIntervencoes, school.ModuleMateriais, school.ModuleQuizAoVivo, school.ModuleFamiliaBoletim}
+	letramento = []school.Module{school.ModuleProducaoTextual, school.ModuleRedacaoEnem, school.ModuleFluenciaLeitora}
+	all        = slices.Concat(core, gestao, letramento)
+)
 
-// SPEC-022 MD-01: módulos conhecidos, em ordem fixa.
-func TestAllModulesFixedOrderAndCopy(t *testing.T) {
-	got := school.AllModules()
-	if !reflect.DeepEqual(got, all) {
+// DIDAX-COM-004: catálogo fixo de 12 recursos, em ordem, por grupo.
+func TestCatalogFixedOrderAndCopy(t *testing.T) {
+	if got := school.AllModules(); !reflect.DeepEqual(got, all) {
 		t.Fatalf("AllModules = %v", got)
 	}
+	if !reflect.DeepEqual(school.CoreModules(), core) || !reflect.DeepEqual(school.GestaoModules(), gestao) || !reflect.DeepEqual(school.LetramentoModules(), letramento) {
+		t.Fatal("grupos fora do catálogo")
+	}
+	got := school.AllModules()
 	got[0] = "x"
-	if school.AllModules()[0] != school.ModuleGestao {
+	if school.AllModules()[0] != school.ModulePlanejamento {
 		t.Fatal("AllModules devolveu a lista interna")
 	}
-	for _, m := range all {
-		if !m.Valid() {
-			t.Fatalf("%s inválido", m)
+	cat := school.Catalog()
+	if len(cat) != len(all) {
+		t.Fatalf("catálogo com %d itens", len(cat))
+	}
+	for _, c := range cat {
+		if c.Label == "" || c.Description == "" || c.Group == "" {
+			t.Fatalf("item incompleto: %+v", c)
+		}
+		for _, r := range c.Requires {
+			if !r.Valid() {
+				t.Fatalf("%s depende de %s, que não existe", c.Key, r)
+			}
 		}
 	}
-	for _, m := range []school.Module{"", "essencial", "engajamento", "familia", "vida_escolar", "Gestao", "quiz"} {
+	for _, m := range []school.Module{"", "gestao", "fluencia", "engajamento", "familia", "vida_escolar", "Planejamento", "quiz"} {
 		if m.Valid() {
-			t.Fatalf("%q aceito", m)
+			t.Fatalf("%q aceito como recurso", m)
 		}
 	}
 }
 
-// SPEC-022 MD-02: nil = todos; [] = só o Core; lista = só ela.
+// SPEC-022 MD-02: nil = todos; lista = só ela.
 func TestHasModule(t *testing.T) {
 	legacy := school.School{}
-	essencial := school.School{Modules: []school.Module{}}
-	some := school.School{Modules: []school.Module{school.ModuleGestao}}
+	enem := school.School{Modules: []school.Module{school.ModuleRedacaoEnem}}
 	for _, m := range all {
 		if !legacy.HasModule(m) {
 			t.Fatalf("escola anterior sem %s", m)
 		}
-		if essencial.HasModule(m) {
-			t.Fatalf("Essencial com %s", m)
-		}
-		if some.HasModule(m) != (m == school.ModuleGestao) {
-			t.Fatalf("lista [gestao] e %s = %v", m, some.HasModule(m))
+		if enem.HasModule(m) != (m == school.ModuleRedacaoEnem) {
+			t.Fatalf("lista [redacao_enem] e %s = %v", m, enem.HasModule(m))
 		}
 	}
 	if legacy.HasModule("quiz") {
-		t.Fatal("módulo desconhecido ligado na escola anterior")
+		t.Fatal("recurso desconhecido ligado na escola anterior")
+	}
+	if !enem.HasLetramento() || !enem.HasAnyModule(school.ModuleMateriais, school.ModuleRedacaoEnem) || enem.HasAnyModule(core...) {
+		t.Fatal("HasLetramento/HasAnyModule errado")
 	}
 	if got := legacy.EnabledModules(); !reflect.DeepEqual(got, all) {
 		t.Fatalf("EnabledModules(nil) = %v", got)
 	}
-	if got := essencial.EnabledModules(); got == nil || len(got) != 0 {
-		t.Fatalf("EnabledModules([]) = %#v", got)
-	}
 }
 
-// SPEC-022 MD-03, apresentação comercial de dez/2026: Core → Gestão (um
-// módulo só); cada nível inclui o anterior. O
-// Letramento fica fora da escada e se soma a qualquer nível.
+// Os níveis antigos viram listas: Core = 4 recursos; Gestão = Core + 5. O
+// Letramento fica fora e se soma com WithFluency.
 func TestPackages(t *testing.T) {
-	want := map[string][]school.Module{
-		school.PackageCore:   {},
-		school.PackageGestao: {school.ModuleGestao},
+	c, ok := school.PackageModules(school.PackageCore)
+	if !ok || !reflect.DeepEqual(c, core) {
+		t.Fatalf("Core = %v", c)
 	}
-	for _, name := range school.PackageNames() {
-		mods, _ := school.PackageModules(name)
-		if slices.Contains(mods, school.ModuleFluencia) {
-			t.Fatalf("nível %s traz Fluência, que é vendida à parte", name)
-		}
+	g, _ := school.PackageModules(school.PackageGestao)
+	if !reflect.DeepEqual(g, slices.Concat(core, gestao)) {
+		t.Fatalf("Gestão = %v", g)
 	}
-	if got := school.WithFluency([]school.Module{}); !reflect.DeepEqual(got, []school.Module{school.ModuleFluencia}) {
-		t.Fatalf("Core + Fluência = %v", got)
+	if got := school.WithFluency(g); !reflect.DeepEqual(got, all) {
+		t.Fatalf("Gestão + Letramento = %v", got)
 	}
-	vida, _ := school.PackageModules(school.PackageGestao)
-	if got := school.WithFluency(vida); !reflect.DeepEqual(got, all) {
-		t.Fatalf("Gestão + Fluência = %v", got)
-	}
-	if len(vida) != 1 {
-		t.Fatalf("WithFluency mexeu na lista do nível: %v", vida)
-	}
-	names := school.PackageNames()
-	for i := 1; i < len(names); i++ {
-		prev, _ := school.PackageModules(names[i-1])
-		cur, _ := school.PackageModules(names[i])
-		for _, m := range prev {
-			if !slices.Contains(cur, m) {
-				t.Fatalf("%s não inclui %s de %s", names[i], m, names[i-1])
-			}
-		}
-	}
-	for _, name := range school.PackageNames() {
-		got, ok := school.PackageModules(name)
-		if !ok || got == nil || !reflect.DeepEqual(got, want[name]) {
-			t.Fatalf("pacote %s = %#v %v", name, got, ok)
-		}
-	}
-	if len(school.PackageNames()) != len(want) {
-		t.Fatalf("pacotes = %v", school.PackageNames())
+	if len(g) != 9 {
+		t.Fatalf("WithFluency mexeu na lista do nível: %v", g)
 	}
 	if _, ok := school.PackageModules("premium"); ok {
-		t.Fatal("pacote desconhecido aceito")
+		t.Fatal("nível desconhecido aceito")
 	}
-	// A escada antiga não vale mais como nível, mas tem tradução.
 	for old, want := range map[string]string{"essencial": school.PackageCore, "vida_escolar": school.PackageGestao, "engajamento": ""} {
-		if _, ok := school.PackageModules(old); ok {
-			t.Fatalf("nível antigo %s aceito", old)
-		}
 		if got, _ := school.LegacyPackage(old); got != want {
 			t.Fatalf("LegacyPackage(%s) = %q, quer %q", old, got, want)
 		}
 	}
+	// ModulesOf: lista explícita manda; sem ela, nível + adicionais.
+	if got := school.ModulesOf([]school.Module{school.ModuleRedacaoEnem}, school.PackageGestao, []string{"fluencia"}); !reflect.DeepEqual(got, []school.Module{school.ModuleRedacaoEnem}) {
+		t.Fatalf("ModulesOf(lista) = %v", got)
+	}
+	if got := school.ModulesOf(nil, school.PackageCore, []string{"fluencia"}); !reflect.DeepEqual(got, slices.Concat(core, letramento)) {
+		t.Fatalf("ModulesOf(core+fluencia) = %v", got)
+	}
 }
 
-// SPEC-022 MD-05: escola nova nasce com [] e não com nil.
-func TestNewSchoolStartsEssencial(t *testing.T) {
+// MD-05: escola nova nasce no Core.
+func TestNewSchoolStartsCore(t *testing.T) {
 	s, err := school.New("sch_nova", "Nova", now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Modules == nil || len(s.Modules) != 0 {
+	if !reflect.DeepEqual(s.Modules, core) {
 		t.Fatalf("Modules = %#v", s.Modules)
 	}
 }
 
 func TestSetModulesNormalizesAndValidates(t *testing.T) {
 	s, _ := school.New("sch_x", "X", now)
-	if err := s.SetModules([]school.Module{school.ModuleFluencia, school.ModuleGestao, school.ModuleFluencia}); err != nil {
+	if err := s.SetModules([]school.Module{school.ModuleFluenciaLeitora, school.ModulePlanejamento, school.ModuleFluenciaLeitora}); err != nil {
 		t.Fatal(err)
 	}
-	if want := []school.Module{school.ModuleGestao, school.ModuleFluencia}; !reflect.DeepEqual(s.Modules, want) {
+	if want := []school.Module{school.ModulePlanejamento, school.ModuleFluenciaLeitora}; !reflect.DeepEqual(s.Modules, want) {
 		t.Fatalf("Modules = %v", s.Modules)
 	}
-	if err := s.SetModules(nil); err != nil || s.Modules == nil || len(s.Modules) != 0 {
-		t.Fatalf("SetModules(nil) = %#v %v", s.Modules, err)
+	// Lista vazia seria lida como o "só o Core" antigo: recusada.
+	if err := s.SetModules(nil); err == nil {
+		t.Fatal("SetModules(nil) aceito")
+	}
+	if err := s.SetModules([]school.Module{}); err == nil {
+		t.Fatal("SetModules([]) aceito")
 	}
 	if err := s.SetModules([]school.Module{"quiz"}); err == nil {
-		t.Fatal("módulo desconhecido aceito")
+		t.Fatal("recurso desconhecido aceito")
 	}
 	s.Modules = []school.Module{"quiz"}
 	if err := s.Validate(); err == nil {
-		t.Fatal("Validate aceitou módulo desconhecido")
+		t.Fatal("Validate aceitou recurso desconhecido")
 	}
 }
 
-// Dez/2026: engajamento, familia e vida_escolar viraram o Gestão. O banco e
-// uma aba antiga do backoffice ainda podem trazer os nomes antigos.
-func TestLegacyModulesBecomeGestao(t *testing.T) {
+// R-01/R-02: a escolha do backoffice precisa de ao menos um recurso
+// conhecido; a combinação é livre, mesmo sem o par de que um recurso depende.
+func TestValidateSelection(t *testing.T) {
+	ok := [][]school.Module{
+		{school.ModuleRedacaoEnem},
+		{school.ModuleFluenciaLeitora},
+		core,
+		all,
+		{school.ModuleAvaliacoes, school.ModuleCorrecao},
+		// Combinação livre (2026-12-23): sem o par também vale; a tela avisa.
+		{school.ModuleCorrecao},
+		{school.ModuleAvaliacoes, school.ModuleDiagnostico},
+		{school.ModuleIntervencoes},
+	}
+	for _, mods := range ok {
+		if err := school.ValidateSelection(mods, "modules"); err != nil {
+			t.Fatalf("%v recusado: %v", mods, err)
+		}
+	}
+	bad := [][]school.Module{
+		nil,
+		{},
+		{"quiz"},
+	}
+	for _, mods := range bad {
+		if err := school.ValidateSelection(mods, "modules"); err == nil {
+			t.Fatalf("%v aceito", mods)
+		}
+	}
+	miss := school.MissingRequirements([]school.Module{school.ModuleIntervencoes})
+	if !reflect.DeepEqual(miss[school.ModuleIntervencoes], []school.Module{school.ModuleDiagnostico}) {
+		t.Fatalf("MissingRequirements = %v", miss)
+	}
+}
+
+// Formato antigo no banco: lista vazia era "só o Core"; gestao, fluencia e
+// os nomes de antes (engajamento, familia, vida_escolar) se expandem.
+func TestLegacyStoredLists(t *testing.T) {
 	cases := []struct {
 		in   []string
 		want []school.Module
 	}{
 		{nil, nil},
-		{[]string{}, []school.Module{}},
-		{[]string{"fluencia"}, []school.Module{school.ModuleFluencia}},
-		{[]string{"engajamento"}, []school.Module{school.ModuleGestao}},
-		{[]string{"engajamento", "familia", "vida_escolar", "fluencia"}, []school.Module{school.ModuleGestao, school.ModuleFluencia}},
-		{[]string{"fluencia", "vida_escolar", "gestao"}, []school.Module{school.ModuleGestao, school.ModuleFluencia}},
+		{[]string{}, core},
+		{[]string{"fluencia"}, slices.Concat(core, letramento)},
+		{[]string{"engajamento"}, slices.Concat(core, gestao)},
+		{[]string{"gestao", "fluencia"}, all},
+		{[]string{"engajamento", "familia", "vida_escolar", "fluencia"}, all},
+		// Formato novo: a lista vale como está, sem o Core.
+		{[]string{"redacao_enem"}, []school.Module{school.ModuleRedacaoEnem}},
+		{[]string{"fluencia_leitora", "planejamento"}, []school.Module{school.ModulePlanejamento, school.ModuleFluenciaLeitora}},
 		// Nome desconhecido não liga nada.
 		{[]string{"quiz"}, []school.Module{}},
 	}
 	for _, c := range cases {
-		got := school.ModulesFromStored(c.in)
-		if !reflect.DeepEqual(got, c.want) {
+		if got := school.ModulesFromStored(c.in); !reflect.DeepEqual(got, c.want) {
 			t.Fatalf("ModulesFromStored(%#v) = %#v, quer %#v", c.in, got, c.want)
 		}
 	}
-	if !school.IsLegacyModules([]string{"fluencia", "familia"}) || school.IsLegacyModules([]string{"gestao", "fluencia"}) {
+	if !school.IsLegacyModules([]string{}) || !school.IsLegacyModules([]string{"fluencia", "familia"}) || school.IsLegacyModules([]string{"gestao", "redacao_enem"}) || school.IsLegacyModules(nil) {
 		t.Fatal("IsLegacyModules errado")
 	}
 	var s school.School
-	if err := s.SetModules([]school.Module{"engajamento", "fluencia"}); err != nil {
+	if err := s.SetModules([]school.Module{"engajamento", school.ModuleRedacaoEnem}); err != nil {
 		t.Fatalf("nome antigo recusado: %v", err)
 	}
-	if want := []school.Module{school.ModuleGestao, school.ModuleFluencia}; !reflect.DeepEqual(s.Modules, want) {
+	if want := slices.Concat(gestao, []school.Module{school.ModuleRedacaoEnem}); !reflect.DeepEqual(s.Modules, want) {
 		t.Fatalf("SetModules(antigo) = %v", s.Modules)
-	}
-	if err := s.SetModules([]school.Module{"quiz"}); err == nil {
-		t.Fatal("módulo desconhecido aceito")
 	}
 }

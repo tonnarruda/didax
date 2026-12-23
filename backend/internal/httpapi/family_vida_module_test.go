@@ -42,8 +42,8 @@ func TestGuardianPortalWithoutSchoolLife(t *testing.T) {
 		sections []any
 		modules  []any
 	}{
-		{[]school.Module{school.ModuleGestao}, []any{"report_card", "activities", "grades"}, []any{"gestao"}},
-		{[]school.Module{school.ModuleGestao, school.ModuleFluencia}, []any{"report_card", "activities", "grades"}, []any{"gestao", "fluencia"}},
+		{[]school.Module{school.ModuleFamiliaBoletim}, []any{"report_card", "activities", "grades"}, []any{"familia_boletim"}},
+		{[]school.Module{school.ModuleFamiliaBoletim, school.ModuleRedacaoEnem}, []any{"report_card", "activities", "grades"}, []any{"familia_boletim", "redacao_enem"}},
 	} {
 		g := newGatedGuardianAPI(t, tc.mods)
 		rec := g.doAs(http.MethodGet, "/v1/guardian/portal", nil, guardianHeaders)
@@ -60,7 +60,7 @@ func TestGuardianPortalWithoutSchoolLife(t *testing.T) {
 // MD-24: sem o Gestão, painéis e relatórios seguem respondendo (médias com
 // os pesos do boletim, sem frequência). O diagnóstico é do Gestão (MD-03).
 func TestPanelsWorkWithoutSchoolLife(t *testing.T) {
-	g := newGatedAPI(t, []school.Module{school.ModuleFluencia})
+	g := newGatedAPI(t, school.CoreModules())
 	for _, path := range []string{"/v1/analytics", "/v1/analytics/management", "/v1/reports/summary", "/v1/coordenador/home"} {
 		rec := g.doAs(http.MethodGet, path, nil, coordinatorHeaders)
 		if rec.Code != http.StatusOK {
@@ -96,7 +96,7 @@ func TestClosedPeriodDoesNotLockGradesWithoutSchoolLife(t *testing.T) {
 		t.Fatalf("corrigir com período fechado e com o Gestão = %d, quer 409", code)
 	}
 
-	g.setModules([]school.Module{school.ModuleFluencia})
+	g.setModules(school.CoreModules())
 	g.gate.Invalidate("sch_a")
 	if status, code, _ := g.call(http.MethodPost, "/v1/classes/"+classID+"/gradebook/reopen", nil); status != http.StatusForbidden || code != "module_disabled" {
 		t.Fatalf("reabrir sem o Gestão = %d %s", status, code)

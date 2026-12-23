@@ -62,8 +62,17 @@ func (s *Service) Search(ctx context.Context, actor lessonplan.Actor, q LibraryQ
 	if q.Limit < 1 || q.Limit > 100 || (q.Type != "" && q.Type != "plan" && q.Type != "assessment" && q.Type != "material" && q.Type != "question") {
 		return nil, lessonplan.Invalid("consulta da biblioteca inválida")
 	}
+	// Cada tipo é de um recurso (DIDAX-COM-004): pedir só um tipo fora do
+	// plano é 403; a busca geral deixa de fora o que a escola não tem.
+	kinds := map[string]school.Module{"plan": school.ModulePlanejamento, "assessment": school.ModuleAvaliacoes, "material": school.ModuleMateriais}
+	if m, ok := kinds[q.Type]; ok && !school.ModuleEnabled(ctx, m) {
+		return nil, school.ErrModuleDisabled(m)
+	}
+	on := func(kind string) bool {
+		return (q.Type == "" || q.Type == kind) && school.ModuleEnabled(ctx, kinds[kind])
+	}
 	items := make([]Item, 0)
-	if q.Type == "" || q.Type == "plan" {
+	if on("plan") {
 		page, err := s.plans.List(ctx, actor, lessonplan.Query{Text: q.Text, Subject: q.Subject, Grade: q.Grade, Limit: q.Limit}.Normalize()) // sem lixeira e arquivados (M2)
 		if err != nil {
 			return nil, err
@@ -72,7 +81,7 @@ func (s *Service) Search(ctx context.Context, actor lessonplan.Actor, q LibraryQ
 			items = append(items, Item{ID: value.ID, Type: "plan", Title: value.Info.Title, Subject: value.Info.Subject, Grade: value.Info.Grade, UpdatedAt: value.UpdatedAt, Path: "/lesson-plans/" + value.ID, Status: string(value.Status), AwaitingReview: value.AwaitingReview})
 		}
 	}
-	if q.Type == "" || q.Type == "assessment" {
+	if on("assessment") {
 		// Mesmo recorte da lista de Avaliações: a coordenação acha pela busca o
 		// que já vê no módulo (antes só via as próprias).
 		values, err := s.assessments.ListAssessments(ctx, actor.TenantID, access.ListOwner(actor, access.Assessment), ports.AssessmentFilter{Text: q.Text, Subject: q.Subject, Grade: q.Grade})
@@ -84,13 +93,7 @@ func (s *Service) Search(ctx context.Context, actor lessonplan.Actor, q LibraryQ
 			items = append(items, Item{ID: value.ID, Type: "assessment", Title: value.Title, Subject: value.Subject, Grade: value.Grade, UpdatedAt: value.UpdatedAt, Path: "/assessments/" + value.ID, Status: string(value.Status)})
 		}
 	}
-	// Sem Engajamento: pedir só materiais é 403; a busca geral os deixa de
-	// fora (SPEC-022 MD-21).
-	materialsOn := school.ModuleEnabled(ctx, school.ModuleGestao)
-	if q.Type == "material" && !materialsOn {
-		return nil, school.ErrModuleDisabled(school.ModuleGestao)
-	}
-	if materialsOn && (q.Type == "" || q.Type == "material") {
+	if on("material") {
 		// Mesmo recorte da lista de Materiais.
 		values, err := s.materials.ListMaterials(ctx, actor.TenantID, access.ListOwner(actor, access.Material), ports.MaterialFilter{Text: q.Text, Subject: q.Subject, Grade: q.Grade})
 		if err != nil {

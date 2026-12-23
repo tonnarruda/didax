@@ -463,8 +463,8 @@ func (s *Service) Portal(ctx context.Context, actor lessonplan.Actor) (*PortalVi
 		return nil, err
 	}
 	out := &PortalView{Sections: []string{guardian.SectionReportCard, guardian.SectionActivities, guardian.SectionGrades}, Students: []PortalStudent{}, Modules: []string{}}
-	// Sem o Gestão o boletim não é seção do portal (SPEC-022 MD-15).
-	if !school.ModuleEnabled(ctx, school.ModuleGestao) {
+	// Sem Família e boletim, o boletim não é seção do portal (SPEC-022 MD-15).
+	if !school.ModuleEnabled(ctx, school.ModuleFamiliaBoletim) {
 		out.Sections = []string{guardian.SectionActivities, guardian.SectionGrades}
 	}
 	students, _, err := s.activeStudents(ctx, actor)

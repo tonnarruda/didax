@@ -455,7 +455,7 @@ func runWithContext(rootCtx context.Context) error {
 		case err != nil:
 			log.Error("unificação dos módulos no Gestão falhou", slog.Any("err", err), slog.Int("migradas", len(migrated)))
 		case len(migrated) > 0:
-			log.Info("módulos unificados no Gestão", slog.Int("escolas", len(migrated)), slog.Any("ids", migrated))
+			log.Info("módulos convertidos em recursos (DIDAX-COM-004)", slog.Int("escolas", len(migrated)), slog.Any("ids", migrated))
 		}
 	}
 	// Pacotes de correções do Letramento (DIDAX-COM-002): a correção de

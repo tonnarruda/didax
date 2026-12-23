@@ -32,13 +32,13 @@ func TestGuardianNeedsFamilyModule(t *testing.T) {
 		}
 	}
 
-	setModules([]school.Module{school.ModuleGestao})
+	setModules([]school.Module{school.ModuleFamiliaBoletim})
 	sess, err := f.svc.Login(ctx, identity.Credentials{Login: "resp@familia.com", Password: "senha-modulo-1"})
 	if err != nil {
 		t.Fatalf("responsável com o Gestão = %v", err)
 	}
 
-	setModules([]school.Module{school.ModuleFluencia})
+	setModules(school.CoreModules())
 	_, err = f.svc.Login(ctx, identity.Credentials{Login: "resp@familia.com", Password: "senha-modulo-1"})
 	if reason, ok := identity.AccessDeniedReason(err); !ok || reason != identity.ReasonGuardianPortalOff {
 		t.Fatalf("responsável sem o Gestão = %v", err)

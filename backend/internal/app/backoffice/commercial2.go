@@ -115,6 +115,7 @@ func (s *Service) UpdatePlan(ctx context.Context, id string, in commercialplan.P
 	}
 	next := *cur
 	next.Name, next.Description, next.Package, next.Addons, next.Features, next.Status = in.Name, in.Description, in.Package, in.Addons, in.Features, in.Status
+	next.Modules, next.Kind = in.Modules, in.Kind
 	now := s.clock.Now()
 	next.UpdatedAt = now
 	priceDiff := commercialplan.TermsDiff(cur.Terms, in.Terms)
@@ -138,8 +139,12 @@ func (s *Service) UpdatePlan(ctx context.Context, id string, in commercialplan.P
 	if cur.Status != next.Status {
 		changes = append(changes, fmt.Sprintf("status %s → %s", cur.Status, next.Status))
 	}
-	if cur.Package != next.Package {
-		changes = append(changes, fmt.Sprintf("nível %s → %s", cur.Package, next.Package))
+	if cur.Normalize().Kind != next.Kind {
+		changes = append(changes, fmt.Sprintf("tipo %s → %s", cur.Normalize().Kind, next.Kind))
+	}
+	if before, after := cur.ModuleList(), next.ModuleList(); !sameModules(before, after) {
+		// Contratos fechados guardam os próprios recursos (DIDAX-COM-004 R-03).
+		changes = append(changes, fmt.Sprintf("recursos %s → %s", joinModules(before), joinModules(after)))
 	}
 	if cur.Description != next.Description || strings.Join(cur.Features, "|") != strings.Join(next.Features, "|") || strings.Join(cur.Addons, "|") != strings.Join(next.Addons, "|") {
 		changes = append(changes, "descrição ou funcionalidades")

@@ -66,7 +66,7 @@ func (s *School) SetFluencyTeachers(ids []string) error {
 // (SPEC-023 D-07). Ligar exige o Letramento contratado: a flag respeita o
 // contrato. Desligar é sempre aceito.
 func (s *School) SetLiteracyWriting(on bool) error {
-	if on && !s.HasModule(ModuleFluencia) {
+	if on && !s.HasLetramento() {
 		return lessonplan.Invalid("a escola não contratou o Letramento: ligue o módulo antes de liberar",
 			lessonplan.FieldError{Field: "literacy_writing", Reason: "module_required"})
 	}
@@ -78,5 +78,5 @@ func (s *School) SetLiteracyWriting(on bool) error {
 // e módulo contratado. Se o módulo sair do contrato com a flag ligada, a
 // Produção Textual some junto (o contrato manda).
 func (s *School) LiteracyWritingOn() bool {
-	return s.LiteracyWriting && s.HasModule(ModuleFluencia)
+	return s.LiteracyWriting && s.HasLetramento()
 }

@@ -1,15 +1,17 @@
 import { useState } from 'react'
 import type { Periodicity, Plan, PlanInput, Pricing } from '@/api/commercial'
+import type { CatalogItem } from '@/api/modules'
+import { ModulePicker } from '@/components/ModulePicker'
 import { ApiError } from '@/services/errors'
 import { Button, Field, FormGrid, Modal } from '@/ui'
 import { centsToInput, parseMoney } from '../finance/money'
-import { ADDON_LETRAMENTO, PACKAGES, PERIODICITY_LABELS } from './labels'
+import { PERIODICITY_LABELS } from './labels'
 
 interface Draft {
   name: string
   description: string
-  package: 'core' | 'gestao'
-  letramento: boolean
+  modules: string[]
+  kind: 'principal' | 'adicional'
   features: string
   pricing: Pricing
   price: string
@@ -24,8 +26,8 @@ function draftOf(p?: Plan): Draft {
   return {
     name: p?.name ?? '',
     description: p?.description ?? '',
-    package: p?.package ?? 'core',
-    letramento: !!p?.addons.includes(ADDON_LETRAMENTO),
+    modules: p?.modules ?? [],
+    kind: p?.kind ?? 'principal',
     features: (p?.features ?? []).join('\n'),
     pricing: p?.pricing ?? 'por_aluno',
     price: centsToInput(p?.price_per_student_cents),
@@ -48,6 +50,8 @@ const FIELD_ERRORS: Record<string, string> = {
 /** Monta o corpo do plano a partir do formulário; erros por campo. */
 export function planPayload(d: Draft): { body?: PlanInput; errors: Record<string, string> } {
   const e: Record<string, string> = {}
+  // A combinação é livre: recurso sem par só gera aviso no seletor.
+  if (!d.modules.length) e.modules = 'Escolha ao menos um recurso.'
   if (!d.name.trim()) e.name = 'Informe o nome do plano.'
   const price = d.pricing === 'por_aluno' ? parseMoney(d.price) : 0
   const minimum = d.pricing === 'por_aluno' && d.minimum.trim() ? parseMoney(d.minimum) : 0
@@ -64,8 +68,11 @@ export function planPayload(d: Draft): { body?: PlanInput; errors: Record<string
     body: {
       name: d.name.trim(),
       description: d.description.trim(),
-      package: d.package,
-      addons: d.letramento ? [ADDON_LETRAMENTO] : [],
+      modules: d.modules,
+      kind: d.kind,
+      // O plano montado por recurso não usa mais o nível nem os adicionais.
+      package: '',
+      addons: [],
       features,
       pricing: d.pricing,
       price_per_student_cents: price,
@@ -79,7 +86,7 @@ export function planPayload(d: Draft): { body?: PlanInput; errors: Record<string
 }
 
 /** Criar ou editar plano (RF-005). Preço muda → versão nova; contratos não mudam. */
-export function PlanForm({ initial, onSave, onClose }: { initial?: Plan; onSave: (p: PlanInput) => Promise<unknown>; onClose: () => void }) {
+export function PlanForm({ initial, catalog, onSave, onClose }: { initial?: Plan; catalog: CatalogItem[]; onSave: (p: PlanInput) => Promise<unknown>; onClose: () => void }) {
   const [d, setD] = useState<Draft>(() => draftOf(initial))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string>()
@@ -129,8 +136,8 @@ export function PlanForm({ initial, onSave, onClose }: { initial?: Plan; onSave:
       >
         {initial && (
           <p className="notice notice--warn">
-            Mudar preço, periodicidade ou limite de alunos cria a versão {initial.version + 1} do plano. Contratos já fechados continuam na versão que assinaram: nada muda
-            retroativamente.
+            Mudar preço, periodicidade ou limite de alunos cria a versão {initial.version + 1} do plano. Mudar os recursos vale para propostas novas. Contratos já
+            fechados continuam com o preço e os recursos que assinaram: nada muda retroativamente.
           </p>
         )}
         {formError && (
@@ -142,6 +149,12 @@ export function PlanForm({ initial, onSave, onClose }: { initial?: Plan; onSave:
           <Field label="Nome" required error={errors.name}>
             <input className="input" value={d.name} maxLength={80} onChange={(e) => set('name', e.target.value)} />
           </Field>
+          <Field label="Tipo" error={errors.kind} hint="A proposta leva no máximo um plano principal e quantos adicionais quiser.">
+            <select className="input" value={d.kind} onChange={(e) => set('kind', e.target.value as Draft['kind'])}>
+              <option value="principal">Principal (ex.: Core, Gestão)</option>
+              <option value="adicional">Adicional (soma a um principal)</option>
+            </select>
+          </Field>
           <Field label="Status" error={errors.status}>
             <select className="input" value={d.status} onChange={(e) => set('status', e.target.value as Draft['status'])}>
               <option value="active">Ativo</option>
@@ -151,6 +164,10 @@ export function PlanForm({ initial, onSave, onClose }: { initial?: Plan; onSave:
           <Field label="Descrição" error={errors.description} wide>
             <textarea className="input" rows={2} value={d.description} maxLength={1000} onChange={(e) => set('description', e.target.value)} />
           </Field>
+          <p className="form-section">O que o plano libera</p>
+          <div className="field field--wide">
+            <ModulePicker catalog={catalog} value={d.modules} onChange={(m) => set('modules', m)} error={errors.modules} />
+          </div>
           <p className="form-section">Preço</p>
           <Field label="Modelo de preço" error={errors.pricing}>
             <select className="input" value={d.pricing} onChange={(e) => set('pricing', e.target.value as Pricing)}>
@@ -184,21 +201,7 @@ export function PlanForm({ initial, onSave, onClose }: { initial?: Plan; onSave:
           <Field label="Limite de alunos licenciados" error={errors.student_limit} hint="Vazio = sem limite.">
             <input className="input" inputMode="numeric" value={d.limit} onChange={(e) => set('limit', e.target.value.replace(/\D/g, ''))} />
           </Field>
-          <p className="form-section">Funcionalidades</p>
-          <Field label="Nível" error={errors.package}>
-            <select className="input" value={d.package} onChange={(e) => set('package', e.target.value as Draft['package'])}>
-              {PACKAGES.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}: {p.description}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <label className="check">
-            <input type="checkbox" checked={d.letramento} onChange={(e) => set('letramento', e.target.checked)} />
-            <span>Inclui o adicional Letramento</span>
-          </label>
-          <Field label="Funcionalidades incluídas" error={errors.features} hint="Uma por linha (até 30). Aparecem na proposta e nesta tela." wide>
+          <Field label="Texto comercial (opcional)" error={errors.features} hint="Uma linha por item (até 30), para apresentar o plano. Quem libera acesso são os recursos acima." wide>
             <textarea className="input" rows={4} value={d.features} onChange={(e) => set('features', e.target.value)} />
           </Field>
         </FormGrid>

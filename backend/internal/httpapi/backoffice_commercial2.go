@@ -7,6 +7,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/backoffice"
 	"github.com/tonnarruda/didax/backend/internal/domain/commercialplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 )
 
 // Planos, contratos 2.0 e indicadores financeiros (RF-005, RF-006).
@@ -48,12 +49,17 @@ type planVersionJSON struct {
 }
 
 type planJSON struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Package     string   `json:"package"`
-	Addons      []string `json:"addons"`
-	Features    []string `json:"features"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	// Modules são os recursos do plano (DIDAX-COM-004). Na leitura, plano
+	// antigo vem com os recursos do nível mais os adicionais.
+	Modules []string `json:"modules"`
+	// Kind: principal ou adicional (proposta com vários planos).
+	Kind     string   `json:"kind"`
+	Package  string   `json:"package"`
+	Addons   []string `json:"addons"`
+	Features []string `json:"features"`
 	planTermsJSON
 	Status    string            `json:"status"`
 	Version   int               `json:"version"`
@@ -68,13 +74,17 @@ func toPlanJSON(p commercialplan.Plan) planJSON {
 		v := p.Versions[i]
 		vs = append(vs, planVersionJSON{Version: v.Version, At: v.At.UTC(), By: v.By, planTermsJSON: toPlanTermsJSON(v.Terms)})
 	}
-	return planJSON{ID: p.ID, Name: p.Name, Description: p.Description, Package: p.Package, Addons: nonNil(p.Addons), Features: nonNil(p.Features),
+	return planJSON{ID: p.ID, Name: p.Name, Description: p.Description, Modules: modulesToStrings(p.ModuleList()), Kind: string(p.Normalize().Kind), Package: p.Package, Addons: nonNil(p.Addons), Features: nonNil(p.Features),
 		planTermsJSON: toPlanTermsJSON(p.Terms), Status: string(p.Status), Version: p.Version, Versions: vs,
 		CreatedAt: p.CreatedAt.UTC(), UpdatedAt: p.UpdatedAt.UTC()}
 }
 
 func (p planJSON) plan() commercialplan.Plan {
-	return commercialplan.Plan{Name: p.Name, Description: p.Description, Package: p.Package, Addons: p.Addons, Features: p.Features,
+	mods := make([]school.Module, len(p.Modules))
+	for i, m := range p.Modules {
+		mods[i] = school.Module(m)
+	}
+	return commercialplan.Plan{Name: p.Name, Description: p.Description, Modules: mods, Kind: commercialplan.Kind(p.Kind), Package: p.Package, Addons: p.Addons, Features: p.Features,
 		Terms: p.planTermsJSON.terms(), Status: commercialplan.Status(p.Status)}
 }
 

@@ -86,9 +86,9 @@ export class ApiError extends Error {
     // Ponto único: request(), o SSE do plano e os uploads criam ApiError.
     if (code === ErrorCode.moduleDisabled) {
       emitAll(moduleListeners, module)
-      // Responsável cuja escola desligou a Família: o portal inteiro some,
-      // volta ao login com o motivo (SPEC-022 MD-15).
-      if (module === 'gestao' && getUser()?.role === 'responsavel' && authHeaders().Authorization) {
+      // Responsável cuja escola desligou Família e boletim: o portal inteiro
+      // some, volta ao login com o motivo (SPEC-022 MD-15, DIDAX-COM-004).
+      if (module === 'familia_boletim' && getUser()?.role === 'responsavel' && authHeaders().Authorization) {
         clearSession()
         emitSessionLost('guardian_portal_unavailable')
       }

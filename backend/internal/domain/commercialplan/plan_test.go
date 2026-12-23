@@ -3,6 +3,8 @@ package commercialplan
 import (
 	"strings"
 	"testing"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 )
 
 func TestDefaultsAreValid(t *testing.T) {
@@ -29,10 +31,34 @@ func TestMonthlyCentsUsesMinimum(t *testing.T) {
 
 func TestValidateRejects(t *testing.T) {
 	err := Plan{Package: "x", Terms: Terms{Pricing: PerStudent, Periodicity: "semanal"}, Addons: []string{"video"}, Status: "x"}.Validate()
-	for _, f := range []string{"name", "package", "price_per_student_cents", "periodicity", "addons", "status"} {
+	for _, f := range []string{"name", "modules", "price_per_student_cents", "periodicity", "addons", "status"} {
 		if err == nil || !strings.Contains(err.Error()+fieldsOf(err), f) {
 			t.Errorf("sem erro em %s", f)
 		}
+	}
+	// Plano montado por recurso (DIDAX-COM-004): a lista manda e precisa das
+	// dependências.
+	ok := Plan{Name: "Só ENEM", Modules: []school.Module{school.ModuleRedacaoEnem}, Terms: Terms{Pricing: Fixed, FixedCents: 100, Periodicity: Monthly}}.Normalize()
+	if err := ok.Validate(); err != nil {
+		t.Fatalf("plano avulso recusado: %v", err)
+	}
+	if got := ok.ModuleList(); len(got) != 1 || got[0] != school.ModuleRedacaoEnem {
+		t.Fatalf("ModuleList = %v", got)
+	}
+	// Combinação livre (2026-12-23): correção sem avaliações salva; a tela avisa.
+	free := ok
+	free.Modules = []school.Module{school.ModuleCorrecao}
+	if err := free.Validate(); err != nil {
+		t.Fatalf("combinação livre recusada: %v", err)
+	}
+	empty := ok
+	empty.Modules, empty.Package = []school.Module{"quiz"}, ""
+	if err := empty.Validate(); err == nil {
+		t.Fatal("recurso desconhecido aceito")
+	}
+	legacy := Plan{Package: school.PackageCore, Addons: []string{"fluencia"}}
+	if got := legacy.ModuleList(); len(got) != 7 {
+		t.Fatalf("plano antigo Core + Letramento = %v", got)
 	}
 	if d := TermsDiff(Terms{PricePerStudentCents: 490}, Terms{PricePerStudentCents: 550}); !strings.Contains(d, "490 → 550") {
 		t.Fatalf("diff = %s", d)

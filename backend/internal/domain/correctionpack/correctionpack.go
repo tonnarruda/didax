@@ -11,7 +11,46 @@ import (
 	"unicode/utf8"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 )
+
+// Partes que consomem correção (DIDAX-COM-004 R-04): a fluência leitora não
+// consome (o reconhecimento de fala não é cobrado).
+var chargedParts = []school.Module{school.ModuleProducaoTextual, school.ModuleRedacaoEnem}
+
+// ChargedParts devolve as partes que consomem correção.
+func ChargedParts() []school.Module { return append([]school.Module(nil), chargedParts...) }
+
+// covers diz se o escopo cobre a parte. Escopo vazio (pacote antigo) cobre
+// todas as partes cobradas.
+func covers(scope []school.Module, part school.Module) bool {
+	if len(scope) == 0 {
+		return true
+	}
+	for _, m := range scope {
+		if m == part {
+			return true
+		}
+	}
+	return false
+}
+
+// normalizeScope ordena e confere o escopo.
+func normalizeScope(scope []school.Module) ([]school.Module, bool) {
+	if len(scope) == 0 {
+		return nil, true
+	}
+	norm, err := school.NormalizeModules(scope)
+	if err != nil {
+		return nil, false
+	}
+	for _, m := range norm {
+		if !covers(chargedParts, m) {
+			return nil, false
+		}
+	}
+	return norm, true
+}
 
 // Limites de entrada.
 const (
@@ -24,19 +63,25 @@ const (
 
 // Offer é um item do catálogo de pacotes, editável no backoffice.
 type Offer struct {
-	ID             string    `json:"id"`
-	Name           string    `json:"name"`
-	Corrections    int       `json:"corrections"`
-	ValidityMonths int       `json:"validity_months"`
-	PriceCents     int64     `json:"price_cents"`
-	Active         bool      `json:"active"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Corrections    int    `json:"corrections"`
+	ValidityMonths int    `json:"validity_months"`
+	PriceCents     int64  `json:"price_cents"`
+	// Scope são as partes do Letramento que o pacote cobre, com saldo único
+	// entre elas (R-04). Vazio: produção textual e Redação ENEM.
+	Scope     []school.Module `json:"scope"`
+	Active    bool            `json:"active"`
+	CreatedAt time.Time       `json:"created_at"`
+	UpdatedAt time.Time       `json:"updated_at"`
 }
 
 // Normalize limpa espaços.
 func (o Offer) Normalize() Offer {
 	o.Name = strings.TrimSpace(o.Name)
+	if norm, ok := normalizeScope(o.Scope); ok {
+		o.Scope = norm
+	}
 	return o
 }
 
@@ -57,6 +102,9 @@ func (o Offer) Validate() error {
 	}
 	if o.PriceCents < 0 || o.PriceCents > MaxPriceCents {
 		add("price_cents", "out_of_range")
+	}
+	if _, ok := normalizeScope(o.Scope); !ok {
+		add("scope", "invalid")
 	}
 	if len(fe) > 0 {
 		return lessonplan.Invalid("confira o pacote de correções", fe...)
@@ -79,6 +127,8 @@ type Pack struct {
 	Corrections int
 	Used        int
 	PriceCents  int64
+	// Scope: as partes que o pacote cobre, copiadas da oferta. Vazio: todas.
+	Scope []school.Module
 	// StartsAt é o lançamento; ExpiresAt, o fim da validade (exclusivo).
 	StartsAt  time.Time
 	ExpiresAt time.Time
@@ -92,6 +142,9 @@ func (p Pack) Remaining() int { return max(p.Corrections-p.Used, 0) }
 
 // Expired: a validade acabou.
 func (p Pack) Expired(now time.Time) bool { return !now.Before(p.ExpiresAt) }
+
+// Covers diz se o pacote cobre a parte.
+func (p Pack) Covers(part school.Module) bool { return covers(p.Scope, part) }
 
 // Usable: ainda vale e tem correção.
 func (p Pack) Usable(now time.Time) bool { return !p.Expired(now) && p.Remaining() > 0 }
@@ -109,7 +162,7 @@ func NewPack(id, tenantID string, o Offer, note, by string, now time.Time) (Pack
 	if !o.Active {
 		return Pack{}, lessonplan.Invalid("este pacote está inativo no catálogo", lessonplan.FieldError{Field: "offer_id", Reason: "inactive"})
 	}
-	return Pack{ID: id, TenantID: tenantID, OfferID: o.ID, Name: o.Name, Corrections: o.Corrections, PriceCents: o.PriceCents,
+	return Pack{ID: id, TenantID: tenantID, OfferID: o.ID, Name: o.Name, Corrections: o.Corrections, PriceCents: o.PriceCents, Scope: o.Normalize().Scope,
 		StartsAt: now, ExpiresAt: now.AddDate(0, o.ValidityMonths, 0), Note: note, CreatedBy: by, CreatedAt: now}, nil
 }
 
@@ -146,6 +199,20 @@ func Summarize(packs []Pack, now time.Time) Balance {
 		}
 	}
 	return b
+}
+
+// ForPart são os pacotes que cobrem a parte. part vazio: todos.
+func ForPart(packs []Pack, part school.Module) []Pack {
+	if part == "" {
+		return packs
+	}
+	var out []Pack
+	for _, p := range packs {
+		if p.Covers(part) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // ConsumeOrder são os pacotes usáveis, o que vence primeiro antes.

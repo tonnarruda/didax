@@ -7,7 +7,7 @@ import { CLASS_STATUS_LABEL } from '../lib/classSubjects.js'
 import CoordinatorAssignments from '../components/CoordinatorAssignments.jsx'
 import LetramentoTeachers from '../components/LetramentoTeachers.jsx'
 import { getLetramentoTeachers, setLetramentoTeachers } from '../api/letramento.js'
-import { hasModule } from '../lib/modules.js'
+import { hasModule, LETRAMENTO } from '../lib/modules.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
@@ -58,7 +58,7 @@ export default function ClassesListPage() {
   const canAssign = isAdmin || user?.role === 'diretor'
   // Letramento por professor: direção, coordenação e administração escolhem
   // quem tem o módulo, quando o contrato cobre só parte dos professores.
-  const canPickLetramento = ['administrador', 'diretor', 'coordenador'].includes(user?.role) && hasModule(user, 'fluencia')
+  const canPickLetramento = ['administrador', 'diretor', 'coordenador'].includes(user?.role) && hasModule(user, LETRAMENTO)
   const [pickingLetramento, setPickingLetramento] = useState(false)
   const [assigning, setAssigning] = useState(false)
   const teachers = useAsync((signal) => (canCreate ? listSchoolTeachers(signal) : Promise.resolve({ items: [] })), { deps: [canCreate] })

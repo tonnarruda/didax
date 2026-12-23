@@ -28,7 +28,7 @@ function settingsTabs({ isCoordinator, role, user }) {
   ]
   // Saldo do pacote de correções do Letramento: só a gestão, só com o módulo
   // ligado. O professor usa a IA sem contador e nunca vê este número.
-  if (['administrador', 'diretor', 'coordenador'].includes(role) && hasModule(user, Module.fluencia)) {
+  if (['administrador', 'diretor', 'coordenador'].includes(role) && hasModule(user, [Module.producaoTextual, Module.redacaoEnem])) {
     tabs.push({
       key: 'letramento',
       label: 'Correções do Letramento',
@@ -44,8 +44,8 @@ function settingsTabs({ isCoordinator, role, user }) {
   }
   // Liberar pai e mãe é da administração, da direção e da coordenação (esta,
   // nas turmas dela); ligar o portal, só de administração e direção.
-  // Portal dos responsáveis: só com o módulo Família (SPEC-022 MD-34).
-  if (['administrador', 'diretor', 'coordenador'].includes(role) && hasModule(user, Module.gestao)) {
+  // Portal dos responsáveis: só com Família e boletim (SPEC-022 MD-34).
+  if (['administrador', 'diretor', 'coordenador'].includes(role) && hasModule(user, Module.familiaBoletim)) {
     tabs.push({
       key: 'responsaveis',
       label: 'Portal dos responsáveis',

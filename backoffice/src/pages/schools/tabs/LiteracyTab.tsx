@@ -7,10 +7,8 @@ import { useCan } from '@/permissions/RequirePermission'
 import { errorMessage } from '@/services/errors'
 import { Async, Badge, Button, Card, DataTable, Field, FormGrid, Kpi, KpiGrid, Meter, Modal, useToast, type Column } from '@/ui'
 import { formatCents, formatDate, formatNumber } from '@/utils/format'
-import { offerPrice, validityText } from '../../contracts/LiteracyPacksPage'
+import { CHARGED_PARTS, offerPrice, scopeText, validityText } from '../../contracts/LiteracyPacksPage'
 
-/** Módulo do Letramento no backend. */
-const MODULE_LETRAMENTO = 'fluencia'
 
 /** Válido, esgotado ou vencido. */
 export function packState(p: Pick<LiteracyPack, 'expired' | 'remaining'>): { label: string; tone: 'ok' | 'warn' | 'danger' | 'neutral' } {
@@ -49,6 +47,7 @@ const columns: Column<LiteracyPack>[] = [
       )
     },
   },
+  { key: 'scope', header: 'Cobre', csv: (p) => scopeText(p.scope), render: (p) => scopeText(p.scope), hideOnMobile: true },
   { key: 'remaining', header: 'Restantes', align: 'right', sort: (p) => p.remaining, csv: (p) => p.remaining, render: (p) => formatNumber(p.remaining) },
   { key: 'price', header: 'Preço', align: 'right', sort: (p) => p.price_cents, csv: (p) => (p.price_cents / 100).toFixed(2), render: (p) => offerPrice(p.price_cents), hideOnMobile: true },
   { key: 'period', header: 'Validade', sort: (p) => p.expires_at, csv: (p) => `${p.starts_at} a ${p.expires_at}`, render: (p) => `${formatDate(p.starts_at)} a ${formatDate(p.expires_at)}` },
@@ -65,7 +64,7 @@ export function LiteracyTab({ school }: { school: School }) {
   const state = useAsync(() => literacyApi.schoolPacks(school.id), [school.id])
   const canEdit = useCan('contratos.editar')
   const [granting, setGranting] = useState(false)
-  const enabled = school.modules?.includes(MODULE_LETRAMENTO)
+  const enabled = school.modules?.some((m) => CHARGED_PARTS.some((p) => p.key === m))
   return (
     <Async state={state}>
       {(d) => {
@@ -73,7 +72,7 @@ export function LiteracyTab({ school }: { school: School }) {
         const valid = d.packs.filter((p) => !p.expired && p.remaining > 0).length
         return (
           <div className="stack">
-            {!enabled && <p className="notice">O módulo Letramento está desligado nesta escola (aba Módulos). Pacotes lançados só são usados com o módulo ligado.</p>}
+            {!enabled && <p className="notice">A escola não tem produção textual nem Redação ENEM (aba Módulos). Pacotes lançados só são usados com a parte ligada.</p>}
             {enabled && d.remaining <= 0 && (
               <p className="notice notice--danger" role="alert">
                 Sem correções disponíveis: as correções do Letramento ficam na fila até um pacote novo ser lançado.
@@ -86,6 +85,10 @@ export function LiteracyTab({ school }: { school: School }) {
             )}
             <KpiGrid>
               <Kpi label="Correções disponíveis" value={formatNumber(d.remaining)} tone={d.remaining <= 0 ? 'danger' : low ? 'warn' : 'ok'} hint={`${formatNumber(valid)} pacote(s) válido(s)`} />
+              {d.by_part &&
+                CHARGED_PARTS.filter((p) => school.modules?.includes(p.key)).map((p) => (
+                  <Kpi key={p.key} label={`Saldo · ${p.label}`} value={formatNumber(d.by_part?.[p.key] ?? 0)} tone={(d.by_part?.[p.key] ?? 0) <= 0 ? 'danger' : 'ok'} />
+                ))}
               <Kpi label="Usadas no mês" value={formatNumber(d.used_this_month)} />
               <Kpi
                 label="Próximo vencimento"

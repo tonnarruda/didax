@@ -23,7 +23,11 @@ export interface Plan extends PlanTerms {
   id: string
   name: string
   description: string
-  package: 'core' | 'gestao'
+  /** Recursos do plano (DIDAX-COM-004). Plano antigo vem com os do nível + adicionais. */
+  modules: string[]
+  /** Principal (no máximo um por proposta) ou adicional. */
+  kind: 'principal' | 'adicional'
+  package: '' | 'core' | 'gestao'
   addons: string[]
   features: string[]
   status: 'active' | 'inactive'

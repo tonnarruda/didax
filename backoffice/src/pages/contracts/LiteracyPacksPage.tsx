@@ -7,6 +7,18 @@ import { Async, Badge, Button, Card, DataTable, Field, FormGrid, Modal, useToast
 import { formatCents, formatDate, formatDateTime, formatNumber, formatPercent, microUSDToCents } from '@/utils/format'
 import { centsToInput, parseMoney, toInt } from '../finance/money'
 
+/** Partes do Letramento que consomem correção (DIDAX-COM-004 R-04). */
+export const CHARGED_PARTS = [
+  { key: 'producao_textual', label: 'Produção textual' },
+  { key: 'redacao_enem', label: 'Redação ENEM' },
+]
+
+/** "Produção textual e Redação ENEM (saldo único)", "Só Redação ENEM". */
+export function scopeText(scope: string[] | null | undefined): string {
+  const parts = CHARGED_PARTS.filter((p) => !scope?.length || scope.includes(p.key))
+  return parts.length === 1 ? `Só ${parts[0].label}` : `${parts.map((p) => p.label).join(' e ')} (saldo único)`
+}
+
 /** Preço da oferta; 0 = a DIDAX ainda não definiu. */
 export const offerPrice = (cents: number) => (cents > 0 ? formatCents(cents) : 'a definir')
 
@@ -35,6 +47,7 @@ export function LiteracyPacksPage() {
 
   const columns: Column<PackOffer>[] = [
     { key: 'name', header: 'Pacote', primary: true, sort: (o) => o.name.toLowerCase(), csv: (o) => o.name, render: (o) => <span className="cell-title">{o.name}</span> },
+    { key: 'scope', header: 'Cobre', csv: (o) => scopeText(o.scope), render: (o) => scopeText(o.scope) },
     { key: 'corrections', header: 'Correções', align: 'right', sort: (o) => o.corrections, csv: (o) => o.corrections, render: (o) => formatNumber(o.corrections) },
     { key: 'validity', header: 'Validade', align: 'right', sort: (o) => o.validity_months, csv: (o) => o.validity_months, render: (o) => validityText(o.validity_months) },
     {
@@ -149,10 +162,10 @@ function PackCostDetails({ cost: c, offers }: { cost: PackCost; offers: PackOffe
   )
 }
 
-type Errors = Partial<Record<'name' | 'corrections' | 'validity' | 'price', string>>
+type Errors = Partial<Record<'name' | 'corrections' | 'validity' | 'price' | 'scope', string>>
 
 /** Valida o formulário da oferta (limites de correctionpack.Offer.Validate). */
-export function offerBody(f: { name: string; corrections: string; validity: string; price: string; active: boolean }): { body?: PackOfferInput; errors: Errors } {
+export function offerBody(f: { name: string; corrections: string; validity: string; price: string; scope: string[]; active: boolean }): { body?: PackOfferInput; errors: Errors } {
   const e: Errors = {}
   const name = f.name.trim()
   if (!name) e.name = 'Dê um nome ao pacote.'
@@ -163,8 +176,10 @@ export function offerBody(f: { name: string; corrections: string; validity: stri
   if (!(validity >= 1 && validity <= 36)) e.validity = 'De 1 a 36 meses.'
   const price = f.price.trim() ? parseMoney(f.price) : 0
   if (!(price >= 0)) e.price = 'Use um valor como 2.500,00, ou deixe vazio.'
+  if (!f.scope.length) e.scope = 'Escolha ao menos uma parte.'
   if (Object.keys(e).length) return { errors: e }
-  return { errors: e, body: { name, corrections, validity_months: validity, price_cents: price, active: f.active } }
+  const scope = CHARGED_PARTS.map((p) => p.key).filter((k) => f.scope.includes(k))
+  return { errors: e, body: { name, corrections, validity_months: validity, price_cents: price, scope, active: f.active } }
 }
 
 function OfferForm({ offer, onClose, onSaved }: { offer?: PackOffer; onClose: () => void; onSaved: (o: PackOffer) => void }) {
@@ -172,6 +187,7 @@ function OfferForm({ offer, onClose, onSaved }: { offer?: PackOffer; onClose: ()
   const [f, setF] = useState({
     name: offer?.name ?? '', corrections: offer ? String(offer.corrections) : '1000', validity: offer ? String(offer.validity_months) : '12',
     price: centsToInput(offer?.price_cents), active: offer?.active ?? true,
+    scope: offer?.scope?.length ? offer.scope : CHARGED_PARTS.map((p) => p.key),
   })
   const [errors, setErrors] = useState<Errors>({})
   const [busy, setBusy] = useState(false)
@@ -225,6 +241,25 @@ function OfferForm({ offer, onClose, onSaved }: { offer?: PackOffer; onClose: ()
           <Field label="Preço (R$)" error={errors.price} hint="Vazio = a definir.">
             <input className="input" inputMode="decimal" placeholder="0,00" value={f.price} onChange={(e) => set({ price: e.target.value })} />
           </Field>
+          <fieldset className="field field--wide fieldset-plain">
+            <legend className="field__label">Cobre</legend>
+            <span className="field__hint">Marque as duas para um saldo único entre elas; uma só para vender a parte separada.</span>
+            {CHARGED_PARTS.map((p) => (
+              <label key={p.key} className="check">
+                <input
+                  type="checkbox"
+                  checked={f.scope.includes(p.key)}
+                  onChange={(e) => set({ scope: e.target.checked ? [...f.scope, p.key] : f.scope.filter((x) => x !== p.key) })}
+                />
+                <span>{p.label}</span>
+              </label>
+            ))}
+            {errors.scope && (
+              <span className="field__error" role="alert">
+                {errors.scope}
+              </span>
+            )}
+          </fieldset>
           <label className="check">
             <input type="checkbox" checked={f.active} onChange={(e) => set({ active: e.target.checked })} />
             <span>Ativo (aparece em &quot;Lançar pacote&quot;)</span>

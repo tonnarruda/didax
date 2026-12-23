@@ -179,6 +179,16 @@ func (s *Service) CreateSchoolWithPackage(ctx context.Context, id string, p scho
 	if fluency {
 		mods = school.WithFluency(mods)
 	}
+	return s.CreateSchoolWithModules(ctx, id, p, mods)
+}
+
+// CreateSchoolWithModules é CreateSchool com a lista de recursos
+// (DIDAX-COM-004), que precisa se sustentar (dependências dentro).
+func (s *Service) CreateSchoolWithModules(ctx context.Context, id string, p school.Profile, mods []school.Module) (*school.School, error) {
+	if err := school.ValidateSelection(mods, "modules"); err != nil {
+		return nil, err
+	}
+	mods, _ = school.NormalizeModules(mods)
 	now := s.clock.Now()
 	sc, err := school.New(id, p.Name, now)
 	if err != nil {

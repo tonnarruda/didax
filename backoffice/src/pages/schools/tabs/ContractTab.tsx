@@ -50,8 +50,8 @@ export function ContractTab({ school }: { school: School }) {
           <dd>
             {formatDate(c.starts_on)} a {formatDate(c.ends_on)}
           </dd>
-          <dt>Pacote</dt>
-          <dd>{PACKAGES.find((p) => p.id === c.package)?.label ?? (c.package || '—')}</dd>
+          <dt>Plano</dt>
+          <dd>{c.level_label || PACKAGES.find((p) => p.id === c.package)?.label || c.package || '—'}</dd>
           <dt>Alunos</dt>
           <dd>
             {c.students ? formatNumber(c.students) : '—'} contratados · {formatNumber(v.active_students)} ativos

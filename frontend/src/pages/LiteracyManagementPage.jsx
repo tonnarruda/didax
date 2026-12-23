@@ -9,7 +9,9 @@ import { TabPanel, Tabs } from '../components/Tabs.jsx'
 import { Chip, FilterSelect } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
+import { useModules } from '../hooks/useModules.js'
 import { useRole } from '../hooks/useRole.jsx'
+import { Module } from '../lib/modules.js'
 import { competencyLabel } from '../lib/enem.js'
 import { MASTERY_LABELS, gradeLabel } from '../lib/literacy.js'
 import { LEVEL_ORDER, MIN_STUDENTS, daysAgo, enemChart, filterByGrade, fluencyChart, gradeOptions, monthLabel, overviewSummary, writingChart } from '../lib/literacyManagement.js'
@@ -31,6 +33,7 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString('pt-BR', { day: '2-
  */
 export default function LiteracyManagementPage() {
   const { href, scopeLabel } = useRole()
+  const { hasModule } = useModules()
   useDocumentTitle('Visão geral do Letramento')
   const { data, error, loading, reload } = useAsync((signal) => api.literacyManagement(signal))
   const [grade, setGrade] = useState('')
@@ -82,13 +85,14 @@ export default function LiteracyManagementPage() {
     },
   ]
   const open = attention.filter((c) => c.count > 0)
+  // Cada aba de parte só com a parte contratada (DIDAX-COM-004).
   const tabs = [
     { id: 'atencao', label: 'Precisa de atenção', count: open.reduce((n, c) => n + c.count, 0) },
-    { id: 'fluencia', label: 'Fluência leitora' },
-    { id: 'escrita', label: 'Produção textual' },
-    { id: 'enem', label: 'Redação ENEM' },
+    { id: 'fluencia', label: 'Fluência leitora', module: Module.fluenciaLeitora },
+    { id: 'escrita', label: 'Produção textual', module: Module.producaoTextual },
+    { id: 'enem', label: 'Redação ENEM', module: Module.redacaoEnem },
     { id: 'turmas', label: 'Por turma' },
-  ]
+  ].filter((t) => !t.module || hasModule(t.module))
   const tab = tabs.some((t) => t.id === params.get('aba')) ? params.get('aba') : 'atencao'
   const setTab = (id) => setParams(id === 'atencao' ? {} : { aba: id }, { replace: true })
   const calm = attention.filter((c) => c.count === 0)

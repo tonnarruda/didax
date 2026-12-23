@@ -11,6 +11,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	lit "github.com/tonnarruda/didax/backend/internal/domain/literacy"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -92,11 +93,13 @@ func New(d Deps) *Service {
 // chave de idempotência (a mesma chave nunca consome duas vezes). Erro com
 // código literacy_no_corrections significa "sem pacote": a correção espera.
 // Available diz se a escola tem correção, sem consumir (a transcrição da foto
-// só roda se a correção que vem depois puder ser paga).
+// só roda se a correção que vem depois puder ser paga). part é a parte do
+// Letramento (produção textual ou Redação ENEM): só pacote que a cobre paga
+// (DIDAX-COM-004 R-04).
 type CorrectionCharger interface {
-	Charge(ctx context.Context, tenantID, userID, key string) error
+	Charge(ctx context.Context, tenantID, userID, key string, part school.Module) error
 	Refund(ctx context.Context, tenantID, key string) error
-	Available(ctx context.Context, tenantID string) (bool, error)
+	Available(ctx context.Context, tenantID string, part school.Module) (bool, error)
 }
 
 // SeedDefaults grava as rubricas DIDAX que faltam (idempotente). Roda na

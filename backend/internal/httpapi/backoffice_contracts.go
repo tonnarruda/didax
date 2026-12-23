@@ -51,15 +51,19 @@ func (s *Server) boBilling(w http.ResponseWriter, r *http.Request) {
 }
 
 type contractJSON struct {
-	ID                 string    `json:"id"`
-	SchoolID           string    `json:"school_id"`
-	ProposalID         string    `json:"proposal_id"`
-	Version            int       `json:"version"`
-	Status             string    `json:"status"`
-	Mode               string    `json:"mode"`
-	Package            string    `json:"package"`
-	PlanID             string    `json:"plan_id"`
-	PlanVersion        int       `json:"plan_version"`
+	ID          string `json:"id"`
+	SchoolID    string `json:"school_id"`
+	ProposalID  string `json:"proposal_id"`
+	Version     int    `json:"version"`
+	Status      string `json:"status"`
+	Mode        string `json:"mode"`
+	Package     string `json:"package"`
+	PlanID      string `json:"plan_id"`
+	PlanVersion int    `json:"plan_version"`
+	// PlanName e Modules: o que o contrato liga na escola (DIDAX-COM-004).
+	PlanName           string    `json:"plan_name"`
+	Modules            []string  `json:"modules"`
+	LevelLabel         string    `json:"level_label"`
 	Students           int       `json:"students"`
 	StudentPriceCents  int64     `json:"student_price_cents"`
 	MinimumCents       int64     `json:"minimum_cents"`
@@ -85,6 +89,7 @@ func toContractJSON(c contract.Contract) contractJSON {
 	return contractJSON{
 		ID: c.ID, SchoolID: c.SchoolID, ProposalID: c.ProposalID, Version: c.Version, Status: c.Status, Mode: c.Mode,
 		Package: c.Package, PlanID: c.PlanID, PlanVersion: c.PlanVersion, Students: c.Students,
+		PlanName: c.PlanName, Modules: modulesToStrings(c.Modules()), LevelLabel: c.LevelLabel(),
 		StudentPriceCents: c.StudentPriceCents, MinimumCents: c.MinimumCents, MonthlyCents: c.MonthlyCents,
 		AnnualCents: c.AnnualCents, UpfrontDiscountPct: c.UpfrontDiscountPct, SetupFeeCents: c.SetupFeeCents,
 		PilotMonths: c.PilotMonths, PilotDiscountPct: c.PilotDiscountPct, StartsOn: c.StartsOn, EndsOn: c.EndsOn,

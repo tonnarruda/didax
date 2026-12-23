@@ -42,9 +42,9 @@ func MigrateSchoolModules(ctx context.Context, store ports.SchoolModulesBackfill
 	return migrated, nil
 }
 
-// MigrateLegacyModules regrava com o Gestão as escolas que ainda guardam os
-// módulos da divisão antiga (engajamento, familia, vida_escolar) e registra
-// uma linha de auditoria por escola. Roda na subida e é idempotente. A
+// MigrateLegacyModules regrava no formato de recursos (DIDAX-COM-004) as
+// escolas que ainda guardam módulos (gestao, fluencia e os nomes de antes) ou
+// a lista vazia do Core, e registra uma linha de auditoria por escola. Roda na subida e é idempotente. A
 // leitura já traduz os nomes antigos: isto só deixa o banco igual ao que a
 // API mostra.
 func MigrateLegacyModules(ctx context.Context, store ports.SchoolModulesLegacy, log ports.AuditLog, clock sys.Clock, ids sys.IDGen) ([]string, error) {
@@ -57,12 +57,12 @@ func MigrateLegacyModules(ctx context.Context, store ports.SchoolModulesLegacy, 
 		return migrated, err
 	}
 	for _, c := range changes {
-		detail := fmt.Sprintf("módulos unificados no Gestão: %s → %s", strings.Join(c.Before, ", "), joinModules(c.After))
+		detail := fmt.Sprintf("módulos convertidos em recursos: %s → %s", strings.Join(c.Before, ", "), joinModules(c.After))
 		if err := log.AppendAudit(ctx, operator.AuditEntry{
 			ID: ids.NewID("aud"), At: clock.Now(), OperatorID: MigrationOperator, OperatorEmail: MigrationOperator,
 			Action: operator.ActionModulesMigrate, SchoolID: c.SchoolID, Target: c.SchoolID, Detail: detail,
 		}); err != nil {
-			return migrated, fmt.Errorf("módulos unificados, mas a auditoria falhou: %w", err)
+			return migrated, fmt.Errorf("módulos convertidos, mas a auditoria falhou: %w", err)
 		}
 	}
 	return migrated, nil
@@ -70,11 +70,11 @@ func MigrateLegacyModules(ctx context.Context, store ports.SchoolModulesLegacy, 
 
 func joinModules(mods []school.Module) string {
 	if len(mods) == 0 {
-		return "nenhum (Core)"
+		return "nenhum"
 	}
 	parts := make([]string, len(mods))
 	for i, m := range mods {
-		parts[i] = string(m)
+		parts[i] = m.Label()
 	}
 	return strings.Join(parts, ", ")
 }
@@ -118,13 +118,10 @@ func (s *Service) SetSchoolModules(ctx context.Context, schoolID string, mods []
 	if s.modules == nil {
 		return nil, lessonplan.Internal("troca de módulos indisponível", nil)
 	}
-	if mods == nil {
-		mods = []school.Module{}
-	}
-	norm, err := school.NormalizeModules(mods)
-	if err != nil {
+	if err := school.ValidateSelection(mods, "modules"); err != nil {
 		return nil, err
 	}
+	norm, _ := school.NormalizeModules(mods)
 	sc, err := s.schools.FindSchool(ctx, schoolID)
 	if err != nil {
 		return nil, err
@@ -135,8 +132,8 @@ func (s *Service) SetSchoolModules(ctx context.Context, schoolID string, mods []
 	}
 	if !sameModules(before, norm) {
 		detail := fmt.Sprintf("módulos: %s → %s", joinModules(before), joinModules(norm))
-		// Engajamento desligado: as partidas abertas terminam já (MD-14).
-		if s.live != nil && slices.Contains(before, school.ModuleGestao) && !slices.Contains(norm, school.ModuleGestao) {
+		// Quiz ao vivo desligado: as partidas abertas terminam já (MD-14).
+		if s.live != nil && slices.Contains(before, school.ModuleQuizAoVivo) && !slices.Contains(norm, school.ModuleQuizAoVivo) {
 			ended, err := s.live.EndSchoolSessions(ctx, schoolID)
 			if ended > 0 {
 				detail += fmt.Sprintf("; %d partida(s) ao vivo encerrada(s)", ended)

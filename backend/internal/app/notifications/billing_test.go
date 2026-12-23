@@ -95,7 +95,7 @@ func TestBillingOverdueNotice(t *testing.T) {
 		t.Fatal("em dia: sem aviso")
 	}
 	// Do núcleo: escola sem módulo pago também recebe (T-18).
-	if notification.KindBillingOverdue.Module() != "" {
+	if len(notification.KindBillingOverdue.Modules()) != 0 {
 		t.Fatal("aviso de atraso é do núcleo")
 	}
 	// Sem número configurado: sem link.

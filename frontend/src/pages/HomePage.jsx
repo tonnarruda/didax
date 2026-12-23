@@ -7,7 +7,10 @@ import RecentContent from '../components/RecentContent.jsx'
 import ClassAnalysis from '../components/ClassAnalysis.jsx'
 import TucoTipBanner from '../components/TucoTip.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
+import LetramentoShortcut from '../components/LetramentoShortcut.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { useModules } from '../hooks/useModules.js'
+import { Module } from '../lib/modules.js'
 import './HomePage.css'
 
 /**
@@ -16,6 +19,12 @@ import './HomePage.css'
  */
 export default function HomePage() {
   const navigate = useNavigate()
+  // Cada bloco é de um recurso (DIDAX-COM-004): recentes são planos e
+  // avaliações; a análise da turma vem dos painéis; a dica leva a planos.
+  const { hasModule } = useModules()
+  const contentOn = hasModule([Module.planejamento, Module.avaliacoes])
+  const panelsOn = hasModule(Module.paineis)
+  const tipOn = hasModule(Module.planejamento)
   const { data, error, loading, reload } = useAsync((signal) => getHome(signal))
 
   const onQuickAction = (id) => {
@@ -59,12 +68,16 @@ export default function HomePage() {
       </div>
 
       {/* Recentes | Análise de uma turma (desempenho, atenção, conteúdo com mais erro, evolução). */}
-      <div className="home__row home__row--mid">
-        <RecentContent items={(data?.recent ?? data?.continue_items ?? []).slice(0, 3)} />
-        <ClassAnalysis />
-      </div>
+      {(contentOn || panelsOn) && (
+        <div className="home__row home__row--mid">
+          {contentOn && <RecentContent items={(data?.recent ?? data?.continue_items ?? []).slice(0, 3)} />}
+          {panelsOn && <ClassAnalysis />}
+        </div>
+      )}
 
-      <TucoTipBanner tip={data?.tip} onCta={onTipCta} />
+      <LetramentoShortcut />
+
+      {tipOn && <TucoTipBanner tip={data?.tip} onCta={onTipCta} />}
     </div>
   )
 }

@@ -15,7 +15,7 @@ import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { interventionDates, interventionStatus, mergeInterventions, nextStep, resultCount, resultLine, tagTone } from '../lib/interventions.js'
 import { INTERVENTION_STATUS_LABEL, studentsLabel } from '../lib/literacy.js'
-import { letramentoOn } from '../lib/modules.js'
+import { letramentoOn, Module } from '../lib/modules.js'
 import './ModulePages.css'
 import './PlanEditorPage.css'
 import './PlansListPage.css'
@@ -54,7 +54,7 @@ export default function InterventionsPage() {
   const classId = params.get('turma') ?? ''
   const origin = params.get('origem') ?? ''
   const { hasModule } = useModules()
-  const withDiag = hasModule('gestao')
+  const withDiag = hasModule(Module.intervencoes)
   const { user } = useAuth()
   // Letramento: módulo contratado e flag da escola ligada (SPEC-023 D-07),
   // como o menu. Só o módulo deixava o atalho e o filtro com a flag desligada.

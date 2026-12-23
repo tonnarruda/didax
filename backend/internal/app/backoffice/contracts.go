@@ -291,14 +291,23 @@ func (s *Service) applyContract(ctx context.Context, schoolID string, c contract
 	return nil
 }
 
-// contractModules são os módulos do nível do contrato, mais o Letramento se a
-// escola já o tem (ele não vem do contrato).
+// contractModules são os recursos do contrato (DIDAX-COM-004). Contrato sem
+// nenhuma parte do Letramento (o caso antigo, em que ele era vendido à
+// parte) mantém as partes que a escola já tem.
 func contractModules(sc school.School, c contract.Contract) []school.Module {
 	mods := c.Modules()
-	if sc.HasModule(school.ModuleFluencia) {
-		mods = school.WithFluency(mods)
+	for _, m := range mods {
+		if m.Group() == school.GroupLetramento {
+			return mods
+		}
 	}
-	return mods
+	for _, m := range school.LetramentoModules() {
+		if sc.Modules != nil && sc.HasModule(m) {
+			mods = append(mods, m)
+		}
+	}
+	norm, _ := school.NormalizeModules(mods)
+	return norm
 }
 
 // contractBasis descreve a base da cobrança para a auditoria.
@@ -950,7 +959,7 @@ func (s *Service) ApplyProposalToNewSchool(ctx context.Context, proposalID strin
 			return nil, err
 		}
 	}
-	sc, err := s.CreateSchoolInOrganization(ctx, "", id, profile, p.Terms.Package, false)
+	sc, err := s.CreateSchoolInOrganization(ctx, "", id, profile, p.Terms.ModulesOf())
 	if err != nil {
 		return nil, err
 	}

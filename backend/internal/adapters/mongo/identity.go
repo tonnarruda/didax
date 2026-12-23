@@ -487,6 +487,26 @@ func modulesToDoc(mods []school.Module) []string {
 	return out
 }
 
+// listToDoc e listFromDoc gravam uma lista de recursos de plano, proposta ou
+// contrato (DIDAX-COM-004): sempre no formato novo, vazia vira ausente.
+func listToDoc(mods []school.Module) []string {
+	if len(mods) == 0 {
+		return nil
+	}
+	return modulesToDoc(mods)
+}
+
+func listFromDoc(mods []string) []school.Module {
+	if len(mods) == 0 {
+		return nil
+	}
+	out := make([]school.Module, len(mods))
+	for i, m := range mods {
+		out[i] = school.Module(m)
+	}
+	return out
+}
+
 // modulesFromDoc: campo ausente ou null volta nil; [] volta vazio, não nil.
 func modulesFromDoc(mods []string) []school.Module {
 	// Nome da divisão antiga (engajamento, familia, vida_escolar) é lido como
@@ -615,13 +635,16 @@ func (r *Repo) BackfillSchoolModules(ctx context.Context, mods []school.Module) 
 	return out, nil
 }
 
-// MigrateLegacySchoolModules regrava com o Gestão as escolas que ainda
-// guardam engajamento, familia ou vida_escolar. Idempotente: depois da
-// primeira execução o filtro não acha mais nada. Não mexe na versão: a aba
-// aberta no backoffice continua salvando (os nomes antigos são aceitos).
+// MigrateLegacySchoolModules regrava no formato de recursos
+// (DIDAX-COM-004) as escolas que ainda guardam o formato antigo: lista vazia
+// (só o Core) ou nomes de módulo (gestao, fluencia, engajamento, familia,
+// vida_escolar). Idempotente: depois da primeira execução o filtro não acha
+// mais nada. Não mexe na versão: a aba aberta no backoffice continua
+// salvando (os nomes antigos são aceitos).
 func (r *Repo) MigrateLegacySchoolModules(ctx context.Context) ([]ports.LegacyModulesChange, error) {
-	legacy := bson.A{"engajamento", "familia", "vida_escolar"}
-	cur, err := r.schools.Find(ctx, bson.M{"modules": bson.M{"$in": legacy}},
+	legacy := bson.A{"gestao", "fluencia", "engajamento", "familia", "vida_escolar"}
+	filter := bson.M{"$or": bson.A{bson.M{"modules": bson.M{"$in": legacy}}, bson.M{"modules": bson.M{"$size": 0}}}}
+	cur, err := r.schools.Find(ctx, filter,
 		options.Find().SetProjection(bson.M{"_id": 1, "modules": 1}).SetSort(bson.D{{Key: "_id", Value: 1}}))
 	if err != nil {
 		return nil, err
@@ -635,6 +658,9 @@ func (r *Repo) MigrateLegacySchoolModules(ctx context.Context) ([]ports.LegacyMo
 	}
 	out := make([]ports.LegacyModulesChange, 0, len(rows))
 	for _, row := range rows {
+		if !school.IsLegacyModules(row.Modules) {
+			continue // já mistura nomes novos: a leitura resolve
+		}
 		after := school.ModulesFromStored(row.Modules)
 		val := modulesToDoc(after)
 		// O filtro repete a lista lida: se o backoffice gravar no meio do

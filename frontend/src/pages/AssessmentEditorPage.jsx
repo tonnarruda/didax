@@ -32,6 +32,7 @@ import { assessmentKinds, countsByDefault, countsForGrade, gradeHint } from '../
 import { pruneTargets } from '../lib/targeting.js'
 import { draftBlocker, draftKey, draftPayload } from '../lib/assessmentDraft.js'
 import { editingAfterRemove, editingAfterRestore, removeAt, removedLabel, undoLast } from '../lib/undoRemove.js'
+import { Module } from '../lib/modules.js'
 import './ModulePages.css'
 import './PlanEditorPage.css'
 import './AssessmentEditorPage.css'
@@ -64,8 +65,8 @@ export default function AssessmentEditorPage() {
   const [params] = useSearchParams()
   const { readOnly, href } = useRole()
   const confirm = useConfirm()
-  // Intervenções são do módulo Gestão (MD-03).
-  const interventionsOn = useModules().hasModule('gestao')
+  // Intervenções são um recurso do Gestão (DIDAX-COM-004).
+  const interventionsOn = useModules().hasModule(Module.intervencoes)
   const [form, setForm] = useState(isNew ? blank : null)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)

@@ -12,6 +12,7 @@ import (
 // Rotas de módulos por escola do backoffice (SPEC-022 MD-40 a MD-42).
 
 func (s *Server) registerBackofficeModules(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/backoffice/module-catalog", s.operatorCan(operator.PermOrgsRead, s.boModuleCatalog))
 	mux.HandleFunc("GET /v1/backoffice/schools/{id}/modules", s.operatorCan(operator.PermOrgsRead, s.boSchoolModules))
 	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}/modules", s.operatorCan(operator.PermOrgsWrite, s.boSetSchoolModules))
 	mux.HandleFunc("PATCH /v1/backoffice/schools/{id}/teacher-limit", s.operatorCan(operator.PermOrgsWrite, s.boSetTeacherLimit))
@@ -32,6 +33,9 @@ type boModulesJSON struct {
 	Hidden   boModulesHiddenJSON `json:"hidden"`
 	// Packages são os atalhos da tela (MD-03): nome → lista.
 	Packages map[string][]string `json:"packages"`
+	// Catalog é o catálogo de recursos (DIDAX-COM-004), para a tela montar
+	// os grupos e conferir as dependências.
+	Catalog []school.CatalogItem `json:"catalog"`
 	// CacheSeconds é quanto a mudança pode demorar em outra instância da API.
 	CacheSeconds int `json:"cache_seconds"`
 	// Limite de professores (LP-01): 0 = sem limite; ocupam vaga os ativos
@@ -63,9 +67,23 @@ func toBOModules(m *backoffice.SchoolModules) boModulesJSON {
 			GuardianLinks: h.GuardianLinks, LiteracyActivities: h.LiteracyActivities,
 		},
 		Packages:     pkgs,
+		Catalog:      school.Catalog(),
 		CacheSeconds: int(SchoolGateTTL.Seconds()),
 		TeacherLimit: m.TeacherLimit, TeachersActive: m.Teachers.Active, TeachersPending: m.Teachers.Pending,
 	}
+}
+
+// boModuleCatalog devolve o catálogo de recursos e os grupos, para montar
+// planos (DIDAX-COM-004).
+func (s *Server) boModuleCatalog(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"catalog": school.Catalog(),
+		"groups": []map[string]string{
+			{"key": school.GroupCore, "label": "Core"},
+			{"key": school.GroupGestao, "label": "Gestão"},
+			{"key": school.GroupLetramento, "label": "Letramento"},
+		},
+	})
 }
 
 func (s *Server) boSchoolModules(w http.ResponseWriter, r *http.Request) {

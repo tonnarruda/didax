@@ -10,6 +10,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	lit "github.com/tonnarruda/didax/backend/internal/domain/literacy"
 	"github.com/tonnarruda/didax/backend/internal/domain/notification"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -43,6 +44,17 @@ func (s *Service) evaluateFeature(ctx context.Context, a *lit.Activity) usage.Fe
 	return usage.FeatureLiteracyEvaluate
 }
 
+// jobPart é a parte cobrada da tarefa; na tarefa antiga, a do Feature.
+func jobPart(j *lit.Job) school.Module {
+	if j.Part != "" {
+		return school.Module(j.Part)
+	}
+	if j.Feature == string(usage.FeatureLiteracyEnem) {
+		return school.ModuleRedacaoEnem
+	}
+	return school.ModuleProducaoTextual
+}
+
 func noPack(err error) bool { return lessonplan.CodeOf(err) == lessonplan.CodeLiteracyNoCorrections }
 
 // reserve consome a correção do pacote. Só a correção (JobEvaluate) consome,
@@ -55,7 +67,7 @@ func (s *Service) reserve(ctx context.Context, j *lit.Job, key string) (ok bool,
 	}
 	switch j.Kind {
 	case lit.JobEvaluate:
-		if err := s.packs.Charge(ctx, j.TenantID, j.ChargedTo, key); err != nil {
+		if err := s.packs.Charge(ctx, j.TenantID, j.ChargedTo, key, jobPart(j)); err != nil {
 			if noPack(err) {
 				return false, nil
 			}
@@ -64,7 +76,7 @@ func (s *Service) reserve(ctx context.Context, j *lit.Job, key string) (ok bool,
 		j.Charged, j.ChargeKey = true, key
 		return true, nil
 	case lit.JobTranscribe:
-		return s.packs.Available(ctx, j.TenantID)
+		return s.packs.Available(ctx, j.TenantID, jobPart(j))
 	}
 	return true, nil
 }
@@ -77,8 +89,15 @@ func (s *Service) enqueue(ctx context.Context, a *lit.Activity, sub *lit.Submiss
 	j := lit.NewJob(s.ids.NewID("ljb"), sub.TenantID, kind, sub.ID, ref, lit.JobKey(kind, ref), s.ids.NewID("trc"), now)
 	j.ChargedTo, j.ChargeKey = a.AuthorID, "lit:"+string(kind)+":"+ref
 	j.Feature = string(featureOf(kind))
-	if kind == lit.JobEvaluate {
-		j.Feature = string(s.evaluateFeature(ctx, a))
+	enem := s.evaluateFeature(ctx, a) == usage.FeatureLiteracyEnem
+	if kind == lit.JobEvaluate && enem {
+		j.Feature = string(usage.FeatureLiteracyEnem)
+	} else if kind == lit.JobEvaluate {
+		j.Feature = string(usage.FeatureLiteracyEvaluate)
+	}
+	j.Part = string(school.ModuleProducaoTextual)
+	if enem {
+		j.Part = string(school.ModuleRedacaoEnem)
 	}
 	existing, created, err := s.jobs.EnqueueLiteracyJob(ctx, j)
 	if err != nil {

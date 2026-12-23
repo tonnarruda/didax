@@ -4,7 +4,10 @@ import { errorMessage } from '@/services/errors'
 import { Button, Field, FormGrid, Modal, useToast } from '@/ui'
 import { formatCents, formatDate } from '@/utils/format'
 import { centsToInput, isISODate, isMonth, monthShort, parseMoney, plural, toInt } from '../finance/money'
-import { PACKAGES, packageLabel } from './labels'
+import { commercialApi } from '@/api/commercial'
+import { useAsync } from '@/hooks/useAsync'
+import { useModuleCatalog } from '@/hooks/useModuleCatalog'
+import { PlanChooser } from './PlanChooser'
 
 /**
  * Formulários do contrato da escola (SPEC-024/026): cadastrar, editar com
@@ -112,11 +115,14 @@ function TwoStep({ title, confirming, busy, onBack, onClose, onReview, onConfirm
 export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
   const { run, busy } = useAction()
   const [f, setF] = useState({
-    mode: 'por_aluno' as ContractMode, package: 'core', students: '', upfront: false, pilot: false,
+    mode: 'por_aluno' as ContractMode, plan_ids: [] as string[], setup_fee: true, students: '', upfront: false, pilot: false,
     value: '', fixed_period: 'mes' as 'mes' | 'ano', starts_on: view.today, months: '12', day: '10', notes: '',
   })
   const [errors, setErrors] = useState<Errors>({})
   const [body, setBody] = useState<RegisterContractBody | null>(null)
+  const plans = useAsync(() => commercialApi.plans().then((r) => r.items.filter((p) => p.status === 'active')), [])
+  const chosen = (plans.data ?? []).filter((p) => f.plan_ids.includes(p.id))
+  const catalog = useModuleCatalog().data?.catalog ?? []
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }))
   const fixed = f.mode === 'valor_fechado'
 
@@ -124,6 +130,7 @@ export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
     const e: Errors = {}
     const { students, day } = checkCommon(e, f, !fixed)
     const months = toInt(f.months)
+    if (!f.plan_ids.length) e.plan_ids = 'Escolha ao menos um plano.'
     if (!(months >= 1 && months <= 60)) e.months = 'Use de 1 a 60 meses.'
     if (!isISODate(f.starts_on)) e.starts_on = 'Informe o início.'
     const cents = fixed ? parseMoney(f.value) : 0
@@ -137,7 +144,7 @@ export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
     if (Object.keys(e).length) return
     setBody({
       terms: {
-        mode: f.mode, package: f.package, students, upfront, pilot: f.pilot,
+        mode: f.mode, package: '', plan_ids: f.plan_ids, no_setup_fee: !f.setup_fee, students, upfront, pilot: f.pilot,
         fixed_cents: cents, fixed_period: fixed ? f.fixed_period : '', months, notes: f.notes.trim(),
       },
       starts_on: f.starts_on,
@@ -165,12 +172,12 @@ export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
     >
       {body ? (
         <p className="notice">
-          {packageLabel(body.terms.package)}
+          {chosen.map((p) => p.name).join(' + ') || 'Plano'}
           {body.terms.students ? `, ${plural(body.terms.students, 'aluno', 'alunos')}` : ''}, professores ilimitados, por {plural(body.terms.months, 'mês', 'meses')} a partir de{' '}
           {formatDate(body.starts_on)}, vencimento no dia {body.billing_day}
-          {fixed ? `, ${formatCents(body.terms.fixed_cents)} por ${body.terms.fixed_period === 'ano' ? 'ano' : 'mês'}` : ', preço por aluno do plano ativo do nível'}
+          {fixed ? `, ${formatCents(body.terms.fixed_cents)} por ${body.terms.fixed_period === 'ano' ? 'ano' : 'mês'}` : ', preço dos planos somados'}
           {body.terms.upfront ? ', pagamento anual à vista' : ''}
-          {body.terms.pilot ? ', escola-piloto (implantação isenta)' : ''}. As mensalidades da vigência são criadas pelo sistema.
+          {body.terms.pilot ? ', escola-piloto (implantação isenta)' : body.terms.no_setup_fee ? ', sem implantação' : ''}. As mensalidades da vigência são criadas pelo sistema.
         </p>
       ) : (
         <>
@@ -182,15 +189,11 @@ export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
                 <option value="valor_fechado">Valor fechado</option>
               </select>
             </Field>
-            <Field label="Nível">
-              <select className="input" value={f.package} onChange={(e) => set({ package: e.target.value })}>
-                {PACKAGES.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <div className="field field--wide">
+              <span className="field__label">Planos *</span>
+              <span className="field__hint">{plans.error ?? 'Um plano principal e quantos adicionais quiser. Os preços somam.'}</span>
+              <PlanChooser plans={plans.data ?? []} catalog={catalog} value={f.plan_ids} onChange={(ids) => set({ plan_ids: ids })} error={errors.plan_ids} />
+            </div>
             <Field label="Alunos" required={!fixed} error={errors.students} hint={fixed ? 'Opcional no valor fechado.' : 'Professores são ilimitados.'}>
               <input className="input" inputMode="numeric" value={f.students} onChange={(e) => set({ students: digits(e.target.value) })} />
             </Field>
@@ -219,6 +222,7 @@ export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
             {!fixed && (
               <CheckField label="Pagamento anual à vista" checked={f.upfront} onChange={(v) => set({ upfront: v })} error={errors.upfront} />
             )}
+            <CheckField label="Cobrar implantação" hint="Na primeira mensalidade, pelo valor das condições comerciais." checked={f.setup_fee && !f.pilot} onChange={(v) => set({ setup_fee: v })} />
             <CheckField label="Escola-piloto" hint="Implantação isenta e desconto nos primeiros meses." checked={f.pilot} onChange={(v) => set({ pilot: v })} error={errors.pilot} />
             <Field label="Observações" error={errors.notes} wide>
               <textarea className="input" rows={3} maxLength={2000} value={f.notes} onChange={(e) => set({ notes: e.target.value })} />

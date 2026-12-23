@@ -1,6 +1,7 @@
 package proposal
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -81,7 +82,7 @@ func TestApplyPricesCopiesPlanAndConditions(t *testing.T) {
 	p := draft()
 	p.Terms.StudentPriceCents, p.Terms.MinimumCents, p.Terms.SetupFeeCents = 0, 0, 0
 	p.Terms.Pilot = true
-	p.ApplyPrices(DefaultTable(), &PlanPrice{PlanID: "plan_core", PlanVersion: 2, StudentPriceCents: 490, MinimumCents: 99_000})
+	p.ApplyPrices(DefaultTable(), []PlanPrice{{PlanID: "plan_core", PlanVersion: 2, StudentPriceCents: 490, MinimumCents: 99_000, PerStudent: true, Principal: true}})
 	t2 := p.Terms
 	if t2.PlanID != "plan_core" || t2.PlanVersion != 2 || t2.StudentPriceCents != 490 || t2.MinimumCents != 99_000 {
 		t.Fatalf("plano: %+v", t2)
@@ -92,6 +93,43 @@ func TestApplyPricesCopiesPlanAndConditions(t *testing.T) {
 	p.ApplyPrices(DefaultTable(), nil)
 	if p.Terms.StudentPriceCents != 0 || p.ReadyToSend() == nil {
 		t.Fatal("sem plano ativo não pode enviar")
+	}
+}
+
+// Vários planos (2026-12-23): por aluno e mínimo somam; plano de valor fixo
+// soma ao mensal; recursos são a união; o principal vira o PlanID.
+func TestApplyPricesSumsPlans(t *testing.T) {
+	p := draft()
+	p.Terms.Mode, p.Terms.Students, p.Terms.Pilot, p.Terms.Upfront = ModePerStudent, 100, false, false
+	p.ApplyPrices(DefaultTable(), []PlanPrice{
+		{PlanID: "plan_enem", PlanVersion: 1, PlanName: "Redação ENEM", PerStudent: false, FixedCents: 50_000, Modules: []school.Module{school.ModuleRedacaoEnem}},
+		{PlanID: "plan_core", PlanVersion: 3, PlanName: "Core", PerStudent: true, Principal: true, StudentPriceCents: 490, MinimumCents: 99_000, Modules: school.CoreModules()},
+		{PlanID: "plan_flu", PlanVersion: 1, PlanName: "Fluência", PerStudent: true, StudentPriceCents: 150, MinimumCents: 10_000, Modules: []school.Module{school.ModuleFluenciaLeitora}},
+	})
+	tr := p.Terms
+	if tr.PlanID != "plan_core" || tr.PlanVersion != 3 || tr.StudentPriceCents != 640 || tr.MinimumCents != 109_000 || tr.AddonFixedCents != 50_000 {
+		t.Fatalf("soma: %+v", tr)
+	}
+	if tr.PlanName != "Redação ENEM + Core + Fluência" || len(tr.Plans) != 3 || len(tr.Modules) != 6 {
+		t.Fatalf("nome/planos/recursos: %q %v %v", tr.PlanName, tr.Plans, tr.Modules)
+	}
+	// 100 × 6,40 = 640 < mínimo 1.090 → 1.090 + 500 fixo = R$ 1.590.
+	if tot := tr.Compute(); tot.MonthlyCents != 159_000 || !tot.MinimumApplied {
+		t.Fatalf("mensal: %+v", tot)
+	}
+	// Sem implantação: não entra no total.
+	tr.NoSetupFee = true
+	if tot := tr.Compute(); tot.SetupFeeCents != 0 {
+		t.Fatalf("implantação cobrada com NoSetupFee: %+v", tot)
+	}
+	tr.NoSetupFee = false
+	if tot := tr.Compute(); tot.SetupFeeCents != DefaultSetupFeeCents {
+		t.Fatalf("implantação: %+v", tot)
+	}
+	// Só planos de valor fixo na cobrança por aluno: dá para enviar.
+	p.ApplyPrices(DefaultTable(), []PlanPrice{{PlanID: "plan_enem", PlanName: "Redação ENEM", FixedCents: 50_000}})
+	if err := p.ReadyToSend(); err != nil {
+		t.Fatalf("só valor fixo: %v", err)
 	}
 }
 
@@ -142,11 +180,14 @@ func TestTransitions(t *testing.T) {
 	}
 }
 
-func TestFeaturesFollowLadder(t *testing.T) {
-	base := len(Features(school.PackageCore))
-	gestao := Features(school.PackageGestao)
-	if len(gestao) != base+7 || gestao[len(gestao)-1] != "Boletim e fechamento de bimestre" {
-		t.Fatalf("gestão: %v", gestao)
+func TestFeaturesListModules(t *testing.T) {
+	base := len(Features(nil))
+	enem := Features([]school.Module{school.ModuleRedacaoEnem})
+	if len(enem) != base+1 || !strings.HasPrefix(enem[len(enem)-1], "Redação ENEM:") {
+		t.Fatalf("só ENEM: %v", enem)
+	}
+	if got := Features(school.AllModules()); len(got) != base+12 {
+		t.Fatalf("tudo: %v", got)
 	}
 }
 

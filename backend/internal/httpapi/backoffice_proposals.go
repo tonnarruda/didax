@@ -95,15 +95,54 @@ type boProposalTermsJSON struct {
 	Months      int    `json:"months"`
 	ValidUntil  string `json:"valid_until"`
 	Notes       string `json:"notes"`
-	// Só na resposta: preço do plano e condições copiados.
-	PlanID             string `json:"plan_id"`
-	PlanVersion        int    `json:"plan_version"`
-	StudentPriceCents  int64  `json:"student_price_cents"`
-	MinimumCents       int64  `json:"minimum_cents"`
-	SetupFeeCents      int64  `json:"setup_fee_cents"`
-	UpfrontDiscountPct int    `json:"upfront_discount_pct"`
-	PilotMonths        int    `json:"pilot_months"`
-	PilotDiscountPct   int    `json:"pilot_discount_pct"`
+	// PlanID escolhe o plano comercial (DIDAX-COM-004); vazio no rascunho
+	// antigo, que acha o plano pelo nível.
+	PlanID string `json:"plan_id"`
+	// PlanIDs: os planos da proposta (até um principal e adicionais).
+	PlanIDs []string `json:"plan_ids"`
+	// NoSetupFee: a proposta não cobra implantação.
+	NoSetupFee bool `json:"no_setup_fee"`
+	// Só na resposta: nome, recursos, preço do plano e condições copiados.
+	PlanName           string          `json:"plan_name"`
+	Plans              []boPlanRefJSON `json:"plans"`
+	AddonFixedCents    int64           `json:"addon_fixed_cents"`
+	Modules            []string        `json:"modules"`
+	LevelLabel         string          `json:"level_label"`
+	PlanVersion        int             `json:"plan_version"`
+	StudentPriceCents  int64           `json:"student_price_cents"`
+	MinimumCents       int64           `json:"minimum_cents"`
+	SetupFeeCents      int64           `json:"setup_fee_cents"`
+	UpfrontDiscountPct int             `json:"upfront_discount_pct"`
+	PilotMonths        int             `json:"pilot_months"`
+	PilotDiscountPct   int             `json:"pilot_discount_pct"`
+}
+
+type boPlanRefJSON struct {
+	ID        string `json:"id"`
+	Version   int    `json:"version"`
+	Name      string `json:"name"`
+	Principal bool   `json:"principal"`
+}
+
+func toPlanRefsJSON(in []proposal.PlanRef) []boPlanRefJSON {
+	out := make([]boPlanRefJSON, 0, len(in))
+	for _, p := range in {
+		out = append(out, boPlanRefJSON(p))
+	}
+	return out
+}
+
+// planRefsOf monta a lista de planos do pedido: plan_ids ou, no pedido
+// antigo, o plan_id sozinho.
+func planRefsOf(ids []string, legacy string) []proposal.PlanRef {
+	if len(ids) == 0 && legacy != "" {
+		ids = []string{legacy}
+	}
+	out := make([]proposal.PlanRef, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, proposal.PlanRef{ID: id})
+	}
+	return out
 }
 
 type boProposalTotalsJSON struct {
@@ -153,7 +192,9 @@ func toBOProposal(v backoffice.ProposalView) boProposalJSON {
 		Terms: boProposalTermsJSON{
 			Mode: t.Mode, Package: t.Package, Students: t.Students, Upfront: t.Upfront, Pilot: t.Pilot,
 			FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, Months: t.Months, ValidUntil: t.ValidUntil, Notes: t.Notes,
-			PlanID: t.PlanID, PlanVersion: t.PlanVersion, StudentPriceCents: t.StudentPriceCents, MinimumCents: t.MinimumCents,
+			PlanID: t.PlanID, PlanIDs: nonNil(t.PlanIDs()), NoSetupFee: t.NoSetupFee, PlanName: t.PlanName, Plans: toPlanRefsJSON(t.Plans),
+			AddonFixedCents: t.AddonFixedCents, Modules: modulesToStrings(t.ModulesOf()), LevelLabel: t.LevelLabel(),
+			PlanVersion: t.PlanVersion, StudentPriceCents: t.StudentPriceCents, MinimumCents: t.MinimumCents,
 			SetupFeeCents: t.SetupFeeCents, UpfrontDiscountPct: t.UpfrontDiscountPct, PilotMonths: t.PilotMonths, PilotDiscountPct: t.PilotDiscountPct,
 		},
 		Totals: boProposalTotalsJSON{
@@ -175,7 +216,8 @@ func (req boProposalRequest) input() backoffice.ProposalInput {
 	return backoffice.ProposalInput{
 		Customer: proposal.Customer(req.Customer),
 		Terms: proposal.Terms{
-			Mode: t.Mode, Package: t.Package, Students: t.Students, Upfront: t.Upfront, Pilot: t.Pilot,
+			Mode: t.Mode, Package: t.Package, PlanID: t.PlanID, Plans: planRefsOf(t.PlanIDs, t.PlanID), NoSetupFee: t.NoSetupFee,
+			Students: t.Students, Upfront: t.Upfront, Pilot: t.Pilot,
 			FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, Months: t.Months, ValidUntil: t.ValidUntil, Notes: t.Notes,
 		},
 	}

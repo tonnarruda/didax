@@ -99,9 +99,11 @@ func priceTableDiff(a, b proposal.PriceTable) string {
 	return strings.Join(out, "; ")
 }
 
-// planPrice é o preço do plano comercial ativo e por aluno do nível; nil se
-// não houver.
-func (s *Service) planPrice(ctx context.Context, pkg string) (*proposal.PlanPrice, error) {
+// planPrices resolve os planos da proposta (decisão de 2026-12-23): os
+// escolhidos pelo ID, ativos, sem repetir e com no máximo um principal; sem
+// ID (rascunho antigo), o primeiro ativo e por aluno do nível. Vazio se não
+// houver.
+func (s *Service) planPrices(ctx context.Context, planIDs []string, pkg string) ([]proposal.PlanPrice, error) {
 	if s.records == nil {
 		return nil, nil
 	}
@@ -109,12 +111,52 @@ func (s *Service) planPrice(ctx context.Context, pkg string) (*proposal.PlanPric
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range plans {
-		if p.Package == pkg && p.Status == commercialplan.StatusActive && p.Pricing == commercialplan.PerStudent {
-			return &proposal.PlanPrice{PlanID: p.ID, PlanVersion: p.Version, StudentPriceCents: p.PricePerStudentCents, MinimumCents: p.MinimumCents}, nil
+	price := func(p commercialplan.Plan) proposal.PlanPrice {
+		out := proposal.PlanPrice{PlanID: p.ID, PlanVersion: p.Version, PlanName: p.Name, Modules: p.ModuleList(),
+			Principal: p.Kind != commercialplan.KindAddon, PerStudent: p.Pricing == commercialplan.PerStudent}
+		if out.PerStudent {
+			out.StudentPriceCents, out.MinimumCents = p.PricePerStudentCents, p.MinimumCents
+		} else {
+			out.FixedCents = p.FixedCents
 		}
+		return out
 	}
-	return nil, nil
+	if len(planIDs) == 0 {
+		for _, p := range plans {
+			if p.Status == commercialplan.StatusActive && p.Package == pkg && p.Pricing == commercialplan.PerStudent {
+				return []proposal.PlanPrice{price(p)}, nil
+			}
+		}
+		return nil, nil
+	}
+	byID := map[string]commercialplan.Plan{}
+	for _, p := range plans {
+		byID[p.ID] = p
+	}
+	out := make([]proposal.PlanPrice, 0, len(planIDs))
+	seen := map[string]bool{}
+	var principal string
+	for _, id := range planIDs {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		p, ok := byID[id]
+		if !ok || p.Status != commercialplan.StatusActive {
+			return nil, lessonplan.Invalid("um dos planos escolhidos não existe ou está inativo",
+				lessonplan.FieldError{Field: "terms.plan_ids", Reason: "not_found"})
+		}
+		pp := price(p)
+		if pp.Principal {
+			if principal != "" {
+				return nil, lessonplan.Invalid(fmt.Sprintf("a proposta aceita um plano principal só: %s e %s são principais", principal, p.Name),
+					lessonplan.FieldError{Field: "terms.plan_ids", Reason: "two_principals"})
+			}
+			principal = p.Name
+		}
+		out = append(out, pp)
+	}
+	return out, nil
 }
 
 // Proposals lista as propostas, da mais recente para a mais antiga.
@@ -151,7 +193,7 @@ func (s *Service) fill(ctx context.Context, p *proposal.Proposal, in ProposalInp
 	p.Customer = in.Customer
 	t := in.Terms
 	p.Terms = proposal.Terms{
-		Mode: t.Mode, Package: t.Package, Students: t.Students, Upfront: t.Upfront, Pilot: t.Pilot,
+		Mode: t.Mode, Package: t.Package, PlanID: t.PlanID, Plans: t.Plans, Students: t.Students, Upfront: t.Upfront, Pilot: t.Pilot, NoSetupFee: t.NoSetupFee,
 		FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, Months: t.Months, ValidUntil: t.ValidUntil, Notes: t.Notes,
 	}
 	p.Normalize()
@@ -168,11 +210,11 @@ func (s *Service) fill(ctx context.Context, p *proposal.Proposal, in ProposalInp
 	if err != nil {
 		return err
 	}
-	plan, err := s.planPrice(ctx, p.Terms.Package)
+	plans, err := s.planPrices(ctx, in.Terms.PlanIDs(), p.Terms.Package)
 	if err != nil {
 		return err
 	}
-	p.ApplyPrices(table, plan)
+	p.ApplyPrices(table, plans)
 	return p.Validate()
 }
 

@@ -52,6 +52,9 @@ type contractDoc struct {
 	Package            string    `bson:"package"`
 	PlanID             string    `bson:"plan_id,omitempty"`
 	PlanVersion        int       `bson:"plan_version,omitempty"`
+	PlanName           string    `bson:"plan_name,omitempty"`
+	PlanModules        []string  `bson:"plan_modules,omitempty"`
+	AddonFixedCents    int64     `bson:"addon_fixed_cents,omitempty"`
 	Students           int       `bson:"students"`
 	StudentPriceCents  int64     `bson:"student_price_cents"`
 	MinimumCents       int64     `bson:"minimum_cents"`
@@ -78,6 +81,7 @@ func toContractDoc(c *contract.Contract) contractDoc {
 	return contractDoc{
 		DocID: contractDocID(c.ID, c.Version), ID: c.ID, SchoolID: c.SchoolID, ProposalID: c.ProposalID,
 		Version: c.Version, Status: c.Status, Mode: c.Mode, Package: c.Package, PlanID: c.PlanID, PlanVersion: c.PlanVersion,
+		PlanName: c.PlanName, PlanModules: listToDoc(c.PlanModules), AddonFixedCents: c.AddonFixedCents,
 		Students: c.Students, StudentPriceCents: c.StudentPriceCents, MinimumCents: c.MinimumCents,
 		MonthlyCents: c.MonthlyCents, AnnualCents: c.AnnualCents, UpfrontDiscountPct: c.UpfrontDiscountPct,
 		SetupFeeCents: c.SetupFeeCents, PilotMonths: c.PilotMonths, PilotDiscountPct: c.PilotDiscountPct,
@@ -91,6 +95,7 @@ func (d contractDoc) toDomain() contract.Contract {
 	return contract.Contract{
 		ID: d.ID, SchoolID: d.SchoolID, ProposalID: d.ProposalID, Version: d.Version, Status: d.Status,
 		Mode: d.Mode, Package: d.Package, PlanID: d.PlanID, PlanVersion: d.PlanVersion,
+		PlanName: d.PlanName, PlanModules: listFromDoc(d.PlanModules), AddonFixedCents: d.AddonFixedCents,
 		Students: d.Students, StudentPriceCents: d.StudentPriceCents, MinimumCents: d.MinimumCents,
 		MonthlyCents: d.MonthlyCents, AnnualCents: d.AnnualCents, UpfrontDiscountPct: d.UpfrontDiscountPct,
 		SetupFeeCents: d.SetupFeeCents, PilotMonths: d.PilotMonths, PilotDiscountPct: d.PilotDiscountPct,

@@ -140,7 +140,7 @@ func (s *Service) attention(ctx context.Context, d *Dashboard, costMonth map[str
 				add(AttentionAIBudget, detail)
 			}
 		}
-		if s.packs != nil && st.School.Active() && st.School.HasModule(school.ModuleFluencia) {
+		if s.packs != nil && st.School.Active() && st.School.HasAnyModule(school.ModuleProducaoTextual, school.ModuleRedacaoEnem) {
 			if detail, ok, err := s.packAttention(ctx, st.School.ID); err != nil {
 				return err
 			} else if ok {

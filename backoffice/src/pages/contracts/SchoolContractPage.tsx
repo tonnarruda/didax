@@ -92,7 +92,7 @@ export function SchoolContractPage() {
                 <ContractDetails c={v.current} reserve={v.ai_reserve} />
               </Card>
             )}
-            {v.current && <AIBudgetCard schoolId={schoolId} canEdit={canEdit} />}
+            {v.current && <AIBudgetCard schoolId={schoolId} canEdit={canEdit} notApplicable={v.ai_reserve?.monthly_cents === 0} />}
             {canFinance ? <LedgerPanel view={v} onChange={onSaved} /> : <p className="muted small">Mensalidades e pagamentos ficam no Financeiro (sem acesso para o seu perfil).</p>}
             {v.versions.length > 1 && <Versions versions={v.versions} />}
           </div>
@@ -159,8 +159,13 @@ function ContractDetails({ c, reserve }: { c: Contract; reserve: AIReserve | nul
     <dl className="dl">
       <dt>Plano</dt>
       <dd>
-        {packageLabel(c.package)} · {MODE_LABEL[c.mode] ?? c.mode}
-        <span className="cell-sub">Professores ilimitados. Letramento é vendido à parte, em pacotes de correções.</span>
+        {c.level_label || packageLabel(c.package)} · {MODE_LABEL[c.mode] ?? c.mode}
+        <span className="cell-sub">
+          Professores ilimitados.{' '}
+          {(c.modules ?? []).some((m) => m === 'producao_textual' || m === 'redacao_enem')
+            ? 'As correções do Letramento são pagas em pacotes.'
+            : 'Letramento é vendido à parte, em pacotes de correções.'}
+        </span>
       </dd>
       {perStudent && (
         <>
@@ -188,7 +193,9 @@ function ContractDetails({ c, reserve }: { c: Contract; reserve: AIReserve | nul
       </dd>
       <dt>Reserva de IA (Anthropic)</dt>
       <dd>
-        {reserve ? (
+        {reserve && reserve.monthly_cents === 0 ? (
+          <span className="muted">Sem reserva nem franquia: o plano não tem recurso que gaste IA da franquia (o Letramento é pago pelo pacote).</span>
+        ) : reserve ? (
           <>
             <span className="strong">
               {formatMicroUSD(reserve.monthly_micro_usd)}/mês ({formatCents(reserve.monthly_cents)}) · {formatMicroUSD(reserve.term_micro_usd)} na vigência

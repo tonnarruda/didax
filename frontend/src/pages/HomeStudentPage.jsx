@@ -7,6 +7,7 @@ import { useAsync } from '../hooks/useAsync.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import { scoreLabel, shortDate } from '../lib/format.js'
+import LetramentoShortcut from '../components/LetramentoShortcut.jsx'
 import { Module, hasModule } from '../lib/modules.js'
 import './HomePage.css'
 import './HomeStudentPage.css'
@@ -42,8 +43,11 @@ export default function HomeStudentPage() {
   const grades = data.recent_grades ?? []
   const events = data.upcoming_events ?? []
   const materials = data.materials ?? []
-  // Sem o Gestão, o painel de materiais some (SPEC-022).
-  const engagement = hasModule(user, Module.gestao)
+  // Sem Materiais, o painel de materiais some (SPEC-022).
+  const engagement = hasModule(user, Module.materiais)
+  // Plano avulso (DIDAX-COM-004): sem avaliações ou correção, os blocos delas somem.
+  const assessmentsOn = hasModule(user, Module.avaliacoes)
+  const gradesOn = hasModule(user, Module.correcao)
   const today = data.today ?? {}
   const todayPlans = today.plans ?? []
   const todayHomework = today.homework ?? []
@@ -53,11 +57,12 @@ export default function HomeStudentPage() {
   return (
     <div className="home home--student">
       <GreetingPanel actions={[]} subtitle="Pronto para aprender hoje? Veja o que você tem para hoje, avaliações e notas." />
+      <LetramentoShortcut />
 
       <section className="stu-stats" aria-label="Indicadores">
         <Stat label="Turmas" value={stats.classes ?? 0} to={href('/turmas')} />
-        <Stat label="Avaliações" value={stats.assessments ?? 0} to={href('/avaliacoes')} />
-        <Stat label="Notas" value={stats.grades ?? 0} to={href('/correcoes')} />
+        {assessmentsOn && <Stat label="Avaliações" value={stats.assessments ?? 0} to={href('/avaliacoes')} />}
+        {gradesOn && <Stat label="Notas" value={stats.grades ?? 0} to={href('/correcoes')} />}
       </section>
 
       <section className="card stu-panel">
@@ -129,55 +134,60 @@ export default function HomeStudentPage() {
       </section>
       )}
 
-      <div className="home__row home__row--mid">
-        <section className="card stu-panel">
-          <header className="panel-head">
-            <h2 className="panel-head__title">Avaliações recentes</h2>
-            <Link className="panel-head__link" to={href('/avaliacoes')}>Ver todas</Link>
-          </header>
-          {assessments.length === 0 ? (
-            <p className="stu-panel__empty">Nenhuma avaliação publicada nas suas turmas.</p>
-          ) : (
-            <ul className="stu-list">
-              {assessments.map((item) => (
-                <li key={item.id}>
-                  <Link to={href(`/avaliacoes/${item.id}`)}>
-                    <strong>{item.title || 'Sem título'}</strong>
-                    <span>
-                      {[item.subject, item.grade].filter(Boolean).join(' · ')}
-                      {item.updated_at ? ` · ${shortDate(item.updated_at)}` : ''}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+      {(assessmentsOn || gradesOn) && (
+        <div className="home__row home__row--mid">
+          {assessmentsOn && (
+          <section className="card stu-panel">
+            <header className="panel-head">
+              <h2 className="panel-head__title">Avaliações recentes</h2>
+              <Link className="panel-head__link" to={href('/avaliacoes')}>Ver todas</Link>
+            </header>
+            {assessments.length === 0 ? (
+              <p className="stu-panel__empty">Nenhuma avaliação publicada nas suas turmas.</p>
+            ) : (
+              <ul className="stu-list">
+                {assessments.map((item) => (
+                  <li key={item.id}>
+                    <Link to={href(`/avaliacoes/${item.id}`)}>
+                      <strong>{item.title || 'Sem título'}</strong>
+                      <span>
+                        {[item.subject, item.grade].filter(Boolean).join(' · ')}
+                        {item.updated_at ? ` · ${shortDate(item.updated_at)}` : ''}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
           )}
-        </section>
-
-        <section className="card stu-panel">
-          <header className="panel-head">
-            <h2 className="panel-head__title">Notas recentes</h2>
-            <Link className="panel-head__link" to={href('/correcoes')}>Ver todas</Link>
-          </header>
-          {grades.length === 0 ? (
-            <p className="stu-panel__empty">Nenhuma nota disponível ainda.</p>
-          ) : (
-            <ul className="stu-list">
-              {grades.map((item) => (
-                <li key={item.id}>
-                  <Link to={href('/correcoes')}>
-                    <strong>Nota {scoreLabel(item.score)}</strong>
-                    <span>
-                      {item.assessment_title || item.assessment_id}
-                      {item.updated_at ? ` · ${shortDate(item.updated_at)}` : ''}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+          {gradesOn && (
+          <section className="card stu-panel">
+            <header className="panel-head">
+              <h2 className="panel-head__title">Notas recentes</h2>
+              <Link className="panel-head__link" to={href('/correcoes')}>Ver todas</Link>
+            </header>
+            {grades.length === 0 ? (
+              <p className="stu-panel__empty">Nenhuma nota disponível ainda.</p>
+            ) : (
+              <ul className="stu-list">
+                {grades.map((item) => (
+                  <li key={item.id}>
+                    <Link to={href('/correcoes')}>
+                      <strong>Nota {scoreLabel(item.score)}</strong>
+                      <span>
+                        {item.assessment_title || item.assessment_id}
+                        {item.updated_at ? ` · ${shortDate(item.updated_at)}` : ''}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
           )}
-        </section>
-      </div>
+        </div>
+      )}
 
       <section className="card stu-panel">
         <header className="panel-head">

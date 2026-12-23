@@ -127,24 +127,55 @@ type proposalDoc struct {
 	ContactEmail string `bson:"contact_email,omitempty"`
 	ContactPhone string `bson:"contact_phone,omitempty"`
 
-	Mode               string `bson:"mode"`
-	Package            string `bson:"package"`
-	PlanID             string `bson:"plan_id,omitempty"`
-	PlanVersion        int    `bson:"plan_version,omitempty"`
-	Students           int    `bson:"students"`
-	StudentPriceCents  int64  `bson:"student_price_cents"`
-	MinimumCents       int64  `bson:"minimum_cents"`
-	SetupFeeCents      int64  `bson:"setup_fee_cents"`
-	Upfront            bool   `bson:"upfront,omitempty"`
-	UpfrontDiscountPct int    `bson:"upfront_discount_pct,omitempty"`
-	Pilot              bool   `bson:"pilot,omitempty"`
-	PilotMonths        int    `bson:"pilot_months,omitempty"`
-	PilotDiscountPct   int    `bson:"pilot_discount_pct,omitempty"`
-	FixedCents         int64  `bson:"fixed_cents"`
-	FixedPeriod        string `bson:"fixed_period,omitempty"`
-	Months             int    `bson:"months"`
-	ValidUntil         string `bson:"valid_until"`
-	Notes              string `bson:"notes,omitempty"`
+	Mode               string       `bson:"mode"`
+	Package            string       `bson:"package"`
+	PlanID             string       `bson:"plan_id,omitempty"`
+	PlanVersion        int          `bson:"plan_version,omitempty"`
+	PlanName           string       `bson:"plan_name,omitempty"`
+	Modules            []string     `bson:"modules,omitempty"`
+	Plans              []planRefDoc `bson:"plans,omitempty"`
+	AddonFixedCents    int64        `bson:"addon_fixed_cents,omitempty"`
+	NoSetupFee         bool         `bson:"no_setup_fee,omitempty"`
+	Students           int          `bson:"students"`
+	StudentPriceCents  int64        `bson:"student_price_cents"`
+	MinimumCents       int64        `bson:"minimum_cents"`
+	SetupFeeCents      int64        `bson:"setup_fee_cents"`
+	Upfront            bool         `bson:"upfront,omitempty"`
+	UpfrontDiscountPct int          `bson:"upfront_discount_pct,omitempty"`
+	Pilot              bool         `bson:"pilot,omitempty"`
+	PilotMonths        int          `bson:"pilot_months,omitempty"`
+	PilotDiscountPct   int          `bson:"pilot_discount_pct,omitempty"`
+	FixedCents         int64        `bson:"fixed_cents"`
+	FixedPeriod        string       `bson:"fixed_period,omitempty"`
+	Months             int          `bson:"months"`
+	ValidUntil         string       `bson:"valid_until"`
+	Notes              string       `bson:"notes,omitempty"`
+}
+
+type planRefDoc struct {
+	ID        string `bson:"id"`
+	Version   int    `bson:"version"`
+	Name      string `bson:"name"`
+	Principal bool   `bson:"principal,omitempty"`
+}
+
+func plansToDoc(in []proposal.PlanRef) []planRefDoc {
+	out := make([]planRefDoc, 0, len(in))
+	for _, p := range in {
+		out = append(out, planRefDoc(p))
+	}
+	return out
+}
+
+func plansFromDoc(in []planRefDoc) []proposal.PlanRef {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]proposal.PlanRef, 0, len(in))
+	for _, p := range in {
+		out = append(out, proposal.PlanRef(p))
+	}
+	return out
 }
 
 func toProposalDoc(p *proposal.Proposal) proposalDoc {
@@ -155,6 +186,7 @@ func toProposalDoc(p *proposal.Proposal) proposalDoc {
 		SchoolID: c.SchoolID, Name: c.Name, LegalName: c.LegalName, CNPJ: c.CNPJ, City: c.City, UF: c.UF,
 		ContactName: c.ContactName, ContactEmail: c.ContactEmail, ContactPhone: c.ContactPhone,
 		Mode: t.Mode, Package: t.Package, PlanID: t.PlanID, PlanVersion: t.PlanVersion, Students: t.Students,
+		PlanName: t.PlanName, Modules: listToDoc(t.Modules), Plans: plansToDoc(t.Plans), AddonFixedCents: t.AddonFixedCents, NoSetupFee: t.NoSetupFee,
 		StudentPriceCents: t.StudentPriceCents, MinimumCents: t.MinimumCents, SetupFeeCents: t.SetupFeeCents,
 		Upfront: t.Upfront, UpfrontDiscountPct: t.UpfrontDiscountPct, Pilot: t.Pilot, PilotMonths: t.PilotMonths, PilotDiscountPct: t.PilotDiscountPct,
 		FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, Months: t.Months, ValidUntil: t.ValidUntil, Notes: t.Notes,
@@ -171,6 +203,7 @@ func (d proposalDoc) toDomain() proposal.Proposal {
 		},
 		Terms: proposal.Terms{
 			Mode: d.Mode, Package: d.Package, PlanID: d.PlanID, PlanVersion: d.PlanVersion, Students: d.Students,
+			PlanName: d.PlanName, Modules: listFromDoc(d.Modules), Plans: plansFromDoc(d.Plans), AddonFixedCents: d.AddonFixedCents, NoSetupFee: d.NoSetupFee,
 			StudentPriceCents: d.StudentPriceCents, MinimumCents: d.MinimumCents, SetupFeeCents: d.SetupFeeCents,
 			Upfront: d.Upfront, UpfrontDiscountPct: d.UpfrontDiscountPct, Pilot: d.Pilot, PilotMonths: d.PilotMonths, PilotDiscountPct: d.PilotDiscountPct,
 			FixedCents: d.FixedCents, FixedPeriod: d.FixedPeriod, Months: d.Months, ValidUntil: d.ValidUntil, Notes: d.Notes,

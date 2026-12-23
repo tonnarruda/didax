@@ -1,3 +1,4 @@
+import { CATALOG_RESPONSE } from './catalog'
 import { render, type RenderResult } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router-dom'
@@ -38,6 +39,10 @@ export function mockApi(routes: Record<string, unknown | Handler>) {
     // (ou com null), devolve o operador da sessão de teste.
     if (key === 'GET /auth/me' && (routes[key] === undefined || routes[key] === null)) {
       return new Response(JSON.stringify(getSession()?.operator ?? null), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+    // Catálogo de recursos (DIDAX-COM-004): fixo, servido em todo teste que não o troque.
+    if (key === 'GET /module-catalog' && !(key in routes)) {
+      return new Response(JSON.stringify(CATALOG_RESPONSE), { status: 200, headers: { 'Content-Type': 'application/json' } })
     }
     if (!(key in routes)) {
       return new Response(JSON.stringify({ error: { code: 'not_found', message: `sem mock para ${key}` } }), { status: 404 })

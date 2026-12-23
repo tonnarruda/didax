@@ -161,23 +161,25 @@ func (s *Server) boPackCost(w http.ResponseWriter, r *http.Request) {
 }
 
 type packJSON struct {
-	ID          string    `json:"id"`
-	OfferID     string    `json:"offer_id"`
-	Name        string    `json:"name"`
-	Corrections int       `json:"corrections"`
-	Used        int       `json:"used"`
-	Remaining   int       `json:"remaining"`
-	PriceCents  int64     `json:"price_cents"`
-	StartsAt    time.Time `json:"starts_at"`
-	ExpiresAt   time.Time `json:"expires_at"`
-	Expired     bool      `json:"expired"`
-	Note        string    `json:"note"`
-	CreatedBy   string    `json:"created_by"`
+	ID          string `json:"id"`
+	OfferID     string `json:"offer_id"`
+	Name        string `json:"name"`
+	Corrections int    `json:"corrections"`
+	Used        int    `json:"used"`
+	Remaining   int    `json:"remaining"`
+	PriceCents  int64  `json:"price_cents"`
+	// Scope: as partes que o pacote cobre; vazio = produção textual e ENEM.
+	Scope     []string  `json:"scope"`
+	StartsAt  time.Time `json:"starts_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+	Expired   bool      `json:"expired"`
+	Note      string    `json:"note"`
+	CreatedBy string    `json:"created_by"`
 }
 
 func toPackJSON(p correctionpack.Pack, now time.Time) packJSON {
 	return packJSON{ID: p.ID, OfferID: p.OfferID, Name: p.Name, Corrections: p.Corrections, Used: p.Used, Remaining: p.Remaining(),
-		PriceCents: p.PriceCents, StartsAt: p.StartsAt, ExpiresAt: p.ExpiresAt, Expired: p.Expired(now), Note: p.Note, CreatedBy: p.CreatedBy}
+		PriceCents: p.PriceCents, Scope: modulesToStrings(p.Scope), StartsAt: p.StartsAt, ExpiresAt: p.ExpiresAt, Expired: p.Expired(now), Note: p.Note, CreatedBy: p.CreatedBy}
 }
 
 // packBalanceJSON é o saldo com os pacotes (backoffice e gestão da escola).
@@ -190,7 +192,13 @@ func packBalanceJSON(b correctionpack.Balance, now time.Time) map[string]any {
 	if !b.NextExpiry.IsZero() {
 		next = b.NextExpiry
 	}
-	return map[string]any{"remaining": b.Remaining, "next_expiry": next, "next_expiry_remaining": b.NextExpiryRemaining, "packs": packs}
+	// Saldo por parte (DIDAX-COM-004 R-04): pacote de escopo único conta
+	// nas duas partes, então as partes não somam o total.
+	byPart := map[string]int{}
+	for _, part := range correctionpack.ChargedParts() {
+		byPart[string(part)] = correctionpack.Summarize(correctionpack.ForPart(b.Packs, part), now).Remaining
+	}
+	return map[string]any{"remaining": b.Remaining, "next_expiry": next, "next_expiry_remaining": b.NextExpiryRemaining, "packs": packs, "by_part": byPart}
 }
 
 func (s *Server) boSchoolPacks(w http.ResponseWriter, r *http.Request) {

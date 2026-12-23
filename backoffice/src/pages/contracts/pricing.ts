@@ -10,7 +10,7 @@ import type { CommercialConditions, ProposalTerms, ProposalTotals } from '@/api/
 /** Preço copiado do plano e das condições comerciais. */
 export type PriceInputs = Pick<
   ProposalTerms,
-  'mode' | 'students' | 'upfront' | 'pilot' | 'fixed_cents' | 'fixed_period' | 'months' | 'student_price_cents' | 'minimum_cents' | 'setup_fee_cents' | 'upfront_discount_pct' | 'pilot_months' | 'pilot_discount_pct'
+  'mode' | 'students' | 'upfront' | 'pilot' | 'fixed_cents' | 'fixed_period' | 'months' | 'student_price_cents' | 'minimum_cents' | 'setup_fee_cents' | 'upfront_discount_pct' | 'pilot_months' | 'pilot_discount_pct' | 'addon_fixed_cents' | 'no_setup_fee'
 >
 
 /** Divisão inteira arredondada, como (a + b/2) / b no Go para positivos. */
@@ -37,6 +37,8 @@ export function computeTotals(t: PriceInputs): ProposalTotals {
       out.monthly_cents = t.minimum_cents
       out.minimum_applied = true
     }
+    // Planos de valor fixo somam ao mensal por aluno.
+    out.monthly_cents += t.addon_fixed_cents ?? 0
     if (t.upfront) {
       const year = out.monthly_cents * 12
       out.upfront_discount_cents = roundDiv(year * t.upfront_discount_pct, 100)
@@ -53,7 +55,7 @@ export function computeTotals(t: PriceInputs): ProposalTotals {
       out.total_cents -= out.pilot_discount_cents
     }
   }
-  if (!t.pilot) out.setup_fee_cents = t.setup_fee_cents
+  if (!t.pilot && !t.no_setup_fee) out.setup_fee_cents = t.setup_fee_cents
   out.total_cents += out.setup_fee_cents
   return out
 }
@@ -63,11 +65,27 @@ export function perStudentPlan(plans: Plan[] | null | undefined, pkg: string): P
   return (plans ?? []).find((p) => p.package === pkg && p.status === 'active' && p.pricing === 'por_aluno')
 }
 
-/** Preço vigente para a prévia: plano do nível + condições comerciais. */
-export function currentPrices(plan: Plan | undefined, c: CommercialConditions | null | undefined) {
+/** Os planos escolhidos na proposta; sem IDs (proposta antiga), o do nível. */
+export function chosenPlans(plans: Plan[] | null | undefined, planIds: string[], pkg: string): Plan[] {
+  if (planIds.length) return planIds.map((id) => (plans ?? []).find((p) => p.id === id)).filter((p): p is Plan => !!p)
+  const legacy = perStudentPlan(plans, pkg)
+  return legacy ? [legacy] : []
+}
+
+/** Plano principal (no máximo um por proposta). Plano sem tipo é principal. */
+export const isPrincipal = (p: Plan) => p.kind !== 'adicional'
+
+/**
+ * Preço vigente para a prévia: soma dos planos (por aluno e mínimo dos planos
+ * por aluno; valor fixo dos demais) + condições comerciais. Espelha
+ * proposal.ApplyPrices.
+ */
+export function currentPrices(plans: Plan[], c: CommercialConditions | null | undefined) {
+  const perStudent = plans.filter((p) => p.pricing === 'por_aluno')
   return {
-    student_price_cents: plan?.price_per_student_cents ?? 0,
-    minimum_cents: plan?.minimum_cents ?? 0,
+    student_price_cents: perStudent.reduce((s, p) => s + p.price_per_student_cents, 0),
+    minimum_cents: perStudent.reduce((s, p) => s + p.minimum_cents, 0),
+    addon_fixed_cents: plans.filter((p) => p.pricing !== 'por_aluno').reduce((s, p) => s + p.fixed_cents, 0),
     setup_fee_cents: c?.setup_fee_cents ?? 0,
     upfront_discount_pct: c?.upfront_discount_pct ?? 0,
     pilot_months: c?.pilot_months ?? 0,

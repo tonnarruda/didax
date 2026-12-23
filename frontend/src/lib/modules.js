@@ -1,22 +1,43 @@
 /**
- * Módulos pagos da escola (SPEC-022). A sessão traz `user.modules`, sempre
- * explícita; o backend é quem bloqueia (403 module_disabled). Aqui só se
- * decide o que esconder.
+ * Recursos que a escola contrata (DIDAX-COM-004). A sessão traz
+ * `user.modules`, sempre explícita; o backend é quem bloqueia (403
+ * module_disabled). Aqui só se decide o que esconder.
  */
 
 export const Module = {
-  // DIDAX Gestão: materiais, quiz ao vivo, diagnóstico, intervenções, portal
-  // dos responsáveis, frequência e boletim. Até dez/2026 eram três módulos.
-  gestao: 'gestao',
-  // Letramento, vendido à parte.
-  fluencia: 'fluencia',
+  // Core
+  planejamento: 'planejamento',
+  avaliacoes: 'avaliacoes',
+  correcao: 'correcao',
+  paineis: 'paineis',
+  // Gestão
+  diagnostico: 'diagnostico',
+  intervencoes: 'intervencoes',
+  materiais: 'materiais',
+  quizAoVivo: 'quiz_ao_vivo',
+  familiaBoletim: 'familia_boletim',
+  // Letramento, em partes vendáveis à parte
+  producaoTextual: 'producao_textual',
+  redacaoEnem: 'redacao_enem',
+  fluenciaLeitora: 'fluencia_leitora',
 }
 
-/** Nomes da divisão antiga que viraram o Gestão (sessão gravada antes da troca). */
-const LEGACY_GESTAO = ['engajamento', 'familia', 'vida_escolar']
+const CORE = [Module.planejamento, Module.avaliacoes, Module.correcao, Module.paineis]
+const GESTAO = [Module.diagnostico, Module.intervencoes, Module.materiais, Module.quizAoVivo, Module.familiaBoletim]
 
+/** As três partes do Letramento: qualquer uma liga o item do menu. */
+export const LETRAMENTO = [Module.producaoTextual, Module.redacaoEnem, Module.fluenciaLeitora]
+
+/** Nomes de antes dos recursos (sessão gravada antes da troca). */
+const LEGACY = { gestao: GESTAO, engajamento: GESTAO, familia: GESTAO, vida_escolar: GESTAO, fluencia: LETRAMENTO }
+
+/**
+ * Sessão no formato antigo (só nomes de módulo, ou vazia = só o Core): vira
+ * os recursos, como o backend faz ao ler o banco (school.ModulesFromStored).
+ */
 function sessionModules(mods) {
-  return mods.some((m) => LEGACY_GESTAO.includes(m)) ? [...mods, Module.gestao] : mods
+  if (!mods.every((m) => m in LEGACY)) return mods
+  return [...CORE, ...mods.flatMap((m) => LEGACY[m])]
 }
 
 /** Texto do link direto para recurso fora do plano (MD-33): só some, sem venda. */
@@ -52,7 +73,7 @@ export function modulesStale(last, now = Date.now()) {
 }
 
 /**
- * Texto do jogador quando a escola da partida não tem o Gestão (MD-33):
+ * Texto do jogador quando a escola da partida não tem o Quiz ao vivo (MD-33):
  * quem joga pode nem ser da escola, então não fala em "sua escola".
  */
 export const LIVE_MODULE_DISABLED_MESSAGE = 'O quiz ao vivo não está disponível para esta escola.'
@@ -80,13 +101,14 @@ export function hasFeature(user, feature) {
  * no backoffice (SPEC-023 D-07, D-11): sem a flag, nada do Letramento aparece.
  */
 export function letramentoOn(user) {
-  return hasModule(user, Module.fluencia) && hasFeature(user, Feature.literacyWriting)
+  return hasModule(user, LETRAMENTO) && hasFeature(user, Feature.literacyWriting)
 }
 
 /**
  * Intervenções servem ao Diagnóstico (Gestão) e ao Letramento: a tela
- * existe se qualquer um dos dois vale. Só o módulo `fluencia` não basta.
+ * existe se qualquer um dos dois vale. Só a parte do Letramento, sem a flag
+ * da escola, não basta.
  */
 export function interventionsOn(user) {
-  return hasModule(user, Module.gestao) || letramentoOn(user)
+  return hasModule(user, Module.intervencoes) || letramentoOn(user)
 }
