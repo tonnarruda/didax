@@ -1,7 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
-import { resetModuleCatalog } from '@/hooks/useModuleCatalog'
 
 // O react-router cria Request com o AbortSignal do jsdom, que o Request do
 // Node (undici) recusa. Nos testes o sinal não importa: é descartado.
@@ -19,5 +18,4 @@ afterEach(() => {
   cleanup()
   sessionStorage.clear()
   vi.unstubAllGlobals()
-  resetModuleCatalog()
 })

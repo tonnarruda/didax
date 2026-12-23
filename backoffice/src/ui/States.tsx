@@ -33,11 +33,3 @@ export function ErrorState({ title = 'Não foi possível carregar', message, onR
     </div>
   )
 }
-
-/** Carregando / erro / conteúdo, num lugar só. */
-export function Async<T>({ state, children, empty }: { state: { data: T | undefined; error?: string; loading: boolean; reload: () => void }; children: (data: T) => ReactNode; empty?: (data: T) => boolean }) {
-  if (state.error) return <ErrorState message={state.error} onRetry={state.reload} />
-  if (state.data === undefined) return <LoadingState />
-  if (empty?.(state.data)) return <EmptyState />
-  return <>{children(state.data)}</>
-}

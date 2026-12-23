@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthProvider'
-import { can } from '@/permissions/permissions'
 import { ROLE_LABELS } from '@/types/auth'
 import { Button } from '@/ui'
 import { BriefcaseIcon, ChevronRightIcon, CloseIcon, CpuIcon, LayoutDashboardIcon, LogOutIcon, MenuIcon } from '@/ui/icons'
-import { activeItem, NAVIGATION } from './navigation'
+import { activeArea, AREAS } from './navigation'
 
 const GROUP_ICONS: Record<string, () => JSX.Element> = {
   Operação: () => <LayoutDashboardIcon />,
@@ -13,17 +12,12 @@ const GROUP_ICONS: Record<string, () => JSX.Element> = {
   Tecnologia: () => <CpuIcon />,
 }
 
-/**
- * Layout do backoffice: o menu lateral mostra só as áreas (§4.1: Operação,
- * Negócio, Tecnologia); as páginas da área ficam como abas no topo do conteúdo.
- */
+/** Layout do backoffice: menu lateral com as três áreas, topo com o operador. */
 export function Shell() {
   const { operator, logout } = useAuth()
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
-  const groups = NAVIGATION.map((g) => ({ ...g, items: g.items.filter((i) => can(operator, i.permission)) })).filter((g) => g.items.length)
-  const current = activeItem(pathname, groups)
-  const group = groups.find((g) => current && g.items.includes(current)) ?? groups[0]
+  const current = activeArea(pathname)
   useEffect(() => setOpen(false), [pathname])
 
   return (
@@ -41,12 +35,13 @@ export function Shell() {
         </div>
         <span className="sidebar__caption">Gerenciamento</span>
         <nav className="sidebar__nav" aria-label="Áreas do backoffice">
-          {groups.map((g) => {
-            const icon = GROUP_ICONS[g.label]
+          {AREAS.map((a) => {
+            const icon = GROUP_ICONS[a.label]
+            const active = current === a
             return (
-              <Link key={g.label} to={g.items[0].to} className={`nav-item ${group === g ? 'is-active' : ''}`} aria-current={group === g ? 'page' : undefined}>
+              <Link key={a.to} to={a.to} className={`nav-item ${active ? 'is-active' : ''}`} aria-current={active ? 'page' : undefined}>
                 {icon && <span className="nav-item__icon">{icon()}</span>}
-                <span>{g.label}</span>
+                <span>{a.label}</span>
                 <ChevronRightIcon className="nav-item__chevron" />
               </Link>
             )
@@ -59,9 +54,8 @@ export function Shell() {
           <button type="button" className="icon-btn topbar__menu" aria-label="Abrir menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             <MenuIcon />
           </button>
-          {group && current && (
+          {current && (
             <div className="topbar__context">
-              <span>{group.label}</span>
               <strong>{current.label}</strong>
             </div>
           )}
@@ -83,15 +77,6 @@ export function Shell() {
           )}
         </header>
         <main className="content" id="conteudo">
-          {group && (
-            <nav className="tabs section-tabs" aria-label={`Páginas de ${group.label}`}>
-              {group.items.map((i) => (
-                <Link key={i.to} to={i.to} className={`tabs__tab ${current === i ? 'is-active' : ''}`} aria-current={current === i ? 'page' : undefined}>
-                  {i.label}
-                </Link>
-              ))}
-            </nav>
-          )}
           <Outlet />
         </main>
       </div>

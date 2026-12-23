@@ -1,16 +1,13 @@
-import { CATALOG_RESPONSE } from './catalog'
 import { render, type RenderResult } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router-dom'
 import { vi } from 'vitest'
 import { AuthProvider } from '@/auth/AuthProvider'
 import { getSession, setSession } from '@/auth/session'
-import { ToastProvider } from '@/ui'
-import { ROLE_MATRIX } from '@/permissions/permissions'
 import type { Operator, Role } from '@/types/auth'
 
 export function operatorFor(role: Role = 'super_admin'): Operator {
-  return { id: 'opr_1', email: 'ops@didax.com.br', name: 'Ops', role, permissions: ROLE_MATRIX[role] }
+  return { id: 'opr_1', email: 'ops@didax.com.br', name: 'Ops', role, permissions: ['dashboard'] }
 }
 
 /** Abre uma sessão de teste com o perfil dado (sem chamar a API). */
@@ -40,10 +37,6 @@ export function mockApi(routes: Record<string, unknown | Handler>) {
     if (key === 'GET /auth/me' && (routes[key] === undefined || routes[key] === null)) {
       return new Response(JSON.stringify(getSession()?.operator ?? null), { status: 200, headers: { 'Content-Type': 'application/json' } })
     }
-    // Catálogo de recursos (DIDAX-COM-004): fixo, servido em todo teste que não o troque.
-    if (key === 'GET /module-catalog' && !(key in routes)) {
-      return new Response(JSON.stringify(CATALOG_RESPONSE), { status: 200, headers: { 'Content-Type': 'application/json' } })
-    }
     if (!(key in routes)) {
       return new Response(JSON.stringify({ error: { code: 'not_found', message: `sem mock para ${key}` } }), { status: 404 })
     }
@@ -56,7 +49,6 @@ export function mockApi(routes: Record<string, unknown | Handler>) {
     return new Response(JSON.stringify(value), { status: 200, headers: { 'Content-Type': 'application/json' } })
   })
   vi.stubGlobal('fetch', fn)
-  // /auth/me é chamado pelo AuthProvider ao restaurar a sessão.
   return { fetch: fn, calls }
 }
 
@@ -68,15 +60,13 @@ export class HttpError {
   ) {}
 }
 
-/** Renderiza rotas com os provedores reais (auth, toast) num roteador em memória. */
+/** Renderiza rotas com os provedores reais (auth) num roteador em memória. */
 export function renderRoutes(routes: RouteObject[], path = '/'): RenderResult {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   return render(
-    <ToastProvider>
-      <AuthProvider>
-        <RouterProvider router={router} />
-      </AuthProvider>
-    </ToastProvider>,
+    <AuthProvider>
+      <RouterProvider router={router} />
+    </AuthProvider>,
   )
 }
 

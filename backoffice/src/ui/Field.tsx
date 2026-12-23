@@ -1,5 +1,4 @@
-import { useId, type ReactNode } from 'react'
-import { cloneElement, isValidElement, type ReactElement } from 'react'
+import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from 'react'
 
 /** Campo com rótulo, dica e erro ligados por id (acessibilidade). */
 export function Field({ label, hint, error, required, children, wide }: { label: string; hint?: ReactNode; error?: string; required?: boolean; children: ReactElement; wide?: boolean }) {
@@ -27,8 +26,4 @@ export function Field({ label, hint, error, required, children, wide }: { label:
       )}
     </div>
   )
-}
-
-export function FormGrid({ children }: { children: ReactNode }) {
-  return <div className="form-grid">{children}</div>
 }

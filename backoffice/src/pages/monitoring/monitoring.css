@@ -1,9 +1,0 @@
-/* Monitoramento técnico. Só variáveis de tokens.css; espaçamento múltiplo de 4px. */
-.request-id { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
-.request-id__code { overflow-wrap: anywhere; }
-.event-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.event-item { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-soft); }
-.event-item__cause { white-space: pre-wrap; overflow-wrap: anywhere; }
-.event-item__stack { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; font-size: 12px; padding: 8px; border-radius: var(--r-sm); background: var(--surface-page); border: 1px solid var(--border-soft); }
-.event-item details > summary { cursor: pointer; color: var(--didax-link); font-weight: var(--w-semibold); }
-.cell-message { overflow-wrap: anywhere; }

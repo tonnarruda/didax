@@ -1,4 +1,8 @@
-import type { FieldError } from '@/types/api'
+/** Erro de validação de um campo, como o backend devolve. */
+export interface FieldError {
+  field: string
+  reason: string
+}
 
 /** Erro padronizado de qualquer chamada à API (§5.4). */
 export class ApiError extends Error {

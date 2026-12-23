@@ -1,6 +1,0 @@
-/* Suporte (RF-009). Só variáveis de tokens.css; espaçamento em múltiplos de 4px. */
-.ticket-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-.timeline li.ticket-note { border-left-color: var(--tile-amber-fg); background: var(--status-warn-bg); padding: 8px 12px; border-radius: 0 var(--r-sm) var(--r-sm) 0; }
-@media (max-width: 900px) {
-  .ticket-layout { grid-template-columns: minmax(0, 1fr); }
-}

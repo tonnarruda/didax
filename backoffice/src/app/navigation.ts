@@ -1,56 +1,20 @@
-import type { Permission } from '@/types/auth'
-
-/** Menu principal (DIDAX-BACKOFFICE2.0 §4.1). Cada item exige uma permissão. */
-export interface NavItem {
+/**
+ * Menu principal: as três áreas do backoffice. Cada área começa vazia e
+ * ganha suas telas conforme o redesenho avança.
+ */
+export interface Area {
   label: string
   to: string
-  permission: Permission
+  description: string
 }
 
-export interface NavGroup {
-  label: string
-  items: NavItem[]
-}
-
-export const NAVIGATION: NavGroup[] = [
-  {
-    label: 'Operação',
-    items: [
-      { label: 'Dashboard', to: '/', permission: 'dashboard' },
-      { label: 'Organizações', to: '/organizacoes', permission: 'organizacoes.ler' },
-      { label: 'Escolas e unidades', to: '/escolas', permission: 'organizacoes.ler' },
-      { label: 'Usuários', to: '/usuarios', permission: 'usuarios.ler' },
-      { label: 'Suporte', to: '/suporte', permission: 'suporte.ler' },
-    ],
-  },
-  {
-    label: 'Negócio',
-    items: [
-      { label: 'Planos e contratos', to: '/contratos', permission: 'contratos.ler' },
-      { label: 'Financeiro', to: '/financeiro', permission: 'financeiro.ler' },
-      { label: 'Analytics', to: '/analytics', permission: 'analytics.ler' },
-    ],
-  },
-  {
-    label: 'Tecnologia',
-    items: [
-      { label: 'IA e consumo', to: '/ia', permission: 'ia_consumo.ler' },
-      { label: 'Provedores e modelos', to: '/provedores', permission: 'ia_provedores.ler' },
-      { label: 'Monitoramento', to: '/monitoramento', permission: 'monitoramento.ler' },
-      { label: 'Auditoria e segurança', to: '/auditoria', permission: 'auditoria.ler' },
-      { label: 'Configurações', to: '/configuracoes', permission: 'configuracoes.ler' },
-    ],
-  },
+export const AREAS: Area[] = [
+  { label: 'Operação', to: '/operacao', description: 'Escolas, pessoas e o dia a dia da plataforma.' },
+  { label: 'Negócio', to: '/negocio', description: 'Planos, contratos e receita.' },
+  { label: 'Tecnologia', to: '/tecnologia', description: 'IA, provedores e saúde do sistema.' },
 ]
 
-/** Item ativo: o de prefixo mais longo que casa com o caminho. */
-export function activeItem(pathname: string, groups: NavGroup[]): NavItem | undefined {
-  let best: NavItem | undefined
-  for (const g of groups) {
-    for (const i of g.items) {
-      const hit = i.to === '/' ? pathname === '/' : pathname === i.to || pathname.startsWith(i.to + '/')
-      if (hit && (!best || i.to.length > best.to.length)) best = i
-    }
-  }
-  return best
+/** Área ativa: a que casa com o início do caminho. */
+export function activeArea(pathname: string): Area | undefined {
+  return AREAS.find((a) => pathname === a.to || pathname.startsWith(a.to + '/'))
 }
