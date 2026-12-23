@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { routes } from '@/app/routes'
 import { mockApi, renderRoutes, signIn } from '@/test/utils'
-import { activeArea } from '../navigation'
+import { activeArea, activeTab, AREAS } from '../navigation'
 
 function menu() {
   return within(screen.getByRole('complementary', { name: 'Menu principal' }))
@@ -49,7 +49,53 @@ describe('backoffice', () => {
   })
 })
 
+describe('abas de Negócio', () => {
+  function tabs() {
+    return within(screen.getByRole('navigation', { name: 'Abas de Negócio' }))
+  }
+
+  it('Negócio abre em Contratos, com as quatro abas na ordem', async () => {
+    signIn()
+    mockApi({})
+    renderRoutes(routes, '/negocio')
+    expect(tabs().getAllByRole('link').map((l) => l.textContent)).toEqual(['Contratos', 'Financeiro', 'Planos', 'Analytics'])
+    expect(await screen.findByText('A aba Contratos está sendo redesenhada.')).toBeInTheDocument()
+    expect(tabs().getByRole('link', { name: 'Contratos' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('clicar numa aba troca o conteúdo e mantém Negócio ativo no menu', async () => {
+    signIn()
+    mockApi({})
+    renderRoutes(routes, '/negocio/contratos')
+    await userEvent.click(tabs().getByRole('link', { name: 'Planos' }))
+    expect(screen.getByText('A aba Planos está sendo redesenhada.')).toBeInTheDocument()
+    expect(tabs().getByRole('link', { name: 'Planos' })).toHaveAttribute('aria-current', 'page')
+    expect(menu().getByRole('link', { name: 'Negócio' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('aba inexistente não finge ser outra', () => {
+    signIn()
+    mockApi({})
+    renderRoutes(routes, '/negocio/xyz')
+    expect(screen.getByText('Página não encontrada')).toBeInTheDocument()
+    expect(tabs().queryByRole('link', { current: 'page' })).not.toBeInTheDocument()
+  })
+
+  it('Operação e Tecnologia continuam sem abas', () => {
+    signIn()
+    mockApi({})
+    renderRoutes(routes, '/tecnologia')
+    expect(screen.queryByRole('navigation', { name: /Abas de/ })).not.toBeInTheDocument()
+  })
+})
+
 describe('activeArea', () => {
+  it('activeTab lê o segmento logo depois da área', () => {
+    const negocio = AREAS.find((a) => a.label === 'Negócio')!
+    expect(activeTab(negocio, '/negocio/financeiro/x')?.label).toBe('Financeiro')
+    expect(activeTab(negocio, '/negocio')).toBeUndefined()
+  })
+
   it('casa pelo início do caminho e não confunde prefixos', () => {
     expect(activeArea('/negocio/contratos')?.label).toBe('Negócio')
     expect(activeArea('/negociox')).toBeUndefined()
