@@ -81,13 +81,13 @@ describe('abas de Negócio', () => {
     expect(tabs().queryByRole('link', { current: 'page' })).not.toBeInTheDocument()
   })
 
-  it('Contratos abre na sub-aba Contratos e tem Propostas ao lado', () => {
+  it('Contratos abre em Contratos das escolas e tem Propostas ao lado', () => {
     signIn()
     mockApi({})
     renderRoutes(routes, '/negocio/contratos')
     const sub = within(screen.getByRole('navigation', { name: 'Abas de Contratos' }))
-    expect(sub.getAllByRole('link').map((l) => l.textContent)).toEqual(['Contratos', 'Propostas'])
-    expect(sub.getByRole('link', { name: 'Contratos' })).toHaveAttribute('aria-current', 'page')
+    expect(sub.getAllByRole('link').map((l) => l.textContent)).toEqual(['Contratos das escolas', 'Propostas'])
+    expect(sub.getByRole('link', { name: 'Contratos das escolas' })).toHaveAttribute('aria-current', 'page')
     expect(sub.getByRole('link', { name: 'Propostas' })).not.toHaveAttribute('aria-current')
   })
 
@@ -99,7 +99,7 @@ describe('abas de Negócio', () => {
     await userEvent.click(sub.getByRole('link', { name: 'Propostas' }))
     expect(screen.getByText('A aba Propostas está sendo redesenhada.')).toBeInTheDocument()
     expect(sub.getByRole('link', { name: 'Propostas' })).toHaveAttribute('aria-current', 'page')
-    expect(sub.getByRole('link', { name: 'Contratos' })).not.toHaveAttribute('aria-current')
+    expect(sub.getByRole('link', { name: 'Contratos das escolas' })).not.toHaveAttribute('aria-current')
     expect(tabs().getByRole('link', { name: 'Contratos' })).toHaveAttribute('aria-current', 'page')
   })
 
@@ -131,7 +131,7 @@ describe('activeArea', () => {
     expect(activeTab(negocio, '/negocio/financeiro/x')?.label).toBe('Financeiro')
     expect(activeTab(negocio, '/negocio')).toBeUndefined()
     const contratos = activeTab(negocio, '/negocio/contratos')!
-    expect(activeSubTab(negocio, contratos, '/negocio/contratos')?.label).toBe('Contratos')
+    expect(activeSubTab(negocio, contratos, '/negocio/contratos')?.label).toBe('Contratos das escolas')
     expect(activeSubTab(negocio, contratos, '/negocio/contratos/propostas/p1')?.label).toBe('Propostas')
   })
 

@@ -30,7 +30,7 @@ export const AREAS: Area[] = [
         path: 'contratos',
         description: 'Contratos das escolas e propostas comerciais.',
         tabs: [
-          { label: 'Contratos', path: '', description: 'Contratos das escolas.' },
+          { label: 'Contratos das escolas', path: '', description: 'Contratos das escolas.' },
           { label: 'Propostas', path: 'propostas', description: 'Propostas comerciais enviadas às escolas.' },
         ],
       },
