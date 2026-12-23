@@ -46,6 +46,10 @@ const (
 	PerStudent Pricing = "por_aluno"
 	// Fixed: valor fixo por mês.
 	Fixed Pricing = "fixo"
+	// PerCorrection: preço por correção do Letramento, com um mínimo de
+	// correções por mês (decisão de 2026-12-23). Só para plano com produção
+	// textual ou Redação ENEM. A proposta diz quantas correções por mês.
+	PerCorrection Pricing = "por_correcao"
 )
 
 // Kind é o tipo do plano na proposta (decisão de 2026-12-23): a proposta
@@ -73,15 +77,22 @@ const (
 	MaxCents       = 100_000_000_00 // R$ 100 milhões
 	MaxStudents    = 1_000_000
 	MaxFeatures    = 30
+	// DefaultMinCorrections é o mínimo de correções por mês do plano por
+	// correção (decisão de 2026-12-23), editável por plano.
+	DefaultMinCorrections = 1_000
+	MaxCorrections        = 10_000_000
 )
 
 // Terms são os campos de preço que versionam.
 type Terms struct {
-	Pricing              Pricing     `json:"pricing"`
-	PricePerStudentCents int64       `json:"price_per_student_cents"`
-	MinimumCents         int64       `json:"minimum_cents"`
-	FixedCents           int64       `json:"fixed_cents"`
-	Periodicity          Periodicity `json:"periodicity"`
+	Pricing              Pricing `json:"pricing"`
+	PricePerStudentCents int64   `json:"price_per_student_cents"`
+	MinimumCents         int64   `json:"minimum_cents"`
+	// PricePerCorrectionCents e MinCorrections: plano por correção.
+	PricePerCorrectionCents int64       `json:"price_per_correction_cents"`
+	MinCorrections          int         `json:"min_corrections"`
+	FixedCents              int64       `json:"fixed_cents"`
+	Periodicity             Periodicity `json:"periodicity"`
 	// StudentLimit é o teto de alunos licenciados do plano; 0 = sem teto.
 	StudentLimit int `json:"student_limit"`
 }
@@ -194,6 +205,16 @@ func (p Plan) Validate() error {
 		if p.FixedCents <= 0 || p.FixedCents > MaxCents {
 			add("fixed_cents", "out_of_range")
 		}
+	case PerCorrection:
+		if p.PricePerCorrectionCents <= 0 || p.PricePerCorrectionCents > MaxCents {
+			add("price_per_correction_cents", "out_of_range")
+		}
+		if p.MinCorrections < 1 || p.MinCorrections > MaxCorrections {
+			add("min_corrections", "out_of_range")
+		}
+		if len(CorrectionScope(p.ModuleList())) == 0 {
+			add("pricing", "needs_correction_module")
+		}
 	default:
 		add("pricing", "invalid")
 	}
@@ -224,10 +245,26 @@ func (p Plan) ModuleList() []school.Module {
 	return school.ModulesOf(p.Modules, p.Package, p.Addons)
 }
 
+// CorrectionScope são as partes do Letramento que consomem correção entre
+// os recursos (produção textual e Redação ENEM): o escopo do saldo do plano
+// por correção.
+func CorrectionScope(mods []school.Module) []school.Module {
+	var out []school.Module
+	for _, m := range mods {
+		if m == school.ModuleProducaoTextual || m == school.ModuleRedacaoEnem {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
 // MonthlyCents é o valor mensal de referência para os alunos licenciados.
 func (t Terms) MonthlyCents(students int) int64 {
 	if t.Pricing == Fixed {
 		return t.FixedCents
+	}
+	if t.Pricing == PerCorrection {
+		return int64(t.MinCorrections) * t.PricePerCorrectionCents
 	}
 	v := int64(students) * t.PricePerStudentCents
 	if v < t.MinimumCents {
@@ -250,6 +287,10 @@ func TermsDiff(a, b Terms) string {
 	cents("preço por aluno", a.PricePerStudentCents, b.PricePerStudentCents)
 	cents("mínimo", a.MinimumCents, b.MinimumCents)
 	cents("valor fixo", a.FixedCents, b.FixedCents)
+	cents("preço por correção", a.PricePerCorrectionCents, b.PricePerCorrectionCents)
+	if a.MinCorrections != b.MinCorrections {
+		out = append(out, fmt.Sprintf("mínimo de correções %d → %d", a.MinCorrections, b.MinCorrections))
+	}
 	if a.Periodicity != b.Periodicity {
 		out = append(out, fmt.Sprintf("periodicidade %s → %s", a.Periodicity, b.Periodicity))
 	}

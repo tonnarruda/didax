@@ -1,4 +1,8 @@
 import { useState } from 'react'
+import { literacyApi } from '@/api/literacy'
+import { useAsync } from '@/hooks/useAsync'
+import { formatNumber, formatPercent } from '@/utils/format'
+import { formatPerCorrection } from './letramento'
 import type { Periodicity, Plan, PlanInput, Pricing } from '@/api/commercial'
 import type { CatalogItem } from '@/api/modules'
 import { ModulePicker } from '@/components/ModulePicker'
@@ -17,6 +21,8 @@ interface Draft {
   price: string
   minimum: string
   fixed: string
+  perCorrection: string
+  minCorrections: string
   periodicity: Periodicity
   limit: string
   status: 'active' | 'inactive'
@@ -33,6 +39,8 @@ function draftOf(p?: Plan): Draft {
     price: centsToInput(p?.price_per_student_cents),
     minimum: centsToInput(p?.minimum_cents),
     fixed: centsToInput(p?.fixed_cents),
+    perCorrection: centsToInput(p?.price_per_correction_cents),
+    minCorrections: String(p?.min_corrections || 1000),
     periodicity: p?.periodicity ?? 'mensal',
     limit: p?.student_limit ? String(p.student_limit) : '',
     status: p?.status ?? 'active',
@@ -59,7 +67,15 @@ export function planPayload(d: Draft): { body?: PlanInput; errors: Record<string
   if (d.pricing === 'por_aluno' && !(price > 0)) e.price_per_student_cents = 'Informe o preço por aluno, como 12,50.'
   if (!Number.isFinite(minimum) || minimum < 0) e.minimum_cents = 'Use um valor como 1.500,00.'
   if (d.pricing === 'fixo' && !(fixed > 0)) e.fixed_cents = 'Informe o valor fixo mensal, como 3.000,00.'
-  const limit = d.limit.trim() ? Number(d.limit.replace(/\D/g, '')) : 0
+  const perCorrection = d.pricing === 'por_correcao' ? parseMoney(d.perCorrection) : 0
+  const minCorrections = d.pricing === 'por_correcao' ? Number(d.minCorrections.replace(/\D/g, '')) : 0
+  if (d.pricing === 'por_correcao') {
+    if (!(perCorrection > 0)) e.price_per_correction_cents = 'Informe o preço por correção, como 0,50.'
+    if (!(minCorrections >= 1)) e.min_corrections = 'Informe o mínimo de correções por mês.'
+    if (!d.modules.some((m) => m === 'producao_textual' || m === 'redacao_enem')) e.pricing = 'Por correção só vale para plano com Produção textual ou Redação ENEM.'
+  }
+  // Plano por correção não tem limite de alunos.
+  const limit = d.pricing !== 'por_correcao' && d.limit.trim() ? Number(d.limit.replace(/\D/g, '')) : 0
   const features = d.features.split('\n').map((f) => f.trim()).filter(Boolean)
   if (features.length > 30) e.features = 'No máximo 30 funcionalidades.'
   if (Object.keys(e).length) return { errors: e }
@@ -78,6 +94,8 @@ export function planPayload(d: Draft): { body?: PlanInput; errors: Record<string
       price_per_student_cents: price,
       minimum_cents: minimum,
       fixed_cents: fixed,
+      price_per_correction_cents: perCorrection,
+      min_corrections: minCorrections,
       periodicity: d.periodicity,
       student_limit: limit,
       status: d.status,
@@ -173,6 +191,7 @@ export function PlanForm({ initial, catalog, onSave, onClose }: { initial?: Plan
             <select className="input" value={d.pricing} onChange={(e) => set('pricing', e.target.value as Pricing)}>
               <option value="por_aluno">Por aluno licenciado</option>
               <option value="fixo">Valor fixo</option>
+              <option value="por_correcao">Por correção (Letramento)</option>
             </select>
           </Field>
           <Field label="Periodicidade da cobrança" error={errors.periodicity}>
@@ -193,19 +212,52 @@ export function PlanForm({ initial, catalog, onSave, onClose }: { initial?: Plan
                 <input className="input" inputMode="decimal" placeholder="0,00" value={d.minimum} onChange={(e) => set('minimum', e.target.value)} />
               </Field>
             </>
+          ) : d.pricing === 'por_correcao' ? (
+            <>
+              <Field label="Preço por correção (R$)" required error={errors.price_per_correction_cents} hint="1 correção = 1 texto de aluno corrigido pela IA.">
+                <input className="input" inputMode="decimal" placeholder="0,00" value={d.perCorrection} onChange={(e) => set('perCorrection', e.target.value)} />
+              </Field>
+              <CorrectionCost priceText={d.perCorrection} />
+              <Field label="Mínimo de correções por mês" required error={errors.min_corrections} hint="A proposta não aceita menos. O que sobra no mês acumula até o fim do contrato.">
+                <input className="input" inputMode="numeric" value={d.minCorrections} onChange={(e) => set('minCorrections', e.target.value.replace(/\D/g, ''))} />
+              </Field>
+            </>
           ) : (
             <Field label="Valor fixo por mês (R$)" required error={errors.fixed_cents}>
               <input className="input" inputMode="decimal" placeholder="0,00" value={d.fixed} onChange={(e) => set('fixed', e.target.value)} />
             </Field>
           )}
-          <Field label="Limite de alunos licenciados" error={errors.student_limit} hint="Vazio = sem limite.">
-            <input className="input" inputMode="numeric" value={d.limit} onChange={(e) => set('limit', e.target.value.replace(/\D/g, ''))} />
-          </Field>
+          {d.pricing !== 'por_correcao' && (
+            <Field label="Limite de alunos licenciados" error={errors.student_limit} hint="Vazio = sem limite.">
+              <input className="input" inputMode="numeric" value={d.limit} onChange={(e) => set('limit', e.target.value.replace(/\D/g, ''))} />
+            </Field>
+          )}
           <Field label="Texto comercial (opcional)" error={errors.features} hint="Uma linha por item (até 30), para apresentar o plano. Quem libera acesso são os recursos acima." wide>
             <textarea className="input" rows={4} value={d.features} onChange={(e) => set('features', e.target.value)} />
           </Field>
         </FormGrid>
       </form>
     </Modal>
+  )
+}
+
+/**
+ * Custo medido de IA por correção (toda a IA do Letramento nos últimos 90
+ * dias ÷ correções), ao lado do preço do plano por correção: a referência
+ * para não vender abaixo do custo.
+ */
+function CorrectionCost({ priceText }: { priceText: string }) {
+  const cost = useAsync(() => literacyApi.packCost(), [])
+  const price = priceText.trim() ? parseMoney(priceText) : 0
+  if (cost.loading) return <p className="muted small field--wide">Carregando o custo medido…</p>
+  if (cost.error || !cost.data) return <p className="muted small field--wide">Custo medido indisponível: {cost.error}</p>
+  const c = cost.data
+  if (!c.corrections) return <p className="muted small field--wide">Ainda não há custo medido: nenhuma correção nos últimos 90 dias.</p>
+  return (
+    <p className="notice field--wide">
+      Custo de IA medido: <span className="strong">{formatPerCorrection(c.per_correction_cents)} por correção</span> ({formatNumber(c.corrections)} correções nos
+      últimos 90 dias, temas inclusos).
+      {price > 0 && ` Com este preço, a IA fica em ${formatPercent(c.per_correction_cents / price)} do valor.`}
+    </p>
   )
 }

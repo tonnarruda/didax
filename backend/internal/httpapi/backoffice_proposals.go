@@ -102,6 +102,9 @@ type boProposalTermsJSON struct {
 	PlanIDs []string `json:"plan_ids"`
 	// NoSetupFee: a proposta não cobra implantação.
 	NoSetupFee bool `json:"no_setup_fee"`
+	// PlanCorrections: correções por mês de cada plano por correção (ID →
+	// quantidade). Ausente: o mínimo do plano.
+	PlanCorrections map[string]int `json:"plan_corrections"`
 	// Só na resposta: nome, recursos, preço do plano e condições copiados.
 	PlanName           string          `json:"plan_name"`
 	Plans              []boPlanRefJSON `json:"plans"`
@@ -118,29 +121,44 @@ type boProposalTermsJSON struct {
 }
 
 type boPlanRefJSON struct {
-	ID        string `json:"id"`
-	Version   int    `json:"version"`
-	Name      string `json:"name"`
-	Principal bool   `json:"principal"`
+	ID                   string   `json:"id"`
+	Version              int      `json:"version"`
+	Name                 string   `json:"name"`
+	Principal            bool     `json:"principal"`
+	Corrections          int      `json:"corrections"`
+	CorrectionPriceCents int64    `json:"correction_price_cents"`
+	Scope                []string `json:"scope"`
 }
 
 func toPlanRefsJSON(in []proposal.PlanRef) []boPlanRefJSON {
 	out := make([]boPlanRefJSON, 0, len(in))
 	for _, p := range in {
-		out = append(out, boPlanRefJSON(p))
+		out = append(out, boPlanRefJSON{ID: p.ID, Version: p.Version, Name: p.Name, Principal: p.Principal,
+			Corrections: p.Corrections, CorrectionPriceCents: p.CorrectionPriceCents, Scope: modulesToStrings(p.Scope)})
+	}
+	return out
+}
+
+// planCorrectionsOf: as correções por mês de cada plano por correção.
+func planCorrectionsOf(refs []proposal.PlanRef) map[string]int {
+	out := map[string]int{}
+	for _, r := range refs {
+		if r.Corrections > 0 {
+			out[r.ID] = r.Corrections
+		}
 	}
 	return out
 }
 
 // planRefsOf monta a lista de planos do pedido: plan_ids ou, no pedido
 // antigo, o plan_id sozinho.
-func planRefsOf(ids []string, legacy string) []proposal.PlanRef {
+func planRefsOf(ids []string, legacy string, corrections map[string]int) []proposal.PlanRef {
 	if len(ids) == 0 && legacy != "" {
 		ids = []string{legacy}
 	}
 	out := make([]proposal.PlanRef, 0, len(ids))
 	for _, id := range ids {
-		out = append(out, proposal.PlanRef{ID: id})
+		out = append(out, proposal.PlanRef{ID: id, Corrections: corrections[id]})
 	}
 	return out
 }
@@ -192,7 +210,7 @@ func toBOProposal(v backoffice.ProposalView) boProposalJSON {
 		Terms: boProposalTermsJSON{
 			Mode: t.Mode, Package: t.Package, Students: t.Students, Upfront: t.Upfront, Pilot: t.Pilot,
 			FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, Months: t.Months, ValidUntil: t.ValidUntil, Notes: t.Notes,
-			PlanID: t.PlanID, PlanIDs: nonNil(t.PlanIDs()), NoSetupFee: t.NoSetupFee, PlanName: t.PlanName, Plans: toPlanRefsJSON(t.Plans),
+			PlanID: t.PlanID, PlanIDs: nonNil(t.PlanIDs()), NoSetupFee: t.NoSetupFee, PlanCorrections: planCorrectionsOf(t.Plans), PlanName: t.PlanName, Plans: toPlanRefsJSON(t.Plans),
 			AddonFixedCents: t.AddonFixedCents, Modules: modulesToStrings(t.ModulesOf()), LevelLabel: t.LevelLabel(),
 			PlanVersion: t.PlanVersion, StudentPriceCents: t.StudentPriceCents, MinimumCents: t.MinimumCents,
 			SetupFeeCents: t.SetupFeeCents, UpfrontDiscountPct: t.UpfrontDiscountPct, PilotMonths: t.PilotMonths, PilotDiscountPct: t.PilotDiscountPct,
@@ -216,7 +234,7 @@ func (req boProposalRequest) input() backoffice.ProposalInput {
 	return backoffice.ProposalInput{
 		Customer: proposal.Customer(req.Customer),
 		Terms: proposal.Terms{
-			Mode: t.Mode, Package: t.Package, PlanID: t.PlanID, Plans: planRefsOf(t.PlanIDs, t.PlanID), NoSetupFee: t.NoSetupFee,
+			Mode: t.Mode, Package: t.Package, PlanID: t.PlanID, Plans: planRefsOf(t.PlanIDs, t.PlanID, t.PlanCorrections), NoSetupFee: t.NoSetupFee,
 			Students: t.Students, Upfront: t.Upfront, Pilot: t.Pilot,
 			FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, Months: t.Months, ValidUntil: t.ValidUntil, Notes: t.Notes,
 		},

@@ -8,6 +8,7 @@ import { commercialApi } from '@/api/commercial'
 import { useAsync } from '@/hooks/useAsync'
 import { useModuleCatalog } from '@/hooks/useModuleCatalog'
 import { PlanChooser } from './PlanChooser'
+import { correctionsOf } from './ProposalEditorPage'
 
 /**
  * Formulários do contrato da escola (SPEC-024/026): cadastrar, editar com
@@ -115,7 +116,7 @@ function TwoStep({ title, confirming, busy, onBack, onClose, onReview, onConfirm
 export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
   const { run, busy } = useAction()
   const [f, setF] = useState({
-    mode: 'por_aluno' as ContractMode, plan_ids: [] as string[], setup_fee: true, students: '', upfront: false, pilot: false,
+    mode: 'por_aluno' as ContractMode, plan_ids: [] as string[], plan_corrections: {} as Record<string, string>, setup_fee: true, students: '', upfront: false, pilot: false,
     value: '', fixed_period: 'mes' as 'mes' | 'ano', starts_on: view.today, months: '12', day: '10', notes: '',
   })
   const [errors, setErrors] = useState<Errors>({})
@@ -131,6 +132,10 @@ export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
     const { students, day } = checkCommon(e, f, !fixed)
     const months = toInt(f.months)
     if (!f.plan_ids.length) e.plan_ids = 'Escolha ao menos um plano.'
+    for (const p of chosen.filter((x) => x.pricing === 'por_correcao')) {
+      const n = Number(f.plan_corrections[p.id] ?? p.min_corrections)
+      if (!(n >= (p.min_corrections ?? 1))) e[`corr_${p.id}`] = `O mínimo é ${(p.min_corrections ?? 0).toLocaleString('pt-BR')} correções por mês.`
+    }
     if (!(months >= 1 && months <= 60)) e.months = 'Use de 1 a 60 meses.'
     if (!isISODate(f.starts_on)) e.starts_on = 'Informe o início.'
     const cents = fixed ? parseMoney(f.value) : 0
@@ -144,7 +149,7 @@ export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
     if (Object.keys(e).length) return
     setBody({
       terms: {
-        mode: f.mode, package: '', plan_ids: f.plan_ids, no_setup_fee: !f.setup_fee, students, upfront, pilot: f.pilot,
+        mode: f.mode, package: '', plan_ids: f.plan_ids, plan_corrections: correctionsOf(f), no_setup_fee: !f.setup_fee, students, upfront, pilot: f.pilot,
         fixed_cents: cents, fixed_period: fixed ? f.fixed_period : '', months, notes: f.notes.trim(),
       },
       starts_on: f.starts_on,
@@ -192,7 +197,16 @@ export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
             <div className="field field--wide">
               <span className="field__label">Planos *</span>
               <span className="field__hint">{plans.error ?? 'Um plano principal e quantos adicionais quiser. Os preços somam.'}</span>
-              <PlanChooser plans={plans.data ?? []} catalog={catalog} value={f.plan_ids} onChange={(ids) => set({ plan_ids: ids })} error={errors.plan_ids} />
+              <PlanChooser
+                plans={plans.data ?? []}
+                catalog={catalog}
+                value={f.plan_ids}
+                onChange={(ids) => set({ plan_ids: ids })}
+                corrections={f.plan_corrections}
+                onCorrections={(c) => set({ plan_corrections: c })}
+                correctionErrors={Object.fromEntries(Object.entries(errors).filter(([k]) => k.startsWith('corr_')).map(([k, v]) => [k.slice(5), v ?? '']))}
+                error={errors.plan_ids}
+              />
             </div>
             <Field label="Alunos" required={!fixed} error={errors.students} hint={fixed ? 'Opcional no valor fechado.' : 'Professores são ilimitados.'}>
               <input className="input" inputMode="numeric" value={f.students} onChange={(e) => set({ students: digits(e.target.value) })} />

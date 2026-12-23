@@ -118,6 +118,13 @@ type PlanPrice struct {
 	// PerStudent: o plano cobra por aluno; senão, FixedCents por mês.
 	PerStudent bool
 	FixedCents int64
+	// PerCorrection: plano do Letramento por correção (2026-12-23):
+	// Corrections por mês (já conferidas contra o mínimo) × CorrectionPriceCents,
+	// com saldo nas partes de Scope.
+	PerCorrection        bool
+	Corrections          int
+	CorrectionPriceCents int64
+	Scope                []school.Module
 }
 
 // Customer é a escola da proposta: copiada do cadastro quando SchoolID vem
@@ -184,7 +191,15 @@ type PlanRef struct {
 	Version   int
 	Name      string
 	Principal bool
+	// Plano por correção: correções por mês, preço de cada uma e as partes
+	// do Letramento do saldo. Zero nos outros planos.
+	Corrections          int
+	CorrectionPriceCents int64
+	Scope                []school.Module
 }
+
+// CorrectionCents é o valor mensal das correções do plano.
+func (r PlanRef) CorrectionCents() int64 { return int64(r.Corrections) * r.CorrectionPriceCents }
 
 // PlanIDs são os IDs dos planos da proposta; a antiga tem só PlanID.
 func (t Terms) PlanIDs() []string {
@@ -427,7 +442,12 @@ func (p *Proposal) ApplyPrices(t PriceTable, plans []PlanPrice) {
 	var mods []school.Module
 	main := plans[0]
 	for _, pl := range plans {
-		tr.Plans = append(tr.Plans, PlanRef{ID: pl.PlanID, Version: pl.PlanVersion, Name: pl.PlanName, Principal: pl.Principal})
+		ref := PlanRef{ID: pl.PlanID, Version: pl.PlanVersion, Name: pl.PlanName, Principal: pl.Principal}
+		if pl.PerCorrection {
+			ref.Corrections, ref.CorrectionPriceCents = pl.Corrections, pl.CorrectionPriceCents
+			ref.Scope = append([]school.Module(nil), pl.Scope...)
+		}
+		tr.Plans = append(tr.Plans, ref)
 		names = append(names, pl.PlanName)
 		mods = append(mods, pl.Modules...)
 		if pl.Principal {
@@ -436,10 +456,14 @@ func (p *Proposal) ApplyPrices(t PriceTable, plans []PlanPrice) {
 		if tr.Mode == ModeFixed {
 			continue
 		}
-		if pl.PerStudent {
+		switch {
+		case pl.PerStudent:
 			tr.StudentPriceCents += pl.StudentPriceCents
 			tr.MinimumCents += pl.MinimumCents
-		} else {
+		case pl.PerCorrection:
+			// Correções contratadas entram como valor fixo do mês.
+			tr.AddonFixedCents += ref.CorrectionCents()
+		default:
 			tr.AddonFixedCents += pl.FixedCents
 		}
 	}

@@ -129,6 +129,9 @@ type Pack struct {
 	PriceCents  int64
 	// Scope: as partes que o pacote cobre, copiadas da oferta. Vazio: todas.
 	Scope []school.Module
+	// ContractID: pacote mensal da franquia de um contrato (2026-12-23);
+	// vazio no pacote lançado à mão.
+	ContractID string
 	// StartsAt é o lançamento; ExpiresAt, o fim da validade (exclusivo).
 	StartsAt  time.Time
 	ExpiresAt time.Time
@@ -146,8 +149,13 @@ func (p Pack) Expired(now time.Time) bool { return !now.Before(p.ExpiresAt) }
 // Covers diz se o pacote cobre a parte.
 func (p Pack) Covers(part school.Module) bool { return covers(p.Scope, part) }
 
-// Usable: ainda vale e tem correção.
-func (p Pack) Usable(now time.Time) bool { return !p.Expired(now) && p.Remaining() > 0 }
+// Started: o pacote já começou a valer (o mensal da franquia começa no mês dele).
+func (p Pack) Started(now time.Time) bool { return !now.Before(p.StartsAt) }
+
+// Usable: já começou, ainda vale e tem correção.
+func (p Pack) Usable(now time.Time) bool {
+	return p.Started(now) && !p.Expired(now) && p.Remaining() > 0
+}
 
 // NewPack monta o pacote a partir do catálogo, valendo de now até
 // now + meses da oferta.
@@ -223,6 +231,36 @@ func ConsumeOrder(packs []Pack, now time.Time) []Pack {
 			out = append(out, p)
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].ExpiresAt.Before(out[j].ExpiresAt) })
+	sort.SliceStable(out, func(i, j int) bool {
+		if !out[i].ExpiresAt.Equal(out[j].ExpiresAt) {
+			return out[i].ExpiresAt.Before(out[j].ExpiresAt)
+		}
+		return out[i].StartsAt.Before(out[j].StartsAt)
+	})
 	return out
+}
+
+// ValidateExtra confere as correções extras: quantidade, preço por correção
+// e escopo (ao menos uma parte que consome correção).
+func ValidateExtra(corrections int, priceCents int64, scope []school.Module) error {
+	var fe []lessonplan.FieldError
+	if corrections < 1 || corrections > MaxCorrections {
+		fe = append(fe, lessonplan.FieldError{Field: "corrections", Reason: "out_of_range"})
+	}
+	if priceCents < 0 || priceCents > MaxPriceCents {
+		fe = append(fe, lessonplan.FieldError{Field: "price_per_correction_cents", Reason: "out_of_range"})
+	}
+	if norm, ok := normalizeScope(scope); !ok || len(norm) == 0 {
+		fe = append(fe, lessonplan.FieldError{Field: "scope", Reason: "required"})
+	}
+	if len(fe) > 0 {
+		return lessonplan.Invalid("confira as correções extras", fe...)
+	}
+	return nil
+}
+
+// NormalizedScope devolve o escopo na ordem do catálogo.
+func NormalizedScope(scope []school.Module) []school.Module {
+	norm, _ := normalizeScope(scope)
+	return norm
 }

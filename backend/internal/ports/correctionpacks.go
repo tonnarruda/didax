@@ -29,4 +29,7 @@ type CorrectionPackStore interface {
 	// CountCorrectionUses conta os consumos não devolvidos em [from, to),
 	// por escola. tenantID vazio conta todas.
 	CountCorrectionUses(ctx context.Context, tenantID string, from, to time.Time) (map[string]int, error)
+	// CutContractPacks faz os pacotes do contrato vencerem em at (contrato
+	// encerrado antes do fim): os meses que ainda não começaram não valem.
+	CutContractPacks(ctx context.Context, tenantID, contractID string, at time.Time) (int, error)
 }

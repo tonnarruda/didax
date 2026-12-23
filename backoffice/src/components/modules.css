@@ -33,3 +33,16 @@
   display: flex;
   flex-direction: column;
 }
+.plan-chooser__corrections {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 12px 28px;
+  max-width: 280px;
+}
+.fieldset-plain {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}

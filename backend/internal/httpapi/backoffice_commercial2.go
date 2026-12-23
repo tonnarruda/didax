@@ -27,18 +27,23 @@ type planTermsJSON struct {
 	PricePerStudentCents int64  `json:"price_per_student_cents"`
 	MinimumCents         int64  `json:"minimum_cents"`
 	FixedCents           int64  `json:"fixed_cents"`
-	Periodicity          string `json:"periodicity"`
-	StudentLimit         int    `json:"student_limit"`
+	// Plano por correção (Letramento): preço por correção e mínimo por mês.
+	PricePerCorrectionCents int64  `json:"price_per_correction_cents"`
+	MinCorrections          int    `json:"min_corrections"`
+	Periodicity             string `json:"periodicity"`
+	StudentLimit            int    `json:"student_limit"`
 }
 
 func toPlanTermsJSON(t commercialplan.Terms) planTermsJSON {
 	return planTermsJSON{Pricing: string(t.Pricing), PricePerStudentCents: t.PricePerStudentCents, MinimumCents: t.MinimumCents,
-		FixedCents: t.FixedCents, Periodicity: string(t.Periodicity), StudentLimit: t.StudentLimit}
+		FixedCents: t.FixedCents, Periodicity: string(t.Periodicity), StudentLimit: t.StudentLimit,
+		PricePerCorrectionCents: t.PricePerCorrectionCents, MinCorrections: t.MinCorrections}
 }
 
 func (t planTermsJSON) terms() commercialplan.Terms {
 	return commercialplan.Terms{Pricing: commercialplan.Pricing(t.Pricing), PricePerStudentCents: t.PricePerStudentCents, MinimumCents: t.MinimumCents,
-		FixedCents: t.FixedCents, Periodicity: commercialplan.Periodicity(t.Periodicity), StudentLimit: t.StudentLimit}
+		FixedCents: t.FixedCents, Periodicity: commercialplan.Periodicity(t.Periodicity), StudentLimit: t.StudentLimit,
+		PricePerCorrectionCents: t.PricePerCorrectionCents, MinCorrections: t.MinCorrections}
 }
 
 type planVersionJSON struct {

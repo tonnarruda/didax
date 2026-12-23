@@ -153,16 +153,20 @@ type proposalDoc struct {
 }
 
 type planRefDoc struct {
-	ID        string `bson:"id"`
-	Version   int    `bson:"version"`
-	Name      string `bson:"name"`
-	Principal bool   `bson:"principal,omitempty"`
+	ID                   string   `bson:"id"`
+	Version              int      `bson:"version"`
+	Name                 string   `bson:"name"`
+	Principal            bool     `bson:"principal,omitempty"`
+	Corrections          int      `bson:"corrections,omitempty"`
+	CorrectionPriceCents int64    `bson:"correction_price_cents,omitempty"`
+	Scope                []string `bson:"scope,omitempty"`
 }
 
 func plansToDoc(in []proposal.PlanRef) []planRefDoc {
 	out := make([]planRefDoc, 0, len(in))
 	for _, p := range in {
-		out = append(out, planRefDoc(p))
+		out = append(out, planRefDoc{ID: p.ID, Version: p.Version, Name: p.Name, Principal: p.Principal,
+			Corrections: p.Corrections, CorrectionPriceCents: p.CorrectionPriceCents, Scope: listToDoc(p.Scope)})
 	}
 	return out
 }
@@ -173,7 +177,8 @@ func plansFromDoc(in []planRefDoc) []proposal.PlanRef {
 	}
 	out := make([]proposal.PlanRef, 0, len(in))
 	for _, p := range in {
-		out = append(out, proposal.PlanRef(p))
+		out = append(out, proposal.PlanRef{ID: p.ID, Version: p.Version, Name: p.Name, Principal: p.Principal,
+			Corrections: p.Corrections, CorrectionPriceCents: p.CorrectionPriceCents, Scope: listFromDoc(p.Scope)})
 	}
 	return out
 }

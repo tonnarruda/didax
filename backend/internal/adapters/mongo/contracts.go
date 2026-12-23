@@ -42,37 +42,64 @@ func (r *Repo) ledgerColl() *mongo.Collection {
 }
 
 type contractDoc struct {
-	DocID              string    `bson:"_id"`
-	ID                 string    `bson:"contract_id"`
-	SchoolID           string    `bson:"school_id"`
-	ProposalID         string    `bson:"proposal_id,omitempty"`
-	Version            int       `bson:"version"`
-	Status             string    `bson:"status"`
-	Mode               string    `bson:"mode"`
-	Package            string    `bson:"package"`
-	PlanID             string    `bson:"plan_id,omitempty"`
-	PlanVersion        int       `bson:"plan_version,omitempty"`
-	PlanName           string    `bson:"plan_name,omitempty"`
-	PlanModules        []string  `bson:"plan_modules,omitempty"`
-	AddonFixedCents    int64     `bson:"addon_fixed_cents,omitempty"`
-	Students           int       `bson:"students"`
-	StudentPriceCents  int64     `bson:"student_price_cents"`
-	MinimumCents       int64     `bson:"minimum_cents"`
-	MonthlyCents       int64     `bson:"monthly_cents"`
-	AnnualCents        int64     `bson:"annual_cents,omitempty"`
-	UpfrontDiscountPct int       `bson:"upfront_discount_pct,omitempty"`
-	SetupFeeCents      int64     `bson:"setup_fee_cents,omitempty"`
-	PilotMonths        int       `bson:"pilot_months,omitempty"`
-	PilotDiscountPct   int       `bson:"pilot_discount_pct,omitempty"`
-	StartsOn           string    `bson:"starts_on"`
-	EndsOn             string    `bson:"ends_on"`
-	BillingDay         int       `bson:"billing_day"`
-	Notes              string    `bson:"notes,omitempty"`
-	EndedOn            string    `bson:"ended_on,omitempty"`
-	EndReason          string    `bson:"end_reason,omitempty"`
-	RenewedFrom        string    `bson:"renewed_from,omitempty"`
-	CreatedBy          string    `bson:"created_by,omitempty"`
-	CreatedAt          time.Time `bson:"created_at"`
+	DocID              string               `bson:"_id"`
+	ID                 string               `bson:"contract_id"`
+	SchoolID           string               `bson:"school_id"`
+	ProposalID         string               `bson:"proposal_id,omitempty"`
+	Version            int                  `bson:"version"`
+	Status             string               `bson:"status"`
+	Mode               string               `bson:"mode"`
+	Package            string               `bson:"package"`
+	PlanID             string               `bson:"plan_id,omitempty"`
+	PlanVersion        int                  `bson:"plan_version,omitempty"`
+	PlanName           string               `bson:"plan_name,omitempty"`
+	PlanModules        []string             `bson:"plan_modules,omitempty"`
+	AddonFixedCents    int64                `bson:"addon_fixed_cents,omitempty"`
+	Corrections        []correctionQuotaDoc `bson:"corrections,omitempty"`
+	Students           int                  `bson:"students"`
+	StudentPriceCents  int64                `bson:"student_price_cents"`
+	MinimumCents       int64                `bson:"minimum_cents"`
+	MonthlyCents       int64                `bson:"monthly_cents"`
+	AnnualCents        int64                `bson:"annual_cents,omitempty"`
+	UpfrontDiscountPct int                  `bson:"upfront_discount_pct,omitempty"`
+	SetupFeeCents      int64                `bson:"setup_fee_cents,omitempty"`
+	PilotMonths        int                  `bson:"pilot_months,omitempty"`
+	PilotDiscountPct   int                  `bson:"pilot_discount_pct,omitempty"`
+	StartsOn           string               `bson:"starts_on"`
+	EndsOn             string               `bson:"ends_on"`
+	BillingDay         int                  `bson:"billing_day"`
+	Notes              string               `bson:"notes,omitempty"`
+	EndedOn            string               `bson:"ended_on,omitempty"`
+	EndReason          string               `bson:"end_reason,omitempty"`
+	RenewedFrom        string               `bson:"renewed_from,omitempty"`
+	CreatedBy          string               `bson:"created_by,omitempty"`
+	CreatedAt          time.Time            `bson:"created_at"`
+}
+
+type correctionQuotaDoc struct {
+	PlanName   string   `bson:"plan_name"`
+	Monthly    int      `bson:"monthly"`
+	PriceCents int64    `bson:"price_cents"`
+	Scope      []string `bson:"scope,omitempty"`
+}
+
+func quotasToDoc(in []contract.CorrectionQuota) []correctionQuotaDoc {
+	out := make([]correctionQuotaDoc, 0, len(in))
+	for _, q := range in {
+		out = append(out, correctionQuotaDoc{PlanName: q.PlanName, Monthly: q.Monthly, PriceCents: q.PriceCents, Scope: listToDoc(q.Scope)})
+	}
+	return out
+}
+
+func quotasFromDoc(in []correctionQuotaDoc) []contract.CorrectionQuota {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]contract.CorrectionQuota, 0, len(in))
+	for _, q := range in {
+		out = append(out, contract.CorrectionQuota{PlanName: q.PlanName, Monthly: q.Monthly, PriceCents: q.PriceCents, Scope: listFromDoc(q.Scope)})
+	}
+	return out
 }
 
 func contractDocID(id string, version int) string { return id + ":v" + strconv.Itoa(version) }
@@ -81,7 +108,7 @@ func toContractDoc(c *contract.Contract) contractDoc {
 	return contractDoc{
 		DocID: contractDocID(c.ID, c.Version), ID: c.ID, SchoolID: c.SchoolID, ProposalID: c.ProposalID,
 		Version: c.Version, Status: c.Status, Mode: c.Mode, Package: c.Package, PlanID: c.PlanID, PlanVersion: c.PlanVersion,
-		PlanName: c.PlanName, PlanModules: listToDoc(c.PlanModules), AddonFixedCents: c.AddonFixedCents,
+		PlanName: c.PlanName, PlanModules: listToDoc(c.PlanModules), AddonFixedCents: c.AddonFixedCents, Corrections: quotasToDoc(c.Corrections),
 		Students: c.Students, StudentPriceCents: c.StudentPriceCents, MinimumCents: c.MinimumCents,
 		MonthlyCents: c.MonthlyCents, AnnualCents: c.AnnualCents, UpfrontDiscountPct: c.UpfrontDiscountPct,
 		SetupFeeCents: c.SetupFeeCents, PilotMonths: c.PilotMonths, PilotDiscountPct: c.PilotDiscountPct,
@@ -95,7 +122,7 @@ func (d contractDoc) toDomain() contract.Contract {
 	return contract.Contract{
 		ID: d.ID, SchoolID: d.SchoolID, ProposalID: d.ProposalID, Version: d.Version, Status: d.Status,
 		Mode: d.Mode, Package: d.Package, PlanID: d.PlanID, PlanVersion: d.PlanVersion,
-		PlanName: d.PlanName, PlanModules: listFromDoc(d.PlanModules), AddonFixedCents: d.AddonFixedCents,
+		PlanName: d.PlanName, PlanModules: listFromDoc(d.PlanModules), AddonFixedCents: d.AddonFixedCents, Corrections: quotasFromDoc(d.Corrections),
 		Students: d.Students, StudentPriceCents: d.StudentPriceCents, MinimumCents: d.MinimumCents,
 		MonthlyCents: d.MonthlyCents, AnnualCents: d.AnnualCents, UpfrontDiscountPct: d.UpfrontDiscountPct,
 		SetupFeeCents: d.SetupFeeCents, PilotMonths: d.PilotMonths, PilotDiscountPct: d.PilotDiscountPct,

@@ -162,11 +162,26 @@ function ContractDetails({ c, reserve }: { c: Contract; reserve: AIReserve | nul
         {c.level_label || packageLabel(c.package)} · {MODE_LABEL[c.mode] ?? c.mode}
         <span className="cell-sub">
           Professores ilimitados.{' '}
-          {(c.modules ?? []).some((m) => m === 'producao_textual' || m === 'redacao_enem')
-            ? 'As correções do Letramento são pagas em pacotes.'
-            : 'Letramento é vendido à parte, em pacotes de correções.'}
+          {(c.corrections ?? []).length
+            ? ''
+            : (c.modules ?? []).some((m) => m === 'producao_textual' || m === 'redacao_enem')
+              ? 'As correções do Letramento são pagas em pacotes.'
+              : 'Letramento é vendido à parte, em pacotes de correções.'}
         </span>
       </dd>
+      {(c.corrections ?? []).length > 0 && (
+        <>
+          <dt>Franquia de correções</dt>
+          <dd>
+            {(c.corrections ?? []).map((q) => (
+              <span key={q.plan_name} className="strong contract-quota">
+                {q.plan_name}: {formatNumber(q.monthly)} por mês × {formatCents(q.price_cents)} = {formatCents(q.monthly * q.price_cents)}
+              </span>
+            ))}
+            <span className="cell-sub">Liberada todo mês na aba Letramento da escola; o que sobra acumula até o fim do contrato.</span>
+          </dd>
+        </>
+      )}
       {perStudent && (
         <>
           <dt>Preço por aluno</dt>

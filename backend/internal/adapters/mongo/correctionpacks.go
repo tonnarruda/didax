@@ -36,6 +36,7 @@ type packDoc struct {
 	Used        int       `bson:"used"`
 	PriceCents  int64     `bson:"price_cents"`
 	Scope       []string  `bson:"scope,omitempty"`
+	ContractID  string    `bson:"contract_id,omitempty"`
 	StartsAt    time.Time `bson:"starts_at"`
 	ExpiresAt   time.Time `bson:"expires_at"`
 	Note        string    `bson:"note,omitempty"`
@@ -74,7 +75,7 @@ func (r *Repo) ensurePackIndexes(ctx context.Context) error {
 
 // InsertCorrectionPack grava um pacote.
 func (r *Repo) InsertCorrectionPack(ctx context.Context, p correctionpack.Pack) error {
-	_, err := r.packs.InsertOne(ctx, packDoc{ID: p.ID, TenantID: p.TenantID, OfferID: p.OfferID, Name: p.Name, Corrections: p.Corrections, Scope: listToDoc(p.Scope),
+	_, err := r.packs.InsertOne(ctx, packDoc{ID: p.ID, TenantID: p.TenantID, OfferID: p.OfferID, Name: p.Name, Corrections: p.Corrections, Scope: listToDoc(p.Scope), ContractID: p.ContractID,
 		Used: p.Used, PriceCents: p.PriceCents, StartsAt: p.StartsAt, ExpiresAt: p.ExpiresAt, Note: p.Note, CreatedBy: p.CreatedBy, CreatedAt: p.CreatedAt})
 	if mongo.IsDuplicateKeyError(err) {
 		return lessonplan.Conflict("pacote já existe")
@@ -95,7 +96,7 @@ func (r *Repo) ListCorrectionPacks(ctx context.Context, tenantID string) ([]corr
 		if err := cur.Decode(&d); err != nil {
 			return nil, err
 		}
-		out = append(out, correctionpack.Pack{ID: d.ID, TenantID: d.TenantID, OfferID: d.OfferID, Name: d.Name, Corrections: d.Corrections, Scope: listFromDoc(d.Scope),
+		out = append(out, correctionpack.Pack{ID: d.ID, TenantID: d.TenantID, OfferID: d.OfferID, Name: d.Name, Corrections: d.Corrections, Scope: listFromDoc(d.Scope), ContractID: d.ContractID,
 			Used: d.Used, PriceCents: d.PriceCents, StartsAt: d.StartsAt.UTC(), ExpiresAt: d.ExpiresAt.UTC(), Note: d.Note,
 			CreatedBy: d.CreatedBy, CreatedAt: d.CreatedAt.UTC()})
 	}
@@ -105,7 +106,7 @@ func (r *Repo) ListCorrectionPacks(ctx context.Context, tenantID string) ([]corr
 // ConsumeCorrectionPack soma 1 ao uso com filtro de saldo e validade (atômico).
 func (r *Repo) ConsumeCorrectionPack(ctx context.Context, tenantID, packID string, now time.Time) (bool, error) {
 	res, err := r.packs.UpdateOne(ctx,
-		bson.M{"_id": packID, "tenant_id": tenantID, "expires_at": bson.M{"$gt": now}, "$expr": bson.M{"$lt": bson.A{"$used", "$corrections"}}},
+		bson.M{"_id": packID, "tenant_id": tenantID, "starts_at": bson.M{"$lte": now}, "expires_at": bson.M{"$gt": now}, "$expr": bson.M{"$lt": bson.A{"$used", "$corrections"}}},
 		bson.M{"$inc": bson.M{"used": 1}})
 	if err != nil {
 		return false, err
@@ -209,4 +210,14 @@ func (r *Repo) ListAnthropicTopups(ctx context.Context) ([]ports.AnthropicTopup,
 		out = append(out, ports.AnthropicTopup{ID: d.ID, Kind: d.Kind, AmountMicroUSD: d.AmountMicroUSD, At: d.At.UTC(), Note: d.Note, OperatorID: d.OperatorID})
 	}
 	return out, cur.Err()
+}
+
+// CutContractPacks faz os pacotes do contrato vencerem em at.
+func (r *Repo) CutContractPacks(ctx context.Context, tenantID, contractID string, at time.Time) (int, error) {
+	res, err := r.packs.UpdateMany(ctx, bson.M{"tenant_id": tenantID, "contract_id": contractID, "expires_at": bson.M{"$gt": at}},
+		bson.M{"$set": bson.M{"expires_at": at}})
+	if err != nil {
+		return 0, err
+	}
+	return int(res.ModifiedCount), nil
 }

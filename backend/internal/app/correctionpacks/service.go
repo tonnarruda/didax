@@ -6,6 +6,7 @@ package correctionpacks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -120,4 +121,39 @@ func (s *Service) BalanceFor(ctx context.Context, tenantID string, part school.M
 func (s *Service) Available(ctx context.Context, tenantID string, part school.Module) (bool, error) {
 	b, err := s.BalanceFor(ctx, tenantID, part)
 	return b.Remaining > 0, err
+}
+
+// GrantContract lança a franquia mensal de um contrato (2026-12-23): um
+// pacote por mês da vigência, cada um valendo do início do seu mês até o
+// fim do contrato (until, exclusivo), para o que sobra acumular.
+func (s *Service) GrantContract(ctx context.Context, tenantID, contractID, name string, monthly int, priceCents int64,
+	scope []school.Module, months []time.Time, until time.Time, by string) (int, error) {
+	now := s.clock.Now()
+	n := 0
+	for _, m := range months {
+		p := correctionpack.Pack{ID: s.ids.NewID("lpk"), TenantID: tenantID, ContractID: contractID,
+			Name: fmt.Sprintf("Franquia %s · %s", name, m.Format("01/2006")), Corrections: monthly,
+			PriceCents: int64(monthly) * priceCents, Scope: append([]school.Module(nil), scope...),
+			StartsAt: m, ExpiresAt: until, Note: "franquia mensal do contrato", CreatedBy: by, CreatedAt: now}
+		if err := s.store.InsertCorrectionPack(ctx, p); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
+// CutContract faz os pacotes do contrato vencerem em at.
+func (s *Service) CutContract(ctx context.Context, tenantID, contractID string, at time.Time) (int, error) {
+	return s.store.CutContractPacks(ctx, tenantID, contractID, at)
+}
+
+// GrantExtra lança correções extras numa escola (2026-12-23): quantidade,
+// preço e escopo digitados pela operação, sem catálogo.
+func (s *Service) GrantExtra(ctx context.Context, p correctionpack.Pack) (correctionpack.Pack, error) {
+	p.ID, p.CreatedAt = s.ids.NewID("lpk"), s.clock.Now()
+	if p.StartsAt.IsZero() {
+		p.StartsAt = p.CreatedAt
+	}
+	return p, s.store.InsertCorrectionPack(ctx, p)
 }

@@ -30,6 +30,8 @@ export interface Contract {
   plan_id: string
   /** Plano e recursos congelados no contrato (DIDAX-COM-004). */
   plan_name?: string
+  /** Franquias mensais de correção do Letramento (acumulam até o fim do contrato). */
+  corrections?: { plan_name: string; monthly: number; price_cents: number; scope: string[] }[]
   modules?: string[]
   level_label?: string
   plan_version: number
@@ -254,6 +256,8 @@ export interface ProposalTermsInput {
   plan_ids?: string[]
   /** A proposta não cobra implantação. */
   no_setup_fee?: boolean
+  /** Correções por mês de cada plano por correção (ID → quantidade). */
+  plan_corrections?: Record<string, number>
   /** Alunos (por aluno); 0 no valor fechado. */
   students: number
   /** Pagamento anual à vista: meses múltiplos de 12. */
@@ -272,7 +276,7 @@ export interface ProposalTerms extends ProposalTermsInput {
   plan_id: string
   /** Nome e recursos do plano, congelados na proposta. */
   plan_name?: string
-  plans?: { id: string; version: number; name: string; principal: boolean }[]
+  plans?: { id: string; version: number; name: string; principal: boolean; corrections?: number; correction_price_cents?: number; scope?: string[] }[]
   /** Planos de valor fixo somados ao mensal por aluno. */
   addon_fixed_cents?: number
   modules?: string[]

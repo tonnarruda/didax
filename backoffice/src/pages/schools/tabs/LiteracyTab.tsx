@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { literacyApi, type LiteracyPack, type SchoolPacks } from '@/api/literacy'
 import type { School } from '@/api/schools'
 import { useAsync } from '@/hooks/useAsync'
@@ -7,7 +6,9 @@ import { useCan } from '@/permissions/RequirePermission'
 import { errorMessage } from '@/services/errors'
 import { Async, Badge, Button, Card, DataTable, Field, FormGrid, Kpi, KpiGrid, Meter, Modal, useToast, type Column } from '@/ui'
 import { formatCents, formatDate, formatNumber } from '@/utils/format'
-import { CHARGED_PARTS, offerPrice, scopeText, validityText } from '../../contracts/LiteracyPacksPage'
+import { parseMoney } from '../../finance/money'
+import { CHARGED_PARTS, offerPrice, scopeText } from '../../contracts/letramento'
+import '@/components/modules.css'
 
 
 /** Válido, esgotado ou vencido. */
@@ -102,7 +103,7 @@ export function LiteracyTab({ school }: { school: School }) {
               actions={
                 canEdit && (
                   <Button variant="primary" onClick={() => setGranting(true)}>
-                    Lançar pacote
+                    Liberar correções extras
                   </Button>
                 )
               }
@@ -113,11 +114,11 @@ export function LiteracyTab({ school }: { school: School }) {
                 rowKey={(p) => p.id}
                 exportName={`pacotes-letramento-${school.id}`}
                 emptyTitle="Nenhum pacote lançado"
-                emptyMessage={canEdit ? 'Lance o primeiro pacote em "Lançar pacote".' : undefined}
+                emptyMessage={canEdit ? 'A franquia do contrato aparece aqui mês a mês. Para liberar mais, use "Liberar correções extras".' : undefined}
               />
             </Card>
             {granting && (
-              <GrantPackForm
+              <ExtraCorrectionsForm
                 school={school}
                 onClose={() => setGranting(false)}
                 onGranted={() => {
@@ -133,30 +134,38 @@ export function LiteracyTab({ school }: { school: School }) {
   )
 }
 
-function GrantPackForm({ school, onClose, onGranted }: { school: School; onClose: () => void; onGranted: () => void }) {
+/**
+ * Correções extras (2026-12-23): quando a franquia do mês acaba, a operação
+ * libera mais, com quantidade, preço por correção e partes digitados. Valem
+ * até o fim do contrato vigente, como a franquia.
+ */
+function ExtraCorrectionsForm({ school, onClose, onGranted }: { school: School; onClose: () => void; onGranted: () => void }) {
   const toast = useToast()
-  const offers = useAsync(() => literacyApi.offers().then((l) => l.filter((o) => o.active)), [])
-  const [offerId, setOfferId] = useState('')
+  const parts = CHARGED_PARTS.filter((p) => !school.modules || school.modules.includes(p.key))
+  const [corrections, setCorrections] = useState('')
+  const [price, setPrice] = useState('')
+  const [scope, setScope] = useState<string[]>(parts.map((p) => p.key))
   const [note, setNote] = useState('')
-  const [error, setError] = useState<string>()
+  const [errors, setErrors] = useState<Record<string, string>>({})
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
-  const offer = offers.data?.find((o) => o.id === offerId)
+  const n = Number(corrections || 0)
+  const cents = price.trim() ? parseMoney(price) : 0
 
   function review() {
-    if (!offer) {
-      setError('Escolha o pacote.')
-      return
-    }
-    setError(undefined)
-    setConfirming(true)
+    const e: Record<string, string> = {}
+    if (!(n >= 1)) e.corrections = 'Informe quantas correções liberar.'
+    if (!(cents >= 0)) e.price = 'Use um valor como 0,50, ou deixe vazio para cortesia.'
+    if (!scope.length) e.scope = 'Escolha ao menos uma parte.'
+    setErrors(e)
+    if (!Object.keys(e).length) setConfirming(true)
   }
 
   async function save() {
     setBusy(true)
     try {
-      await literacyApi.grantPack(school.id, offerId, note.trim())
-      toast.success('Pacote lançado.')
+      await literacyApi.grantExtra(school.id, { corrections: n, price_per_correction_cents: cents, scope, note: note.trim() })
+      toast.success('Correções extras liberadas.')
       onGranted()
     } catch (err) {
       toast.error(errorMessage(err))
@@ -167,7 +176,7 @@ function GrantPackForm({ school, onClose, onGranted }: { school: School; onClose
 
   return (
     <Modal
-      title="Lançar pacote de correções"
+      title="Liberar correções extras"
       onClose={onClose}
       footer={
         <>
@@ -176,47 +185,48 @@ function GrantPackForm({ school, onClose, onGranted }: { school: School; onClose
           </Button>
           {confirming ? (
             <Button variant="primary" busy={busy} onClick={() => void save()}>
-              Lançar
+              Liberar
             </Button>
           ) : (
-            <Button variant="primary" onClick={review} disabled={!offers.data}>
+            <Button variant="primary" onClick={review}>
               Revisar
             </Button>
           )}
         </>
       }
     >
-      {confirming && offer ? (
+      {confirming ? (
         <p className="notice">
-          Lançar {offer.name} para {school.name}: {formatNumber(offer.corrections)} correções válidas por {validityText(offer.validity_months)} a partir de hoje, preço {offerPrice(offer.price_cents)}.
-          O lançamento fica na auditoria.
+          Liberar {formatNumber(n)} correções para {school.name} ({scopeText(scope)}), {cents > 0 ? `a ${formatCents(cents)} cada: ${formatCents(n * cents)}` : 'sem cobrança'}.
+          Valem a partir de hoje até o fim do contrato vigente. A ação fica na auditoria.
         </p>
       ) : (
-        <Async state={offers}>
-          {(list) =>
-            list.length ? (
-              <FormGrid>
-                <Field label="Pacote" required error={error}>
-                  <select className="input" value={offerId} onChange={(e) => setOfferId(e.target.value)}>
-                    <option value="">Escolha…</option>
-                    {list.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.name} · {formatNumber(o.corrections)} correções · {validityText(o.validity_months)} · {o.price_cents > 0 ? formatCents(o.price_cents) : 'preço a definir'}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Observação" hint="Ex.: nº do pedido ou cortesia. Fica na auditoria.">
-                  <input className="input" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
-                </Field>
-              </FormGrid>
-            ) : (
-              <p className="muted">
-                Nenhum pacote ativo no catálogo. Cadastre em <Link to="/contratos/letramento">Planos e contratos › Pacotes do Letramento</Link>.
-              </p>
-            )
-          }
-        </Async>
+        <FormGrid>
+          <Field label="Correções" required error={errors.corrections} hint="1 correção = 1 texto de aluno corrigido pela IA.">
+            <input className="input" inputMode="numeric" value={corrections} onChange={(e) => setCorrections(e.target.value.replace(/\D/g, ''))} />
+          </Field>
+          <Field label="Preço por correção (R$)" error={errors.price} hint="Vazio = cortesia.">
+            <input className="input" inputMode="decimal" placeholder="0,00" value={price} onChange={(e) => setPrice(e.target.value)} />
+          </Field>
+          <fieldset className="field field--wide fieldset-plain">
+            <legend className="field__label">Cobre</legend>
+            {parts.length > 1 && <span className="field__hint">Marque as duas para um saldo único entre elas.</span>}
+            {parts.map((p) => (
+              <label key={p.key} className="check">
+                <input type="checkbox" checked={scope.includes(p.key)} onChange={(e) => setScope((x) => (e.target.checked ? [...x, p.key] : x.filter((k) => k !== p.key)))} />
+                <span>{p.label}</span>
+              </label>
+            ))}
+            {errors.scope && (
+              <span className="field__error" role="alert">
+                {errors.scope}
+              </span>
+            )}
+          </fieldset>
+          <Field label="Observação" hint="Ex.: nº do pedido ou cortesia. Fica na auditoria." wide>
+            <input className="input" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+        </FormGrid>
       )}
     </Modal>
   )

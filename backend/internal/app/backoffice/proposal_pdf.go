@@ -160,8 +160,16 @@ func RenderProposalPDF(p proposal.Proposal, now time.Time) *pdfdoc.Doc {
 		if tot.MinimumApplied {
 			invest.Rows = append(invest.Rows, []string{"Mínimo mensal do plano", "", "", brl(t.MinimumCents)})
 		}
-		if t.AddonFixedCents > 0 {
-			invest.Rows = append(invest.Rows, []string{"Planos de valor fixo", "", "", brl(t.AddonFixedCents)})
+		fixedOnly := t.AddonFixedCents
+		for _, p := range t.Plans {
+			if p.Corrections > 0 {
+				invest.Rows = append(invest.Rows, []string{fmt.Sprintf("%s: %s correções por mês (o que sobra acumula)", p.Name, thousands(p.Corrections)),
+					"", brl(p.CorrectionPriceCents) + "/correção", brl(p.CorrectionCents())})
+				fixedOnly -= p.CorrectionCents()
+			}
+		}
+		if fixedOnly > 0 {
+			invest.Rows = append(invest.Rows, []string{"Planos de valor fixo", "", "", brl(fixedOnly)})
 		}
 		if t.Upfront {
 			invest.Rows = append(invest.Rows, []string{fmt.Sprintf("Pagamento anual à vista: %d%% de desconto por ano", t.UpfrontDiscountPct), "", "", "−" + brl(tot.UpfrontDiscountCents)})

@@ -103,7 +103,13 @@ func priceTableDiff(a, b proposal.PriceTable) string {
 // escolhidos pelo ID, ativos, sem repetir e com no máximo um principal; sem
 // ID (rascunho antigo), o primeiro ativo e por aluno do nível. Vazio se não
 // houver.
-func (s *Service) planPrices(ctx context.Context, planIDs []string, pkg string) ([]proposal.PlanPrice, error) {
+func (s *Service) planPrices(ctx context.Context, refs []proposal.PlanRef, pkg string) ([]proposal.PlanPrice, error) {
+	planIDs := make([]string, len(refs))
+	wanted := map[string]int{}
+	for i, r := range refs {
+		planIDs[i] = r.ID
+		wanted[r.ID] = r.Corrections
+	}
 	if s.records == nil {
 		return nil, nil
 	}
@@ -114,9 +120,14 @@ func (s *Service) planPrices(ctx context.Context, planIDs []string, pkg string) 
 	price := func(p commercialplan.Plan) proposal.PlanPrice {
 		out := proposal.PlanPrice{PlanID: p.ID, PlanVersion: p.Version, PlanName: p.Name, Modules: p.ModuleList(),
 			Principal: p.Kind != commercialplan.KindAddon, PerStudent: p.Pricing == commercialplan.PerStudent}
-		if out.PerStudent {
+		switch p.Pricing {
+		case commercialplan.PerStudent:
 			out.StudentPriceCents, out.MinimumCents = p.PricePerStudentCents, p.MinimumCents
-		} else {
+		case commercialplan.PerCorrection:
+			out.PerCorrection, out.CorrectionPriceCents = true, p.PricePerCorrectionCents
+			out.Corrections = p.MinCorrections
+			out.Scope = commercialplan.CorrectionScope(p.ModuleList())
+		default:
 			out.FixedCents = p.FixedCents
 		}
 		return out
@@ -147,6 +158,16 @@ func (s *Service) planPrices(ctx context.Context, planIDs []string, pkg string) 
 				lessonplan.FieldError{Field: "terms.plan_ids", Reason: "not_found"})
 		}
 		pp := price(p)
+		if pp.PerCorrection {
+			// Sem quantidade, o mínimo do plano; abaixo dele, recusa.
+			if n := wanted[id]; n != 0 {
+				if n < p.MinCorrections || n > commercialplan.MaxCorrections {
+					return nil, lessonplan.Invalid(fmt.Sprintf("%s: o mínimo é %d correções por mês", p.Name, p.MinCorrections),
+						lessonplan.FieldError{Field: "terms.plan_corrections." + id, Reason: "below_minimum"})
+				}
+				pp.Corrections = n
+			}
+		}
 		if pp.Principal {
 			if principal != "" {
 				return nil, lessonplan.Invalid(fmt.Sprintf("a proposta aceita um plano principal só: %s e %s são principais", principal, p.Name),
@@ -210,7 +231,13 @@ func (s *Service) fill(ctx context.Context, p *proposal.Proposal, in ProposalInp
 	if err != nil {
 		return err
 	}
-	plans, err := s.planPrices(ctx, in.Terms.PlanIDs(), p.Terms.Package)
+	refs := in.Terms.Plans
+	if len(refs) == 0 {
+		for _, id := range in.Terms.PlanIDs() {
+			refs = append(refs, proposal.PlanRef{ID: id})
+		}
+	}
+	plans, err := s.planPrices(ctx, refs, p.Terms.Package)
 	if err != nil {
 		return err
 	}

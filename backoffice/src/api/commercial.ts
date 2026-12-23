@@ -1,7 +1,8 @@
 import { http } from '@/services/http'
 import type { ItemList } from '@/types/api'
 
-export type Pricing = 'por_aluno' | 'fixo'
+/** por_correcao: plano do Letramento cobrado por correção, com mínimo por mês. */
+export type Pricing = 'por_aluno' | 'fixo' | 'por_correcao'
 export type Periodicity = 'mensal' | 'trimestral' | 'semestral' | 'anual'
 
 export interface PlanTerms {
@@ -9,6 +10,9 @@ export interface PlanTerms {
   price_per_student_cents: number
   minimum_cents: number
   fixed_cents: number
+  /** Plano por correção: preço de cada correção e mínimo de correções por mês. */
+  price_per_correction_cents?: number
+  min_corrections?: number
   periodicity: Periodicity
   student_limit: number
 }

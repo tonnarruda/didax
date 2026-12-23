@@ -9,6 +9,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/correctionpack"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
@@ -28,6 +29,7 @@ func (s *Server) registerBackofficeAIProvider(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/backoffice/literacy/pack-cost", s.operatorCan(operator.PermContractsRead, s.boPackCost))
 	mux.HandleFunc("GET /v1/backoffice/schools/{id}/literacy-packs", s.operatorCan(operator.PermContractsRead, s.boSchoolPacks))
 	mux.HandleFunc("POST /v1/backoffice/schools/{id}/literacy-packs", s.operatorCan(operator.PermContractsWrite, s.boGrantPack))
+	mux.HandleFunc("POST /v1/backoffice/schools/{id}/literacy-packs/extra", s.operatorCan(operator.PermContractsWrite, s.boGrantExtra))
 }
 
 type boTopupRequest struct {
@@ -284,4 +286,30 @@ func (s *Server) boSaveAIReserveParams(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, p)
+}
+
+// boGrantExtra libera correções extras (quantidade, preço e escopo
+// digitados, sem catálogo).
+func (s *Server) boGrantExtra(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Corrections             int      `json:"corrections"`
+		PricePerCorrectionCents int64    `json:"price_per_correction_cents"`
+		Scope                   []string `json:"scope"`
+		Note                    string   `json:"note"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	scope := make([]school.Module, len(req.Scope))
+	for i, m := range req.Scope {
+		scope[i] = school.Module(m)
+	}
+	p, err := s.backoffice.GrantExtra(r.Context(), r.PathValue("id"), backoffice.ExtraInput{
+		Corrections: req.Corrections, PricePerCorrectionCents: req.PricePerCorrectionCents, Scope: scope, Note: req.Note})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, toPackJSON(p, time.Now().UTC()))
 }

@@ -104,3 +104,38 @@ func TestWeeklyAIActionsMongo(t *testing.T) {
 		t.Fatal("outra escola tem contador próprio")
 	}
 }
+
+// Franquia mensal (2026-12-23): pacote de mês futuro não é consumido antes
+// de começar; cortar o contrato faz vencer os pacotes dele.
+func TestContractPacksStartAndCutMongo(t *testing.T) {
+	repo := setup(t)
+	ctx := context.Background()
+	now := time.Date(2026, 3, 5, 12, 0, 0, 0, time.UTC)
+	next := time.Date(2026, 4, 1, 3, 0, 0, 0, time.UTC)
+	end := time.Date(2027, 3, 1, 3, 0, 0, 0, time.UTC)
+	for _, p := range []correctionpack.Pack{
+		{ID: "lpk_mar", TenantID: "sch_a", ContractID: "ctr_1", Name: "mar", Corrections: 2, StartsAt: now.Add(-time.Hour), ExpiresAt: end, CreatedAt: now},
+		{ID: "lpk_abr", TenantID: "sch_a", ContractID: "ctr_1", Name: "abr", Corrections: 2, StartsAt: next, ExpiresAt: end, CreatedAt: now},
+	} {
+		if err := repo.InsertCorrectionPack(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ok, err := repo.ConsumeCorrectionPack(ctx, "sch_a", "lpk_abr", now); err != nil || ok {
+		t.Fatalf("pacote de abril consumido em março: %v %v", ok, err)
+	}
+	if ok, err := repo.ConsumeCorrectionPack(ctx, "sch_a", "lpk_mar", now); err != nil || !ok {
+		t.Fatalf("pacote de março: %v %v", ok, err)
+	}
+	cut := time.Date(2026, 3, 20, 3, 0, 0, 0, time.UTC)
+	if n, err := repo.CutContractPacks(ctx, "sch_a", "ctr_1", cut); err != nil || n != 2 {
+		t.Fatalf("corte = %d %v", n, err)
+	}
+	if ok, _ := repo.ConsumeCorrectionPack(ctx, "sch_a", "lpk_abr", next.Add(time.Hour)); ok {
+		t.Fatal("pacote de abril consumido depois do corte")
+	}
+	packs, _ := repo.ListCorrectionPacks(ctx, "sch_a")
+	if len(packs) != 2 || packs[0].ContractID != "ctr_1" || !packs[0].ExpiresAt.Equal(cut) {
+		t.Fatalf("relidos: %+v", packs)
+	}
+}

@@ -135,3 +135,18 @@ func (r *Repo) ListAnthropicTopups(_ context.Context) ([]ports.AnthropicTopup, e
 	sort.SliceStable(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
 	return out, nil
 }
+
+// CutContractPacks faz os pacotes do contrato vencerem em at.
+func (r *Repo) CutContractPacks(_ context.Context, tenantID, contractID string, at time.Time) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	for id, p := range r.packs {
+		if p.TenantID == tenantID && p.ContractID == contractID && p.ExpiresAt.After(at) {
+			p.ExpiresAt = at
+			r.packs[id] = p
+			n++
+		}
+	}
+	return n, nil
+}

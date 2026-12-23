@@ -80,12 +80,16 @@ export const isPrincipal = (p: Plan) => p.kind !== 'adicional'
  * por aluno; valor fixo dos demais) + condições comerciais. Espelha
  * proposal.ApplyPrices.
  */
-export function currentPrices(plans: Plan[], c: CommercialConditions | null | undefined) {
+export function currentPrices(plans: Plan[], c: CommercialConditions | null | undefined, corrections: Record<string, number> = {}) {
   const perStudent = plans.filter((p) => p.pricing === 'por_aluno')
+  // Plano por correção: correções do mês × preço, como valor fixo do mês.
+  const correctionCents = plans
+    .filter((p) => p.pricing === 'por_correcao')
+    .reduce((s, p) => s + (corrections[p.id] ?? p.min_corrections ?? 0) * (p.price_per_correction_cents ?? 0), 0)
   return {
     student_price_cents: perStudent.reduce((s, p) => s + p.price_per_student_cents, 0),
     minimum_cents: perStudent.reduce((s, p) => s + p.minimum_cents, 0),
-    addon_fixed_cents: plans.filter((p) => p.pricing !== 'por_aluno').reduce((s, p) => s + p.fixed_cents, 0),
+    addon_fixed_cents: plans.filter((p) => p.pricing === 'fixo').reduce((s, p) => s + p.fixed_cents, 0) + correctionCents,
     setup_fee_cents: c?.setup_fee_cents ?? 0,
     upfront_discount_pct: c?.upfront_discount_pct ?? 0,
     pilot_months: c?.pilot_months ?? 0,

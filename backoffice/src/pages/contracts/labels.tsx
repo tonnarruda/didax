@@ -48,13 +48,19 @@ export const MODE_LABEL: Record<string, string> = {
 /** "R$ 12,00 por aluno/mês · mínimo R$ 1.500,00" ou "R$ 3.000,00 fixo/mês". */
 export function priceLabel(t: PlanTerms): string {
   if (t.pricing === 'fixo') return `${formatCents(t.fixed_cents)} fixo/mês`
+  if (t.pricing === 'por_correcao') return `${formatCents(t.price_per_correction_cents ?? 0)} por correção · mínimo ${formatNumber(t.min_corrections ?? 0)}/mês`
   const min = t.minimum_cents ? ` · mínimo ${formatCents(t.minimum_cents)}` : ''
   return `${formatCents(t.price_per_student_cents)} por aluno/mês${min}`
 }
 
 /** Valor mensal de referência do plano para a licença (espelha commercialplan.Terms.MonthlyCents). */
 export function referenceCents(t: PlanTerms, students: number, discountCents: number): number {
-  const base = t.pricing === 'fixo' ? t.fixed_cents : Math.max(students * t.price_per_student_cents, t.minimum_cents)
+  const base =
+    t.pricing === 'fixo'
+      ? t.fixed_cents
+      : t.pricing === 'por_correcao'
+        ? (t.min_corrections ?? 0) * (t.price_per_correction_cents ?? 0)
+        : Math.max(students * t.price_per_student_cents, t.minimum_cents)
   return Math.max(0, base - discountCents)
 }
 

@@ -74,6 +74,10 @@ type Contract struct {
 	// AddonFixedCents: planos de valor fixo somados ao mensal por aluno
 	// (proposta com vários planos, 2026-12-23).
 	AddonFixedCents int64
+	// Corrections: franquias mensais de correção do Letramento, uma por
+	// plano por correção (2026-12-23). Viram um pacote por mês na escola,
+	// válido até o fim do contrato: o que sobra acumula.
+	Corrections []CorrectionQuota
 	// MonthlyCents é o valor mensal (no anual, o equivalente).
 	MonthlyCents int64
 	// AnnualCents é o valor cobrado por ano (à vista ou valor fechado anual); 0 nas demais formas.
@@ -118,6 +122,7 @@ func FromProposal(p proposal.Proposal, schoolID, startsOn string, billingDay int
 		Mode: t.Mode, Package: t.Package, PlanID: t.PlanID, PlanVersion: t.PlanVersion,
 		PlanName: t.PlanName, PlanModules: append([]school.Module(nil), t.Modules...),
 		Students: t.Students, StudentPriceCents: t.StudentPriceCents, MinimumCents: t.MinimumCents, AddonFixedCents: t.AddonFixedCents,
+		Corrections:  quotasOf(t.Plans),
 		MonthlyCents: tot.MonthlyCents, AnnualCents: tot.AnnualCents, UpfrontDiscountPct: t.UpfrontDiscountPct,
 		SetupFeeCents: tot.SetupFeeCents, PilotMonths: tot.PilotMonths, PilotDiscountPct: t.PilotDiscountPct,
 		StartsOn: startsOn, EndsOn: start.AddDate(0, t.Months, -1).Format(time.DateOnly),
@@ -242,6 +247,14 @@ type Edit struct {
 	Notes        *string
 }
 
+// CorrectionQuota é a franquia mensal de correções de um plano.
+type CorrectionQuota struct {
+	PlanName   string
+	Monthly    int
+	PriceCents int64
+	Scope      []school.Module
+}
+
 // PerStudentMonthly é o mensal por aluno: alunos × preço, nunca abaixo do
 // mínimo, mais os planos de valor fixo.
 func (c Contract) PerStudentMonthly(students int) int64 {
@@ -314,4 +327,35 @@ func Diff(a, b Contract) string {
 func VersionConflict() *lessonplan.Error {
 	return &lessonplan.Error{Code: lessonplan.CodeVersionConflict,
 		Message: "o contrato foi alterado por outra pessoa: recarregue para ver a versão atual"}
+}
+
+// quotasOf tira dos planos da proposta as franquias de correção.
+func quotasOf(plans []proposal.PlanRef) []CorrectionQuota {
+	var out []CorrectionQuota
+	for _, p := range plans {
+		if p.Corrections > 0 {
+			out = append(out, CorrectionQuota{PlanName: p.Name, Monthly: p.Corrections, PriceCents: p.CorrectionPriceCents,
+				Scope: append([]school.Module(nil), p.Scope...)})
+		}
+	}
+	return out
+}
+
+// CorrectionMonths são o início de cada mês da vigência (de StartsOn, de mês
+// em mês, até EndsOn), no fuso dado: quando cada pacote mensal começa a
+// valer.
+func (c Contract) CorrectionMonths(loc *time.Location) []time.Time {
+	start, err1 := time.ParseInLocation(time.DateOnly, c.StartsOn, loc)
+	end, err2 := time.ParseInLocation(time.DateOnly, c.EndsOn, loc)
+	if err1 != nil || err2 != nil {
+		return nil
+	}
+	var out []time.Time
+	for m := start; !m.After(end); m = start.AddDate(0, len(out), 0) {
+		out = append(out, m)
+		if len(out) > 120 {
+			break
+		}
+	}
+	return out
 }

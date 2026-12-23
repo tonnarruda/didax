@@ -80,4 +80,7 @@ export const literacyApi = {
   packCost: () => http.get<PackCost>('/literacy/pack-cost'),
   schoolPacks: (schoolId: string) => http.get<SchoolPacks>(`/schools/${enc(schoolId)}/literacy-packs`),
   grantPack: (schoolId: string, offerId: string, note: string) => http.post<LiteracyPack>(`/schools/${enc(schoolId)}/literacy-packs`, { offer_id: offerId, note }),
+  /** Correções extras (sem catálogo): quantidade, preço por correção e escopo. */
+  grantExtra: (schoolId: string, body: { corrections: number; price_per_correction_cents: number; scope: string[]; note: string }) =>
+    http.post<LiteracyPack>(`/schools/${enc(schoolId)}/literacy-packs/extra`, body),
 }

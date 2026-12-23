@@ -141,6 +141,9 @@ func (s *Service) ApplyProposal(ctx context.Context, proposalID string, base int
 	if err := s.contracts.EnsureCharges(ctx, c.Schedule(now)); err != nil {
 		return nil, err
 	}
+	if err := s.grantContractCorrections(ctx, c); err != nil {
+		return nil, fmt.Errorf("contrato criado, mas a franquia de correções falhou: %w", err)
+	}
 	detail := fmt.Sprintf("contrato da proposta %s: %s, %s por mês, de %s a %s",
 		proposal.NumberLabel(p.Number), contractBasis(c), brl(c.MonthlyCents), c.StartsOn, c.EndsOn)
 	if err := s.record(ctx, operator.ActionContractCreate, sc.ID, c.ID, detail); err != nil {
@@ -610,6 +613,15 @@ func (s *Service) EndContract(ctx context.Context, schoolID string, base int, in
 	if err := s.contracts.UpdateCharges(ctx, cancel); err != nil {
 		return nil, err
 	}
+	if s.packs != nil && len(cur.Corrections) > 0 {
+		// Os meses depois do encerramento não valem; o que já foi liberado
+		// vale até o fim do dia do encerramento.
+		if end, err := time.ParseInLocation(time.DateOnly, in.EndedOn, statementZone); err == nil {
+			if _, err := s.packs.CutContract(ctx, schoolID, cur.ID, end.AddDate(0, 0, 1)); err != nil {
+				return nil, fmt.Errorf("contrato encerrado, mas cortar a franquia de correções falhou: %w", err)
+			}
+		}
+	}
 	if err := s.record(ctx, operator.ActionContractEnd, schoolID, cur.ID,
 		fmt.Sprintf("contrato encerrado em %s (%s): %d mensalidades canceladas", in.EndedOn, in.Reason, len(cancel))); err != nil {
 		return nil, err
@@ -659,6 +671,9 @@ func (s *Service) RenewContract(ctx context.Context, schoolID string, base int, 
 	}
 	if err := s.contracts.EnsureCharges(ctx, n.Schedule(now)); err != nil {
 		return nil, err
+	}
+	if err := s.grantContractCorrections(ctx, n); err != nil {
+		return nil, fmt.Errorf("contrato renovado, mas a franquia de correções falhou: %w", err)
 	}
 	if err := s.record(ctx, operator.ActionContractRenew, schoolID, n.ID,
 		fmt.Sprintf("contrato renovado: %s, %s por mês, de %s a %s (anterior %s)",
@@ -988,4 +1003,31 @@ func (s *Service) freeSchoolID(ctx context.Context, name string) (string, error)
 		}
 	}
 	return "", lessonplan.Conflict("não foi possível gerar um código para a escola: cadastre-a antes")
+}
+
+// grantContractCorrections lança na escola a franquia mensal de correções
+// de cada plano por correção do contrato (2026-12-23): um pacote por mês da
+// vigência, que vale do início do mês até o fim do contrato, para o que
+// sobra acumular. Contrato sem franquia não faz nada.
+func (s *Service) grantContractCorrections(ctx context.Context, c contract.Contract) error {
+	if s.packs == nil || len(c.Corrections) == 0 {
+		return nil
+	}
+	months := c.CorrectionMonths(statementZone)
+	end, err := time.ParseInLocation(time.DateOnly, c.EndsOn, statementZone)
+	if err != nil || len(months) == 0 {
+		return lessonplan.Invalid("vigência do contrato inválida para a franquia de correções")
+	}
+	until := end.AddDate(0, 0, 1)
+	for _, q := range c.Corrections {
+		n, err := s.packs.GrantContract(ctx, c.SchoolID, c.ID, q.PlanName, q.Monthly, q.PriceCents, q.Scope, months, until, s.operatorName(ctx))
+		if err != nil {
+			return err
+		}
+		if err := s.record(ctx, operator.ActionLiteracyPackGrant, c.SchoolID, c.ID,
+			fmt.Sprintf("franquia %s: %d correções por mês em %d pacotes mensais, acumulando até %s", q.PlanName, q.Monthly, n, end.Format("02/01/2006"))); err != nil {
+			return err
+		}
+	}
+	return nil
 }

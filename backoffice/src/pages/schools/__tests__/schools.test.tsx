@@ -156,13 +156,6 @@ describe('Escolas e unidades (RF-003)', () => {
     packs: [pack(), pack({ id: 'pk_0', name: 'Piloto', corrections: 200, used: 120, remaining: 80, expired: true, starts_at: '2025-01-10T00:00:00Z', expires_at: '2026-01-10T00:00:00Z', note: '' })],
     ...over,
   })
-  const offers = {
-    offers: [
-      { id: 'off_1', name: '1.000 correções', corrections: 1000, validity_months: 12, price_cents: 0, active: true, created_at: '', updated_at: '' },
-      { id: 'off_2', name: '5.000 correções', corrections: 5000, validity_months: 12, price_cents: 250000, active: true, created_at: '', updated_at: '' },
-      { id: 'off_3', name: 'Antigo', corrections: 300, validity_months: 6, price_cents: 0, active: false, created_at: '', updated_at: '' },
-    ],
-  }
 
   it('Letramento: saldo, pacotes e aviso de saldo baixo; sem a aba antiga', async () => {
     signIn('operacional')
@@ -175,8 +168,8 @@ describe('Escolas e unidades (RF-003)', () => {
     const table = within(screen.getByRole('table'))
     expect(table.getByText('pedido 42')).toBeInTheDocument()
     expect(table.getByText('Vencido')).toBeInTheDocument()
-    expect(table.getAllByText('a definir')).toHaveLength(2)
-    expect(screen.queryByRole('button', { name: 'Lançar pacote' })).not.toBeInTheDocument()
+    expect(table.getAllByText('sem preço')).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: 'Liberar correções extras' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Cr[ée]ditos/ })).not.toBeInTheDocument()
     expect(screen.queryByText(/[Cc]r[ée]dito|[Ff]ranquia/)).not.toBeInTheDocument()
   })
@@ -192,30 +185,28 @@ describe('Escolas e unidades (RF-003)', () => {
     expect(screen.getByText('Nenhum pacote lançado')).toBeInTheDocument()
   })
 
-  it('Letramento: lançar pacote escolhe oferta ativa, confirma e envia oferta e observação', async () => {
+  it('Letramento: liberar correções extras com quantidade, preço e partes digitados (sem catálogo)', async () => {
     signIn('financeiro')
     const api = mockApi({
       'GET /auth/me': null, 'GET /schools/sch_um': school({ modules: ['producao_textual', 'redacao_enem', 'fluencia_leitora'] }),
       'GET /schools/sch_um/literacy-packs': packsView(),
-      'GET /literacy/pack-offers': offers,
-      'POST /schools/sch_um/literacy-packs': pack({ id: 'pk_2', used: 0, remaining: 5000 }),
+      'POST /schools/sch_um/literacy-packs/extra': pack({ id: 'pk_2', used: 0, remaining: 300 }),
     })
     renderRoutes(routes, '/escolas/sch_um?aba=letramento')
-    await userEvent.click(await screen.findByRole('button', { name: 'Lançar pacote' }))
-    const dialog = screen.getByRole('dialog', { name: 'Lançar pacote de correções' })
-    const select = await within(dialog).findByLabelText(/^Pacote/)
-    expect(within(select).queryByText(/Antigo/)).not.toBeInTheDocument()
-    expect(within(select).getByText(/1\.000 correções · 12 meses · preço a definir/)).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: 'Liberar correções extras' }))
+    const dialog = screen.getByRole('dialog', { name: 'Liberar correções extras' })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Revisar' }))
-    expect(within(dialog).getByText('Escolha o pacote.')).toBeInTheDocument()
-    fireEvent.change(select, { target: { value: 'off_2' } })
+    expect(within(dialog).getByText('Informe quantas correções liberar.')).toBeInTheDocument()
+    await userEvent.type(within(dialog).getByLabelText(/^Correções/), '300')
+    await userEvent.type(within(dialog).getByLabelText(/Preço por correção/), '0,60')
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Produção textual' }))
     await userEvent.type(within(dialog).getByLabelText(/Observação/), 'pedido 77')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Revisar' }))
-    expect(within(dialog).getByText(/5\.000 correções válidas por 12 meses/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/300 correções para .* \(Só Redação ENEM\), a R\$\s?0,60 cada: R\$\s?180,00/)).toBeInTheDocument()
     expect(api.calls.some((c) => c.method === 'POST')).toBe(false)
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Lançar' }))
-    const call = api.calls.find((c) => c.method === 'POST' && c.path === '/schools/sch_um/literacy-packs')
-    expect(call?.body).toEqual({ offer_id: 'off_2', note: 'pedido 77' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Liberar' }))
+    const call = api.calls.find((c) => c.method === 'POST' && c.path === '/schools/sch_um/literacy-packs/extra')
+    expect(call?.body).toEqual({ corrections: 300, price_per_correction_cents: 60, scope: ['redacao_enem'], note: 'pedido 77' })
   })
 
   it('escola inexistente: erro com "Tentar de novo"', async () => {

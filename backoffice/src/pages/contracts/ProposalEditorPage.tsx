@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { commercialApi } from '@/api/commercial'
+import { commercialApi, type Plan } from '@/api/commercial'
 import { contractOpsApi, type ContractMode, type Proposal, type ProposalInput, type ProposalStatus, type ProposalTotals } from '@/api/contractOps'
 import { useAsync } from '@/hooks/useAsync'
 import { useCan } from '@/permissions/RequirePermission'
@@ -28,6 +28,8 @@ interface Draft {
   mode: ContractMode
   package: string
   plan_ids: string[]
+  /** Correções por mês dos planos por correção (ID → texto digitado). */
+  plan_corrections: Record<string, string>
   /** Cobrar implantação (padrão sim). */
   setup_fee: boolean
   students: string
@@ -51,7 +53,7 @@ function inDays(n: number): string {
 export function emptyDraft(): Draft {
   return {
     school_id: '', name: '', legal_name: '', cnpj: '', city: '', uf: '', contact_name: '', contact_email: '', contact_phone: '',
-    mode: 'por_aluno', package: '', plan_ids: [], setup_fee: true, students: '', upfront: false, pilot: false, fixed_value: '', fixed_period: 'mes',
+    mode: 'por_aluno', package: '', plan_ids: [], plan_corrections: {}, setup_fee: true, students: '', upfront: false, pilot: false, fixed_value: '', fixed_period: 'mes',
     months: '12', valid_until: inDays(5), notes: '',
   }
 }
@@ -61,15 +63,25 @@ function draftOf(p: Proposal): Draft {
   const t = p.terms
   return {
     ...c,
-    mode: t.mode === 'valor_fechado' ? 'valor_fechado' : 'por_aluno', package: t.package, plan_ids: t.plan_ids?.length ? t.plan_ids : t.plan_id ? [t.plan_id] : [], setup_fee: !t.no_setup_fee, students: t.students ? String(t.students) : '',
+    mode: t.mode === 'valor_fechado' ? 'valor_fechado' : 'por_aluno', package: t.package, plan_ids: t.plan_ids?.length ? t.plan_ids : t.plan_id ? [t.plan_id] : [],
+    plan_corrections: Object.fromEntries(Object.entries(t.plan_corrections ?? {}).map(([k, v]) => [k, String(v)])), setup_fee: !t.no_setup_fee, students: t.students ? String(t.students) : '',
     upfront: !!t.upfront, pilot: !!t.pilot, fixed_value: centsToInput(t.fixed_cents), fixed_period: t.fixed_period === 'ano' ? 'ano' : 'mes',
     months: t.months ? String(t.months) : '', valid_until: t.valid_until ?? '', notes: t.notes ?? '',
   }
 }
 
+/** Correções por mês digitadas, em número (só dos planos escolhidos). */
+export function correctionsOf(d: Pick<Draft, 'plan_ids' | 'plan_corrections'>): Record<string, number> {
+  return Object.fromEntries(d.plan_ids.filter((id) => d.plan_corrections[id]).map((id) => [id, Number(d.plan_corrections[id])]))
+}
+
 /** Valida o rascunho e monta o corpo que o backend exige (proposal.Validate). */
-export function proposalBody(d: Draft): { body?: ProposalInput; errors: Record<string, string> } {
+export function proposalBody(d: Draft, plans: Plan[] = []): { body?: ProposalInput; errors: Record<string, string> } {
   const e: Record<string, string> = {}
+  for (const p of plans.filter((x) => d.plan_ids.includes(x.id) && x.pricing === 'por_correcao')) {
+    const n = Number(d.plan_corrections[p.id] ?? p.min_corrections)
+    if (!(n >= (p.min_corrections ?? 1))) e[`corr_${p.id}`] = `O mínimo é ${(p.min_corrections ?? 0).toLocaleString('pt-BR')} correções por mês.`
+  }
   const fixed = d.mode === 'valor_fechado'
   if (!d.name.trim()) e.name = 'Informe o nome da escola.'
   if (!d.plan_ids.length && !d.package) e.plan_ids = 'Escolha ao menos um plano.'
@@ -99,7 +111,7 @@ export function proposalBody(d: Draft): { body?: ProposalInput; errors: Record<s
         contact_name: d.contact_name.trim(), contact_email: d.contact_email.trim(), contact_phone: phone,
       },
       terms: {
-        mode: d.mode, package: d.package, plan_ids: d.plan_ids, no_setup_fee: !d.setup_fee, students, upfront, pilot: d.pilot, fixed_cents: fixed ? fixedCents : 0,
+        mode: d.mode, package: d.package, plan_ids: d.plan_ids, plan_corrections: correctionsOf(d), no_setup_fee: !d.setup_fee, students, upfront, pilot: d.pilot, fixed_cents: fixed ? fixedCents : 0,
         fixed_period: fixed ? d.fixed_period : '', months, valid_until: d.valid_until, notes: d.notes,
       },
     },
@@ -182,7 +194,7 @@ export function ProposalEditorPage() {
 
   async function save() {
     if (!d) return
-    const r = proposalBody(d)
+    const r = proposalBody(d, plans.data ?? [])
     setErrors(r.errors)
     if (!r.body) return
     const body = r.body
@@ -228,11 +240,13 @@ export function ProposalEditorPage() {
   const confirmCfg = pending?.kind === 'status' ? STATUS_CONFIRM[pending.to] : null
   const st = saved?.status
   const chosen = chosenPlans(plans.data, d.plan_ids, d.package)
-  const priced = chosen.some((p) => (p.pricing === 'por_aluno' ? p.price_per_student_cents > 0 : p.fixed_cents > 0))
+  const priced = chosen.some((p) =>
+    p.pricing === 'por_aluno' ? p.price_per_student_cents > 0 : p.pricing === 'por_correcao' ? (p.price_per_correction_cents ?? 0) > 0 : p.fixed_cents > 0,
+  )
   // Editando: prévia com o plano e as condições de hoje. Só leitura: o que o servidor gravou.
   const preview: { totals: ProposalTotals; inputs: PriceInputs } | null = editable
     ? (() => {
-        const inputs = draftPriceInputs(d, currentPrices(chosen, conditions.data))
+        const inputs = draftPriceInputs(d, currentPrices(chosen, conditions.data, correctionsOf(d)))
         return { inputs, totals: computeTotals(inputs) }
       })()
     : saved
@@ -389,7 +403,16 @@ export function ProposalEditorPage() {
                         ? `Proposta antiga no nível ${packageLabel(d.package)}: escolha os planos para atualizar.`
                         : 'Um plano principal e quantos adicionais quiser. Os preços somam.'}
                   </span>
-                  <PlanChooser plans={plans.data ?? []} catalog={catalog} value={d.plan_ids} onChange={(ids) => set('plan_ids', ids)} error={errors.plan_ids ?? errors.package ?? errors.modules} />
+                  <PlanChooser
+                    plans={plans.data ?? []}
+                    catalog={catalog}
+                    value={d.plan_ids}
+                    onChange={(ids) => set('plan_ids', ids)}
+                    corrections={d.plan_corrections}
+                    onCorrections={(c) => set('plan_corrections', c)}
+                    correctionErrors={Object.fromEntries(Object.entries(errors).filter(([k]) => k.startsWith('corr_')).map(([k, v]) => [k.slice(5), v]))}
+                    error={errors.plan_ids ?? errors.package ?? errors.modules}
+                  />
                 </div>
                 {fixed ? (
                   <>
@@ -523,7 +546,7 @@ export function TotalsList({ totals: x, inputs: t }: { totals: ProposalTotals; i
           </dd>
           {(t.addon_fixed_cents ?? 0) > 0 && (
             <>
-              <dt>Planos de valor fixo</dt>
+              <dt>Planos fixos e franquias de correção</dt>
               <dd>+ {formatCents(t.addon_fixed_cents ?? 0)}/mês</dd>
             </>
           )}

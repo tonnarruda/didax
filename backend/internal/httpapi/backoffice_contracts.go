@@ -61,35 +61,52 @@ type contractJSON struct {
 	PlanID      string `json:"plan_id"`
 	PlanVersion int    `json:"plan_version"`
 	// PlanName e Modules: o que o contrato liga na escola (DIDAX-COM-004).
-	PlanName           string    `json:"plan_name"`
-	Modules            []string  `json:"modules"`
-	LevelLabel         string    `json:"level_label"`
-	Students           int       `json:"students"`
-	StudentPriceCents  int64     `json:"student_price_cents"`
-	MinimumCents       int64     `json:"minimum_cents"`
-	MonthlyCents       int64     `json:"monthly_cents"`
-	AnnualCents        int64     `json:"annual_cents"`
-	UpfrontDiscountPct int       `json:"upfront_discount_pct"`
-	SetupFeeCents      int64     `json:"setup_fee_cents"`
-	PilotMonths        int       `json:"pilot_months"`
-	PilotDiscountPct   int       `json:"pilot_discount_pct"`
-	StartsOn           string    `json:"starts_on"`
-	EndsOn             string    `json:"ends_on"`
-	Months             int       `json:"months"`
-	BillingDay         int       `json:"billing_day"`
-	Notes              string    `json:"notes"`
-	EndedOn            string    `json:"ended_on"`
-	EndReason          string    `json:"end_reason"`
-	RenewedFrom        string    `json:"renewed_from"`
-	CreatedBy          string    `json:"created_by"`
-	CreatedAt          time.Time `json:"created_at"`
+	PlanName   string   `json:"plan_name"`
+	Modules    []string `json:"modules"`
+	LevelLabel string   `json:"level_label"`
+	// Corrections: franquias mensais de correção do Letramento.
+	Corrections        []contractCorrectionJSON `json:"corrections"`
+	Students           int                      `json:"students"`
+	StudentPriceCents  int64                    `json:"student_price_cents"`
+	MinimumCents       int64                    `json:"minimum_cents"`
+	MonthlyCents       int64                    `json:"monthly_cents"`
+	AnnualCents        int64                    `json:"annual_cents"`
+	UpfrontDiscountPct int                      `json:"upfront_discount_pct"`
+	SetupFeeCents      int64                    `json:"setup_fee_cents"`
+	PilotMonths        int                      `json:"pilot_months"`
+	PilotDiscountPct   int                      `json:"pilot_discount_pct"`
+	StartsOn           string                   `json:"starts_on"`
+	EndsOn             string                   `json:"ends_on"`
+	Months             int                      `json:"months"`
+	BillingDay         int                      `json:"billing_day"`
+	Notes              string                   `json:"notes"`
+	EndedOn            string                   `json:"ended_on"`
+	EndReason          string                   `json:"end_reason"`
+	RenewedFrom        string                   `json:"renewed_from"`
+	CreatedBy          string                   `json:"created_by"`
+	CreatedAt          time.Time                `json:"created_at"`
+}
+
+type contractCorrectionJSON struct {
+	PlanName   string   `json:"plan_name"`
+	Monthly    int      `json:"monthly"`
+	PriceCents int64    `json:"price_cents"`
+	Scope      []string `json:"scope"`
+}
+
+func toContractCorrectionsJSON(in []contract.CorrectionQuota) []contractCorrectionJSON {
+	out := make([]contractCorrectionJSON, 0, len(in))
+	for _, q := range in {
+		out = append(out, contractCorrectionJSON{PlanName: q.PlanName, Monthly: q.Monthly, PriceCents: q.PriceCents, Scope: modulesToStrings(q.Scope)})
+	}
+	return out
 }
 
 func toContractJSON(c contract.Contract) contractJSON {
 	return contractJSON{
 		ID: c.ID, SchoolID: c.SchoolID, ProposalID: c.ProposalID, Version: c.Version, Status: c.Status, Mode: c.Mode,
 		Package: c.Package, PlanID: c.PlanID, PlanVersion: c.PlanVersion, Students: c.Students,
-		PlanName: c.PlanName, Modules: modulesToStrings(c.Modules()), LevelLabel: c.LevelLabel(),
+		PlanName: c.PlanName, Modules: modulesToStrings(c.Modules()), LevelLabel: c.LevelLabel(), Corrections: toContractCorrectionsJSON(c.Corrections),
 		StudentPriceCents: c.StudentPriceCents, MinimumCents: c.MinimumCents, MonthlyCents: c.MonthlyCents,
 		AnnualCents: c.AnnualCents, UpfrontDiscountPct: c.UpfrontDiscountPct, SetupFeeCents: c.SetupFeeCents,
 		PilotMonths: c.PilotMonths, PilotDiscountPct: c.PilotDiscountPct, StartsOn: c.StartsOn, EndsOn: c.EndsOn,
