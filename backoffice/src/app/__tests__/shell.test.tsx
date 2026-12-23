@@ -59,7 +59,7 @@ describe('abas de Negócio', () => {
     mockApi({})
     renderRoutes(routes, '/negocio')
     expect(tabs().getAllByRole('link').map((l) => l.textContent)).toEqual(['Contratos', 'Financeiro', 'Planos', 'Analytics'])
-    expect(await screen.findByText('A aba Contratos está sendo redesenhada.')).toBeInTheDocument()
+    expect(await screen.findByText('A aba Contratos das escolas está sendo redesenhada.')).toBeInTheDocument()
     expect(tabs().getByRole('link', { name: 'Contratos' })).toHaveAttribute('aria-current', 'page')
   })
 
