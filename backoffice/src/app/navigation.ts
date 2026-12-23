@@ -4,9 +4,11 @@
  */
 export interface Tab {
   label: string
-  /** Caminho relativo à área (ex.: "contratos"). */
+  /** Caminho relativo ao nível de cima (ex.: "contratos"); "" é a sub-aba inicial. */
   path: string
   description: string
+  /** Sub-abas, no máximo um nível. */
+  tabs?: Tab[]
 }
 
 export interface Area {
@@ -23,7 +25,15 @@ export const AREAS: Area[] = [
     to: '/negocio',
     description: 'Planos, contratos e receita.',
     tabs: [
-      { label: 'Contratos', path: 'contratos', description: 'Contratos das escolas.' },
+      {
+        label: 'Contratos',
+        path: 'contratos',
+        description: 'Contratos das escolas e propostas comerciais.',
+        tabs: [
+          { label: 'Contratos', path: '', description: 'Contratos das escolas.' },
+          { label: 'Propostas', path: 'propostas', description: 'Propostas comerciais enviadas às escolas.' },
+        ],
+      },
       { label: 'Financeiro', path: 'financeiro', description: 'Faturamento, recebimentos e custos.' },
       { label: 'Planos', path: 'planos', description: 'Planos e recursos à venda.' },
       { label: 'Analytics', path: 'analytics', description: 'Uso e saúde das escolas.' },
@@ -41,4 +51,10 @@ export function activeArea(pathname: string): Area | undefined {
 export function activeTab(area: Area, pathname: string): Tab | undefined {
   const seg = pathname.slice(area.to.length + 1).split('/')[0]
   return area.tabs?.find((t) => t.path === seg)
+}
+
+/** Sub-aba ativa: a do segmento seguinte, ou a inicial ("") sem segmento. */
+export function activeSubTab(area: Area, tab: Tab, pathname: string): Tab | undefined {
+  const seg = pathname.slice(area.to.length + 1 + tab.path.length + 1).split('/')[0]
+  return tab.tabs?.find((t) => t.path === seg)
 }

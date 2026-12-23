@@ -70,6 +70,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .section-tabs { margin: -8px 0 0; }
 .section-tabs .tabs__tab { font-size: 14px; }
 
+/* Sub-abas (segundo nível dentro de uma aba): pílulas, para não repetir a barra de abas. */
+.subtabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.subtabs__tab { min-height: 44px; padding: 0 16px; display: inline-flex; align-items: center; border-radius: var(--r-pill); color: var(--text-muted); text-decoration: none; font-weight: var(--w-medium); }
+.subtabs__tab:hover { background: var(--surface-tuco); color: var(--text-strong); }
+.subtabs__tab.is-active { background: var(--didax-active-bg); color: var(--didax-active); font-weight: var(--w-semibold); }
+
 /* ---------- Page header ---------- */
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
 .page-head__text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }

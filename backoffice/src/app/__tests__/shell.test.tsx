@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { routes } from '@/app/routes'
 import { mockApi, renderRoutes, signIn } from '@/test/utils'
-import { activeArea, activeTab, AREAS } from '../navigation'
+import { activeArea, activeSubTab, activeTab, AREAS } from '../navigation'
 
 function menu() {
   return within(screen.getByRole('complementary', { name: 'Menu principal' }))
@@ -81,6 +81,42 @@ describe('abas de Negócio', () => {
     expect(tabs().queryByRole('link', { current: 'page' })).not.toBeInTheDocument()
   })
 
+  it('Contratos abre na sub-aba Contratos e tem Propostas ao lado', () => {
+    signIn()
+    mockApi({})
+    renderRoutes(routes, '/negocio/contratos')
+    const sub = within(screen.getByRole('navigation', { name: 'Abas de Contratos' }))
+    expect(sub.getAllByRole('link').map((l) => l.textContent)).toEqual(['Contratos', 'Propostas'])
+    expect(sub.getByRole('link', { name: 'Contratos' })).toHaveAttribute('aria-current', 'page')
+    expect(sub.getByRole('link', { name: 'Propostas' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('Propostas mantém a aba Contratos ativa em cima', async () => {
+    signIn()
+    mockApi({})
+    renderRoutes(routes, '/negocio/contratos')
+    const sub = within(screen.getByRole('navigation', { name: 'Abas de Contratos' }))
+    await userEvent.click(sub.getByRole('link', { name: 'Propostas' }))
+    expect(screen.getByText('A aba Propostas está sendo redesenhada.')).toBeInTheDocument()
+    expect(sub.getByRole('link', { name: 'Propostas' })).toHaveAttribute('aria-current', 'page')
+    expect(sub.getByRole('link', { name: 'Contratos' })).not.toHaveAttribute('aria-current')
+    expect(tabs().getByRole('link', { name: 'Contratos' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('sub-aba inexistente mostra "Página não encontrada"', () => {
+    signIn()
+    mockApi({})
+    renderRoutes(routes, '/negocio/contratos/xyz')
+    expect(screen.getByText('Página não encontrada')).toBeInTheDocument()
+  })
+
+  it('Financeiro não tem sub-abas', () => {
+    signIn()
+    mockApi({})
+    renderRoutes(routes, '/negocio/financeiro')
+    expect(screen.queryByRole('navigation', { name: 'Abas de Financeiro' })).not.toBeInTheDocument()
+  })
+
   it('Operação e Tecnologia continuam sem abas', () => {
     signIn()
     mockApi({})
@@ -94,6 +130,9 @@ describe('activeArea', () => {
     const negocio = AREAS.find((a) => a.label === 'Negócio')!
     expect(activeTab(negocio, '/negocio/financeiro/x')?.label).toBe('Financeiro')
     expect(activeTab(negocio, '/negocio')).toBeUndefined()
+    const contratos = activeTab(negocio, '/negocio/contratos')!
+    expect(activeSubTab(negocio, contratos, '/negocio/contratos')?.label).toBe('Contratos')
+    expect(activeSubTab(negocio, contratos, '/negocio/contratos/propostas/p1')?.label).toBe('Propostas')
   })
 
   it('casa pelo início do caminho e não confunde prefixos', () => {
