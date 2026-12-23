@@ -9,7 +9,7 @@ const school = (over: Partial<School> = {}): School => ({
   address: { cep: '01001000', street: 'Praça da Sé', number: '1', complement: '', district: 'Sé', city: 'São Paulo', uf: 'SP' },
   contact: { name: 'Ana Diretora', email: 'ana@escola.com', phone: '11999998888' },
   status: 'active', created_at: '2026-01-01T00:00:00Z', users: 30, pending: 2, active: 27, disabled: 1, students: 400, classes: 12,
-  modules: ['gestao'], teachers_active: 18, teachers_pending: 2, teacher_limit: 25, onboarding: 'em_uso', stalled_days: 0,
+  modules: ['planejamento', 'avaliacoes', 'correcao', 'paineis', 'diagnostico', 'intervencoes', 'materiais', 'quiz_ao_vivo', 'familia_boletim'], teachers_active: 18, teachers_pending: 2, teacher_limit: 25, onboarding: 'em_uso', stalled_days: 0,
   finance: 'em_dia', contract: null, organization_id: 'org_1', organization_name: 'Rede Alfa', ...over,
 })
 
@@ -80,10 +80,12 @@ describe('Escolas e unidades (RF-003)', () => {
     await userEvent.type(within(form).getByLabelText(/E-mail do responsável/), 'jose@escola.com')
     await userEvent.type(within(form).getByLabelText(/Telefone do responsável/), '11999998888')
     fireEvent.change(within(form).getByLabelText('Organização'), { target: { value: 'org_1' } })
+    // A escola nasce sem recurso marcado: quem cadastra escolhe (DIDAX-COM-004).
+    await userEvent.click(await within(form).findByRole('checkbox', { name: 'Redação ENEM' }))
     await userEvent.click(screen.getByRole('button', { name: 'Cadastrar escola' }))
     const call = api.calls.find((c) => c.method === 'POST' && c.path === '/schools')
     expect(call?.body).toMatchObject({
-      id: 'sch_colegio-sao-jose', cnpj: '11222333000181', organization_id: 'org_1', package: 'core', fluency: false,
+      id: 'sch_colegio-sao-jose', cnpj: '11222333000181', organization_id: 'org_1', modules: ['redacao_enem'],
       address: { cep: '01001000', uf: 'SP' }, contact: { phone: '11999998888' },
     })
     expect(await screen.findByText(/CNPJ já cadastrado/)).toBeInTheDocument()
@@ -164,7 +166,7 @@ describe('Escolas e unidades (RF-003)', () => {
 
   it('Letramento: saldo, pacotes e aviso de saldo baixo; sem a aba antiga', async () => {
     signIn('operacional')
-    mockApi({ 'GET /auth/me': null, 'GET /schools/sch_um': school({ modules: ['gestao', 'fluencia'] }), 'GET /schools/sch_um/literacy-packs': packsView() })
+    mockApi({ 'GET /auth/me': null, 'GET /schools/sch_um': school({ modules: ['planejamento', 'avaliacoes', 'correcao', 'paineis', 'producao_textual', 'redacao_enem', 'fluencia_leitora'] }), 'GET /schools/sch_um/literacy-packs': packsView() })
     renderRoutes(routes, '/escolas/sch_um?aba=letramento')
     expect(await screen.findByText('Correções disponíveis')).toBeInTheDocument()
     expect(screen.getByText('120')).toBeInTheDocument()
@@ -182,7 +184,7 @@ describe('Escolas e unidades (RF-003)', () => {
   it('Letramento: sem saldo avisa que a correção fica na fila', async () => {
     signIn('operacional')
     mockApi({
-      'GET /auth/me': null, 'GET /schools/sch_um': school({ modules: ['fluencia'] }),
+      'GET /auth/me': null, 'GET /schools/sch_um': school({ modules: ['producao_textual', 'redacao_enem', 'fluencia_leitora'] }),
       'GET /schools/sch_um/literacy-packs': packsView({ remaining: 0, next_expiry: null, next_expiry_remaining: 0, packs: [] }),
     })
     renderRoutes(routes, '/escolas/sch_um?aba=letramento')
@@ -193,7 +195,7 @@ describe('Escolas e unidades (RF-003)', () => {
   it('Letramento: lançar pacote escolhe oferta ativa, confirma e envia oferta e observação', async () => {
     signIn('financeiro')
     const api = mockApi({
-      'GET /auth/me': null, 'GET /schools/sch_um': school({ modules: ['fluencia'] }),
+      'GET /auth/me': null, 'GET /schools/sch_um': school({ modules: ['producao_textual', 'redacao_enem', 'fluencia_leitora'] }),
       'GET /schools/sch_um/literacy-packs': packsView(),
       'GET /literacy/pack-offers': offers,
       'POST /schools/sch_um/literacy-packs': pack({ id: 'pk_2', used: 0, remaining: 5000 }),

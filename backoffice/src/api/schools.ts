@@ -49,6 +49,8 @@ export interface SchoolProfileInput {
   contact: Contact
   package?: string
   fluency?: boolean
+  /** Recursos da escola nova (DIDAX-COM-004); com eles, package e fluency são ignorados. */
+  modules?: string[]
   organization_id?: string
 }
 

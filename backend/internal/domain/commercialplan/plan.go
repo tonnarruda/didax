@@ -48,6 +48,16 @@ const (
 	Fixed Pricing = "fixo"
 )
 
+// Kind é o tipo do plano na proposta (decisão de 2026-12-23): a proposta
+// leva no máximo um principal (ex.: Core ou Gestão) e quantos adicionais
+// quiser (ex.: Redação ENEM).
+type Kind string
+
+const (
+	KindPrincipal Kind = "principal"
+	KindAddon     Kind = "adicional"
+)
+
 // Status do plano.
 type Status string
 
@@ -89,8 +99,12 @@ type Plan struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
-	// Package é o nível de módulos da escola (core, gestao) e Addons os
-	// módulos vendidos à parte (fluencia).
+	// Modules são os recursos do plano (DIDAX-COM-004), montados no
+	// backoffice. Plano antigo não tem: vale Package (core, gestao) mais
+	// Addons (fluencia). Use ModuleList.
+	Modules []school.Module `json:"modules"`
+	// Kind: principal ou adicional. Vazio (plano antigo) é principal.
+	Kind    Kind     `json:"kind"`
 	Package string   `json:"package"`
 	Addons  []string `json:"addons"`
 	// Features são as funcionalidades incluídas, em texto (para proposta e tela).
@@ -110,8 +124,16 @@ func (p Plan) Normalize() Plan {
 	p.Package = strings.TrimSpace(p.Package)
 	p.Features = cleanList(p.Features)
 	p.Addons = cleanList(p.Addons)
+	if len(p.Modules) > 0 {
+		if norm, err := school.NormalizeModules(p.Modules); err == nil {
+			p.Modules = norm
+		}
+	}
 	if p.Status == "" {
 		p.Status = StatusActive
+	}
+	if p.Kind == "" {
+		p.Kind = KindPrincipal
 	}
 	return p
 }
@@ -141,13 +163,20 @@ func (p Plan) Validate() error {
 	if utf8.RuneCountInString(p.Description) > MaxDescription {
 		add("description", "too_long")
 	}
-	if _, ok := school.PackageModules(p.Package); !ok {
-		add("package", "invalid")
-	}
-	for _, a := range p.Addons {
-		if a != string(school.ModuleFluencia) {
-			add("addons", "invalid")
-			break
+	var selErr error
+	if len(p.Modules) > 0 {
+		if selErr = school.ValidateSelection(p.Modules, "modules"); selErr != nil {
+			add("modules", "invalid")
+		}
+	} else {
+		if _, ok := school.PackageModules(p.Package); !ok {
+			add("modules", "required")
+		}
+		for _, a := range p.Addons {
+			if _, ok := school.LegacyModule(a); !ok {
+				add("addons", "invalid")
+				break
+			}
 		}
 	}
 	if len(p.Features) > MaxFeatures {
@@ -177,10 +206,22 @@ func (p Plan) Validate() error {
 	if p.Status != StatusActive && p.Status != StatusInactive {
 		add("status", "invalid")
 	}
+	if p.Kind != "" && p.Kind != KindPrincipal && p.Kind != KindAddon {
+		add("kind", "invalid")
+	}
+	if len(fe) == 1 && selErr != nil {
+		return selErr // a mensagem diz qual recurso ficou sem a dependência
+	}
 	if len(fe) > 0 {
 		return lessonplan.Invalid("confira os campos do plano", fe...)
 	}
 	return nil
+}
+
+// ModuleList são os recursos do plano: a lista montada ou, no plano antigo,
+// o nível mais os adicionais.
+func (p Plan) ModuleList() []school.Module {
+	return school.ModulesOf(p.Modules, p.Package, p.Addons)
 }
 
 // MonthlyCents é o valor mensal de referência para os alunos licenciados.

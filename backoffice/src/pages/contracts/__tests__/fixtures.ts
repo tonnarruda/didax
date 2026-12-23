@@ -6,7 +6,7 @@ export const terms = (over: Partial<ContractTerms> = {}): ContractTerms => ({
 })
 
 export const plan = (over: Partial<Plan> = {}): Plan => ({
-  id: 'pln_1', name: 'Core Escola', description: 'Plano essencial', package: 'core', addons: [], features: ['Planejamento', 'Avaliações'],
+  id: 'pln_1', name: 'Core Escola', description: 'Plano essencial', modules: ['planejamento', 'avaliacoes', 'correcao', 'paineis'], kind: 'principal', package: 'core', addons: [], features: ['Planejamento', 'Avaliações'],
   pricing: 'por_aluno', price_per_student_cents: 1200, minimum_cents: 50000, fixed_cents: 0, periodicity: 'mensal', student_limit: 0,
   status: 'active', version: 1, versions: [{ version: 1, at: '2026-01-01T00:00:00Z', by: 'ops@didax.com.br', pricing: 'por_aluno', price_per_student_cents: 1200, minimum_cents: 50000, fixed_cents: 0, periodicity: 'mensal', student_limit: 0 }],
   created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', ...over,

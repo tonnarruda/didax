@@ -198,7 +198,7 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]Item, err
 }
 
 func (s *Service) withReads(ctx context.Context, actor lessonplan.Actor, items []Item) ([]Item, error) {
-	items = byModule(ctx, items, notification.Kind.Module)
+	items = byModule(ctx, items, notification.Kind.Modules)
 	if s.reads == nil {
 		return items, nil
 	}
@@ -449,10 +449,10 @@ func (s *Service) MarkRead(ctx context.Context, actor lessonplan.Actor, id strin
 
 // byModule tira os avisos de módulo que a escola não tem (SPEC-022 MD-25).
 // Nada é apagado: religar o módulo devolve os avisos.
-func byModule(ctx context.Context, items []Item, moduleOf func(notification.Kind) school.Module) []Item {
+func byModule(ctx context.Context, items []Item, modulesOf func(notification.Kind) []school.Module) []Item {
 	out := items[:0:0]
 	for _, it := range items {
-		if m := moduleOf(it.Kind); m != "" && !school.ModuleEnabled(ctx, m) {
+		if !school.AnyModuleEnabled(ctx, modulesOf(it.Kind)...) {
 			continue
 		}
 		out = append(out, it)

@@ -570,7 +570,7 @@ func orDash(v string) string {
 // CreateSchoolInOrganization cadastra a escola e a vincula (RF-003): à
 // organização informada ou, sem ela, a uma organização nova com o nome da
 // escola, em implantação.
-func (s *Service) CreateSchoolInOrganization(ctx context.Context, orgID, id string, p school.Profile, pkg string, fluency bool) (*school.School, error) {
+func (s *Service) CreateSchoolInOrganization(ctx context.Context, orgID, id string, p school.Profile, mods []school.Module) (*school.School, error) {
 	if s.records != nil && orgID != "" {
 		o, err := s.FindOrganization(ctx, orgID)
 		if err != nil {
@@ -580,7 +580,7 @@ func (s *Service) CreateSchoolInOrganization(ctx context.Context, orgID, id stri
 			return nil, lessonplan.Conflict("a organização está cancelada")
 		}
 	}
-	sc, err := s.CreateSchoolWithPackage(ctx, id, p, pkg, fluency)
+	sc, err := s.CreateSchoolWithModules(ctx, id, p, mods)
 	if err != nil || s.records == nil {
 		return sc, err
 	}

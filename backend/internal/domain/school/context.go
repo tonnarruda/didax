@@ -30,6 +30,20 @@ func ModuleEnabled(ctx context.Context, m Module) bool {
 	return false
 }
 
+// AnyModuleEnabled diz se algum dos recursos está ligado na escola do
+// contexto. Lista vazia vale "ligado" (núcleo).
+func AnyModuleEnabled(ctx context.Context, mods ...Module) bool {
+	if len(mods) == 0 {
+		return true
+	}
+	for _, m := range mods {
+		if ModuleEnabled(ctx, m) {
+			return true
+		}
+	}
+	return false
+}
+
 // ModuleDisabledError é o recurso de um módulo fora do plano da escola. A
 // API responde 403 module_disabled (MD-11).
 type ModuleDisabledError struct{ Module Module }

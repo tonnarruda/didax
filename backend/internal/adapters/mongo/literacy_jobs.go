@@ -29,6 +29,7 @@ type litJobDoc struct {
 	ChargedTo      string     `bson:"charged_to,omitempty"`
 	ChargeKey      string     `bson:"charge_key,omitempty"`
 	Feature        string     `bson:"feature,omitempty"`
+	Part           string     `bson:"part,omitempty"`
 	Charged        bool       `bson:"charged,omitempty"`
 	CreatedAt      time.Time  `bson:"created_at"`
 	UpdatedAt      time.Time  `bson:"updated_at"`
@@ -37,7 +38,7 @@ type litJobDoc struct {
 func toLitJobDoc(j *literacy.Job) litJobDoc {
 	return litJobDoc{ID: j.ID, TenantID: j.TenantID, Kind: string(j.Kind), SubmissionID: j.SubmissionID, VersionID: j.VersionID,
 		IdempotencyKey: j.IdempotencyKey, Status: string(j.Status), Attempts: j.Attempts, MaxAttempts: j.MaxAttempts, NotBefore: j.NotBefore,
-		LeaseUntil: j.LeaseUntil, LastError: j.LastError, TraceID: j.TraceID, ChargedTo: j.ChargedTo, ChargeKey: j.ChargeKey, Feature: j.Feature,
+		LeaseUntil: j.LeaseUntil, LastError: j.LastError, TraceID: j.TraceID, ChargedTo: j.ChargedTo, ChargeKey: j.ChargeKey, Feature: j.Feature, Part: j.Part,
 		Charged: j.Charged, CreatedAt: j.CreatedAt, UpdatedAt: j.UpdatedAt}
 }
 
@@ -45,7 +46,7 @@ func fromLitJobDoc(d litJobDoc) *literacy.Job {
 	return &literacy.Job{ID: d.ID, TenantID: d.TenantID, Kind: literacy.JobKind(d.Kind), SubmissionID: d.SubmissionID, VersionID: d.VersionID,
 		IdempotencyKey: d.IdempotencyKey, Status: literacy.JobStatus(d.Status), Attempts: d.Attempts, MaxAttempts: d.MaxAttempts,
 		NotBefore: d.NotBefore.UTC(), LeaseUntil: utcPtr(d.LeaseUntil), LastError: d.LastError, TraceID: d.TraceID, ChargedTo: d.ChargedTo,
-		ChargeKey: d.ChargeKey, Charged: d.Charged, Feature: d.Feature, CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC()}
+		ChargeKey: d.ChargeKey, Charged: d.Charged, Feature: d.Feature, Part: d.Part, CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC()}
 }
 
 // EnqueueLiteracyJob grava a tarefa, idempotente pela chave (JB-03).

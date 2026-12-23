@@ -73,10 +73,72 @@ describe('Planos e contratos (RF-005)', () => {
     await userEvent.type(screen.getByLabelText(/^Nome/), 'Novo')
     await userEvent.type(screen.getByLabelText(/Preço por aluno/), '12,35')
     await userEvent.type(screen.getByLabelText(/Mínimo mensal/), '1.234,56')
-    await userEvent.click(screen.getByRole('checkbox', { name: /Letramento/ }))
+    // DIDAX-COM-004: o plano nasce vazio; quem monta escolhe cada recurso.
+    expect(await screen.findByRole('checkbox', { name: 'Planos de aula' })).not.toBeChecked()
+    expect(screen.queryByText('Core')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Marcar todo/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Redação ENEM' }))
+    // Marcar Correção marca junto o que ela precisa; nenhum aviso.
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Correção de provas' }))
+    expect(screen.getByRole('checkbox', { name: 'Questões e avaliações' })).toBeChecked()
+    expect(screen.queryByText(/não funciona na escola/)).not.toBeInTheDocument()
+    // A dependência fica presa enquanto Correção estiver marcada.
+    expect(screen.getByRole('checkbox', { name: 'Questões e avaliações' })).toBeDisabled()
+    expect(screen.getByText('Necessário para Correção de provas.')).toBeInTheDocument()
+    // Tirando Correção, Questões se solta.
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Correção de provas' }))
+    expect(screen.getByRole('checkbox', { name: 'Questões e avaliações' })).toBeEnabled()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Correção de provas' }))
     await userEvent.click(screen.getByRole('button', { name: 'Cadastrar plano' }))
     const call = api.calls.find((c) => c.method === 'POST' && c.path === '/plans')
-    expect(call?.body).toMatchObject({ name: 'Novo', pricing: 'por_aluno', price_per_student_cents: 1235, minimum_cents: 123456, addons: ['fluencia'], package: 'core', status: 'active' })
+    expect(call?.body).toMatchObject({
+      name: 'Novo', pricing: 'por_aluno', price_per_student_cents: 1235, minimum_cents: 123456, status: 'active',
+      modules: ['avaliacoes', 'correcao', 'redacao_enem'], package: '', addons: [],
+    })
+  })
+
+  it('painel do plano: marca os recursos e salva sem abrir a edição', async () => {
+    signIn('financeiro')
+    const core = plan({ id: 'pln_core', name: 'Escola Básica' })
+    const api = mockApi({
+      'GET /auth/me': null,
+      'GET /plans': { items: [core] },
+      'PUT /plans/pln_core': (_u: URL, init: RequestInit) => ({ ...core, ...JSON.parse(String(init.body)) }),
+    })
+    renderRoutes(routes, '/contratos/planos')
+    await userEvent.click(await screen.findByText('Escola Básica'))
+    const panel = screen.getByRole('dialog', { name: 'Escola Básica' })
+    const save = within(panel).getByRole('button', { name: 'Salvar recursos' })
+    expect(save).toBeDisabled()
+    await userEvent.click(await within(panel).findByRole('checkbox', { name: 'Fluência leitora' }))
+    await userEvent.click(within(panel).getByRole('checkbox', { name: 'Planos de aula' }))
+    await userEvent.click(save)
+    const put = api.calls.find((c) => c.method === 'PUT' && c.path === '/plans/pln_core')
+    expect(put?.body).toMatchObject({ name: 'Escola Básica', pricing: 'por_aluno', price_per_student_cents: 1200, modules: ['avaliacoes', 'correcao', 'paineis', 'fluencia_leitora'], package: '' })
+    expect(await screen.findByText(/Recursos do plano salvos/)).toBeInTheDocument()
+  })
+
+  it('painel do plano: sem permissão de edição, só leitura', async () => {
+    signIn('operacional')
+    mockApi({ 'GET /auth/me': null, 'GET /plans': { items: [plan({ id: 'pln_core', name: 'Escola Básica' })] } })
+    renderRoutes(routes, '/contratos/planos')
+    await userEvent.click(await screen.findByText('Escola Básica'))
+    const panel = screen.getByRole('dialog', { name: 'Escola Básica' })
+    expect(await within(panel).findByRole('checkbox', { name: 'Planos de aula' })).toBeDisabled()
+    expect(within(panel).queryByRole('button', { name: 'Salvar recursos' })).not.toBeInTheDocument()
+  })
+
+  it('plano sem nenhum recurso não salva', async () => {
+    signIn('financeiro')
+    const api = mockApi({ 'GET /auth/me': null, 'GET /plans': { items: [] } })
+    renderRoutes(routes, '/contratos/planos')
+    await userEvent.click(await screen.findByRole('button', { name: 'Novo plano' }))
+    await userEvent.type(screen.getByLabelText(/^Nome/), 'Vazio')
+    await userEvent.type(screen.getByLabelText(/Preço por aluno/), '5,00')
+    expect(await screen.findByRole('checkbox', { name: 'Planos de aula' })).not.toBeChecked()
+    await userEvent.click(screen.getByRole('button', { name: 'Cadastrar plano' }))
+    expect(screen.getByText('Escolha ao menos um recurso.')).toBeInTheDocument()
+    expect(api.calls.some((c) => c.method === 'POST')).toBe(false)
   })
 
   it('escola: resumo único (sem termos nem licenciamento paralelos), contrato e mensalidades', async () => {
@@ -235,6 +297,8 @@ describe('Planos e contratos (RF-005)', () => {
     const api = mockApi(editorMocks({ 'POST /proposals': proposal({ id: 'prp_new', status: 'rascunho' }), 'GET /proposals/prp_new': proposal({ id: 'prp_new', status: 'rascunho' }) }))
     renderRoutes(routes, '/contratos/propostas/nova')
     await userEvent.type(await screen.findByLabelText(/Nome da escola/), 'Colégio Novo')
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Core' }))
+    expect(screen.getByText('Libera: Planos de aula, Questões e avaliações, Correção de provas, Painéis e relatórios.')).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText(/^Alunos/), '100')
     // 100 × 4,90 = 490,00, abaixo do mínimo do Core (990,00).
     expect(preview().getByText(/100 × R\$ 4,90 = R\$ 490,00/)).toBeInTheDocument()
@@ -265,9 +329,9 @@ describe('Planos e contratos (RF-005)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Criar rascunho' }))
     const call = api.calls.find((c) => c.method === 'POST' && c.path === '/proposals')
     expect(call?.body).toMatchObject({
-      terms: { mode: 'por_aluno', package: 'core', students: 100, upfront: false, pilot: true, fixed_cents: 0, fixed_period: '', months: 12, notes: '' },
+      terms: { mode: 'por_aluno', package: '', plan_ids: ['pln_core'], no_setup_fee: false, students: 100, upfront: false, pilot: true, fixed_cents: 0, fixed_period: '', months: 12, notes: '' },
     })
-    expect(Object.keys((call?.body as { terms: object }).terms).sort()).toEqual(['fixed_cents', 'fixed_period', 'mode', 'months', 'notes', 'package', 'pilot', 'students', 'upfront', 'valid_until'])
+    expect(Object.keys((call?.body as { terms: object }).terms).sort()).toEqual(['fixed_cents', 'fixed_period', 'mode', 'months', 'no_setup_fee', 'notes', 'package', 'pilot', 'plan_ids', 'students', 'upfront', 'valid_until'])
   })
 
   it('proposta: à vista exige meses múltiplos de 12', async () => {
@@ -275,6 +339,7 @@ describe('Planos e contratos (RF-005)', () => {
     const api = mockApi(editorMocks())
     renderRoutes(routes, '/contratos/propostas/nova')
     await userEvent.type(await screen.findByLabelText(/Nome da escola/), 'Colégio Novo')
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Core' }))
     await userEvent.type(screen.getByLabelText(/^Alunos/), '400')
     const months = screen.getByLabelText(/Duração/)
     await userEvent.clear(months)
@@ -285,18 +350,28 @@ describe('Planos e contratos (RF-005)', () => {
     expect(api.calls.some((c) => c.method === 'POST')).toBe(false)
   })
 
-  it('proposta: nível sem plano por aluno ativo avisa que não dá para enviar', async () => {
+  it('proposta com vários planos: um principal só, preços somam, implantação opcional', async () => {
     signIn('financeiro')
-    mockApi(editorMocks({ 'GET /plans': { items: [comPlans()[0], { ...comPlans()[1], status: 'inactive' }] } }))
+    const enem = plan({ id: 'pln_enem', name: 'Redação ENEM', kind: 'adicional', modules: ['redacao_enem'], package: '', pricing: 'fixo', fixed_cents: 50000, price_per_student_cents: 0, minimum_cents: 0 })
+    const antigo = plan({ id: 'pln_old', name: 'Antigo', status: 'inactive' })
+    const api = mockApi(editorMocks({ 'GET /plans': { items: [...comPlans(), enem, antigo] }, 'POST /proposals': proposal({ id: 'prp_new', status: 'rascunho' }), 'GET /proposals/prp_new': proposal({ id: 'prp_new', status: 'rascunho' }) }))
     renderRoutes(routes, '/contratos/propostas/nova')
-    await screen.findByLabelText(/Nome da escola/)
-    expect(screen.queryByText(/sem plano por aluno ativo/)).not.toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Nível'), { target: { value: 'gestao' } })
-    expect(await screen.findByText(/O nível Gestão está sem plano por aluno ativo/)).toBeInTheDocument()
-    // Valor fechado não depende de plano.
-    fireEvent.change(screen.getByLabelText('Forma de cobrança'), { target: { value: 'valor_fechado' } })
-    expect(screen.queryByText(/sem plano por aluno ativo/)).not.toBeInTheDocument()
-    expect(screen.queryByRole('checkbox', { name: /Pagamento anual à vista/ })).not.toBeInTheDocument()
+    await userEvent.type(await screen.findByLabelText(/Nome da escola/), 'Colégio Multi')
+    expect(screen.queryByRole('checkbox', { name: 'Antigo' })).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Core' }))
+    // Com um principal escolhido, o outro principal fica desabilitado.
+    expect(screen.getByRole('checkbox', { name: 'Gestão' })).toBeDisabled()
+    expect(screen.getByText('Já há um plano principal: Core.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Redação ENEM' }))
+    await userEvent.type(screen.getByLabelText(/^Alunos/), '100')
+    // 100 × 4,90 = 490 < mínimo 990 → 990 + 500 fixo = 1.490 por mês.
+    expect(preview().getByText('+ R$ 500,00/mês')).toBeInTheDocument()
+    expect(preview().getByText('R$ 1.490,00')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('checkbox', { name: /Cobrar implantação/ }))
+    expect(preview().getByText('Não cobrada')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Criar rascunho' }))
+    const call = api.calls.find((c) => c.method === 'POST' && c.path === '/proposals')
+    expect(call?.body).toMatchObject({ terms: { plan_ids: ['pln_core', 'pln_enem'], no_setup_fee: true } })
   })
 
   it('proposta salva sem preço por aluno: "Marcar como enviada" fica desabilitado', async () => {
@@ -305,7 +380,7 @@ describe('Planos e contratos (RF-005)', () => {
     mockApi(editorMocks({ 'GET /proposals/prp_9': draft, 'GET /plans': { items: [comPlans()[0]] } }))
     renderRoutes(routes, '/contratos/propostas/prp_9')
     expect(await screen.findByRole('button', { name: 'Marcar como enviada' })).toBeDisabled()
-    expect(await screen.findByText(/O nível Gestão está sem plano por aluno ativo/)).toBeInTheDocument()
+    expect(await screen.findByText(/Proposta antiga no nível Gestão: escolha os planos para atualizar/)).toBeInTheDocument()
   })
 
   it('proposta enviada mostra os valores gravados, sem margem nem IA', async () => {
@@ -370,14 +445,16 @@ describe('Planos e contratos (RF-005)', () => {
     const dialog = screen.getByRole('dialog', { name: 'Cadastrar contrato' })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Revisar' }))
     expect(within(dialog).getByText('Use de 1 a 1.000.000 alunos.')).toBeInTheDocument()
+    expect(within(dialog).getByText('Escolha ao menos um plano.')).toBeInTheDocument()
+    await userEvent.click(await within(dialog).findByRole('checkbox', { name: 'Core Escola' }))
     await userEvent.type(within(dialog).getByLabelText(/^Alunos/), '250')
     await userEvent.click(within(dialog).getByRole('checkbox', { name: /Pagamento anual à vista/ }))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Revisar' }))
-    expect(within(dialog).getByText(/250 alunos, professores ilimitados/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/Core Escola, 250 alunos, professores ilimitados/)).toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cadastrar contrato' }))
     const call = api.calls.find((x) => x.method === 'POST' && x.path === '/schools/sch_1/contract')
     expect(call?.body).toEqual({
-      terms: { mode: 'por_aluno', package: 'core', students: 250, upfront: true, pilot: false, fixed_cents: 0, fixed_period: '', months: 12, notes: '' },
+      terms: { mode: 'por_aluno', package: '', plan_ids: ['pln_1'], no_setup_fee: false, students: 250, upfront: true, pilot: false, fixed_cents: 0, fixed_period: '', months: 12, notes: '' },
       starts_on: '2026-12-21',
       billing_day: 10,
     })
@@ -443,7 +520,7 @@ describe('Planos e contratos (RF-005)', () => {
     await userEvent.type(val, '6')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cadastrar pacote' }))
     const call = api.calls.find((c) => c.method === 'POST' && c.path === '/literacy/pack-offers')
-    expect(call?.body).toEqual({ name: '500 correções', corrections: 500, validity_months: 6, price_cents: 0, active: true })
+    expect(call?.body).toEqual({ name: '500 correções', corrections: 500, validity_months: 6, price_cents: 0, scope: ['producao_textual', 'redacao_enem'], active: true })
     expect(await within(screen.getByRole('table')).findByText('500 correções')).toBeInTheDocument()
   })
 
@@ -485,5 +562,20 @@ describe('Planos e contratos (RF-005)', () => {
     const call = api.calls.find((c) => c.method === 'POST' && c.path === '/schools/sch_1/ai-budget/extra')
     expect(call?.body).toEqual({ cents: 5_000, note: 'semana de provas' })
     expect(await screen.findByText('Dentro da franquia')).toBeInTheDocument()
+  })
+
+  it('plano só de Letramento: sem reserva nem franquia, sem alerta (DIDAX-COM-004)', async () => {
+    signIn('financeiro')
+    const c = contract({ mode: 'valor_fechado', plan_name: 'Só Redação ENEM', modules: ['redacao_enem'], level_label: 'Só Redação ENEM' })
+    mockApi(schoolMocks({
+      'GET /schools/sch_1/contract': view({ current: c, versions: [c], ai_reserve: { students: 0, teachers_estimated: 0, correction_cents: 0, planning_cents: 0, monthly_cents: 0, monthly_micro_usd: 0, term_micro_usd: 0, brl_per_usd_cents: 640 } }),
+      'GET /schools/sch_1/ai-budget': { configured: false, month: '2026-12', monthly_cents: 0, extra_cents: 0, limit_cents: 0, spent_cents: 0, percent: 0, level: 'ok', resets_on: '2027-01-01', suggested_cents: 0, brl_per_usd_cents: 640 },
+    }))
+    renderRoutes(routes, '/contratos/escola/sch_1')
+    expect(await screen.findByText(/Sem reserva nem franquia/)).toBeInTheDocument()
+    expect(await screen.findByText(/Não se aplica: o plano não tem planos, avaliações/)).toBeInTheDocument()
+    expect(screen.queryByText(/Escola sem franquia/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Definir franquia' })).not.toBeInTheDocument()
+    expect(screen.getByText(/As correções do Letramento são pagas em pacotes/)).toBeInTheDocument()
   })
 })

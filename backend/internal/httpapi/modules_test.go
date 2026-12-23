@@ -17,147 +17,236 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
 
-// moduleRoutes é a tabela de donos da SPEC-022 (plano A6 §4): toda rota
-// autenticada fora daqui é do núcleo. Mudar o dono de uma rota é mudar o
-// plano comercial: o teste obriga a mudança a aparecer aqui.
+// moduleRoutes é a tabela de donos (SPEC-022, DIDAX-COM-004): toda rota
+// autenticada fora daqui é da base, que vale para qualquer escola. Mudar o
+// dono de uma rota é mudar o que cada plano vende: o teste obriga a mudança
+// a aparecer aqui. "a|b" libera com qualquer um dos recursos.
 var moduleRoutes = map[string]string{
-	// Gestão: materiais, quizzes e partida ao vivo (lado do professor).
-	"POST /v1/materials":                     "gestao",
-	"GET /v1/materials":                      "gestao",
-	"POST /v1/materials/generate":            "gestao",
-	"POST /v1/materials/from-handoff":        "gestao",
-	"GET /v1/materials/{id}":                 "gestao",
-	"PATCH /v1/materials/{id}":               "gestao",
-	"DELETE /v1/materials/{id}":              "gestao",
-	"POST /v1/materials/{id}/publish":        "gestao",
-	"GET /v1/materials/{id}/export":          "gestao",
-	"POST /v1/quizzes":                       "gestao",
-	"POST /v1/quizzes/generate":              "gestao",
-	"POST /v1/quizzes/{id}/ai-edit":          "gestao",
-	"GET /v1/quizzes":                        "gestao",
-	"GET /v1/quizzes/{id}":                   "gestao",
-	"PATCH /v1/quizzes/{id}":                 "gestao",
-	"DELETE /v1/quizzes/{id}":                "gestao",
-	"POST /v1/quizzes/{id}/restore":          "gestao",
-	"POST /v1/quizzes/{id}/duplicate":        "gestao",
-	"GET /v1/quizzes/{id}/export.pdf":        "gestao",
-	"POST /v1/quizzes/{id}/import-questions": "gestao",
-	"POST /v1/quiz-images":                   "gestao",
-	"GET /v1/quiz-images/{id}":               "gestao",
-	"POST /v1/quizzes/{id}/sessions":         "gestao",
-	"GET /v1/quizzes/{id}/sessions":          "gestao",
-	"GET /v1/live/sessions/{id}/host":        "gestao",
-	"POST /v1/live/sessions/{id}/commands":   "gestao",
-	"GET /v1/live/sessions/{id}/report":      "gestao",
-	"GET /v1/live/sessions/{id}/report.csv":  "gestao",
-	// Diagnóstico e intervenções (MD-03, decisão de 09/12/2026).
-	"GET /v1/diagnosis":                                       "gestao",
-	"GET /v1/diagnosis/attention":                             "gestao",
-	"POST /v1/diagnosis/recovery":                             "gestao",
-	"GET /v1/interventions":                                   "gestao",
-	"POST /v1/interventions":                                  "gestao",
-	"GET /v1/interventions/{id}":                              "gestao",
-	"PATCH /v1/interventions/{id}":                            "gestao",
-	"POST /v1/interventions/{id}/activities":                  "gestao",
-	"DELETE /v1/interventions/{id}/activities/{assessmentId}": "gestao",
-	// Gestão: configuração da escola e portal do responsável.
-	"GET /v1/school/guardians":                    "gestao",
-	"POST /v1/school/guardians/links":             "gestao",
-	"POST /v1/school/guardians/links/{id}/revoke": "gestao",
-	"POST /v1/school/guardians/links/{id}/invite": "gestao",
-	"GET /v1/guardian/portal":                     "gestao",
-	"GET /v1/guardian/students/{id}/activities":   "gestao",
-	"GET /v1/guardian/students/{id}/grades":       "gestao",
-	"GET /v1/guardian/students/{id}/report-card":  "gestao",
-	// Gestão: frequência e boletim.
-	"PUT /v1/classes/{id}/attendance":        "gestao",
-	"GET /v1/classes/{id}/attendance":        "gestao",
-	"GET /v1/classes/{id}/gradebook":         "gestao",
-	"POST /v1/classes/{id}/gradebook/close":  "gestao",
-	"POST /v1/classes/{id}/gradebook/reopen": "gestao",
-	"GET /v1/aluno/boletim":                  "gestao",
-	// Fluência.
-	// Letramento por professor: acesso próprio e escolha pela escola.
-	"GET /v1/fluency/access":   "fluencia",
-	"GET /v1/fluency/teachers": "fluencia",
-	"PUT /v1/fluency/teachers": "fluencia",
-	// Letramento · Produção Textual (SPEC-023).
-	"GET /v1/literacy/rubrics":                                          "fluencia",
-	"POST /v1/literacy/rubrics":                                         "fluencia",
-	"GET /v1/literacy/rubrics/{id}":                                     "fluencia",
-	"POST /v1/literacy/rubrics/{id}/versions":                           "fluencia",
-	"POST /v1/literacy/rubrics/{id}/duplicate":                          "fluencia",
-	"GET /v1/literacy/writing/prompts":                                  "fluencia",
-	"POST /v1/literacy/writing/prompts":                                 "fluencia",
-	"POST /v1/literacy/writing/prompts/generate":                        "fluencia",
-	"GET /v1/literacy/writing/prompts/{id}":                             "fluencia",
-	"PUT /v1/literacy/writing/prompts/{id}":                             "fluencia",
-	"POST /v1/literacy/writing/prompts/{id}/approve":                    "fluencia",
-	"POST /v1/literacy/writing/prompts/{id}/copy":                       "fluencia",
-	"POST /v1/literacy/writing/prompts/{id}/archive":                    "fluencia",
-	"POST /v1/literacy/activities":                                      "fluencia",
-	"GET /v1/literacy/activities":                                       "fluencia",
-	"GET /v1/literacy/activities/{id}":                                  "fluencia",
-	"POST /v1/literacy/activities/{id}/publish":                         "fluencia",
-	"POST /v1/literacy/activities/{id}/close":                           "fluencia",
-	"POST /v1/literacy/writing/submissions":                             "fluencia",
-	"GET /v1/literacy/writing/submissions":                              "fluencia",
-	"GET /v1/literacy/writing/submissions/{id}":                         "fluencia",
-	"PUT /v1/literacy/writing/submissions/{id}/draft":                   "fluencia",
-	"POST /v1/literacy/writing/submissions/{id}/submit":                 "fluencia",
-	"POST /v1/literacy/writing/submissions/{id}/rewrite":                "fluencia",
-	"POST /v1/literacy/writing/submissions/{id}/retry":                  "fluencia",
-	"POST /v1/literacy/writing/submissions/{id}/leave":                  "fluencia",
-	"POST /v1/literacy/writing/submissions/{id}/presence":               "fluencia",
-	"POST /v1/literacy/writing/submissions/correct":                     "fluencia",
-	"GET /v1/literacy/packs":                                            "fluencia",
-	"GET /v1/literacy/writing/submissions/{id}/manual":                  "fluencia",
-	"POST /v1/literacy/writing/submissions/{id}/manual":                 "fluencia",
-	"GET /v1/literacy/writing/submissions/waiting":                      "fluencia",
-	"POST /v1/literacy/writing/submissions/{id}/upload":                 "fluencia",
-	"POST /v1/literacy/writing/submissions/{id}/validate-transcription": "fluencia",
-	"GET /v1/literacy/writing/submissions/{id}/files/{n}":               "fluencia",
-	"POST /v1/literacy/activities/{id}/students/{student}/submission":   "fluencia",
-	"GET /v1/literacy/enem/topics":                                      "fluencia",
-	"POST /v1/literacy/enem/topics":                                     "fluencia",
-	"POST /v1/literacy/enem/topics/generate":                            "fluencia",
-	"GET /v1/literacy/enem/topics/{id}":                                 "fluencia",
-	"POST /v1/literacy/enem/topics/{id}/use":                            "fluencia",
-	"GET /v1/literacy/enem/students/{id}/progress":                      "fluencia",
-	"GET /v1/literacy/enem/track":                                       "fluencia",
-	"GET /v1/literacy/enem/classes/{id}/progress":                       "fluencia",
-	"GET /v1/literacy/reading/texts":                                    "fluencia",
-	"POST /v1/literacy/reading/texts":                                   "fluencia",
-	"POST /v1/literacy/reading/activities":                              "fluencia",
-	"GET /v1/literacy/reading/activities":                               "fluencia",
-	"GET /v1/literacy/reading/activities/{id}":                          "fluencia",
-	"GET /v1/literacy/reading/activities/{id}/attempts":                 "fluencia",
-	"POST /v1/literacy/reading/attempts":                                "fluencia",
-	"GET /v1/literacy/reading/attempts/{id}":                            "fluencia",
-	"POST /v1/literacy/reading/attempts/{id}/audio":                     "fluencia",
-	"POST /v1/literacy/reading/attempts/{id}/answers":                   "fluencia",
-	"POST /v1/literacy/reading/attempts/{id}/submit":                    "fluencia",
-	"POST /v1/literacy/reading/attempts/{id}/adjust":                    "fluencia",
-	"POST /v1/literacy/reading/attempts/{id}/profile":                   "fluencia",
-	"POST /v1/literacy/reading/attempts/{id}/publish":                   "fluencia",
-	"GET /v1/literacy/reading/attempts/{id}/audio/{part}":               "fluencia",
-	"GET /v1/literacy/students/{id}/progress":                           "fluencia",
-	"GET /v1/literacy/classes/{id}/progress":                            "fluencia",
-	"GET /v1/literacy/classes/{id}/interventions":                       "fluencia",
-	"GET /v1/literacy/overview":                                         "fluencia",
-	"GET /v1/literacy/management":                                       "fluencia",
-	"GET /v1/literacy/interventions":                                    "fluencia",
-	"POST /v1/literacy/interventions":                                   "fluencia",
-	"GET /v1/literacy/interventions/{id}":                               "fluencia",
-	"PATCH /v1/literacy/interventions/{id}":                             "fluencia",
-	"POST /v1/literacy/interventions/{id}/conclude":                     "fluencia",
-	"GET /v1/literacy/reading/students/{id}/history":                    "fluencia",
-	"GET /v1/literacy/assessments/pending":                              "fluencia",
-	"POST /v1/literacy/assessments/publish":                             "fluencia",
-	"GET /v1/literacy/assessments/{id}":                                 "fluencia",
-	"POST /v1/literacy/assessments/{id}/review":                         "fluencia",
-	"POST /v1/literacy/assessments/{id}/publish":                        "fluencia",
-	"POST /v1/literacy/assessments/{id}/revise":                         "fluencia",
+	// planejamento
+	"DELETE /v1/lesson-plans/{id}":                         "planejamento",
+	"DELETE /v1/lesson-plans/{id}/favorite":                "planejamento",
+	"DELETE /v1/lesson-plans/{id}/lessons/{lessonId}":      "planejamento",
+	"DELETE /v1/lesson-plans/{id}/purge":                   "planejamento",
+	"DELETE /v1/lesson-plans/{id}/shares/{shareId}":        "planejamento",
+	"GET /v1/lesson-plans":                                 "planejamento",
+	"GET /v1/lesson-plans/onboarding":                      "planejamento",
+	"GET /v1/lesson-plans/{id}":                            "planejamento",
+	"GET /v1/lesson-plans/{id}/adaptations":                "planejamento",
+	"GET /v1/lesson-plans/{id}/export":                     "planejamento",
+	"GET /v1/lesson-plans/{id}/lessons":                    "planejamento",
+	"GET /v1/lesson-plans/{id}/versions":                   "planejamento",
+	"GET /v1/lesson-plans/{id}/versions/diff":              "planejamento",
+	"GET /v1/lesson-plans/{id}/versions/{number}":          "planejamento",
+	"PATCH /v1/lesson-plans/{id}":                          "planejamento",
+	"POST /v1/lesson-plans/clarify":                        "planejamento",
+	"POST /v1/lesson-plans/generate":                       "planejamento",
+	"POST /v1/lesson-plans/trash/empty":                    "planejamento",
+	"POST /v1/lesson-plans/{id}/adaptations":               "planejamento",
+	"POST /v1/lesson-plans/{id}/ai/{action}":               "planejamento",
+	"POST /v1/lesson-plans/{id}/approve":                   "planejamento",
+	"POST /v1/lesson-plans/{id}/archive":                   "planejamento",
+	"POST /v1/lesson-plans/{id}/complete":                  "planejamento",
+	"POST /v1/lesson-plans/{id}/duplicate":                 "planejamento",
+	"POST /v1/lesson-plans/{id}/lessons":                   "planejamento",
+	"POST /v1/lesson-plans/{id}/publish":                   "planejamento",
+	"POST /v1/lesson-plans/{id}/restore":                   "planejamento",
+	"POST /v1/lesson-plans/{id}/return":                    "planejamento",
+	"POST /v1/lesson-plans/{id}/sequence":                  "planejamento",
+	"POST /v1/lesson-plans/{id}/shares":                    "planejamento",
+	"POST /v1/lesson-plans/{id}/submit-review":             "planejamento",
+	"POST /v1/lesson-plans/{id}/unarchive":                 "planejamento",
+	"POST /v1/lesson-plans/{id}/versions/{number}/restore": "planejamento",
+	"PUT /v1/lesson-plans/{id}/favorite":                   "planejamento",
+	"PUT /v1/lesson-plans/{id}/lessons/{lessonId}/record":  "planejamento",
+	// avaliacoes
+	"DELETE /v1/assessments/{id}":       "avaliacoes",
+	"DELETE /v1/questions/{id}":         "avaliacoes",
+	"GET /v1/assessments":               "avaliacoes",
+	"GET /v1/assessments/{id}":          "avaliacoes",
+	"GET /v1/assessments/{id}/export":   "avaliacoes",
+	"GET /v1/questions":                 "avaliacoes",
+	"GET /v1/questions/{id}":            "avaliacoes",
+	"PATCH /v1/assessments/{id}":        "avaliacoes",
+	"PATCH /v1/questions/{id}":          "avaliacoes",
+	"POST /v1/assessments":              "avaliacoes",
+	"POST /v1/assessments/from-handoff": "avaliacoes",
+	"POST /v1/assessments/generate":     "avaliacoes",
+	"POST /v1/assessments/{id}/publish": "avaliacoes",
+	"POST /v1/questions":                "avaliacoes",
+	"POST /v1/questions/generate":       "avaliacoes",
+	// correcao
+	"DELETE /v1/scan-pages/{id}":                 "correcao",
+	"GET /v1/assessments/{id}/answer-sheets.pdf": "correcao",
+	"GET /v1/assessments/{id}/correction":        "correcao",
+	"GET /v1/assessments/{id}/open-answers":      "correcao",
+	"GET /v1/assessments/{id}/scan-batches":      "correcao",
+	"GET /v1/assessments/{id}/skill-results":     "correcao",
+	"GET /v1/corrections":                        "correcao",
+	"GET /v1/corrections/{id}":                   "correcao",
+	"GET /v1/corrections/{id}/attachments/{idx}": "correcao",
+	"GET /v1/corrections/{id}/exam":              "correcao",
+	"GET /v1/scan-batches/{id}":                  "correcao",
+	"GET /v1/scan-pages/{id}/image":              "correcao",
+	"POST /v1/assessments/{id}/open-grades":      "correcao",
+	"POST /v1/assessments/{id}/open-grades/ai":   "correcao",
+	"POST /v1/assessments/{id}/scan-batches":     "correcao",
+	"POST /v1/corrections":                       "correcao",
+	"POST /v1/corrections/{id}/ai/feedback":      "correcao",
+	"POST /v1/corrections/{id}/auto-grade":       "correcao",
+	"POST /v1/corrections/{id}/grade":            "correcao",
+	"POST /v1/scan-batches/{id}/files":           "correcao",
+	"POST /v1/scan-pages/{id}/reprocess":         "correcao",
+	"POST /v1/scan-pages/{id}/review":            "correcao",
+	// paineis
+	"GET /v1/analytics":                    "paineis",
+	"GET /v1/analytics/management":         "paineis",
+	"GET /v1/analytics/management/pdf":     "paineis",
+	"GET /v1/analytics/reports/{kind}":     "paineis",
+	"GET /v1/analytics/reports/{kind}/pdf": "paineis",
+	"GET /v1/reports/bncc-coverage":        "paineis",
+	"GET /v1/reports/summary":              "paineis",
+	// planejamento|avaliacoes
+	"GET /v1/ai/threads/current/messages":  "planejamento|avaliacoes",
+	"POST /v1/ai/threads/current/messages": "planejamento|avaliacoes",
+	// diagnostico
+	"GET /v1/diagnosis":           "diagnostico",
+	"GET /v1/diagnosis/attention": "diagnostico",
+	// intervencoes
+	"DELETE /v1/interventions/{id}/activities/{assessmentId}": "intervencoes",
+	"GET /v1/interventions":                                   "intervencoes",
+	"GET /v1/interventions/{id}":                              "intervencoes",
+	"PATCH /v1/interventions/{id}":                            "intervencoes",
+	"POST /v1/diagnosis/recovery":                             "intervencoes",
+	"POST /v1/interventions":                                  "intervencoes",
+	"POST /v1/interventions/{id}/activities":                  "intervencoes",
+	// materiais
+	"DELETE /v1/materials/{id}":       "materiais",
+	"GET /v1/materials":               "materiais",
+	"GET /v1/materials/{id}":          "materiais",
+	"GET /v1/materials/{id}/export":   "materiais",
+	"PATCH /v1/materials/{id}":        "materiais",
+	"POST /v1/materials":              "materiais",
+	"POST /v1/materials/from-handoff": "materiais",
+	"POST /v1/materials/generate":     "materiais",
+	"POST /v1/materials/{id}/publish": "materiais",
+	// quiz_ao_vivo
+	"DELETE /v1/quizzes/{id}":                "quiz_ao_vivo",
+	"GET /v1/live/sessions/{id}/host":        "quiz_ao_vivo",
+	"GET /v1/live/sessions/{id}/report":      "quiz_ao_vivo",
+	"GET /v1/live/sessions/{id}/report.csv":  "quiz_ao_vivo",
+	"GET /v1/quiz-images/{id}":               "quiz_ao_vivo",
+	"GET /v1/quizzes":                        "quiz_ao_vivo",
+	"GET /v1/quizzes/{id}":                   "quiz_ao_vivo",
+	"GET /v1/quizzes/{id}/export.pdf":        "quiz_ao_vivo",
+	"GET /v1/quizzes/{id}/sessions":          "quiz_ao_vivo",
+	"PATCH /v1/quizzes/{id}":                 "quiz_ao_vivo",
+	"POST /v1/live/sessions/{id}/commands":   "quiz_ao_vivo",
+	"POST /v1/quiz-images":                   "quiz_ao_vivo",
+	"POST /v1/quizzes":                       "quiz_ao_vivo",
+	"POST /v1/quizzes/generate":              "quiz_ao_vivo",
+	"POST /v1/quizzes/{id}/ai-edit":          "quiz_ao_vivo",
+	"POST /v1/quizzes/{id}/duplicate":        "quiz_ao_vivo",
+	"POST /v1/quizzes/{id}/import-questions": "quiz_ao_vivo",
+	"POST /v1/quizzes/{id}/restore":          "quiz_ao_vivo",
+	"POST /v1/quizzes/{id}/sessions":         "quiz_ao_vivo",
+	// familia_boletim
+	"GET /v1/aluno/boletim":                       "familia_boletim",
+	"GET /v1/classes/{id}/attendance":             "familia_boletim",
+	"GET /v1/classes/{id}/gradebook":              "familia_boletim",
+	"GET /v1/guardian/portal":                     "familia_boletim",
+	"GET /v1/guardian/students/{id}/activities":   "familia_boletim",
+	"GET /v1/guardian/students/{id}/grades":       "familia_boletim",
+	"GET /v1/guardian/students/{id}/report-card":  "familia_boletim",
+	"GET /v1/school/guardians":                    "familia_boletim",
+	"POST /v1/classes/{id}/gradebook/close":       "familia_boletim",
+	"POST /v1/classes/{id}/gradebook/reopen":      "familia_boletim",
+	"POST /v1/school/guardians/links":             "familia_boletim",
+	"POST /v1/school/guardians/links/{id}/invite": "familia_boletim",
+	"POST /v1/school/guardians/links/{id}/revoke": "familia_boletim",
+	"PUT /v1/classes/{id}/attendance":             "familia_boletim",
+	// producao_textual|redacao_enem|fluencia_leitora
+	"GET /v1/fluency/access":                                          "producao_textual|redacao_enem|fluencia_leitora",
+	"GET /v1/fluency/teachers":                                        "producao_textual|redacao_enem|fluencia_leitora",
+	"GET /v1/literacy/activities":                                     "producao_textual|redacao_enem|fluencia_leitora",
+	"GET /v1/literacy/activities/{id}":                                "producao_textual|redacao_enem|fluencia_leitora",
+	"GET /v1/literacy/classes/{id}/interventions":                     "producao_textual|redacao_enem|fluencia_leitora",
+	"GET /v1/literacy/classes/{id}/progress":                          "producao_textual|redacao_enem|fluencia_leitora",
+	"GET /v1/literacy/interventions":                                  "producao_textual|redacao_enem|fluencia_leitora",
+	"GET /v1/literacy/interventions/{id}":                             "producao_textual|redacao_enem|fluencia_leitora",
+	"GET /v1/literacy/management":                                     "producao_textual|redacao_enem|fluencia_leitora",
+	"GET /v1/literacy/overview":                                       "producao_textual|redacao_enem|fluencia_leitora",
+	"GET /v1/literacy/rubrics":                                        "producao_textual|redacao_enem|fluencia_leitora",
+	"GET /v1/literacy/rubrics/{id}":                                   "producao_textual|redacao_enem|fluencia_leitora",
+	"GET /v1/literacy/students/{id}/progress":                         "producao_textual|redacao_enem|fluencia_leitora",
+	"PATCH /v1/literacy/interventions/{id}":                           "producao_textual|redacao_enem|fluencia_leitora",
+	"POST /v1/literacy/activities":                                    "producao_textual|redacao_enem|fluencia_leitora",
+	"POST /v1/literacy/activities/{id}/close":                         "producao_textual|redacao_enem|fluencia_leitora",
+	"POST /v1/literacy/activities/{id}/publish":                       "producao_textual|redacao_enem|fluencia_leitora",
+	"POST /v1/literacy/activities/{id}/students/{student}/submission": "producao_textual|redacao_enem|fluencia_leitora",
+	"POST /v1/literacy/interventions":                                 "producao_textual|redacao_enem|fluencia_leitora",
+	"POST /v1/literacy/interventions/{id}/conclude":                   "producao_textual|redacao_enem|fluencia_leitora",
+	"POST /v1/literacy/rubrics":                                       "producao_textual|redacao_enem|fluencia_leitora",
+	"POST /v1/literacy/rubrics/{id}/duplicate":                        "producao_textual|redacao_enem|fluencia_leitora",
+	"POST /v1/literacy/rubrics/{id}/versions":                         "producao_textual|redacao_enem|fluencia_leitora",
+	"PUT /v1/fluency/teachers":                                        "producao_textual|redacao_enem|fluencia_leitora",
+	// producao_textual|redacao_enem
+	"GET /v1/literacy/assessments/pending":                              "producao_textual|redacao_enem",
+	"GET /v1/literacy/assessments/{id}":                                 "producao_textual|redacao_enem",
+	"GET /v1/literacy/packs":                                            "producao_textual|redacao_enem",
+	"GET /v1/literacy/writing/prompts":                                  "producao_textual|redacao_enem",
+	"GET /v1/literacy/writing/prompts/{id}":                             "producao_textual|redacao_enem",
+	"GET /v1/literacy/writing/submissions":                              "producao_textual|redacao_enem",
+	"GET /v1/literacy/writing/submissions/waiting":                      "producao_textual|redacao_enem",
+	"GET /v1/literacy/writing/submissions/{id}":                         "producao_textual|redacao_enem",
+	"GET /v1/literacy/writing/submissions/{id}/files/{n}":               "producao_textual|redacao_enem",
+	"GET /v1/literacy/writing/submissions/{id}/manual":                  "producao_textual|redacao_enem",
+	"POST /v1/literacy/assessments/publish":                             "producao_textual|redacao_enem",
+	"POST /v1/literacy/assessments/{id}/publish":                        "producao_textual|redacao_enem",
+	"POST /v1/literacy/assessments/{id}/review":                         "producao_textual|redacao_enem",
+	"POST /v1/literacy/assessments/{id}/revise":                         "producao_textual|redacao_enem",
+	"POST /v1/literacy/writing/prompts":                                 "producao_textual|redacao_enem",
+	"POST /v1/literacy/writing/prompts/generate":                        "producao_textual|redacao_enem",
+	"POST /v1/literacy/writing/prompts/{id}/approve":                    "producao_textual|redacao_enem",
+	"POST /v1/literacy/writing/prompts/{id}/archive":                    "producao_textual|redacao_enem",
+	"POST /v1/literacy/writing/prompts/{id}/copy":                       "producao_textual|redacao_enem",
+	"POST /v1/literacy/writing/submissions":                             "producao_textual|redacao_enem",
+	"POST /v1/literacy/writing/submissions/correct":                     "producao_textual|redacao_enem",
+	"POST /v1/literacy/writing/submissions/{id}/leave":                  "producao_textual|redacao_enem",
+	"POST /v1/literacy/writing/submissions/{id}/manual":                 "producao_textual|redacao_enem",
+	"POST /v1/literacy/writing/submissions/{id}/presence":               "producao_textual|redacao_enem",
+	"POST /v1/literacy/writing/submissions/{id}/retry":                  "producao_textual|redacao_enem",
+	"POST /v1/literacy/writing/submissions/{id}/rewrite":                "producao_textual|redacao_enem",
+	"POST /v1/literacy/writing/submissions/{id}/submit":                 "producao_textual|redacao_enem",
+	"POST /v1/literacy/writing/submissions/{id}/upload":                 "producao_textual|redacao_enem",
+	"POST /v1/literacy/writing/submissions/{id}/validate-transcription": "producao_textual|redacao_enem",
+	"PUT /v1/literacy/writing/prompts/{id}":                             "producao_textual|redacao_enem",
+	"PUT /v1/literacy/writing/submissions/{id}/draft":                   "producao_textual|redacao_enem",
+	// redacao_enem
+	"GET /v1/literacy/enem/classes/{id}/progress":  "redacao_enem",
+	"GET /v1/literacy/enem/students/{id}/progress": "redacao_enem",
+	"GET /v1/literacy/enem/topics":                 "redacao_enem",
+	"GET /v1/literacy/enem/topics/{id}":            "redacao_enem",
+	"GET /v1/literacy/enem/track":                  "redacao_enem",
+	"POST /v1/literacy/enem/topics":                "redacao_enem",
+	"POST /v1/literacy/enem/topics/generate":       "redacao_enem",
+	"POST /v1/literacy/enem/topics/{id}/use":       "redacao_enem",
+	// fluencia_leitora
+	"GET /v1/literacy/reading/activities":                 "fluencia_leitora",
+	"GET /v1/literacy/reading/activities/{id}":            "fluencia_leitora",
+	"GET /v1/literacy/reading/activities/{id}/attempts":   "fluencia_leitora",
+	"GET /v1/literacy/reading/attempts/{id}":              "fluencia_leitora",
+	"GET /v1/literacy/reading/attempts/{id}/audio/{part}": "fluencia_leitora",
+	"GET /v1/literacy/reading/students/{id}/history":      "fluencia_leitora",
+	"GET /v1/literacy/reading/texts":                      "fluencia_leitora",
+	"POST /v1/literacy/reading/activities":                "fluencia_leitora",
+	"POST /v1/literacy/reading/attempts":                  "fluencia_leitora",
+	"POST /v1/literacy/reading/attempts/{id}/adjust":      "fluencia_leitora",
+	"POST /v1/literacy/reading/attempts/{id}/answers":     "fluencia_leitora",
+	"POST /v1/literacy/reading/attempts/{id}/audio":       "fluencia_leitora",
+	"POST /v1/literacy/reading/attempts/{id}/profile":     "fluencia_leitora",
+	"POST /v1/literacy/reading/attempts/{id}/publish":     "fluencia_leitora",
+	"POST /v1/literacy/reading/attempts/{id}/submit":      "fluencia_leitora",
+	"POST /v1/literacy/reading/texts":                     "fluencia_leitora",
 }
 
 // SPEC-022 MD-12, teste 1: nenhuma rota autenticada é registrada sem dono. O
@@ -203,10 +292,10 @@ func TestRouteOwnersMatchTable(t *testing.T) {
 		}
 	}
 	for pattern, owner := range got {
-		if _, inTable := moduleRoutes[pattern]; !inTable && owner != "core" {
+		if _, inTable := moduleRoutes[pattern]; !inTable && owner != "base" {
 			t.Errorf("%s: dono %s fora da tabela", pattern, owner)
 		}
-		if strings.Contains(pattern, " /v1/privacy/") && owner != "core" {
+		if strings.Contains(pattern, " /v1/privacy/") && owner != "base" {
 			t.Errorf("%s: dados do titular dependem do módulo %s (MD-17)", pattern, owner)
 		}
 	}
@@ -266,22 +355,27 @@ var schoolAdminHeaders = map[string]string{
 	httpapi.HeaderUser: "usr_dir", httpapi.HeaderName: "Dir. Davi", httpapi.HeaderRole: "administrador", httpapi.HeaderTenant: "sch_a",
 }
 
-// probe é uma rota de cada módulo, pedida por quem consegue chegar a ela.
+// probe é uma rota de cada recurso, pedida por quem consegue chegar a ela.
 var probes = []struct {
 	module  school.Module
 	method  string
 	path    string
 	headers map[string]string
 }{
-	{school.ModuleGestao, http.MethodGet, "/v1/materials", nil},
-	{school.ModuleGestao, http.MethodGet, "/v1/quizzes", nil},
-	{school.ModuleGestao, http.MethodGet, "/v1/diagnosis", nil},
-	{school.ModuleGestao, http.MethodGet, "/v1/interventions", nil},
-	{school.ModuleGestao, http.MethodGet, "/v1/school/guardians", schoolAdminHeaders},
-	{school.ModuleGestao, http.MethodGet, "/v1/guardian/portal", guardianHeaders},
-	{school.ModuleGestao, http.MethodGet, "/v1/classes/cls_9a/attendance", nil},
-	{school.ModuleGestao, http.MethodGet, "/v1/classes/cls_9a/gradebook", nil},
-	{school.ModuleFluencia, http.MethodGet, "/v1/fluency/access", nil},
+	{school.ModulePlanejamento, http.MethodGet, "/v1/lesson-plans", nil},
+	{school.ModuleAvaliacoes, http.MethodGet, "/v1/questions", nil},
+	{school.ModuleCorrecao, http.MethodGet, "/v1/corrections", nil},
+	{school.ModulePaineis, http.MethodGet, "/v1/analytics", nil},
+	{school.ModuleMateriais, http.MethodGet, "/v1/materials", nil},
+	{school.ModuleQuizAoVivo, http.MethodGet, "/v1/quizzes", nil},
+	{school.ModuleDiagnostico, http.MethodGet, "/v1/diagnosis", nil},
+	{school.ModuleIntervencoes, http.MethodGet, "/v1/interventions", nil},
+	{school.ModuleFamiliaBoletim, http.MethodGet, "/v1/school/guardians", schoolAdminHeaders},
+	{school.ModuleFamiliaBoletim, http.MethodGet, "/v1/guardian/portal", guardianHeaders},
+	{school.ModuleFamiliaBoletim, http.MethodGet, "/v1/classes/cls_9a/attendance", nil},
+	{school.ModuleFamiliaBoletim, http.MethodGet, "/v1/classes/cls_9a/gradebook", nil},
+	{school.ModuleRedacaoEnem, http.MethodGet, "/v1/literacy/enem/topics", nil},
+	{school.ModuleFluenciaLeitora, http.MethodGet, "/v1/literacy/reading/texts", nil},
 }
 
 func (g *gatedAPI) call(method, path string, headers map[string]string) (int, string, string) {
@@ -293,8 +387,8 @@ func (g *gatedAPI) call(method, path string, headers map[string]string) (int, st
 	return rec.Code, code, module
 }
 
-// SPEC-022 MD-10, MD-11: cada módulo desligado devolve 403 module_disabled
-// com o nome do módulo; ligado, a rota responde como antes.
+// SPEC-022 MD-10, MD-11: cada recurso desligado devolve 403 module_disabled
+// com o nome do recurso; ligado, a rota responde como antes.
 func TestModuleRoutesBlockedPerModule(t *testing.T) {
 	for _, p := range probes {
 		t.Run(string(p.module)+p.path, func(t *testing.T) {
@@ -319,40 +413,52 @@ func TestModuleRoutesBlockedPerModule(t *testing.T) {
 	}
 }
 
-// MD-02 na prática: escola anterior (sem lista) tem tudo; Essencial não tem
-// nenhum módulo, mas o núcleo segue respondendo.
-func TestLegacyAndEssencialSchools(t *testing.T) {
+// MD-02 na prática: escola anterior (sem lista) tem tudo; a escola só com
+// Redação ENEM (plano avulso, DIDAX-COM-004 R-02) não tem nenhum recurso das
+// sondas, mas a base segue respondendo.
+func TestLegacyAndAvulsoSchools(t *testing.T) {
 	legacy := newGatedAPI(t, nil)
 	for _, p := range probes {
 		if _, code, _ := legacy.call(p.method, p.path, p.headers); code == "module_disabled" {
 			t.Errorf("escola anterior bloqueada em %s", p.path)
 		}
 	}
-	ess := newGatedAPI(t, []school.Module{})
+	ess := newGatedAPI(t, []school.Module{school.ModuleRedacaoEnem})
 	for _, p := range probes {
+		if p.module == school.ModuleRedacaoEnem {
+			continue
+		}
 		if status, code, _ := ess.call(p.method, p.path, p.headers); status != http.StatusForbidden || code != "module_disabled" {
-			t.Errorf("Essencial em %s = %d %s", p.path, status, code)
+			t.Errorf("avulso em %s = %d %s", p.path, status, code)
 		}
 	}
-	for _, path := range []string{"/v1/lesson-plans", "/v1/questions", "/v1/assessments", "/v1/home", "/v1/auth/me", "/v1/privacy/catalog"} {
+	for _, path := range []string{"/v1/home", "/v1/auth/me", "/v1/classes", "/v1/privacy/catalog"} {
 		headers := map[string]string(nil)
 		if strings.HasPrefix(path, "/v1/privacy/") {
 			headers = schoolAdminHeaders
 		}
 		if status, code, _ := ess.call(http.MethodGet, path, headers); code == "module_disabled" || status >= 500 {
-			t.Errorf("núcleo %s no Essencial = %d %s", path, status, code)
+			t.Errorf("base %s no avulso = %d %s", path, status, code)
+		}
+	}
+	// O comum do Letramento e a trilha ENEM passam pelo portão (o serviço
+	// não está ligado neste teste: o que importa é não ser module_disabled).
+	for _, path := range []string{"/v1/literacy/enem/topics", "/v1/literacy/rubrics", "/v1/literacy/writing/prompts"} {
+		if _, code, _ := ess.call(http.MethodGet, path, nil); code == "module_disabled" {
+			t.Errorf("%s bloqueado no plano só ENEM", path)
 		}
 	}
 }
 
-// MD-15: o boletim no portal vem com o Gestão; sem ele, nem o portal abre.
-func TestGuardianReportCardNeedsGestao(t *testing.T) {
-	g := newGatedAPI(t, []school.Module{school.ModuleFluencia})
+// MD-15: o boletim no portal vem com Família e boletim; sem ele, nem o
+// portal abre.
+func TestGuardianReportCardNeedsFamilia(t *testing.T) {
+	g := newGatedAPI(t, school.CoreModules())
 	status, code, module := g.call(http.MethodGet, "/v1/guardian/students/stu_1/report-card", guardianHeaders)
-	if status != http.StatusForbidden || code != "module_disabled" || module != "gestao" {
-		t.Fatalf("sem o Gestão = %d %s %s", status, code, module)
+	if status != http.StatusForbidden || code != "module_disabled" || module != "familia_boletim" {
+		t.Fatalf("sem Família e boletim = %d %s %s", status, code, module)
 	}
-	g.setModules([]school.Module{school.ModuleGestao})
+	g.setModules([]school.Module{school.ModuleFamiliaBoletim})
 	g.gate.Invalidate("sch_a")
 	if _, code, _ := g.call(http.MethodGet, "/v1/guardian/portal", guardianHeaders); code == "module_disabled" {
 		t.Fatal("portal bloqueado com o Gestão ligado")
@@ -388,7 +494,7 @@ func TestSchoolGateCache(t *testing.T) {
 	if _, code, _ := g.call(http.MethodGet, "/v1/materials", nil); code == "module_disabled" {
 		t.Fatal("bloqueado com tudo ligado")
 	}
-	g.setModules([]school.Module{})
+	g.setModules(school.CoreModules())
 	if _, code, _ := g.call(http.MethodGet, "/v1/materials", nil); code == "module_disabled" {
 		t.Fatal("o cache não segurou a leitura anterior")
 	}

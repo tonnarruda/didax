@@ -120,7 +120,7 @@ func (h *contractHarness) audit(t *testing.T, action string) int {
 func TestApplyProposalCreatesContractAndAppliesToSchool(t *testing.T) {
 	h := newContractHarness(t, time.Date(2026, 3, 5, 12, 0, 0, 0, time.UTC))
 	sc, _ := h.repo.FindSchool(h.ctx, "sch_a")
-	sc.TeacherLimit, sc.Modules = 5, []school.Module{school.ModuleFluencia}
+	sc.TeacherLimit, sc.Modules = 5, school.LetramentoModules()
 	if err := h.repo.UpdateSchool(h.ctx, sc); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestApplyProposalCreatesContractAndAppliesToSchool(t *testing.T) {
 		t.Fatalf("implantação na primeira mensalidade: %d %d", v.Charges[0].AmountCents, v.Charges[1].AmountCents)
 	}
 	sc, _ = h.repo.FindSchool(h.ctx, "sch_a")
-	if sc.TeacherLimit != 0 || !sc.HasModule(school.ModuleGestao) || !sc.HasModule(school.ModuleFluencia) {
+	if sc.TeacherLimit != 0 || !sc.HasModule(school.ModuleDiagnostico) || !sc.HasModule(school.ModuleFluenciaLeitora) || !sc.HasModule(school.ModulePlanejamento) {
 		t.Fatalf("escola: limite %d módulos %v", sc.TeacherLimit, sc.Modules)
 	}
 	if len(v.Divergences) != 0 {
@@ -357,7 +357,7 @@ func TestApplyProposalToNewSchool(t *testing.T) {
 		t.Fatal(err)
 	}
 	sc, err := h.repo.FindSchool(h.ctx, v.SchoolID)
-	if err != nil || sc.ID != "sch_colegio-monteiro-lobato" || sc.Address.City != "Fortaleza" || sc.Contact.Email != "rita@ml.edu.br" || !sc.HasModule(school.ModuleGestao) {
+	if err != nil || sc.ID != "sch_colegio-monteiro-lobato" || sc.Address.City != "Fortaleza" || sc.Contact.Email != "rita@ml.edu.br" || !sc.HasModule(school.ModuleDiagnostico) {
 		t.Fatalf("escola: %+v %v", sc, err)
 	}
 	if v.Current == nil || v.Current.Students != 300 || v.Current.MonthlyCents != 237_000 {

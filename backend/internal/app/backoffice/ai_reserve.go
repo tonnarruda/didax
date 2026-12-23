@@ -3,7 +3,9 @@ package backoffice
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/contract"
@@ -16,8 +18,11 @@ import (
 // pré-pago a Didax deve considerar para cada contrato, pelo uso pesado do
 // DIDAX-COM-001 §4.1. A escola paga por aluno, mas o planejamento é gasto
 // pelo professor: a conta é correção por aluno + planejamento por professor
-// estimado, com o custo do professor conforme o plano (o Core não tem
-// materiais nem quiz). O Letramento fica fora: é pago pelo pacote.
+// estimado. Desde o DIDAX-COM-004 o plano é montado por recurso: o custo do
+// professor é a soma dos recursos de IA do contrato, e a correção só entra
+// com o recurso Correção. O Letramento fica fora: é pago pelo pacote. Plano
+// só de Letramento tem reserva zero e nenhuma franquia: a IA de fora do
+// Letramento já está bloqueada pelos recursos.
 
 // KindAIReserve guarda os parâmetros (um registro só).
 const KindAIReserve = "ai_reserve_params"
@@ -28,9 +33,10 @@ const aiReserveID = "default"
 type AIReserveParams struct {
 	// CorrectionPerStudentCents: correção em uso pesado por aluno/mês (R$ 0,25).
 	CorrectionPerStudentCents int64 `json:"correction_per_student_cents"`
-	// TeacherCents: planejamento de um professor de uso alto por mês, por
-	// nível (Core R$ 2,15; Gestão R$ 3,00, já com a folga de 50%).
-	TeacherCents map[string]int64 `json:"teacher_cents"`
+	// ModuleCents: planejamento de um professor de uso alto por mês, por
+	// recurso de IA, já com a folga de 50% (COM-001 §4.1). Somados, dão os
+	// antigos Core R$ 2,15 (planos + avaliações) e Gestão R$ 2,95.
+	ModuleCents map[school.Module]int64 `json:"teacher_module_cents"`
 	// StudentsPerTeacher estima os professores (professores são ilimitados e o
 	// contrato não os conta): 1 a cada 20 alunos, como na simulação do §6.
 	StudentsPerTeacher int       `json:"students_per_teacher"`
@@ -44,9 +50,26 @@ type AIReserveParams struct {
 func DefaultAIReserveParams() AIReserveParams {
 	return AIReserveParams{
 		CorrectionPerStudentCents: 25,
-		TeacherCents:              map[string]int64{school.PackageCore: 215, school.PackageGestao: 300},
+		ModuleCents:               DefaultModuleCents(),
 		StudentsPerTeacher:        20,
 	}
+}
+
+// DefaultModuleCents é o professor de uso alto por recurso, com 50% de
+// folga (COM-001 §4.1): 20 planos (R$ 0,44), 10 bancos e 8 avaliações
+// (R$ 0,99), 20 materiais (R$ 0,16), 20 quizzes e edições (R$ 0,37).
+func DefaultModuleCents() map[school.Module]int64 {
+	return map[school.Module]int64{
+		school.ModulePlanejamento: 66,
+		school.ModuleAvaliacoes:   149,
+		school.ModuleMateriais:    24,
+		school.ModuleQuizAoVivo:   56,
+	}
+}
+
+// TeacherModules são os recursos com custo de professor na reserva.
+func TeacherModules() []school.Module {
+	return []school.Module{school.ModulePlanejamento, school.ModuleAvaliacoes, school.ModuleMateriais, school.ModuleQuizAoVivo}
 }
 
 // Validate confere os parâmetros.
@@ -55,9 +78,11 @@ func (p AIReserveParams) Validate() error {
 	if p.CorrectionPerStudentCents < 0 || p.CorrectionPerStudentCents > 100_000 {
 		fe = append(fe, lessonplan.FieldError{Field: "correction_per_student_cents", Reason: "out_of_range"})
 	}
-	for _, pkg := range school.PackageNames() {
-		if v := p.TeacherCents[pkg]; v < 0 || v > 1_000_000 {
-			fe = append(fe, lessonplan.FieldError{Field: "teacher_cents." + pkg, Reason: "out_of_range"})
+	for m, v := range p.ModuleCents {
+		if !slices.Contains(TeacherModules(), m) {
+			fe = append(fe, lessonplan.FieldError{Field: "teacher_module_cents." + string(m), Reason: "invalid"})
+		} else if v < 0 || v > 1_000_000 {
+			fe = append(fe, lessonplan.FieldError{Field: "teacher_module_cents." + string(m), Reason: "out_of_range"})
 		}
 	}
 	if p.StudentsPerTeacher < 1 || p.StudentsPerTeacher > 1_000 {
@@ -85,18 +110,48 @@ type AIReserve struct {
 // Reserve calcula a reserva de um contrato; ok false sem alunos no contrato
 // (valor fechado sem contagem): não dá para estimar.
 func (p AIReserveParams) Reserve(c contract.Contract, brlPerUSDCents int64) (AIReserve, bool) {
+	// Plano sem nenhum recurso de IA da franquia (só Letramento, ou só
+	// família e boletim): a reserva é zero, com ou sem alunos no contrato.
+	if !CoveredByBudget(c.Modules()) {
+		return AIReserve{Students: c.Students, BRLPerUSDCents: brlPerUSDCents}, true
+	}
 	if c.Students <= 0 || brlPerUSDCents <= 0 {
 		return AIReserve{}, false
 	}
 	r := AIReserve{Students: c.Students, BRLPerUSDCents: brlPerUSDCents}
 	r.TeachersEstimated = (c.Students + p.StudentsPerTeacher - 1) / p.StudentsPerTeacher
-	r.CorrectionCents = int64(c.Students) * p.CorrectionPerStudentCents
-	r.PlanningCents = int64(r.TeachersEstimated) * p.TeacherCents[c.Package]
+	mods := c.Modules()
+	if slices.Contains(mods, school.ModuleCorrecao) {
+		r.CorrectionCents = int64(c.Students) * p.CorrectionPerStudentCents
+	}
+	r.PlanningCents = int64(r.TeachersEstimated) * p.TeacherCents(mods)
 	r.MonthlyCents = r.CorrectionCents + r.PlanningCents
 	// centavos de real ÷ centavos por dólar = dólares; × 1e6 = micro-dólares.
 	r.MonthlyMicroUSD = (r.MonthlyCents*1_000_000 + brlPerUSDCents/2) / brlPerUSDCents
 	r.TermMicroUSD = r.MonthlyMicroUSD * int64(max(c.Months(), 1))
 	return r, true
+}
+
+// CoveredByBudget diz se algum recurso da lista gasta IA da franquia: a
+// IA do professor (planos, avaliações, materiais, quiz) ou a correção. O
+// Letramento tem pacote próprio.
+func CoveredByBudget(mods []school.Module) bool {
+	for _, m := range mods {
+		if m == school.ModuleCorrecao || slices.Contains(TeacherModules(), m) {
+			return true
+		}
+	}
+	return false
+}
+
+// TeacherCents é o professor de uso alto com os recursos dados: a soma dos
+// recursos de IA da lista.
+func (p AIReserveParams) TeacherCents(mods []school.Module) int64 {
+	var sum int64
+	for _, m := range mods {
+		sum += p.ModuleCents[m]
+	}
+	return sum
 }
 
 // AIReserveParams lê os parâmetros; os padrão se nunca gravados.
@@ -112,8 +167,10 @@ func (s *Service) AIReserveParams(ctx context.Context) (AIReserveParams, error) 
 		}
 		return p, err
 	}
-	if got.TeacherCents == nil {
-		got.TeacherCents = map[string]int64{}
+	// Registro de antes do DIDAX-COM-004 (custo por nível, sem por recurso):
+	// vale o padrão por recurso, que soma os mesmos valores.
+	if len(got.ModuleCents) == 0 {
+		got.ModuleCents = DefaultModuleCents()
 	}
 	return got, nil
 }
@@ -130,9 +187,13 @@ func (s *Service) SaveAIReserveParams(ctx context.Context, p AIReserveParams) (A
 	if err := s.records.PutRecord(ctx, KindAIReserve, aiReserveID, p); err != nil {
 		return p, err
 	}
+	parts := make([]string, 0, len(TeacherModules()))
+	for _, m := range TeacherModules() {
+		parts = append(parts, fmt.Sprintf("%s %s", m.Label(), brl(p.ModuleCents[m])))
+	}
 	return p, s.record(ctx, operator.ActionAIReserve, "", aiReserveID, fmt.Sprintf(
-		"correção %s/aluno; professor Core %s, Gestão %s; 1 professor a cada %d alunos",
-		brl(p.CorrectionPerStudentCents), brl(p.TeacherCents[school.PackageCore]), brl(p.TeacherCents[school.PackageGestao]), p.StudentsPerTeacher))
+		"correção %s/aluno; professor: %s; 1 professor a cada %d alunos",
+		brl(p.CorrectionPerStudentCents), strings.Join(parts, ", "), p.StudentsPerTeacher))
 }
 
 // CurrentFX é o câmbio de hoje do cadastro (centavos de real por dólar);
@@ -222,7 +283,7 @@ func (s *Service) ReserveSummary(ctx context.Context) (*ReserveSummary, error) {
 		}
 		out.MonthlyMicroUSD += r.MonthlyMicroUSD
 		out.MonthlyCents += r.MonthlyCents
-		out.Schools = append(out.Schools, ReserveLine{SchoolID: c.SchoolID, SchoolName: name, Package: c.Package, AIReserve: r})
+		out.Schools = append(out.Schools, ReserveLine{SchoolID: c.SchoolID, SchoolName: name, Package: c.LevelLabel(), AIReserve: r})
 	}
 	sort.Slice(out.Schools, func(i, j int) bool { return out.Schools[i].MonthlyMicroUSD > out.Schools[j].MonthlyMicroUSD })
 	return out, nil

@@ -124,9 +124,33 @@ type schoolProfileRequest struct {
 	Package string `json:"package,omitempty"`
 	// Fluency soma o Letramento (módulo fluencia), vendido à parte, ao nível (MD-03).
 	Fluency bool `json:"fluency,omitempty"`
+	// Modules são os recursos da escola nova (DIDAX-COM-004); com eles,
+	// Package e Fluency são ignorados.
+	Modules []school.Module `json:"modules,omitempty"`
 	// OrganizationID vincula a escola nova; vazio cria uma organização com o
 	// nome da escola (RF-003).
 	OrganizationID string `json:"organization_id,omitempty"`
+}
+
+// modules resolve os recursos da escola nova: a lista, ou o nível antigo
+// (vazio = Core) mais o Letramento. Nível desconhecido (inclusive os da
+// escada antiga, como engajamento) é 422.
+func (r schoolProfileRequest) modules() ([]school.Module, error) {
+	if len(r.Modules) > 0 {
+		return r.Modules, nil
+	}
+	pkg := r.Package
+	if pkg == "" {
+		pkg = school.PackageCore
+	}
+	if _, ok := school.PackageModules(pkg); !ok {
+		return nil, lessonplan.Invalid("nível de módulos desconhecido: "+pkg, lessonplan.FieldError{Field: "package", Reason: "invalid"})
+	}
+	var addons []string
+	if r.Fluency {
+		addons = []string{"fluencia"}
+	}
+	return school.ModulesOf(nil, pkg, addons), nil
 }
 
 func (r schoolProfileRequest) profile() school.Profile {
@@ -475,7 +499,12 @@ func (s *Server) boCreateSchool(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	sc, err := s.backoffice.CreateSchoolInOrganization(r.Context(), req.OrganizationID, req.ID, req.profile(), req.Package, req.Fluency)
+	mods, err := req.modules()
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	sc, err := s.backoffice.CreateSchoolInOrganization(r.Context(), req.OrganizationID, req.ID, req.profile(), mods)
 	if err != nil {
 		s.writeError(w, r, err)
 		return

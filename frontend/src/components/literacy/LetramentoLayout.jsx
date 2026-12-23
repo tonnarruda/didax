@@ -1,23 +1,27 @@
 import { useEffect, useRef } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 
+import { useAuth } from '../../hooks/useAuth.jsx'
 import { useRole } from '../../hooks/useRole.jsx'
 import { legacyLetramentoPath } from '../../lib/letramento.js'
+import { hasModule, Module } from '../../lib/modules.js'
 import '../../pages/PlansListPage.css'
 import './Literacy.css'
 
+// Cada seção é de uma parte do Letramento, vendida à parte (DIDAX-COM-004);
+// Evolução junta todas e aparece com qualquer uma.
 const STAFF_SECTIONS = [
-  { to: 'producao-textual', label: 'Produção Textual' },
-  { to: 'leitura', label: 'Fluência Leitora' },
-  { to: 'redacao-enem', label: 'Redação ENEM' },
+  { to: 'producao-textual', label: 'Produção Textual', module: Module.producaoTextual },
+  { to: 'leitura', label: 'Fluência Leitora', module: Module.fluenciaLeitora },
+  { to: 'redacao-enem', label: 'Redação ENEM', module: Module.redacaoEnem },
   { to: 'evolucao', label: 'Evolução' },
 ]
 
 // PRD §12.2: menu do estudante.
 const STUDENT_SECTIONS = [
-  { to: 'producao-textual', label: 'Minhas redações' },
-  { to: 'leitura', label: 'Minhas leituras' },
-  { to: 'redacao-enem', label: 'Preparação ENEM' },
+  { to: 'producao-textual', label: 'Minhas redações', module: Module.producaoTextual },
+  { to: 'leitura', label: 'Minhas leituras', module: Module.fluenciaLeitora },
+  { to: 'redacao-enem', label: 'Preparação ENEM', module: Module.redacaoEnem },
   { to: 'evolucao', label: 'Minha evolução' },
 ]
 
@@ -25,13 +29,16 @@ const STUDENT_SECTIONS = [
 // abrem a partir dela, só para leitura, com o caminho de volta.
 const MANAGER_SECTIONS = [{ to: 'visao-geral', label: 'Visão geral' }]
 
-/** Seções do módulo para o papel (exportado para teste). */
-export const letramentoSections = (isStudent, isManager = false) => (isStudent ? STUDENT_SECTIONS : isManager ? MANAGER_SECTIONS : STAFF_SECTIONS)
+/** Seções do módulo para o papel, só das partes que a escola tem (exportado para teste). */
+export const letramentoSections = (isStudent, isManager = false, user = null) =>
+  (isStudent ? STUDENT_SECTIONS : isManager ? MANAGER_SECTIONS : STAFF_SECTIONS).filter((s) => !s.module || hasModule(user, s.module))
 
-/** Entrada do módulo: a gestão abre na visão geral; o resto, na produção textual. */
+/** Entrada do módulo: a gestão abre na visão geral; o resto, na primeira parte que a escola tem. */
 export function LetramentoIndex() {
-  const { isCoordinator, isDirector } = useRole()
-  return <Navigate to={isCoordinator || isDirector ? 'visao-geral' : 'producao-textual'} replace />
+  const { isCoordinator, isDirector, isStudent } = useRole()
+  const { user } = useAuth()
+  if (!isStudent && (isCoordinator || isDirector)) return <Navigate to="visao-geral" replace />
+  return <Navigate to={letramentoSections(isStudent, false, user)[0]?.to ?? 'evolucao'} replace />
 }
 
 /**
@@ -40,6 +47,7 @@ export function LetramentoIndex() {
  */
 export default function LetramentoLayout() {
   const { isStudent, isCoordinator, isDirector, href } = useRole()
+  const { user } = useAuth()
   const { pathname } = useLocation()
   const listRef = useRef(null)
   // No celular a barra rola: a seção ativa entra na tela, só na horizontal
@@ -66,7 +74,7 @@ export default function LetramentoLayout() {
       </div>
     )
   }
-  const sections = letramentoSections(isStudent, false)
+  const sections = letramentoSections(isStudent, false, user)
   // Na tela principal de cada seção o título é o do módulo, como em Turmas e
   // Avaliações; nas telas de detalhe vale o título da própria tela.
   const atSection = sections.some((s) => pathname === href(`/letramento/${s.to}`))

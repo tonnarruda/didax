@@ -74,6 +74,7 @@ func newBOHarnessWith(t *testing.T, gated bool) *boHarness {
 	}
 	if gated {
 		deps.Modules, deps.ModuleCounts, deps.Notifications = repo, repo, repo
+		deps.Contracts = repo // contrato liga os recursos na escola (DIDAX-COM-004)
 	}
 	svc := backoffice.New(deps)
 	_, password, err := svc.CreateOperator(context.Background(), "ops@didax.com.br", "Ops")

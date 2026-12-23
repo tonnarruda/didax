@@ -130,28 +130,50 @@ const msgModuleDisabled = "Este recurso não faz parte do plano da sua escola."
 
 func errModuleDisabled(m school.Module) error { return school.ErrModuleDisabled(m) }
 
-// Owner é o dono de uma rota: o núcleo (Core) ou os módulos que ela
-// exige, todos (SPEC-022 MD-12).
+// Owner é o dono de uma rota (SPEC-022 MD-12, DIDAX-COM-004): a base, que
+// vale para qualquer escola, ou os recursos que a liberam. Com mais de um,
+// basta qualquer um (tela que serve a dois recursos).
 type Owner struct{ modules []school.Module }
+
+func owner(mods ...school.Module) Owner { return Owner{modules: mods} }
 
 // Donos usados no registro das rotas.
 var (
-	ownCore   = Owner{}
-	ownGestao = Owner{modules: []school.Module{school.ModuleGestao}}
-	// Letramento: vendido à parte, soma a qualquer nível.
-	ownFluencia = Owner{modules: []school.Module{school.ModuleFluencia}}
+	// ownBase: cadastro, sessão, calendário, avisos, configurações.
+	ownBase = Owner{}
+
+	ownPlanejamento = owner(school.ModulePlanejamento)
+	ownAvaliacoes   = owner(school.ModuleAvaliacoes)
+	ownCorrecao     = owner(school.ModuleCorrecao)
+	ownPaineis      = owner(school.ModulePaineis)
+	// ownAssistente: o chat de IA gera plano e prova.
+	ownAssistente = owner(school.ModulePlanejamento, school.ModuleAvaliacoes)
+
+	ownDiagnostico    = owner(school.ModuleDiagnostico)
+	ownIntervencoes   = owner(school.ModuleIntervencoes)
+	ownMateriais      = owner(school.ModuleMateriais)
+	ownQuizAoVivo     = owner(school.ModuleQuizAoVivo)
+	ownFamiliaBoletim = owner(school.ModuleFamiliaBoletim)
+
+	// Letramento: qualquer parte libera o comum (rubricas, atividades,
+	// professores, intervenções e progresso); a redação aceita produção
+	// textual ou ENEM e o handler confere a rubrica (literacyPartFor).
+	ownLetramento      = owner(school.LetramentoModules()...)
+	ownRedacao         = owner(school.ModuleProducaoTextual, school.ModuleRedacaoEnem)
+	ownRedacaoEnem     = owner(school.ModuleRedacaoEnem)
+	ownFluenciaLeitora = owner(school.ModuleFluenciaLeitora)
 )
 
-// String: "core" ou os módulos unidos por "+".
+// String: "base" ou os recursos unidos por "|".
 func (o Owner) String() string {
 	if len(o.modules) == 0 {
-		return "core"
+		return "base"
 	}
 	parts := make([]string, len(o.modules))
 	for i, m := range o.modules {
 		parts[i] = string(m)
 	}
-	return strings.Join(parts, "+")
+	return strings.Join(parts, "|")
 }
 
 // route registra uma rota com dono. Rota de módulo só responde se a escola
@@ -168,17 +190,13 @@ func (s *Server) route(mux *http.ServeMux, pattern string, owner Owner, h http.H
 	mux.HandleFunc(pattern, h)
 }
 
-// requireModules devolve 403 module_disabled quando falta um dos módulos.
-// Sem escola no contexto (gate desligado), libera.
+// requireModules devolve 403 module_disabled quando a escola não tem
+// nenhum dos recursos. Sem escola no contexto (gate desligado), libera.
 func (s *Server) requireModules(mods []school.Module, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if sc, ok := schoolFrom(r.Context()); ok {
-			for _, m := range mods {
-				if !sc.HasModule(m) {
-					s.writeError(w, r, errModuleDisabled(m))
-					return
-				}
-			}
+		if sc, ok := schoolFrom(r.Context()); ok && !sc.HasAnyModule(mods...) {
+			s.writeError(w, r, errModuleDisabled(mods[0]))
+			return
 		}
 		h(w, r)
 	}
@@ -208,8 +226,8 @@ func (s *Server) liveSchoolCheck(ctx context.Context, tenantID string) error {
 		return errUnavailable("não foi possível conferir a escola; tente de novo")
 	case !sc.Active():
 		return appidentity.ErrSchoolSuspended()
-	case !sc.HasModule(school.ModuleGestao):
-		return errModuleDisabled(school.ModuleGestao)
+	case !sc.HasModule(school.ModuleQuizAoVivo):
+		return errModuleDisabled(school.ModuleQuizAoVivo)
 	}
 	return nil
 }

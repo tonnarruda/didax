@@ -13,7 +13,8 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 )
 
-var noEngagement = []school.Module{school.ModuleFluencia}
+// noEngagement: o Core, sem Materiais nem Quiz ao vivo.
+var noEngagement = school.CoreModules()
 
 // seedEngagement grava um material publicado da Ana na 9º A e uma partida
 // aberta de sch_a, direto no repositório.
@@ -50,7 +51,7 @@ var studentHeaders = map[string]string{
 	httpapi.HeaderUser: "usr_bia", httpapi.HeaderName: "Bia", httpapi.HeaderRole: "aluno", httpapi.HeaderTenant: "sch_a", httpapi.HeaderClasses: "cls_9a",
 }
 
-// SPEC-022 MD-20 a MD-22: sem o Gestão, home, biblioteca e resumo não
+// SPEC-022 MD-20 a MD-22: sem Materiais, home, biblioteca e resumo não
 // trazem materiais; com o módulo, trazem. O controle (com módulo) prova que
 // o material semeado aparece nessas leituras.
 func TestEngagementOffHidesMaterialsInCrossReads(t *testing.T) {
@@ -76,7 +77,7 @@ func TestEngagementOffHidesMaterialsInCrossReads(t *testing.T) {
 		if on && typed.Code != http.StatusOK {
 			t.Errorf("biblioteca type=material com módulo = %d", typed.Code)
 		}
-		if !on && (typed.Code != http.StatusForbidden || code != "module_disabled" || module != "gestao") {
+		if !on && (typed.Code != http.StatusForbidden || code != "module_disabled" || module != "materiais") {
 			t.Errorf("biblioteca type=material sem módulo = %d %s %s", typed.Code, code, module)
 		}
 
@@ -96,7 +97,7 @@ func TestEngagementOffHidesMaterialsInCrossReads(t *testing.T) {
 	}
 }
 
-// MD-23: sem o Gestão, o handoff para slides e a ação generate_slides
+// MD-23: sem Materiais, o handoff para slides e a ação generate_slides
 // respondem 403; o handoff para avaliação segue.
 func TestEngagementOffBlocksSlidesHandoff(t *testing.T) {
 	g := newGatedAPI(t, noEngagement)
@@ -130,7 +131,7 @@ func TestLivePlayerRoutesCheckSessionSchool(t *testing.T) {
 		{http.MethodGet, "/v1/live/sessions/lsn_1/stream", nil},
 	} {
 		rec := off.doAs(rt.method, rt.path, rt.body, noAuth)
-		if code, module := errCode(t, decodeLoose(rec.Body.Bytes())); rec.Code != http.StatusForbidden || code != "module_disabled" || module != "gestao" {
+		if code, module := errCode(t, decodeLoose(rec.Body.Bytes())); rec.Code != http.StatusForbidden || code != "module_disabled" || module != "quiz_ao_vivo" {
 			t.Errorf("%s %s sem módulo = %d %s", rt.method, rt.path, rec.Code, rec.Body)
 		}
 	}

@@ -62,7 +62,11 @@ type Job struct {
 	// Feature é a funcionalidade cobrada, gravada ao enfileirar: correção ENEM
 	// e de produção textual têm pesos diferentes. Vazio em tarefa antiga: vale
 	// a da espécie da tarefa.
-	Feature   string
+	Feature string
+	// Part é a parte do Letramento cobrada (produção textual ou Redação
+	// ENEM, DIDAX-COM-004): só pacote que a cobre paga. Vazio em tarefa
+	// antiga: vale a do Feature.
+	Part      string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }

@@ -5,12 +5,15 @@ import { errorMessage } from '@/services/errors'
 import { Button, Card, ConfirmDialog, Kpi, KpiGrid, useToast } from '@/ui'
 import { formatCNPJ, formatDate, formatDateTime, formatNumber } from '@/utils/format'
 import { FinanceBadge, SchoolStatusBadge } from '../../shared/labels'
-import { MODULE_LABELS, maskCEP, maskPhone } from '../profile'
+import { useModuleCatalog } from '@/hooks/useModuleCatalog'
+import { modulesSummary } from '@/utils/modules'
+import { maskCEP, maskPhone } from '../profile'
 import { OnboardingBadge, teachersText } from '../labels'
 import { SchoolForm } from '../SchoolForm'
 
 /** Aba Geral: indicadores, cadastro (com edição) e suspensão/reativação. */
 export function GeneralTab({ school: s, onChange }: { school: School; onChange: (s: School) => void }) {
+  const catalog = useModuleCatalog().data?.catalog ?? []
   const canEdit = useCan('organizacoes.editar')
   const toast = useToast()
   const [editing, setEditing] = useState(false)
@@ -94,8 +97,8 @@ export function GeneralTab({ school: s, onChange }: { school: School; onChange: 
             </dd>
             <dt>Contrato até</dt>
             <dd>{s.contract ? formatDate(s.contract.ends_on) : 'Sem contrato'}</dd>
-            <dt>Módulos</dt>
-            <dd>{s.modules?.length ? s.modules.map((m) => MODULE_LABELS[m] ?? m).join(', ') : 'Core (sem módulos adicionais)'}</dd>
+            <dt>Recursos</dt>
+            <dd>{catalog.length ? modulesSummary(catalog, s.modules ?? []) : (s.modules ?? []).join(', ')}</dd>
           </dl>
           {suspended && <p className="notice notice--warn">Escola suspensa: ninguém da escola consegue entrar até a reativação.</p>}
         </Card>

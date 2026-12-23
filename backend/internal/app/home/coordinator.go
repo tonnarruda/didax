@@ -113,9 +113,9 @@ func (s *Service) GetCoordinatorHome(ctx context.Context, actor lessonplan.Actor
 	}
 	// Recorte da coordenação (F1-01b): conteúdo dos professores das turmas dela.
 	assessments = access.InScope(actor, assessments, func(a lessonplan.Actor, v *assessment.Assessment) bool { return a.SeesOwner(v.OwnerID) })
-	// Sem Engajamento, os materiais não entram no resumo (SPEC-022 MD-22).
+	// Sem Materiais, os materiais não entram no resumo (SPEC-022 MD-22).
 	var materialCount *int
-	if school.ModuleEnabled(ctx, school.ModuleGestao) {
+	if school.ModuleEnabled(ctx, school.ModuleMateriais) {
 		materials, err := s.materials.ListMaterials(ctx, actor.TenantID, owner, ports.MaterialFilter{})
 		if err != nil {
 			return nil, err

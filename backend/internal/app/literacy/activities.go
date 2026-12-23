@@ -58,6 +58,9 @@ func (s *Service) CreateActivity(ctx context.Context, actor lessonplan.Actor, in
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requirePart(ctx, actor.TenantID, p.RubricID); err != nil {
+		return nil, err
+	}
 	var r *lit.Rubric
 	if p.RubricID != "" {
 		if r, err = s.activeRubric(ctx, actor.TenantID, p.RubricID); err != nil {
@@ -127,6 +130,9 @@ func (s *Service) ownActivity(ctx context.Context, actor lessonplan.Actor, id st
 func (s *Service) PublishActivity(ctx context.Context, actor lessonplan.Actor, id string) (*lit.Activity, error) {
 	a, err := s.ownActivity(ctx, actor, id)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requirePart(ctx, actor.TenantID, a.RubricID); err != nil {
 		return nil, err
 	}
 	if err := a.Publish(s.clock.Now()); err != nil {

@@ -2,43 +2,45 @@ package notifications
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/notification"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
 )
 
-// SPEC-022 MD-25: aviso de módulo desligado sai do sino; o do núcleo fica.
+// SPEC-022 MD-25, DIDAX-COM-004: aviso de recurso desligado sai do sino; o
+// da base fica. Aviso de dois recursos aparece com qualquer um.
 func TestNotificationsByModule(t *testing.T) {
-	const lowAttendance notification.Kind = "low_attendance" // aviso hipotético do Gestão
-	moduleOf := func(k notification.Kind) school.Module {
+	const lowAttendance notification.Kind = "low_attendance" // aviso hipotético de Família e boletim
+	modulesOf := func(k notification.Kind) []school.Module {
 		if k == lowAttendance {
-			return school.ModuleGestao
+			return []school.Module{school.ModuleFamiliaBoletim}
 		}
-		return k.Module()
+		return k.Modules()
 	}
-	items := []Item{{ID: "a", Kind: notification.KindEvent}, {ID: "b", Kind: lowAttendance}}
+	items := []Item{{ID: "a", Kind: notification.KindEvent}, {ID: "b", Kind: lowAttendance}, {ID: "c", Kind: notification.KindLiteracyActivity}}
 
-	off := school.WithModules(context.Background(), school.School{Modules: []school.Module{school.ModuleFluencia}})
-	if got := byModule(off, items, moduleOf); len(got) != 1 || got[0].ID != "a" {
-		t.Fatalf("sem o Gestão = %+v", got)
+	off := school.WithModules(context.Background(), school.School{Modules: school.CoreModules()})
+	if got := byModule(off, items, modulesOf); len(got) != 1 || got[0].ID != "a" {
+		t.Fatalf("só o Core = %+v", got)
 	}
-	on := school.WithModules(context.Background(), school.School{Modules: []school.Module{school.ModuleGestao}})
-	if got := byModule(on, items, moduleOf); len(got) != 2 {
-		t.Fatalf("com o Gestão = %+v", got)
+	on := school.WithModules(context.Background(), school.School{Modules: []school.Module{school.ModuleFamiliaBoletim, school.ModuleRedacaoEnem}})
+	if got := byModule(on, items, modulesOf); len(got) != 3 {
+		t.Fatalf("com Família e ENEM = %+v", got)
 	}
-	// Do núcleo: eventos, correções, plano devolvido, turma abaixo da média
-	// (leva a Relatórios) e limite de professores.
+	// Da base: eventos, correções, plano devolvido, turma abaixo da média e
+	// limite de professores.
 	for _, k := range []notification.Kind{notification.KindEvent, notification.KindPendingCorrections, notification.KindPlanReturned,
 		notification.KindClassBelow, notification.KindTeacherLimit} {
-		if k.Module() != "" {
-			t.Errorf("%s tem módulo %s", k, k.Module())
+		if len(k.Modules()) != 0 {
+			t.Errorf("%s tem recursos %v", k, k.Modules())
 		}
 	}
-	// Levam ao diagnóstico e às intervenções: Gestão.
-	for _, k := range []notification.Kind{notification.KindRecurrentDifficulty, notification.KindInterventionDone} {
-		if k.Module() != school.ModuleGestao {
-			t.Errorf("%s com módulo %q, quer gestao", k, k.Module())
-		}
+	if got := notification.KindRecurrentDifficulty.Modules(); !reflect.DeepEqual(got, []school.Module{school.ModuleDiagnostico}) {
+		t.Errorf("dificuldade recorrente = %v", got)
+	}
+	if got := notification.KindInterventionDone.Modules(); !reflect.DeepEqual(got, []school.Module{school.ModuleIntervencoes}) {
+		t.Errorf("intervenção concluída = %v", got)
 	}
 }

@@ -77,6 +77,8 @@ export interface SchoolModules {
   version: number
   hidden: { materials: number; quizzes: number; open_live_sessions: number; guardian_links: number; literacy_activities: number }
   packages: Record<string, string[]>
+  /** Catálogo de recursos (DIDAX-COM-004). */
+  catalog?: import('./modules').CatalogItem[]
   cache_seconds: number
   teacher_limit: number
   teachers_active: number
@@ -100,6 +102,9 @@ export interface SchoolContractVersion {
   status: string
   mode: string
   package: string
+  /** Nome do plano contratado, ou do nível antigo (DIDAX-COM-004). */
+  level_label?: string
+  modules?: string[]
   students: number
   student_price_cents: number
   minimum_cents: number

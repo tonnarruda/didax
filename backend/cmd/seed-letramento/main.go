@@ -84,7 +84,7 @@ func main() {
 	sc, err := repo.FindSchool(ctx, tenant)
 	must(err)
 	changed := false
-	if !sc.HasModule(school.ModuleFluencia) {
+	if !sc.HasModule(school.ModuleProducaoTextual) {
 		must(sc.SetModules(school.WithFluency(sc.Modules)))
 		changed = true
 	}

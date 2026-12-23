@@ -15,12 +15,14 @@ export interface PackOffer {
   corrections: number
   validity_months: number
   price_cents: number
+  /** Partes que o pacote cobre, com saldo único entre elas (DIDAX-COM-004). Vazio = produção textual e ENEM. */
+  scope: string[] | null
   active: boolean
   created_at: string
   updated_at: string
 }
 
-export type PackOfferInput = Pick<PackOffer, 'name' | 'corrections' | 'validity_months' | 'price_cents' | 'active'>
+export type PackOfferInput = Pick<PackOffer, 'name' | 'corrections' | 'validity_months' | 'price_cents' | 'scope' | 'active'>
 
 /**
  * GET /literacy/pack-cost: custo de toda a IA do Letramento (temas +
@@ -48,6 +50,7 @@ export interface LiteracyPack {
   used: number
   remaining: number
   price_cents: number
+  scope: string[] | null
   starts_at: string
   expires_at: string
   expired: boolean
@@ -63,6 +66,8 @@ export interface SchoolPacks {
   /** Quanto vence na próxima data de validade. */
   next_expiry_remaining: number
   packs: LiteracyPack[]
+  /** Saldo de cada parte; pacote das duas conta nas duas, então não somam o total. */
+  by_part?: Record<string, number>
   used_this_month: number
 }
 

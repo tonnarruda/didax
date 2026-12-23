@@ -39,7 +39,7 @@ func TestMigrateSchoolModules(t *testing.T) {
 		t.Fatalf("escola antiga = %v", old.Modules)
 	}
 	nw, _ := repo.FindSchool(ctx, "sch_new")
-	if nw.Modules == nil || len(nw.Modules) != 0 {
+	if !reflect.DeepEqual(nw.Modules, school.CoreModules()) {
 		t.Fatalf("escola nova mudou: %#v", nw.Modules)
 	}
 	entries, err := repo.ListAudit(ctx, ports.AuditFilter{})
@@ -69,7 +69,7 @@ func (f *fakeEnder) EndSchoolSessions(_ context.Context, tenantID string) (int, 
 	return 2, nil
 }
 
-// SPEC-022 MD-14: só desligar Engajamento encerra as partidas, e a
+// SPEC-022 MD-14: só desligar o Quiz ao vivo encerra as partidas, e a
 // auditoria conta quantas.
 func TestSetSchoolModulesEndsLiveSessionsOnlyWhenEngagementTurnsOff(t *testing.T) {
 	ctx := context.Background()
@@ -83,13 +83,13 @@ func TestSetSchoolModulesEndsLiveSessionsOnlyWhenEngagementTurnsOff(t *testing.T
 	ender := &fakeEnder{}
 	svc := backoffice.New(backoffice.Deps{Schools: repo, Audit: repo, Modules: repo, ModuleCounts: repo, LiveSessions: ender, Clock: &sys.FixedClock{T: at}})
 
-	if _, err := svc.SetSchoolModules(ctx, "sch_x", []school.Module{school.ModuleGestao}, 0); err != nil {
+	if _, err := svc.SetSchoolModules(ctx, "sch_x", []school.Module{school.ModuleQuizAoVivo}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if len(ender.calls) != 0 {
-		t.Fatalf("encerrou sem desligar o Gestão: %v", ender.calls)
+		t.Fatalf("encerrou sem desligar o Quiz ao vivo: %v", ender.calls)
 	}
-	if _, err := svc.SetSchoolModules(ctx, "sch_x", []school.Module{school.ModuleFluencia}, 1); err != nil {
+	if _, err := svc.SetSchoolModules(ctx, "sch_x", []school.Module{school.ModuleMateriais}, 1); err != nil {
 		t.Fatal(err)
 	}
 	if len(ender.calls) != 1 || ender.calls[0] != "sch_x" {

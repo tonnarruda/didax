@@ -61,6 +61,9 @@ func (s *Service) CreatePrompt(ctx context.Context, actor lessonplan.Actor, in l
 	if err := canManage(actor); err != nil {
 		return nil, err
 	}
+	if err := s.requirePart(ctx, actor.TenantID, in.RubricID); err != nil {
+		return nil, err
+	}
 	codes, err := s.validateSkills(in.SkillCodes, nil)
 	if err != nil {
 		return nil, err
@@ -112,6 +115,9 @@ func (s *Service) ListPrompts(ctx context.Context, actor lessonplan.Actor, f por
 func (s *Service) UpdatePrompt(ctx context.Context, actor lessonplan.Actor, id string, in lit.PromptInput, expectedVersion int) (*lit.WritingPrompt, error) {
 	p, err := s.loadForChange(ctx, actor, id)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requirePart(ctx, actor.TenantID, in.RubricID); err != nil {
 		return nil, err
 	}
 	codes, err := s.validateSkills(in.SkillCodes, append(append([]string{}, p.SkillCodes...), p.SuggestedSkillCodes...))
@@ -240,6 +246,9 @@ func (s *Service) GeneratePrompt(ctx context.Context, actor lessonplan.Actor, in
 	}
 	if s.ai == nil {
 		return nil, lessonplan.AIUnavailable(nil)
+	}
+	if err := s.requirePart(ctx, actor.TenantID, in.RubricID); err != nil {
+		return nil, err
 	}
 	if !in.Grade.Valid() || !in.Genre.AllowedForGrade(in.Grade) {
 		return nil, lessonplan.Invalid("escolha série e gênero válidos", lessonplan.FieldError{Field: "genre", Reason: "not_allowed_for_stage"})

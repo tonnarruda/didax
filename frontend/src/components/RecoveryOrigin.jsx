@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useModules } from '../hooks/useModules.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { recoveryOrigin } from '../lib/recovery.js'
+import { Module } from '../lib/modules.js'
 import './RecoveryDialog.css'
 
 /**
@@ -11,8 +12,8 @@ import './RecoveryDialog.css'
  */
 export default function RecoveryOrigin({ recovery, classes, draft = false, counts = false, interventionId = '' }) {
   const { href } = useRole()
-  // Intervenções são do módulo Gestão (MD-03).
-  const interventionsOn = useModules().hasModule('gestao')
+  // Intervenções são um recurso do Gestão (DIDAX-COM-004).
+  const interventionsOn = useModules().hasModule(Module.intervencoes)
   const klass = (classes ?? []).find((c) => c.id === recovery?.class_id)
   const nameOf = (id) => klass?.students?.find((s) => s.id === id)?.name
   const o = recoveryOrigin(recovery, nameOf)

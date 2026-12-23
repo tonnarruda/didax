@@ -167,7 +167,7 @@ func (s *Service) ensureOpen(ctx context.Context, tenantID, classID, subject, pe
 	// Sem Vida escolar ninguém reabre período (as rotas do boletim são do
 	// módulo): o fechamento antigo não pode travar notas para sempre. Ele
 	// continua gravado e volta a valer se o módulo for religado (SPEC-022).
-	if !school.ModuleEnabled(ctx, school.ModuleGestao) {
+	if !school.ModuleEnabled(ctx, school.ModuleFamiliaBoletim) {
 		return nil
 	}
 	c, err := s.repo.GetClosure(ctx, tenantID, classID, subject, periodID)

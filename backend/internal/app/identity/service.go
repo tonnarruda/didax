@@ -237,7 +237,7 @@ func (s *Service) mayAccess(ctx context.Context, u *domainid.User) bool {
 	return s.schoolActive(ctx, u.TenantID) && s.guardianPortalOn(ctx, u)
 }
 
-// guardianPortalOn: o responsável só entra se a escola tem o Gestão
+// guardianPortalOn: o responsável só entra se a escola tem Família e boletim
 // (SPEC-022 MD-15). Os outros papéis não dependem dele. Erro ao ler a escola
 // segue a regra de schoolActive.
 func (s *Service) guardianPortalOn(ctx context.Context, u *domainid.User) bool {
@@ -248,7 +248,7 @@ func (s *Service) guardianPortalOn(ctx context.Context, u *domainid.User) bool {
 	if err != nil {
 		return lessonplan.CodeOf(err) == lessonplan.CodeNotFound
 	}
-	return sc.HasModule(school.ModuleGestao)
+	return sc.HasModule(school.ModuleFamiliaBoletim)
 }
 
 func (s *Service) schoolActive(ctx context.Context, tenantID string) bool {

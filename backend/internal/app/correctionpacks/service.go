@@ -11,6 +11,7 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/domain/correctionpack"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -27,9 +28,10 @@ func New(store ports.CorrectionPackStore, clock sys.Clock, ids sys.IDGen) *Servi
 	return &Service{store: store, clock: clock, ids: ids}
 }
 
-// Charge consome uma correção do pacote válido que vence primeiro. A mesma
-// chave nunca consome duas vezes. Sem saldo devolve LiteracyNoCorrections.
-func (s *Service) Charge(ctx context.Context, tenantID, userID, key string) error {
+// Charge consome uma correção da parte (produção textual ou Redação ENEM)
+// do pacote válido que cobre a parte e vence primeiro. A mesma chave nunca
+// consome duas vezes. Sem saldo devolve LiteracyNoCorrections.
+func (s *Service) Charge(ctx context.Context, tenantID, userID, key string, part school.Module) error {
 	if strings.TrimSpace(tenantID) == "" || strings.TrimSpace(key) == "" {
 		return lessonplan.Internal("consumo de correção sem escola ou chave", nil)
 	}
@@ -43,7 +45,7 @@ func (s *Service) Charge(ctx context.Context, tenantID, userID, key string) erro
 		return err
 	}
 	now := s.clock.Now()
-	for _, p := range correctionpack.ConsumeOrder(packs, now) {
+	for _, p := range correctionpack.ConsumeOrder(correctionpack.ForPart(packs, part), now) {
 		ok, err := s.store.ConsumeCorrectionPack(ctx, tenantID, p.ID, now)
 		if err != nil {
 			return err
@@ -105,8 +107,17 @@ func (s *Service) Uses(ctx context.Context, tenantID string, from, to time.Time)
 	return s.store.CountCorrectionUses(ctx, tenantID, from, to)
 }
 
-// Available diz se a escola tem ao menos uma correção válida agora.
-func (s *Service) Available(ctx context.Context, tenantID string) (bool, error) {
-	b, err := s.Balance(ctx, tenantID)
+// BalanceFor é o saldo da parte agora: só os pacotes que a cobrem.
+func (s *Service) BalanceFor(ctx context.Context, tenantID string, part school.Module) (correctionpack.Balance, error) {
+	packs, err := s.store.ListCorrectionPacks(ctx, tenantID)
+	if err != nil {
+		return correctionpack.Balance{}, err
+	}
+	return correctionpack.Summarize(correctionpack.ForPart(packs, part), s.clock.Now()), nil
+}
+
+// Available diz se a escola tem ao menos uma correção válida da parte agora.
+func (s *Service) Available(ctx context.Context, tenantID string, part school.Module) (bool, error) {
+	b, err := s.BalanceFor(ctx, tenantID, part)
 	return b.Remaining > 0, err
 }

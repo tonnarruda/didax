@@ -51,15 +51,15 @@ const MATERIAL_TYPE = { slides: 'Slides', worksheet: 'Folha de atividades', othe
 const TABS = [
   { id: 'overview', label: 'Visão Geral' },
   { id: 'activities', label: 'Atividades' },
-  // Recursos são os materiais da turma: módulo Gestão (SPEC-022 MD-34).
-  { id: 'resources', label: 'Recursos', module: 'gestao' },
+  // Recursos são os materiais da turma (SPEC-022 MD-34).
+  { id: 'resources', label: 'Recursos', module: Module.materiais },
   { id: 'students', label: 'Alunos', staffOnly: true },
   { id: 'grades', label: 'Notas' },
-  // Boletim e frequência: módulo Gestão (SPEC-022 MD-34).
-  { id: 'boletim', label: 'Boletim', staffOnly: true, module: 'gestao' },
+  // Boletim e frequência: Família e boletim (SPEC-022 MD-34).
+  { id: 'boletim', label: 'Boletim', staffOnly: true, module: Module.familiaBoletim },
   { id: 'desempenho', label: 'Desempenho', staffOnly: true },
   { id: 'ai', label: 'Uso de IA', staffOnly: true },
-  { id: 'attendance', label: 'Frequência', module: 'gestao' },
+  { id: 'attendance', label: 'Frequência', module: Module.familiaBoletim },
 ]
 
 const kindLabel = (kind) => assessmentKinds.find((k) => k.value === kind)?.label ?? ''
@@ -82,8 +82,8 @@ export default function ClassDetailPage() {
   // também não (SPEC-022).
   const tabs = filterByModule(TABS.filter((t) => !(t.staffOnly && isStudent)), user)
   const tab = tabs.some((t) => t.id === rawTab) || !TABS.some((t) => t.id === rawTab) ? rawTab : 'overview'
-  const engagement = hasModule(user, Module.gestao)
-  const schoolLife = hasModule(user, Module.gestao)
+  const engagement = hasModule(user, Module.materiais)
+  const schoolLife = hasModule(user, Module.familiaBoletim)
 
   const { data: klass, error, loading, reload, setData } = useAsync(
     (signal) => getClass(id, signal),

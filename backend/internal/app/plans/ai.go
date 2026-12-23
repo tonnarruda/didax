@@ -235,8 +235,8 @@ func (s *Service) GetHandoff(ctx context.Context, actor lessonplan.Actor, module
 // slidesModule recusa o handoff para slides sem o Gestão
 // (SPEC-022 MD-23). Os outros destinos são do núcleo.
 func slidesModule(ctx context.Context, handoffModule string) error {
-	if handoffModule == "slides" && !school.ModuleEnabled(ctx, school.ModuleGestao) {
-		return school.ErrModuleDisabled(school.ModuleGestao)
+	if handoffModule == "slides" && !school.ModuleEnabled(ctx, school.ModuleMateriais) {
+		return school.ErrModuleDisabled(school.ModuleMateriais)
 	}
 	return nil
 }

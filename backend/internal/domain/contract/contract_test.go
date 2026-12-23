@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -29,8 +30,8 @@ func TestFromProposalCopiesTerms(t *testing.T) {
 	if c.EndsOn != "2027-03-14" || c.Version != 1 || c.Status != StatusCurrent {
 		t.Fatalf("vigência/versão: %s v%d %s", c.EndsOn, c.Version, c.Status)
 	}
-	if got := c.Modules(); len(got) != 0 {
-		t.Fatalf("Core sem módulos pagos, veio %v", got)
+	if got := c.Modules(); !reflect.DeepEqual(got, school.CoreModules()) {
+		t.Fatalf("contrato antigo no Core = %v", got)
 	}
 	c, err = FromProposal(perStudent(1), "sch_a", "", 5, "2026-03-01")
 	if err != nil || c.StartsOn != "2026-03-01" || c.BillingDay != 5 {
@@ -155,5 +156,20 @@ func TestExpiry(t *testing.T) {
 	}
 	if !c.Expiring("2026-12-01") || c.Expiring("2026-11-01") || c.Expiring("2027-01-02") {
 		t.Fatal("vencendo em 30 dias")
+	}
+}
+
+// Vários planos (2026-12-23): o valor fixo dos planos adicionais fica no
+// contrato e entra no mensal quando os alunos mudam.
+func TestPerStudentMonthlyKeepsAddonFixed(t *testing.T) {
+	c := Contract{Mode: "por_aluno", Students: 100, StudentPriceCents: 640, MinimumCents: 0, AddonFixedCents: 50_000, MonthlyCents: 114_000, Version: 1}
+	if got := c.PerStudentMonthly(200); got != 200*640+50_000 {
+		t.Fatalf("mensal com 200 alunos = %d", got)
+	}
+	students := 300
+	// O contrato deste teste não tem os campos de cadastro: só a conta importa.
+	n, _ := c.Apply(Edit{Students: &students})
+	if n.MonthlyCents != 300*640+50_000 || n.AddonFixedCents != 50_000 {
+		t.Fatalf("editar alunos: %+v", n)
 	}
 }

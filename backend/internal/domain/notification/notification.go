@@ -41,23 +41,23 @@ const (
 	KindAIBudget Kind = "ai_budget"
 )
 
-// kindModules liga o tipo de aviso ao módulo pago que o produz (SPEC-022
-// MD-25). Tipo fora do mapa é do núcleo. Os avisos de hoje são todos do
-// núcleo; um aviso de módulo (ex.: frequência baixa, de Vida escolar) entra
-// aqui e some sozinho do sino da escola sem o módulo.
-var kindModules = map[Kind]school.Module{
-	KindLiteracyPack: school.ModuleFluencia,
-	// Levam ao diagnóstico e às intervenções, que são do Engajamento.
-	KindRecurrentDifficulty: school.ModuleGestao,
-	KindInterventionDone:    school.ModuleGestao,
-	// Produção Textual é do Letramento.
-	KindLiteracyActivity: school.ModuleFluencia,
-	KindLiteracyFeedback: school.ModuleFluencia,
-	KindLiteracyPending:  school.ModuleFluencia,
+// kindModules liga o tipo de aviso aos recursos que o produzem (SPEC-022
+// MD-25, DIDAX-COM-004): o aviso aparece se a escola tiver qualquer um. Tipo
+// fora do mapa é do núcleo; um aviso de recurso some sozinho do sino da
+// escola sem o recurso.
+var kindModules = map[Kind][]school.Module{
+	KindLiteracyPack: {school.ModuleProducaoTextual, school.ModuleRedacaoEnem},
+	// Levam ao diagnóstico e às intervenções.
+	KindRecurrentDifficulty: {school.ModuleDiagnostico},
+	KindInterventionDone:    {school.ModuleIntervencoes},
+	// Redação (produção textual ou ENEM) do Letramento.
+	KindLiteracyActivity: {school.ModuleProducaoTextual, school.ModuleRedacaoEnem},
+	KindLiteracyFeedback: {school.ModuleProducaoTextual, school.ModuleRedacaoEnem},
+	KindLiteracyPending:  {school.ModuleProducaoTextual, school.ModuleRedacaoEnem},
 }
 
-// Module devolve o módulo do tipo de aviso; vazio para o núcleo.
-func (k Kind) Module() school.Module { return kindModules[k] }
+// Modules devolve os recursos do tipo de aviso; vazio para o núcleo.
+func (k Kind) Modules() []school.Module { return append([]school.Module(nil), kindModules[k]...) }
 
 // Notification é um aviso gravado para uma pessoa.
 type Notification struct {

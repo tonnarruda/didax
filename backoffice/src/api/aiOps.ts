@@ -57,7 +57,8 @@ export interface ReserveSummary {
 /** GET|PUT /ai/reserve-params: parâmetros da reserva (DIDAX-COM-001 §4.1). */
 export interface AIReserveParams {
   correction_per_student_cents: number
-  teacher_cents: Record<string, number>
+  /** Professor de uso alto por recurso de IA (DIDAX-COM-004): planejamento, avaliacoes, materiais, quiz_ao_vivo. */
+  teacher_module_cents: Record<string, number>
   students_per_teacher: number
   updated_at?: string
   updated_by?: string
@@ -256,7 +257,7 @@ export const aiOpsApi = {
   saveReserveParams: (p: AIReserveParams) =>
     http.put<AIReserveParams>('/ai/reserve-params', {
       correction_per_student_cents: p.correction_per_student_cents,
-      teacher_cents: p.teacher_cents,
+      teacher_module_cents: p.teacher_module_cents,
       students_per_teacher: p.students_per_teacher,
     }),
 

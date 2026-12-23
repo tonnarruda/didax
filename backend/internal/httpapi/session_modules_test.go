@@ -40,8 +40,16 @@ func sessionModules(t *testing.T, body map[string]any) []any {
 	return mods
 }
 
-// SPEC-022 MD-30: login, refresh e /me devolvem a lista explícita dos
-// módulos da escola; [] é o Essencial, não "ausente".
+// SPEC-022 MD-30, DIDAX-COM-004: login, refresh e /me devolvem a lista
+// explícita dos recursos da escola; nil (escola anterior) vira todos.
+func allJSON() []any {
+	out := []any{}
+	for _, m := range school.AllModules() {
+		out = append(out, string(m))
+	}
+	return out
+}
+
 func TestSessionCarriesModules(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -50,14 +58,14 @@ func TestSessionCarriesModules(t *testing.T) {
 		writing  bool
 		features []any
 	}{
-		{"escola anterior", nil, []any{"gestao", "fluencia"}, false, []any{}},
-		{"gestão", []school.Module{school.ModuleGestao}, []any{"gestao"}, false, []any{}},
-		{"core", []school.Module{}, []any{}, false, []any{}},
-		{"só fluência", []school.Module{school.ModuleFluencia}, []any{"fluencia"}, false, []any{}},
-		// SPEC-023 D-07: a flag da Produção Textual vai na sessão só com o
-		// módulo contratado.
-		{"fluência com Produção Textual liberada", []school.Module{school.ModuleFluencia}, []any{"fluencia"}, true, []any{"literacy_writing"}},
-		{"flag ligada sem o módulo não vale", []school.Module{}, []any{}, true, []any{}},
+		{"escola anterior", nil, allJSON(), false, []any{}},
+		{"materiais", []school.Module{school.ModuleMateriais}, []any{"materiais"}, false, []any{}},
+		{"core", school.CoreModules(), []any{"planejamento", "avaliacoes", "correcao", "paineis"}, false, []any{}},
+		{"só fluência leitora", []school.Module{school.ModuleFluenciaLeitora}, []any{"fluencia_leitora"}, false, []any{}},
+		// SPEC-023 D-07: a flag do Letramento vai na sessão só com alguma
+		// parte contratada.
+		{"ENEM com o Letramento liberado", []school.Module{school.ModuleRedacaoEnem}, []any{"redacao_enem"}, true, []any{"literacy_writing"}},
+		{"flag ligada sem o Letramento não vale", school.CoreModules(), []any{"planejamento", "avaliacoes", "correcao", "paineis"}, true, []any{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			priv, pub, err := edjwt.GenerateKey()
@@ -117,7 +125,7 @@ func TestSessionCarriesModules(t *testing.T) {
 func TestMeWithoutGateListsAllModules(t *testing.T) {
 	a := newAPI(t)
 	got := sessionModules(t, decode(t, a.do(http.MethodGet, "/v1/auth/me", nil)))
-	if len(got) != 2 {
+	if len(got) != 12 {
 		t.Fatalf("modules = %v", got)
 	}
 }

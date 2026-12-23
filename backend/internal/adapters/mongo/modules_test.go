@@ -22,23 +22,18 @@ func TestSchoolModulesMongo(t *testing.T) {
 
 	essencial, _ := school.New("sch_ess", "Essencial", t0)
 	some, _ := school.New("sch_some", "Algumas", t0)
-	_ = some.SetModules([]school.Module{school.ModuleFluencia, school.ModuleGestao})
+	_ = some.SetModules([]school.Module{school.ModuleFluenciaLeitora, school.ModuleMateriais})
 	for _, s := range []*school.School{essencial, some} {
 		if err := repo.InsertSchool(ctx, s); err != nil {
 			t.Fatal(err)
 		}
 	}
 	got, err := repo.FindSchool(ctx, "sch_ess")
-	if err != nil || got.Modules == nil || len(got.Modules) != 0 {
-		t.Fatalf("Essencial relido = %#v %v", got.Modules, err)
-	}
-	for _, m := range school.AllModules() {
-		if got.HasModule(m) {
-			t.Fatalf("Essencial com %s", m)
-		}
+	if err != nil || !reflect.DeepEqual(got.Modules, school.CoreModules()) {
+		t.Fatalf("escola nova relida = %#v %v", got.Modules, err)
 	}
 	got, _ = repo.FindSchool(ctx, "sch_some")
-	if want := []school.Module{school.ModuleGestao, school.ModuleFluencia}; !reflect.DeepEqual(got.Modules, want) {
+	if want := []school.Module{school.ModuleMateriais, school.ModuleFluenciaLeitora}; !reflect.DeepEqual(got.Modules, want) {
 		t.Fatalf("lista relida = %v", got.Modules)
 	}
 
@@ -76,8 +71,8 @@ func TestSchoolModulesMongo(t *testing.T) {
 		}
 	}
 	got, _ = repo.FindSchool(ctx, "sch_ess")
-	if got.Modules == nil || len(got.Modules) != 0 {
-		t.Fatalf("a migração mexeu no Essencial: %#v", got.Modules)
+	if !reflect.DeepEqual(got.Modules, school.CoreModules()) {
+		t.Fatalf("a migração mexeu na escola nova: %#v", got.Modules)
 	}
 	again, err := repo.BackfillSchoolModules(ctx, school.AllModules())
 	if err != nil || len(again) != 0 {
@@ -95,12 +90,12 @@ func TestSchoolModulesVersionAndCountsMongo(t *testing.T) {
 	if err := repo.InsertSchool(ctx, sc); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.SetSchoolModules(ctx, "sch_v", []school.Module{school.ModuleGestao}, 0, t0); err != nil {
+	if err := repo.SetSchoolModules(ctx, "sch_v", []school.Module{school.ModuleMateriais}, 0, t0); err != nil {
 		t.Fatal(err)
 	}
 	sc.TeacherLimit = 30
 	sc.ModulesVersion = 1
-	sc.Modules = []school.Module{school.ModuleGestao}
+	sc.Modules = []school.Module{school.ModuleMateriais}
 	if err := repo.UpdateSchool(ctx, sc); err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +103,7 @@ func TestSchoolModulesVersionAndCountsMongo(t *testing.T) {
 	if got.TeacherLimit != 30 {
 		t.Fatalf("limite de professores relido = %d", got.TeacherLimit)
 	}
-	if got.ModulesVersion != 1 || !reflect.DeepEqual(got.Modules, []school.Module{school.ModuleGestao}) {
+	if got.ModulesVersion != 1 || !reflect.DeepEqual(got.Modules, []school.Module{school.ModuleMateriais}) {
 		t.Fatalf("depois da troca = %+v", got)
 	}
 	err := repo.SetSchoolModules(ctx, "sch_v", []school.Module{}, 0, t0)
@@ -150,9 +145,9 @@ func TestSchoolModulesVersionAndCountsMongo(t *testing.T) {
 	}
 }
 
-// Dez/2026: engajamento, familia e vida_escolar viraram o Gestão. A leitura
-// traduz; a migração regrava só quem tem nome antigo e roda duas vezes sem
-// efeito.
+// DIDAX-COM-004: listas no formato antigo (nomes de módulo, ou vazia = só o
+// Core) viram recursos. A leitura traduz; a migração regrava só quem está no
+// formato antigo e roda duas vezes sem efeito.
 func TestMigrateLegacySchoolModulesMongo(t *testing.T) {
 	repo := setup(t)
 	ctx := context.Background()
@@ -164,24 +159,31 @@ func TestMigrateLegacySchoolModulesMongo(t *testing.T) {
 	coll := db.Collection(mongoadapter.CollSchools)
 	if _, err := coll.InsertMany(ctx, []any{
 		bson.M{"_id": "sch_tres", "name": "Três", "status": "active", "modules": bson.A{"engajamento", "familia", "vida_escolar", "fluencia"}, "modules_version": 4, "created_at": t0, "updated_at": t0},
-		bson.M{"_id": "sch_eng", "name": "Só engajamento", "status": "active", "modules": bson.A{"engajamento"}, "created_at": t0, "updated_at": t0},
-		bson.M{"_id": "sch_core", "name": "Core", "status": "active", "modules": bson.A{"fluencia"}, "created_at": t0, "updated_at": t0},
+		bson.M{"_id": "sch_eng", "name": "Só gestão", "status": "active", "modules": bson.A{"gestao"}, "created_at": t0, "updated_at": t0},
+		bson.M{"_id": "sch_core", "name": "Core", "status": "active", "modules": bson.A{}, "created_at": t0, "updated_at": t0},
+		bson.M{"_id": "sch_novo", "name": "Só ENEM", "status": "active", "modules": bson.A{"redacao_enem"}, "created_at": t0, "updated_at": t0},
 		bson.M{"_id": "sch_null", "name": "Nula", "status": "active", "modules": nil, "created_at": t0, "updated_at": t0},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// Antes da migração a leitura já mostra o Gestão.
+	all := school.AllModules()
+	// Antes da migração a leitura já mostra os recursos.
 	tres, _ := repo.FindSchool(ctx, "sch_tres")
-	if want := []school.Module{school.ModuleGestao, school.ModuleFluencia}; !reflect.DeepEqual(tres.Modules, want) {
+	if !reflect.DeepEqual(tres.Modules, all) {
 		t.Fatalf("relida antes da migração = %v", tres.Modules)
+	}
+	core, _ := repo.FindSchool(ctx, "sch_core")
+	if !reflect.DeepEqual(core.Modules, school.CoreModules()) {
+		t.Fatalf("lista vazia relida = %v", core.Modules)
 	}
 
 	changes, err := repo.MigrateLegacySchoolModules(ctx)
-	if err != nil || len(changes) != 2 || changes[0].SchoolID != "sch_eng" || changes[1].SchoolID != "sch_tres" {
-		t.Fatalf("migradas = %+v %v", changes, err)
+	ids := []string{}
+	for _, c := range changes {
+		ids = append(ids, c.SchoolID)
 	}
-	if !reflect.DeepEqual(changes[1].Before, []string{"engajamento", "familia", "vida_escolar", "fluencia"}) {
-		t.Fatalf("antes = %v", changes[1].Before)
+	if err != nil || !reflect.DeepEqual(ids, []string{"sch_core", "sch_eng", "sch_tres"}) {
+		t.Fatalf("migradas = %v %v", ids, err)
 	}
 	var raw struct {
 		Modules []string `bson:"modules"`
@@ -190,8 +192,11 @@ func TestMigrateLegacySchoolModulesMongo(t *testing.T) {
 	if err := coll.FindOne(ctx, bson.M{"_id": "sch_tres"}).Decode(&raw); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(raw.Modules, []string{"gestao", "fluencia"}) || raw.Version != 4 {
+	if len(raw.Modules) != len(all) || raw.Version != 4 {
 		t.Fatalf("gravado = %+v", raw)
+	}
+	if err := coll.FindOne(ctx, bson.M{"_id": "sch_novo"}).Decode(&raw); err != nil || !reflect.DeepEqual(raw.Modules, []string{"redacao_enem"}) {
+		t.Fatalf("a migração mexeu na escola nova: %+v %v", raw, err)
 	}
 	if err := coll.FindOne(ctx, bson.M{"_id": "sch_null"}).Decode(&raw); err != nil || raw.Modules != nil {
 		t.Fatalf("a migração mexeu na escola sem lista: %+v %v", raw, err)

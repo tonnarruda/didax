@@ -205,17 +205,20 @@ describe('IA e consumo (RF-007)', () => {
 
   it('Limites: parâmetros da reserva de IA na Anthropic, com exemplo e salvamento', async () => {
     signIn('tecnico')
-    const params = { correction_per_student_cents: 25, teacher_cents: { core: 215, gestao: 300 }, students_per_teacher: 20 }
+    const mods = { planejamento: 66, avaliacoes: 149, materiais: 24, quiz_ao_vivo: 56 }
+    const params = { correction_per_student_cents: 25, teacher_module_cents: mods, students_per_teacher: 20 }
     const api = mockApi(limitsApi({ 'GET /ai/reserve-params': params, 'PUT /ai/reserve-params': { ...params, students_per_teacher: 25 } }))
     renderRoutes(routes, '/ia/limites')
     expect(await screen.findByText('Reserva de IA por escola (Anthropic)')).toBeInTheDocument()
-    // 400 × 0,25 + 20 × 2,15 = 143; Gestão: 100 + 20 × 3,00 = 160.
-    expect(screen.getByText(/Core R\$\s?143,00\/mês · Gestão R\$\s?160,00\/mês/)).toBeInTheDocument()
+    // DIDAX-COM-004: soma dos recursos. Core: 400 × 0,25 + 20 × (0,66 + 1,49) = 143;
+    // Core + Gestão: 100 + 20 × 2,95 = 159; só Letramento: sem reserva.
+    expect(screen.getByText(/Core R\$\s?143,00\/mês · Core \+ Gestão R\$\s?159,00\/mês · só Letramento R\$ 0,00/)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Quiz ao vivo/)).toHaveValue('0,56')
     const per = screen.getByLabelText(/Alunos por professor/)
     await userEvent.clear(per)
     await userEvent.type(per, '25')
     await userEvent.click(screen.getByRole('button', { name: 'Salvar parâmetros' }))
     const call = api.calls.find((c) => c.method === 'PUT' && c.path === '/ai/reserve-params')
-    expect(call?.body).toEqual({ correction_per_student_cents: 25, teacher_cents: { core: 215, gestao: 300 }, students_per_teacher: 25 })
+    expect(call?.body).toEqual({ correction_per_student_cents: 25, teacher_module_cents: mods, students_per_teacher: 25 })
   })
 })

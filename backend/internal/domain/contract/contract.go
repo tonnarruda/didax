@@ -60,13 +60,20 @@ type Contract struct {
 	Version int
 	Status  string
 	// Termos copiados da proposta (CT-01).
-	Mode              string // proposal.ModePerStudent | proposal.ModeFixed
-	Package           string
-	PlanID            string
-	PlanVersion       int
+	Mode        string // proposal.ModePerStudent | proposal.ModeFixed
+	Package     string
+	PlanID      string
+	PlanVersion int
+	// PlanName e PlanModules: o nome e os recursos do plano, congelados no
+	// contrato (DIDAX-COM-004 R-03). Contrato antigo não tem: vale o nível.
+	PlanName          string
+	PlanModules       []school.Module
 	Students          int
 	StudentPriceCents int64
 	MinimumCents      int64
+	// AddonFixedCents: planos de valor fixo somados ao mensal por aluno
+	// (proposta com vários planos, 2026-12-23).
+	AddonFixedCents int64
 	// MonthlyCents é o valor mensal (no anual, o equivalente).
 	MonthlyCents int64
 	// AnnualCents é o valor cobrado por ano (à vista ou valor fechado anual); 0 nas demais formas.
@@ -109,7 +116,8 @@ func FromProposal(p proposal.Proposal, schoolID, startsOn string, billingDay int
 	c := Contract{
 		SchoolID: schoolID, ProposalID: p.ID, Version: 1, Status: StatusCurrent,
 		Mode: t.Mode, Package: t.Package, PlanID: t.PlanID, PlanVersion: t.PlanVersion,
-		Students: t.Students, StudentPriceCents: t.StudentPriceCents, MinimumCents: t.MinimumCents,
+		PlanName: t.PlanName, PlanModules: append([]school.Module(nil), t.Modules...),
+		Students: t.Students, StudentPriceCents: t.StudentPriceCents, MinimumCents: t.MinimumCents, AddonFixedCents: t.AddonFixedCents,
 		MonthlyCents: tot.MonthlyCents, AnnualCents: tot.AnnualCents, UpfrontDiscountPct: t.UpfrontDiscountPct,
 		SetupFeeCents: tot.SetupFeeCents, PilotMonths: tot.PilotMonths, PilotDiscountPct: t.PilotDiscountPct,
 		StartsOn: startsOn, EndsOn: start.AddDate(0, t.Months, -1).Format(time.DateOnly),
@@ -131,7 +139,11 @@ func (c Contract) Validate() error {
 	if c.Mode != proposal.ModePerStudent && c.Mode != proposal.ModeFixed {
 		add("mode", "invalid")
 	}
-	if _, ok := school.PackageModules(c.Package); !ok {
+	if len(c.PlanModules) > 0 {
+		if err := school.ValidateSelection(c.PlanModules, "modules"); err != nil {
+			add("modules", "invalid")
+		}
+	} else if _, ok := school.PackageModules(c.Package); !ok {
 		add("package", "invalid")
 	}
 	if c.Mode == proposal.ModePerStudent && (c.Students < 1 || c.Students > proposal.MaxStudents) {
@@ -188,11 +200,19 @@ func (c Contract) Months() int {
 	return m
 }
 
-// Modules são os módulos do nível que o contrato liga na escola (CT-03). O
-// Letramento não vem do contrato: é ligado à parte, com o pacote de correções.
+// Modules são os recursos que o contrato liga na escola (CT-03): os
+// congelados do plano ou, no contrato antigo, os do nível (sem Letramento,
+// que era vendido à parte).
 func (c Contract) Modules() []school.Module {
-	mods, _ := school.PackageModules(c.Package)
-	return mods
+	return school.ModulesOf(c.PlanModules, c.Package, nil)
+}
+
+// LevelLabel é o nome do que a escola contratou.
+func (c Contract) LevelLabel() string {
+	if c.PlanName != "" {
+		return c.PlanName
+	}
+	return c.Package
 }
 
 // Annual: uma mensalidade a cada 12 meses (valor fechado por ano, MS-04).
@@ -222,9 +242,10 @@ type Edit struct {
 	Notes        *string
 }
 
-// PerStudentMonthly é o mensal por aluno: alunos × preço, nunca abaixo do mínimo.
+// PerStudentMonthly é o mensal por aluno: alunos × preço, nunca abaixo do
+// mínimo, mais os planos de valor fixo.
 func (c Contract) PerStudentMonthly(students int) int64 {
-	return max(int64(students)*c.StudentPriceCents, c.MinimumCents)
+	return max(int64(students)*c.StudentPriceCents, c.MinimumCents) + c.AddonFixedCents
 }
 
 // Apply devolve a próxima versão com as mudanças. No contrato por aluno,

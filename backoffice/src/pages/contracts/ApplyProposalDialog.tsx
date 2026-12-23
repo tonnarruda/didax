@@ -111,7 +111,7 @@ export function ApplyProposalDialog({ proposal: p, schools, onClose, onApplied }
         }}
       >
         <p className="muted">
-          {packageLabel(p.terms.package)} · {monthly}
+          {p.terms.level_label || packageLabel(p.terms.package)} · {monthly}
           {p.terms.pilot ? ' · escola-piloto' : ''}. As mensalidades da vigência são geradas na hora.
         </p>
         {formError && (

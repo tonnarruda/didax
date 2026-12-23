@@ -166,9 +166,9 @@ const AUTOSAVE_MS = 1500
 
 export default function PlanEditorPage() {
   const confirm = useConfirm()
-  // Slides e "Materiais desta aula" são do módulo Gestão (SPEC-022 MD-23).
+  // Slides e "Materiais desta aula" são do recurso Materiais (SPEC-022 MD-23).
   const { hasModule } = useModules()
-  const engagement = hasModule(Module.gestao)
+  const engagement = hasModule(Module.materiais)
   const { id } = useParams()
   const navigate = useNavigate()
   const location = useLocation()

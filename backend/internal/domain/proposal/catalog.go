@@ -2,31 +2,20 @@ package proposal
 
 import "github.com/tonnarruda/didax/backend/internal/domain/school"
 
-// O que cada nível inclui, no vocabulário da escola. Mesmo texto da página
-// Módulos do backoffice (frontend/src/backoffice/format.js: CORE_FEATURES,
-// MODULE_FEATURES): ao mudar um, mude o outro.
-var (
-	coreFeatures = []string{
-		"Planos de aula com IA alinhados à BNCC",
-		"Avaliações e banco de questões",
-		"Correção automática por foto e IA",
-		"Turmas, notas e relatórios",
-		"Tuco, assistente de IA",
-		"Calendário escolar",
-	}
-	moduleFeatures = map[school.Module][]string{
-		school.ModuleGestao: {"Materiais e slides com IA", "Quiz ao vivo com telão", "Diagnóstico por habilidade BNCC",
-			"Intervenções pedagógicas", "Portal dos responsáveis", "Frequência e chamada", "Boletim e fechamento de bimestre"},
-	}
-)
+// baseFeatures valem para qualquer escola: não são recurso do catálogo.
+var baseFeatures = []string{
+	"Turmas, alunos e professores",
+	"Calendário escolar",
+}
 
-// Features lista o que a escola recebe: o núcleo e os módulos do nível.
-// O Letramento é vendido à parte, em pacotes de correções.
-func Features(pkg string) []string {
-	out := append([]string{}, coreFeatures...)
-	mods, _ := school.PackageModules(pkg)
+// Features lista o que a escola recebe, no vocabulário da escola: a base e
+// cada recurso contratado (DIDAX-COM-004).
+func Features(mods []school.Module) []string {
+	out := append([]string{}, baseFeatures...)
 	for _, m := range mods {
-		out = append(out, moduleFeatures[m]...)
+		if c, ok := m.Item(); ok {
+			out = append(out, c.Label+": "+c.Description)
+		}
 	}
 	return out
 }

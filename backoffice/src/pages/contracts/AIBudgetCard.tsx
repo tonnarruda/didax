@@ -12,7 +12,11 @@ import { centsToInput, parseMoney } from '../finance/money'
  * real. Acabou, a IA para até virar o mês ou a Didax liberar extra. A escola
  * vê só o percentual; aqui a operação vê em reais.
  */
-export function AIBudgetCard({ schoolId, canEdit }: { schoolId: string; canEdit: boolean }) {
+/**
+ * notApplicable: o plano da escola não tem recurso que gaste IA da franquia
+ * (só Letramento, DIDAX-COM-004). Sem franquia aí é o normal, não alerta.
+ */
+export function AIBudgetCard({ schoolId, canEdit, notApplicable = false }: { schoolId: string; canEdit: boolean; notApplicable?: boolean }) {
   const state = useAsync(() => contractOpsApi.aiBudget(schoolId), [schoolId])
   const [dialog, setDialog] = useState<'monthly' | 'extra' | null>(null)
 
@@ -25,7 +29,7 @@ export function AIBudgetCard({ schoolId, canEdit }: { schoolId: string; canEdit:
       title="Franquia de IA"
       subtitle="Valor por mês para toda a IA da escola, exceto o Letramento. Acabou, a IA da escola para até o mês virar."
       actions={
-        canEdit && (
+        canEdit && !(notApplicable && !b.configured) && (
           <>
             <Button onClick={() => setDialog('monthly')}>{b.configured ? 'Alterar valor mensal' : 'Definir franquia'}</Button>
             {b.configured && <Button variant="primary" onClick={() => setDialog('extra')}>Liberar mais neste mês</Button>}
@@ -33,7 +37,13 @@ export function AIBudgetCard({ schoolId, canEdit }: { schoolId: string; canEdit:
         )
       }
     >
-      {b.configured ? <Configured b={b} /> : <Unconfigured b={b} />}
+      {b.configured ? (
+        <Configured b={b} />
+      ) : notApplicable ? (
+        <p className="notice">Não se aplica: o plano não tem planos, avaliações, correção, materiais nem quiz. O Letramento é pago pelo pacote de correções.</p>
+      ) : (
+        <Unconfigured b={b} />
+      )}
       {dialog === 'monthly' && <MonthlyDialog schoolId={schoolId} b={b} onClose={() => setDialog(null)} onSaved={state.setData} />}
       {dialog === 'extra' && <ExtraDialog schoolId={schoolId} b={b} onClose={() => setDialog(null)} onSaved={state.setData} />}
     </Card>

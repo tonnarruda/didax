@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { ModulePicker } from '@/components/ModulePicker'
+import { useModuleCatalog } from '@/hooks/useModuleCatalog'
 import { organizationsApi } from '@/api/organizations'
 import type { School, SchoolProfileInput } from '@/api/schools'
 import { useAsync } from '@/hooks/useAsync'
@@ -6,7 +8,7 @@ import { ApiError, errorMessage } from '@/services/errors'
 import { Button, Field, FormGrid, Modal } from '@/ui'
 import { SchoolAddressContactFields } from './SchoolAddressContactFields'
 import {
-  emptyProfile, maskCNPJ, PACKAGES, profileFromSchool, profilePayload, serverErrors, suggestSchoolId, validateProfile,
+  emptyProfile, maskCNPJ, profileFromSchool, profilePayload, serverErrors, suggestSchoolId, validateProfile,
   type ProfileErrors, type ProfileForm,
 } from './profile'
 
@@ -24,8 +26,8 @@ export function SchoolForm({ school, onSave, onClose }: {
   const [p, setP] = useState<ProfileForm>(() => (school ? profileFromSchool(school) : emptyProfile()))
   const [idTouched, setIdTouched] = useState(false)
   const [orgId, setOrgId] = useState('')
-  const [pkg, setPkg] = useState('core')
-  const [fluency, setFluency] = useState(false)
+  const [mods, setMods] = useState<string[]>([])
+  const catalog = useModuleCatalog()
   const [errors, setErrors] = useState<ProfileErrors>({})
   const [formError, setFormError] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -38,6 +40,7 @@ export function SchoolForm({ school, onSave, onClose }: {
 
   async function submit() {
     const found = validateProfile(effective, { requireId: creating })
+    if (creating && !mods.length) found.modules = 'Escolha ao menos um recurso.'
     setErrors(found)
     if (Object.keys(found).length) {
       setFormError('Confira os campos destacados.')
@@ -47,7 +50,7 @@ export function SchoolForm({ school, onSave, onClose }: {
     setFormError(undefined)
     try {
       const body = profilePayload(effective)
-      await onSave(creating ? { ...body, organization_id: orgId || undefined, package: pkg, fluency } : { ...body, id: undefined })
+      await onSave(creating ? { ...body, organization_id: orgId || undefined, modules: mods } : { ...body, id: undefined })
       onClose()
     } catch (e) {
       if (e instanceof ApiError && e.details.length) setErrors(serverErrors(e.details))
@@ -128,20 +131,14 @@ export function SchoolForm({ school, onSave, onClose }: {
                   ))}
                 </select>
               </Field>
-              <Field label="Nível de módulos" error={errors.package}>
-                <select className="input" value={pkg} onChange={(e) => setPkg(e.target.value)}>
-                  {PACKAGES.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
               <div className="field field--wide">
-                <label className="check">
-                  <input type="checkbox" checked={fluency} onChange={(e) => setFluency(e.target.checked)} />
-                  Letramento (vendido à parte)
-                </label>
+                <span className="field__label">Recursos</span>
+                <span className="field__hint">Em geral a escola nasce do contrato; aqui é para cadastro avulso.</span>
+                {catalog.data ? (
+                  <ModulePicker catalog={catalog.data.catalog} value={mods} onChange={setMods} error={errors.modules} />
+                ) : (
+                  <p className="muted small">{catalog.error ?? 'Carregando recursos…'}</p>
+                )}
               </div>
               {orgs.error && <p className="notice notice--warn field--wide">Não foi possível carregar as organizações: {orgs.error}</p>}
             </>

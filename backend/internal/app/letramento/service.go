@@ -108,7 +108,7 @@ func (s *Service) view(ctx context.Context, sc *school.School) (*View, error) {
 			}
 		}
 	}
-	v := &View{Enabled: sc.HasModule(school.ModuleFluencia), Limit: sc.FluencyLimit, Chosen: len(sc.FluencyTeachers), OverLimit: sc.FluencyOverLimit(), WritingEnabled: sc.LiteracyWritingOn()}
+	v := &View{Enabled: sc.HasLetramento(), Limit: sc.FluencyLimit, Chosen: len(sc.FluencyTeachers), OverLimit: sc.FluencyOverLimit(), WritingEnabled: sc.LiteracyWritingOn()}
 	for _, u := range users {
 		if u.Role != lessonplan.RoleProfessor || u.Status == domainid.StatusDisabled {
 			continue
@@ -140,7 +140,7 @@ func (s *Service) SetTeachers(ctx context.Context, tenantID string, ids []string
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	if !sc.HasModule(school.ModuleFluencia) {
+	if !sc.HasLetramento() {
 		return nil, nil, nil, lessonplan.Conflict("a escola não tem o Letramento")
 	}
 	users, err := s.users.ListUsersByTenant(ctx, tenantID)
