@@ -64,6 +64,10 @@ type contractDoc struct {
 	SetupFeeCents      int64     `bson:"setup_fee_cents,omitempty"`
 	PilotMonths        int       `bson:"pilot_months,omitempty"`
 	PilotDiscountPct   int       `bson:"pilot_discount_pct,omitempty"`
+	SalesRep           string    `bson:"sales_rep,omitempty"`
+	CommissionPct      int       `bson:"commission_pct,omitempty"`
+	CommissionMonths   int       `bson:"commission_months,omitempty"`
+	DiscountApprovedBy string    `bson:"discount_approved_by,omitempty"`
 	StartsOn           string    `bson:"starts_on"`
 	EndsOn             string    `bson:"ends_on"`
 	BillingDay         int       `bson:"billing_day"`
@@ -86,6 +90,7 @@ func toContractDoc(c *contract.Contract) contractDoc {
 		MonthlyCents: c.MonthlyCents, AnnualCents: c.AnnualCents, UpfrontDiscountPct: c.UpfrontDiscountPct,
 		SetupFeeCents: c.SetupFeeCents, PilotMonths: c.PilotMonths, PilotDiscountPct: c.PilotDiscountPct,
 		StartsOn: c.StartsOn, EndsOn: c.EndsOn, BillingDay: c.BillingDay, Notes: c.Notes,
+		SalesRep: c.SalesRep, CommissionPct: c.CommissionPct, CommissionMonths: c.CommissionMonths, DiscountApprovedBy: c.DiscountApprovedBy,
 		EndedOn: c.EndedOn, EndReason: c.EndReason, RenewedFrom: c.RenewedFrom,
 		CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt,
 	}
@@ -100,6 +105,7 @@ func (d contractDoc) toDomain() contract.Contract {
 		MonthlyCents: d.MonthlyCents, AnnualCents: d.AnnualCents, UpfrontDiscountPct: d.UpfrontDiscountPct,
 		SetupFeeCents: d.SetupFeeCents, PilotMonths: d.PilotMonths, PilotDiscountPct: d.PilotDiscountPct,
 		StartsOn: d.StartsOn, EndsOn: d.EndsOn,
+		SalesRep: d.SalesRep, CommissionPct: d.CommissionPct, CommissionMonths: d.CommissionMonths, DiscountApprovedBy: d.DiscountApprovedBy,
 		BillingDay: d.BillingDay, Notes: d.Notes, EndedOn: d.EndedOn, EndReason: d.EndReason,
 		RenewedFrom: d.RenewedFrom, CreatedBy: d.CreatedBy, CreatedAt: d.CreatedAt,
 	}

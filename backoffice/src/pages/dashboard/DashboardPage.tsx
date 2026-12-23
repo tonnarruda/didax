@@ -127,6 +127,10 @@ function Alerts({ alerts }: { alerts: DashAlert[] }) {
             </span>
             {a.kind === 'franquia_ia' && a.school_id ? (
               <Link to={`/contratos/escola/${encodeURIComponent(a.school_id)}`}>Ver franquia</Link>
+            ) : a.kind === 'alunos_faturaveis' && a.school_id ? (
+              <Link to={`/contratos/escola/${encodeURIComponent(a.school_id)}`}>Decidir contagem</Link>
+            ) : a.kind === 'saldo_provedor' ? (
+              <Link to="/financeiro/saldo-provedor">Ver saldo</Link>
             ) : a.school_id ? (
               <Link to={`/escolas/${a.school_id}`}>Ver escola</Link>
             ) : (

@@ -43,6 +43,7 @@ export interface FeatureFlag {
 export const SETTING_CATEGORY_LABELS: Record<string, string> = {
   geral: 'Geral',
   comercial: 'Comercial',
+  rentabilidade: 'Rentabilidade',
   analytics: 'Analytics',
   ia: 'IA',
   tecnica: 'Técnica',

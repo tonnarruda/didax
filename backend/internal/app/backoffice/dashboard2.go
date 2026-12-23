@@ -387,7 +387,36 @@ func (s *Service) businessAlerts(ctx context.Context, included []SchoolStats, an
 			out = append(out, Alert{Kind: "limite_ia", Severity: sev, Title: fmt.Sprintf("%s: %d%% do limite \"%s\"", p.SubjectName, p.Percent, p.Policy.Name), Link: "ia"})
 		}
 	}
+	out = append(out, s.monetizationAlerts(ctx, names)...)
 	rank := map[string]int{"critico": 0, "aviso": 1, "info": 2}
 	sort.SliceStable(out, func(i, j int) bool { return rank[out[i].Severity] < rank[out[j].Severity] })
+	return out
+}
+
+// monetizationAlerts são os alertas do DIDAX-COM-005: contagem de alunos
+// faturáveis esperando decisão (§3.1) e saldo pré-pago na Anthropic abaixo
+// da reserva do próximo mês (§6.6, "saldo Anthropic insuficiente"). names
+// são as escolas do filtro; o saldo é da Didax e aparece em qualquer filtro.
+func (s *Service) monetizationAlerts(ctx context.Context, names map[string]string) []Alert {
+	var out []Alert
+	if s.records != nil {
+		if list, err := s.BillableCounts(ctx, ""); err == nil {
+			for _, b := range list {
+				name, ok := names[b.SchoolID]
+				if !ok || !b.Pending() {
+					continue
+				}
+				out = append(out, Alert{Kind: "alunos_faturaveis", Severity: "aviso",
+					Title:  fmt.Sprintf("%s: %d alunos ativos em %s, contrato com %d", name, b.Students, b.Period, b.ContractStudents),
+					Detail: "aplique a contagem ao contrato ou mantenha os alunos contratados", SchoolID: b.SchoolID, Link: "contratos"})
+			}
+		}
+	}
+	if s.topups != nil {
+		if pb, err := s.ProviderBalance(ctx); err == nil && pb.SpentSince != "" && pb.SuggestedTopupMicroUSD > 0 {
+			out = append(out, Alert{Kind: "saldo_provedor", Severity: "critico", Title: "Saldo na Anthropic abaixo da reserva do próximo mês",
+				Detail: fmt.Sprintf("aporte sugerido: US$ %.2f", float64(pb.SuggestedTopupMicroUSD)/1e6), Link: "financeiro"})
+		}
+	}
 	return out
 }

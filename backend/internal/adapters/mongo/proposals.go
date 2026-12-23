@@ -40,8 +40,13 @@ type priceTableDoc struct {
 	UpfrontDiscountPct int              `bson:"upfront_discount_pct"`
 	PilotMonths        int              `bson:"pilot_months"`
 	PilotDiscountPct   int              `bson:"pilot_discount_pct"`
-	Version            int              `bson:"version"`
-	UpdatedAt          time.Time        `bson:"updated_at"`
+	// Campos do DIDAX-COM-005: nil no documento gravado antes deles, lido
+	// com o valor padrão.
+	StrategicDiscountPct *int      `bson:"strategic_discount_pct,omitempty"`
+	CommissionPct        *int      `bson:"commission_pct,omitempty"`
+	CommissionMonths     *int      `bson:"commission_months,omitempty"`
+	Version              int       `bson:"version"`
+	UpdatedAt            time.Time `bson:"updated_at"`
 }
 
 // PriceTable devolve as condições comerciais; as padrão se nunca configuradas
@@ -62,10 +67,21 @@ func (r *Repo) PriceTable(ctx context.Context) (proposal.PriceTable, error) {
 		t.Version = d.Version
 		return t, nil
 	}
-	return proposal.PriceTable{
+	t := proposal.PriceTable{
 		SetupFeeCents: d.SetupFeeCents, UpfrontDiscountPct: d.UpfrontDiscountPct,
 		PilotMonths: d.PilotMonths, PilotDiscountPct: d.PilotDiscountPct, Version: d.Version, UpdatedAt: d.UpdatedAt,
-	}, nil
+		StrategicDiscountPct: intOr(d.StrategicDiscountPct, max(proposal.DefaultStrategicDiscountPct, d.UpfrontDiscountPct)),
+		CommissionPct:        intOr(d.CommissionPct, proposal.DefaultCommissionPct),
+		CommissionMonths:     intOr(d.CommissionMonths, proposal.DefaultCommissionMonths),
+	}
+	return t, nil
+}
+
+func intOr(p *int, def int) int {
+	if p == nil {
+		return def
+	}
+	return *p
 }
 
 // SavePriceTable grava se a versão gravada for base (0 = nunca gravada).
@@ -73,10 +89,12 @@ func (r *Repo) SavePriceTable(ctx context.Context, t proposal.PriceTable, base i
 	doc := priceTableDoc{
 		SetupFeeCents: t.SetupFeeCents, UpfrontDiscountPct: t.UpfrontDiscountPct,
 		PilotMonths: t.PilotMonths, PilotDiscountPct: t.PilotDiscountPct, Version: base + 1, UpdatedAt: t.UpdatedAt,
+		StrategicDiscountPct: &t.StrategicDiscountPct, CommissionPct: &t.CommissionPct, CommissionMonths: &t.CommissionMonths,
 	}
 	if base == 0 {
 		_, err := r.settingsColl().InsertOne(ctx, bson.M{"_id": priceTableDocID, "setup_fee_cents": doc.SetupFeeCents,
 			"upfront_discount_pct": doc.UpfrontDiscountPct, "pilot_months": doc.PilotMonths, "pilot_discount_pct": doc.PilotDiscountPct,
+			"strategic_discount_pct": t.StrategicDiscountPct, "commission_pct": t.CommissionPct, "commission_months": t.CommissionMonths,
 			"version": doc.Version, "updated_at": doc.UpdatedAt})
 		if mongo.IsDuplicateKeyError(err) {
 			return proposal.VersionConflict("as condições comerciais")
@@ -150,6 +168,13 @@ type proposalDoc struct {
 	Months             int          `bson:"months"`
 	ValidUntil         string       `bson:"valid_until"`
 	Notes              string       `bson:"notes,omitempty"`
+	// DIDAX-COM-005.
+	StrategicDiscount     bool   `bson:"strategic_discount,omitempty"`
+	DiscountJustification string `bson:"discount_justification,omitempty"`
+	DiscountApprovedBy    string `bson:"discount_approved_by,omitempty"`
+	SalesRep              string `bson:"sales_rep,omitempty"`
+	CommissionPct         int    `bson:"commission_pct,omitempty"`
+	CommissionMonths      int    `bson:"commission_months,omitempty"`
 }
 
 type planRefDoc struct {
@@ -190,6 +215,8 @@ func toProposalDoc(p *proposal.Proposal) proposalDoc {
 		StudentPriceCents: t.StudentPriceCents, MinimumCents: t.MinimumCents, SetupFeeCents: t.SetupFeeCents,
 		Upfront: t.Upfront, UpfrontDiscountPct: t.UpfrontDiscountPct, Pilot: t.Pilot, PilotMonths: t.PilotMonths, PilotDiscountPct: t.PilotDiscountPct,
 		FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, Months: t.Months, ValidUntil: t.ValidUntil, Notes: t.Notes,
+		StrategicDiscount: t.StrategicDiscount, DiscountJustification: t.DiscountJustification, DiscountApprovedBy: t.DiscountApprovedBy,
+		SalesRep: t.SalesRep, CommissionPct: t.CommissionPct, CommissionMonths: t.CommissionMonths,
 	}
 }
 
@@ -207,6 +234,8 @@ func (d proposalDoc) toDomain() proposal.Proposal {
 			StudentPriceCents: d.StudentPriceCents, MinimumCents: d.MinimumCents, SetupFeeCents: d.SetupFeeCents,
 			Upfront: d.Upfront, UpfrontDiscountPct: d.UpfrontDiscountPct, Pilot: d.Pilot, PilotMonths: d.PilotMonths, PilotDiscountPct: d.PilotDiscountPct,
 			FixedCents: d.FixedCents, FixedPeriod: d.FixedPeriod, Months: d.Months, ValidUntil: d.ValidUntil, Notes: d.Notes,
+			StrategicDiscount: d.StrategicDiscount, DiscountJustification: d.DiscountJustification, DiscountApprovedBy: d.DiscountApprovedBy,
+			SalesRep: d.SalesRep, CommissionPct: d.CommissionPct, CommissionMonths: d.CommissionMonths,
 		},
 	}
 }

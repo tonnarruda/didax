@@ -9,12 +9,14 @@ export function FinanceLayout() {
   const canAI = useCan('ia_consumo.ler')
   return (
     <>
-      <PageHeader title="Financeiro" subtitle="Receita recorrente, cobranças, câmbio e saldo no provedor de IA." />
+      <PageHeader title="Financeiro" subtitle="Receita recorrente, cobranças, rentabilidade, comissões, câmbio e saldo no provedor de IA." />
       <Tabs
         label="Seções do financeiro"
         items={[
           { key: 'visao', label: 'Visão geral', to: '/financeiro' },
           { key: 'cobrancas', label: 'Cobranças', to: '/financeiro/cobrancas' },
+          { key: 'rentabilidade', label: 'Rentabilidade', to: '/financeiro/rentabilidade' },
+          { key: 'comissoes', label: 'Comissões', to: '/financeiro/comissoes' },
           { key: 'cambio', label: 'Câmbio', to: '/financeiro/cambio' },
           { key: 'ia', label: 'Saldo no provedor', to: '/financeiro/saldo-provedor', hidden: !canAI },
         ]}

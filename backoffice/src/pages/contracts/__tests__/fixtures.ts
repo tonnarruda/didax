@@ -15,7 +15,7 @@ export const plan = (over: Partial<Plan> = {}): Plan => ({
 export const contract = (over: Partial<Contract> = {}): Contract => ({
   id: 'ctr_1', school_id: 'sch_1', proposal_id: 'prp_1', version: 1, status: 'vigente', mode: 'valor_fechado', package: 'core', plan_id: '', plan_version: 0,
   students: 0, student_price_cents: 0, minimum_cents: 0, monthly_cents: 150000, annual_cents: 0, upfront_discount_pct: 0, setup_fee_cents: 0,
-  pilot_months: 0, pilot_discount_pct: 0, starts_on: '2026-02-01', ends_on: '2027-01-31', months: 12, billing_day: 10, notes: '', ended_on: '',
+  pilot_months: 0, pilot_discount_pct: 0, sales_rep: '', commission_pct: 10, commission_months: 12, discount_approved_by: '', starts_on: '2026-02-01', ends_on: '2027-01-31', months: 12, billing_day: 10, notes: '', ended_on: '',
   end_reason: '', renewed_from: '', created_by: 'ops', created_at: '2026-01-20T00:00:00Z', ...over,
 })
 
@@ -51,7 +51,7 @@ export const proposal = (over: Partial<Proposal> = {}): Proposal => ({
 })
 
 export const conditions = (over: Partial<CommercialConditions> = {}): CommercialConditions => ({
-  setup_fee_cents: 150000, upfront_discount_pct: 8, pilot_months: 3, pilot_discount_pct: 50, version: 4, updated_at: null, ...over,
+  setup_fee_cents: 150000, upfront_discount_pct: 8, strategic_discount_pct: 8, pilot_months: 3, pilot_discount_pct: 50, commission_pct: 10, commission_months: 12, version: 4, updated_at: null, ...over,
 })
 
 /** Planos da DIDAX-COM-001: Core R$ 4,90 (mín. R$ 990) e Gestão R$ 7,90 (mín. R$ 1.490). */

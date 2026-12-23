@@ -29,17 +29,21 @@ func (s *Server) registerBackofficeProposals(mux *http.ServeMux) {
 // boPriceTableJSON são as condições comerciais (implantação, desconto à
 // vista e piloto). Preço por aluno e mínimo ficam nos planos comerciais.
 type boPriceTableJSON struct {
-	SetupFeeCents      int64      `json:"setup_fee_cents"`
-	UpfrontDiscountPct int        `json:"upfront_discount_pct"`
-	PilotMonths        int        `json:"pilot_months"`
-	PilotDiscountPct   int        `json:"pilot_discount_pct"`
-	Version            int        `json:"version"`
-	UpdatedAt          *time.Time `json:"updated_at"`
+	SetupFeeCents        int64      `json:"setup_fee_cents"`
+	UpfrontDiscountPct   int        `json:"upfront_discount_pct"`
+	StrategicDiscountPct int        `json:"strategic_discount_pct"`
+	PilotMonths          int        `json:"pilot_months"`
+	PilotDiscountPct     int        `json:"pilot_discount_pct"`
+	CommissionPct        int        `json:"commission_pct"`
+	CommissionMonths     int        `json:"commission_months"`
+	Version              int        `json:"version"`
+	UpdatedAt            *time.Time `json:"updated_at"`
 }
 
 func toBOPriceTable(t proposal.PriceTable) boPriceTableJSON {
-	out := boPriceTableJSON{SetupFeeCents: t.SetupFeeCents, UpfrontDiscountPct: t.UpfrontDiscountPct,
-		PilotMonths: t.PilotMonths, PilotDiscountPct: t.PilotDiscountPct, Version: t.Version}
+	out := boPriceTableJSON{SetupFeeCents: t.SetupFeeCents, UpfrontDiscountPct: t.UpfrontDiscountPct, StrategicDiscountPct: t.StrategicDiscountPct,
+		PilotMonths: t.PilotMonths, PilotDiscountPct: t.PilotDiscountPct, CommissionPct: t.CommissionPct, CommissionMonths: t.CommissionMonths,
+		Version: t.Version}
 	if !t.UpdatedAt.IsZero() {
 		out.UpdatedAt = &t.UpdatedAt
 	}
@@ -56,14 +60,38 @@ func (s *Server) boPriceTable(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) boSavePriceTable(w http.ResponseWriter, r *http.Request) {
-	var req boPriceTableJSON
+	var req struct {
+		SetupFeeCents      int64 `json:"setup_fee_cents"`
+		UpfrontDiscountPct int   `json:"upfront_discount_pct"`
+		PilotMonths        int   `json:"pilot_months"`
+		PilotDiscountPct   int   `json:"pilot_discount_pct"`
+		Version            int   `json:"version"`
+		// Campos do DIDAX-COM-005: ausentes no pedido, ficam como estão
+		// (um cliente antigo não zera a comissão sem querer).
+		StrategicDiscountPct *int `json:"strategic_discount_pct"`
+		CommissionPct        *int `json:"commission_pct"`
+		CommissionMonths     *int `json:"commission_months"`
+	}
 	if err := decodeJSON(r, &req); err != nil {
 		s.writeError(w, r, err)
 		return
 	}
+	cur, err := s.backoffice.PriceTable(r.Context())
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	or := func(p *int, def int) int {
+		if p == nil {
+			return def
+		}
+		return *p
+	}
 	t, err := s.backoffice.SavePriceTable(r.Context(), proposal.PriceTable{
 		SetupFeeCents: req.SetupFeeCents, UpfrontDiscountPct: req.UpfrontDiscountPct,
-		PilotMonths: req.PilotMonths, PilotDiscountPct: req.PilotDiscountPct,
+		StrategicDiscountPct: or(req.StrategicDiscountPct, max(cur.StrategicDiscountPct, req.UpfrontDiscountPct)),
+		PilotMonths:          req.PilotMonths, PilotDiscountPct: req.PilotDiscountPct,
+		CommissionPct: or(req.CommissionPct, cur.CommissionPct), CommissionMonths: or(req.CommissionMonths, cur.CommissionMonths),
 	}, req.Version)
 	if err != nil {
 		s.writeError(w, r, err)
@@ -102,6 +130,14 @@ type boProposalTermsJSON struct {
 	PlanIDs []string `json:"plan_ids"`
 	// NoSetupFee: a proposta não cobra implantação.
 	NoSetupFee bool `json:"no_setup_fee"`
+	// DIDAX-COM-005: desconto estratégico à vista (com justificativa) e
+	// responsável comercial. discount_approved_by e a comissão só na resposta.
+	StrategicDiscount     bool   `json:"strategic_discount"`
+	DiscountJustification string `json:"discount_justification"`
+	DiscountApprovedBy    string `json:"discount_approved_by"`
+	SalesRep              string `json:"sales_rep"`
+	CommissionPct         int    `json:"commission_pct"`
+	CommissionMonths      int    `json:"commission_months"`
 	// Só na resposta: nome, recursos, preço do plano e condições copiados.
 	PlanName           string          `json:"plan_name"`
 	Plans              []boPlanRefJSON `json:"plans"`
@@ -196,6 +232,8 @@ func toBOProposal(v backoffice.ProposalView) boProposalJSON {
 			AddonFixedCents: t.AddonFixedCents, Modules: modulesToStrings(t.ModulesOf()), LevelLabel: t.LevelLabel(),
 			PlanVersion: t.PlanVersion, StudentPriceCents: t.StudentPriceCents, MinimumCents: t.MinimumCents,
 			SetupFeeCents: t.SetupFeeCents, UpfrontDiscountPct: t.UpfrontDiscountPct, PilotMonths: t.PilotMonths, PilotDiscountPct: t.PilotDiscountPct,
+			StrategicDiscount: t.StrategicDiscount, DiscountJustification: t.DiscountJustification, DiscountApprovedBy: t.DiscountApprovedBy,
+			SalesRep: t.SalesRep, CommissionPct: t.CommissionPct, CommissionMonths: t.CommissionMonths,
 		},
 		Totals: boProposalTotalsJSON{
 			GrossCents: x.GrossCents, MinimumApplied: x.MinimumApplied, MonthlyCents: x.MonthlyCents, AnnualCents: x.AnnualCents,
@@ -219,6 +257,7 @@ func (req boProposalRequest) input() backoffice.ProposalInput {
 			Mode: t.Mode, Package: t.Package, PlanID: t.PlanID, Plans: planRefsOf(t.PlanIDs, t.PlanID), NoSetupFee: t.NoSetupFee,
 			Students: t.Students, Upfront: t.Upfront, Pilot: t.Pilot,
 			FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, Months: t.Months, ValidUntil: t.ValidUntil, Notes: t.Notes,
+			StrategicDiscount: t.StrategicDiscount, DiscountJustification: t.DiscountJustification, SalesRep: t.SalesRep,
 		},
 	}
 }

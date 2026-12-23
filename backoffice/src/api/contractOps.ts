@@ -43,6 +43,12 @@ export interface Contract {
   setup_fee_cents: number
   pilot_months: number
   pilot_discount_pct: number
+  /** Responsável comercial e a comissão dele (DIDAX-COM-005 §8); renovação vem com 0. */
+  sales_rep: string
+  commission_pct: number
+  commission_months: number
+  /** Quem aprovou o desconto estratégico à vista. */
+  discount_approved_by: string
   starts_on: string
   ends_on: string
   months: number
@@ -169,8 +175,32 @@ export interface ContractEditBody {
   ends_on?: string
   billing_day?: number
   notes?: string
+  sales_rep?: string
   /** AAAA-MM. */
   effective_from: string
+}
+
+/**
+ * Foto mensal dos alunos faturáveis (DIDAX-COM-005 §3.1): matrículas ativas
+ * no primeiro passe do mês. Não muda o contrato sozinha: o operador aplica
+ * (vale da competência seguinte) ou mantém.
+ */
+export interface BillableCount {
+  id: string
+  school_id: string
+  period: string
+  students: number
+  contract_id: string
+  contract_version: number
+  contract_students: number
+  taken_at: string
+  /** Difere do contrato e ninguém decidiu. */
+  pending: boolean
+  decision: '' | 'aplicada' | 'mantida'
+  decided_by: string
+  decided_at: string | null
+  decide_note: string
+  applied_from: string
 }
 
 export interface ContractEditPlan {
@@ -225,9 +255,15 @@ export interface AdjustmentBody {
  */
 export interface CommercialConditions {
   setup_fee_cents: number
+  /** Desconto à vista padrão (DIDAX-COM-005: 5%). */
   upfront_discount_pct: number
+  /** Desconto à vista estratégico, só com justificativa (até 8%). */
+  strategic_discount_pct: number
   pilot_months: number
   pilot_discount_pct: number
+  /** Comissão do responsável comercial: % do recebido nos primeiros meses. */
+  commission_pct: number
+  commission_months: number
   version: number
   updated_at: string | null
 }
@@ -265,6 +301,11 @@ export interface ProposalTermsInput {
   months: number
   valid_until: string
   notes: string
+  /** À vista com o desconto estratégico no lugar do padrão; exige justificativa. */
+  strategic_discount?: boolean
+  discount_justification?: string
+  /** Responsável comercial (recebe a comissão). */
+  sales_rep?: string
 }
 
 /** Na resposta: preço do plano e condições copiados para a proposta. */
@@ -284,6 +325,9 @@ export interface ProposalTerms extends ProposalTermsInput {
   upfront_discount_pct: number
   pilot_months: number
   pilot_discount_pct: number
+  discount_approved_by?: string
+  commission_pct?: number
+  commission_months?: number
 }
 
 export interface ProposalTotals {
@@ -425,6 +469,12 @@ export const contractOpsApi = {
   aiBudget: (schoolId: string) => http.get<SchoolAIBudget>(`${school(schoolId)}/ai-budget`),
   setAIBudget: (schoolId: string, monthlyCents: number) => request<SchoolAIBudget>(`${school(schoolId)}/ai-budget`, { method: 'PUT', body: { monthly_cents: monthlyCents } }),
   releaseAIBudget: (schoolId: string, cents: number, note: string) => http.post<SchoolAIBudget>(`${school(schoolId)}/ai-budget/extra`, { cents, note }),
+
+  // Alunos faturáveis (DIDAX-COM-005 §3.1)
+  billableCounts: (schoolId: string) => http.get<{ counts: BillableCount[] }>(`${school(schoolId)}/billable-counts`).then((d) => d.counts ?? []),
+  pendingBillableCounts: () => request<{ counts: BillableCount[] }>('/billable-counts', { query: { pending: 1 } }).then((d) => d.counts ?? []),
+  decideBillableCount: (schoolId: string, period: string, body: { apply: boolean; note: string; version: number }) =>
+    http.post<ContractView>(`${school(schoolId)}/billable-counts/${enc(period)}`, body),
 
   // Câmbio
   fxRates: () => http.get<FxRates>('/fx-rates'),

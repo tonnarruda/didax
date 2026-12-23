@@ -608,6 +608,9 @@ func (c Contract) Renew(in RenewInput) (Contract, error) {
 	n.Version, n.Status, n.RenewedFrom = 1, StatusCurrent, c.ID
 	// Renovação não repete implantação nem condição de piloto.
 	n.SetupFeeCents, n.PilotMonths, n.PilotDiscountPct = 0, 0, 0
+	// Nem comissão: ela vale só para os primeiros meses do contrato novo
+	// (DIDAX-COM-005 §8, "sem comissão recorrente automática na renovação").
+	n.CommissionPct, n.CommissionMonths = 0, 0
 	n.StartsOn = start.Format(time.DateOnly)
 	n.EndsOn = start.AddDate(0, months, -1).Format(time.DateOnly)
 	n.EndedOn, n.EndReason = "", ""

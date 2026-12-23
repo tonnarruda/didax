@@ -32,6 +32,11 @@ interface Draft {
   setup_fee: boolean
   students: string
   upfront: boolean
+  /** À vista com o desconto estratégico (DIDAX-COM-005 §5.2). */
+  strategic: boolean
+  justification: string
+  /** Responsável comercial (recebe a comissão). */
+  sales_rep: string
   pilot: boolean
   fixed_value: string
   fixed_period: 'mes' | 'ano'
@@ -52,7 +57,7 @@ export function emptyDraft(): Draft {
   return {
     school_id: '', name: '', legal_name: '', cnpj: '', city: '', uf: '', contact_name: '', contact_email: '', contact_phone: '',
     mode: 'por_aluno', package: '', plan_ids: [], setup_fee: true, students: '', upfront: false, pilot: false, fixed_value: '', fixed_period: 'mes',
-    months: '12', valid_until: inDays(5), notes: '',
+    months: '12', valid_until: inDays(5), notes: '', strategic: false, justification: '', sales_rep: '',
   }
 }
 
@@ -64,6 +69,7 @@ function draftOf(p: Proposal): Draft {
     mode: t.mode === 'valor_fechado' ? 'valor_fechado' : 'por_aluno', package: t.package, plan_ids: t.plan_ids?.length ? t.plan_ids : t.plan_id ? [t.plan_id] : [], setup_fee: !t.no_setup_fee, students: t.students ? String(t.students) : '',
     upfront: !!t.upfront, pilot: !!t.pilot, fixed_value: centsToInput(t.fixed_cents), fixed_period: t.fixed_period === 'ano' ? 'ano' : 'mes',
     months: t.months ? String(t.months) : '', valid_until: t.valid_until ?? '', notes: t.notes ?? '',
+    strategic: !!t.strategic_discount, justification: t.discount_justification ?? '', sales_rep: t.sales_rep ?? '',
   }
 }
 
@@ -90,6 +96,9 @@ export function proposalBody(d: Draft): { body?: ProposalInput; errors: Record<s
   else if (d.pilot && fixed && d.fixed_period === 'ano') e.pilot = 'Escola-piloto não combina com valor fechado por ano.'
   if (!isISODate(d.valid_until)) e.valid_until = 'Escolha a data.'
   if (d.notes.length > 2000) e.notes = 'Até 2.000 caracteres.'
+  const strategic = upfront && d.strategic
+  if (strategic && d.justification.trim().length < 10) e.justification = 'Explique por que esta escola recebe o desconto estratégico (mínimo de 10 caracteres).'
+  if (d.sales_rep.trim().length > 200) e.sales_rep = 'Até 200 caracteres.'
   if (Object.keys(e).length) return { errors: e }
   return {
     errors: e,
@@ -101,6 +110,7 @@ export function proposalBody(d: Draft): { body?: ProposalInput; errors: Record<s
       terms: {
         mode: d.mode, package: d.package, plan_ids: d.plan_ids, no_setup_fee: !d.setup_fee, students, upfront, pilot: d.pilot, fixed_cents: fixed ? fixedCents : 0,
         fixed_period: fixed ? d.fixed_period : '', months, valid_until: d.valid_until, notes: d.notes,
+        strategic_discount: strategic, discount_justification: strategic ? d.justification.trim() : '', sales_rep: d.sales_rep.trim(),
       },
     },
   }
@@ -118,6 +128,7 @@ export function draftPriceInputs(d: Draft, prices: ReturnType<typeof currentPric
     // No valor fechado os planos só definem os recursos: o valor é o combinado.
     addon_fixed_cents: fixed ? 0 : prices.addon_fixed_cents,
     no_setup_fee: !d.setup_fee,
+    upfront_discount_pct: !fixed && d.upfront && d.strategic ? prices.strategic_discount_pct : prices.upfront_discount_pct,
   }
 }
 
@@ -418,7 +429,12 @@ export function ProposalEditorPage() {
                   <div className="field">
                     <label className="check">
                       <input type="checkbox" checked={d.upfront} onChange={(e) => set('upfront', e.target.checked)} />
-                      <span>Pagamento anual à vista{conditions.data ? ` (${conditions.data.upfront_discount_pct}% de desconto)` : ''}</span>
+                      <span>
+                        Pagamento anual à vista
+                        {conditions.data
+                          ? ` (${d.strategic ? `${conditions.data.strategic_discount_pct}% de desconto, estratégico` : `${conditions.data.upfront_discount_pct}% de desconto`})`
+                          : ''}
+                      </span>
                     </label>
                     {errors.upfront && (
                       <span className="field__error" role="alert">
@@ -427,6 +443,23 @@ export function ProposalEditorPage() {
                     )}
                   </div>
                 )}
+                {!fixed && d.upfront && (
+                  <div className="field">
+                    <label className="check">
+                      <input type="checkbox" checked={d.strategic} onChange={(e) => set('strategic', e.target.checked)} />
+                      <span>Desconto estratégico{conditions.data ? ` (${conditions.data.strategic_discount_pct}% no lugar de ${conditions.data.upfront_discount_pct}%)` : ''}</span>
+                    </label>
+                    <span className="field__hint">Exige justificativa. Quem salvar a proposta fica registrado como quem aprovou.</span>
+                  </div>
+                )}
+                {!fixed && d.upfront && d.strategic && (
+                  <Field label="Justificativa do desconto estratégico" required error={errors.justification} wide>
+                    <textarea className="input" rows={2} maxLength={2000} value={d.justification} onChange={(e) => set('justification', e.target.value)} />
+                  </Field>
+                )}
+                <Field label="Responsável comercial" error={errors.sales_rep} hint="Recebe a comissão do contrato que nascer desta proposta.">
+                  <input className="input" maxLength={200} value={d.sales_rep} onChange={(e) => set('sales_rep', e.target.value)} />
+                </Field>
                 <div className="field">
                   <label className="check">
                     <input type="checkbox" checked={d.setup_fee} disabled={d.pilot} onChange={(e) => set('setup_fee', e.target.checked)} />
@@ -613,7 +646,12 @@ function ProposalSummary({ p }: { p: Proposal }) {
             <dt>Vigência</dt>
             <dd>{t.months} meses</dd>
             <dt>Pagamento</dt>
-            <dd>{t.upfront ? `Anual à vista (${t.upfront_discount_pct}% de desconto)` : t.mode === 'valor_fechado' && t.fixed_period === 'ano' ? 'Anual' : 'Mensal'}</dd>
+            <dd>
+              {t.upfront ? `Anual à vista (${t.upfront_discount_pct}% de desconto)` : t.mode === 'valor_fechado' && t.fixed_period === 'ano' ? 'Anual' : 'Mensal'}
+              {t.strategic_discount && ` · desconto estratégico aprovado por ${t.discount_approved_by || '—'}: ${t.discount_justification}`}
+            </dd>
+            <dt>Responsável comercial</dt>
+            <dd>{t.sales_rep || '—'}</dd>
             <dt>Escola-piloto</dt>
             <dd>{t.pilot ? `Sim: implantação isenta e ${t.pilot_months} meses com ${t.pilot_discount_pct}%` : 'Não'}</dd>
             <dt>Validade da proposta</dt>

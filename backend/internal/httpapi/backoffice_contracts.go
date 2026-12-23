@@ -78,6 +78,10 @@ type contractJSON struct {
 	Months             int       `json:"months"`
 	BillingDay         int       `json:"billing_day"`
 	Notes              string    `json:"notes"`
+	SalesRep           string    `json:"sales_rep"`
+	CommissionPct      int       `json:"commission_pct"`
+	CommissionMonths   int       `json:"commission_months"`
+	DiscountApprovedBy string    `json:"discount_approved_by"`
 	EndedOn            string    `json:"ended_on"`
 	EndReason          string    `json:"end_reason"`
 	RenewedFrom        string    `json:"renewed_from"`
@@ -94,6 +98,7 @@ func toContractJSON(c contract.Contract) contractJSON {
 		AnnualCents: c.AnnualCents, UpfrontDiscountPct: c.UpfrontDiscountPct, SetupFeeCents: c.SetupFeeCents,
 		PilotMonths: c.PilotMonths, PilotDiscountPct: c.PilotDiscountPct, StartsOn: c.StartsOn, EndsOn: c.EndsOn,
 		Months: c.Months(), BillingDay: c.BillingDay, Notes: c.Notes, EndedOn: c.EndedOn, EndReason: c.EndReason,
+		SalesRep: c.SalesRep, CommissionPct: c.CommissionPct, CommissionMonths: c.CommissionMonths, DiscountApprovedBy: c.DiscountApprovedBy,
 		RenewedFrom: c.RenewedFrom, CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt.UTC(),
 	}
 }
@@ -278,6 +283,7 @@ func (s *Server) boUpdateContract(w http.ResponseWriter, r *http.Request) {
 		EndsOn        *string `json:"ends_on"`
 		BillingDay    *int    `json:"billing_day"`
 		Notes         *string `json:"notes"`
+		SalesRep      *string `json:"sales_rep"`
 		EffectiveFrom string  `json:"effective_from"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
@@ -288,7 +294,7 @@ func (s *Server) boUpdateContract(w http.ResponseWriter, r *http.Request) {
 	preview := r.URL.Query().Get("preview") == "1"
 	v, plan, err := s.backoffice.UpdateContract(r.Context(), id, req.Version, contract.Edit{
 		Students: req.Students, MonthlyCents: req.MonthlyCents,
-		EndsOn: req.EndsOn, BillingDay: req.BillingDay, Notes: req.Notes,
+		EndsOn: req.EndsOn, BillingDay: req.BillingDay, Notes: req.Notes, SalesRep: req.SalesRep,
 	}, strings.TrimSpace(req.EffectiveFrom), preview)
 	if err != nil {
 		s.writeError(w, r, err)

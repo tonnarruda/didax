@@ -10,6 +10,7 @@ import { formatCents, formatDate, formatDateTime, formatMicroUSD, formatNumber }
 import { CONTRACT_VERSION_STATUS } from '../finance/labels'
 import { LedgerPanel } from '../finance/ledger/LedgerPanel'
 import { AIBudgetCard } from './AIBudgetCard'
+import { BillableCountsCard } from './BillableCountsCard'
 import { EditContractForm, EndContractForm, RegisterContractForm, RenewContractForm } from './ContractForms'
 import { ContractStatusBadge, MODE_LABEL, packageLabel } from './labels'
 
@@ -92,6 +93,7 @@ export function SchoolContractPage() {
                 <ContractDetails c={v.current} reserve={v.ai_reserve} />
               </Card>
             )}
+            {v.current && <BillableCountsCard schoolId={schoolId} contract={v.current} canEdit={canEdit} onChanged={onSaved} />}
             {v.current && <AIBudgetCard schoolId={schoolId} canEdit={canEdit} notApplicable={v.ai_reserve?.monthly_cents === 0} />}
             {canFinance ? <LedgerPanel view={v} onChange={onSaved} /> : <p className="muted small">Mensalidades e pagamentos ficam no Financeiro (sem acesso para o seu perfil).</p>}
             {v.versions.length > 1 && <Versions versions={v.versions} />}
@@ -187,6 +189,23 @@ function ContractDetails({ c, reserve }: { c: Contract; reserve: AIReserve | nul
           </dd>
         </>
       )}
+      {c.discount_approved_by && (
+        <>
+          <dt>Desconto estratégico</dt>
+          <dd>Aprovado por {c.discount_approved_by}</dd>
+        </>
+      )}
+      <dt>Responsável comercial</dt>
+      <dd>
+        {c.sales_rep || '—'}
+        <span className="cell-sub">
+          {c.commission_pct > 0 && c.commission_months > 0
+            ? `Comissão de ${c.commission_pct}% do recebido nas ${c.commission_months} primeiras mensalidades (sem implantação e impostos).`
+            : c.renewed_from
+              ? 'Renovação: sem comissão.'
+              : 'Sem comissão.'}
+        </span>
+      </dd>
       <dt>Vigência</dt>
       <dd>
         {formatDate(c.starts_on)} a {formatDate(c.ends_on)} ({formatNumber(c.months)} meses)

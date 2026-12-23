@@ -85,6 +85,14 @@ type Contract struct {
 	// PilotMonths e PilotDiscountPct: as primeiras mensalidades com desconto de piloto.
 	PilotMonths      int
 	PilotDiscountPct int
+	// SalesRep é o responsável comercial; CommissionPct do recebido nas
+	// primeiras CommissionMonths mensalidades é a comissão dele
+	// (DIDAX-COM-005 §8). Renovação não leva comissão.
+	SalesRep         string
+	CommissionPct    int
+	CommissionMonths int
+	// DiscountApprovedBy: quem aprovou o desconto estratégico à vista.
+	DiscountApprovedBy string
 	// StartsOn e EndsOn são AAAA-MM-DD; EndsOn é o último dia de vigência.
 	StartsOn   string
 	EndsOn     string
@@ -120,6 +128,7 @@ func FromProposal(p proposal.Proposal, schoolID, startsOn string, billingDay int
 		Students: t.Students, StudentPriceCents: t.StudentPriceCents, MinimumCents: t.MinimumCents, AddonFixedCents: t.AddonFixedCents,
 		MonthlyCents: tot.MonthlyCents, AnnualCents: tot.AnnualCents, UpfrontDiscountPct: t.UpfrontDiscountPct,
 		SetupFeeCents: tot.SetupFeeCents, PilotMonths: tot.PilotMonths, PilotDiscountPct: t.PilotDiscountPct,
+		SalesRep: t.SalesRep, CommissionPct: t.CommissionPct, CommissionMonths: t.CommissionMonths, DiscountApprovedBy: t.DiscountApprovedBy,
 		StartsOn: startsOn, EndsOn: start.AddDate(0, t.Months, -1).Format(time.DateOnly),
 		BillingDay: billingDay, Notes: t.Notes,
 	}
@@ -171,6 +180,12 @@ func (c Contract) Validate() error {
 	}
 	if c.BillingDay < 1 || c.BillingDay > MaxBillingDay {
 		add("billing_day", "out_of_range")
+	}
+	if c.CommissionPct < 0 || c.CommissionPct > 50 || c.CommissionMonths < 0 || c.CommissionMonths > proposal.MaxMonths {
+		add("commission", "out_of_range")
+	}
+	if utf8.RuneCountInString(c.SalesRep) > proposal.MaxText {
+		add("sales_rep", "too_long")
 	}
 	if utf8.RuneCountInString(c.Notes) > MaxNotes {
 		add("notes", "too_long")
@@ -240,6 +255,7 @@ type Edit struct {
 	EndsOn       *string
 	BillingDay   *int
 	Notes        *string
+	SalesRep     *string
 }
 
 // PerStudentMonthly é o mensal por aluno: alunos × preço, nunca abaixo do
@@ -283,6 +299,9 @@ func (c Contract) Apply(e Edit) (Contract, error) {
 	if e.Notes != nil {
 		n.Notes = strings.TrimSpace(*e.Notes)
 	}
+	if e.SalesRep != nil {
+		n.SalesRep = strings.TrimSpace(*e.SalesRep)
+	}
 	return n, n.Validate()
 }
 
@@ -303,6 +322,9 @@ func Diff(a, b Contract) string {
 	}
 	if a.Notes != b.Notes {
 		out = append(out, "observações")
+	}
+	if a.SalesRep != b.SalesRep {
+		out = append(out, fmt.Sprintf("responsável comercial %q → %q", a.SalesRep, b.SalesRep))
 	}
 	if len(out) == 0 {
 		return "sem alterações"

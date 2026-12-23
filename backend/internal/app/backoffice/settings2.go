@@ -53,6 +53,15 @@ const (
 	SettingAIGrowthMinCost = "ia.alerta_crescimento_min_centavos"
 	// SettingAIWeeklyPerClass: ações de IA por turma por semana (D-21).
 	SettingAIWeeklyPerClass = "ia.acoes_por_turma_semana"
+	// Premissas de rentabilidade (DIDAX-COM-005 §9 e §7.3).
+	SettingTaxPct          = "rentabilidade.impostos_pct"
+	SettingPaymentFeePct   = "rentabilidade.pagamentos_pct"
+	SettingDefaultPct      = "rentabilidade.inadimplencia_pct"
+	SettingSupportCents    = "rentabilidade.suporte_escola_centavos"
+	SettingSetupCostCents  = "rentabilidade.implantacao_custo_centavos"
+	SettingFixedCostsCents = "rentabilidade.custos_fixos_centavos"
+	SettingProLaboreCents  = "rentabilidade.pro_labore_centavos"
+	SettingLiteracyMargin  = "letramento.margem_alvo_pct"
 )
 
 // DefaultAIWeeklyPerClass: 5 por turma por dia × 7 dias, numa janela semanal
@@ -78,6 +87,14 @@ var settingDefs = []SettingDef{
 	{Key: SettingAIGrowthPercent, Category: "ia", Label: "Crescimento atípico de consumo (%)", Description: "Alerta quando o custo dos últimos 7 dias passa a média semanal das 4 anteriores em mais que este percentual.", Type: SettingNumber, Default: 100, Min: 10, Max: 1000, Technical: true},
 	{Key: SettingAIGrowthMinCost, Category: "ia", Label: "Custo mínimo para o alerta de crescimento (centavos)", Type: SettingNumber, Default: 2000, Min: 0, Max: 10_000_000, Technical: true},
 	{Key: SettingAIWeeklyPerClass, Category: "ia", Label: "Ações de IA por turma por semana", Description: "Limite de uso da IA de cada pessoa: este número × turmas do professor (quem não tem turma conta como 1). Renova na segunda-feira. A correção de provas não conta.", Type: SettingNumber, Default: DefaultAIWeeklyPerClass, Min: 1, Max: 10_000},
+	{Key: SettingTaxPct, Category: "rentabilidade", Label: "Impostos sobre a receita (%)", Description: "Premissa de planejamento do DIDAX-COM-005 §9.3. Confirmar com a contabilidade conforme o enquadramento tributário.", Type: SettingNumber, Default: 16, Min: 0, Max: 50},
+	{Key: SettingPaymentFeePct, Category: "rentabilidade", Label: "Custo dos meios de pagamento (%)", Type: SettingNumber, Default: 2, Min: 0, Max: 20},
+	{Key: SettingDefaultPct, Category: "rentabilidade", Label: "Provisão de inadimplência (%)", Description: "Sobre o valor faturado no mês.", Type: SettingNumber, Default: 3, Min: 0, Max: 50},
+	{Key: SettingSupportCents, Category: "rentabilidade", Label: "Custo de suporte por escola (centavos/mês)", Description: "Uma pessoa a R$ 7.000 com encargos atende 40 escolas: R$ 175 por escola (§9.2).", Type: SettingNumber, Default: 17500, Min: 0, Max: 10_000_000},
+	{Key: SettingSetupCostCents, Category: "rentabilidade", Label: "Custo operacional da implantação (centavos)", Description: "Entra no mês de início do contrato novo, mesmo com a implantação isenta (§4).", Type: SettingNumber, Default: 60000, Min: 0, Max: 10_000_000},
+	{Key: SettingFixedCostsCents, Category: "rentabilidade", Label: "Custos fixos mensais (centavos)", Description: "Infraestrutura, contabilidade, ferramentas, jurídico e LGPD (§9.1). Rateados igualmente entre as escolas com contrato.", Type: SettingNumber, Default: 301200, Min: 0, Max: 1_000_000_000},
+	{Key: SettingProLaboreCents, Category: "rentabilidade", Label: "Pró-labore dos sócios (centavos/mês)", Description: "Cenário separado do §9.4: descontado só no resultado consolidado.", Type: SettingNumber, Default: 0, Min: 0, Max: 1_000_000_000},
+	{Key: SettingLiteracyMargin, Category: "rentabilidade", Label: "Margem alvo do Letramento (%)", Description: "Preço mínimo do pacote = custo medido ÷ (1 − margem), §7.3.", Type: SettingNumber, Default: 60, Min: 0, Max: 95},
 	{Key: "tecnica.retencao_auditoria_dias", Category: "tecnica", Label: "Retenção da auditoria (dias)", Description: "Política de retenção (RF-011). A limpeza automática ainda não roda.", Type: SettingNumber, Default: 1825, Min: 365, Max: 3650, Technical: true},
 	{Key: "tecnica.retencao_logs_dias", Category: "tecnica", Label: "Retenção dos logs técnicos (dias)", Type: SettingNumber, Default: 90, Min: 7, Max: 730, Technical: true},
 	{Key: "notificacoes.email_alertas", Category: "notificacoes", Label: "E-mail para alertas operacionais", Description: "O envio ainda não está ligado; fica registrado para quando estiver.", Type: SettingText, Default: ""},
