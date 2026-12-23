@@ -54,12 +54,19 @@ const (
 	DefaultValidity = 5 // dias até a validade de uma proposta nova (SPEC-026 PR-01)
 )
 
-// Condições comerciais padrão (DIDAX-COM-001 §5).
+// Condições comerciais padrão (DIDAX-COM-001 §5, revistas no DIDAX-COM-005
+// §5.2 e §8: desconto à vista padrão de 5%, até 8% só com aprovação, e
+// comissão de 10% do recebido nos 12 primeiros meses).
 const (
-	DefaultSetupFeeCents      = 150_000 // R$ 1.500
-	DefaultUpfrontDiscountPct = 8
-	DefaultPilotMonths        = 3
-	DefaultPilotDiscountPct   = 50
+	DefaultSetupFeeCents        = 150_000 // R$ 1.500
+	DefaultUpfrontDiscountPct   = 5
+	DefaultStrategicDiscountPct = 8
+	DefaultPilotMonths          = 3
+	DefaultPilotDiscountPct     = 50
+	DefaultCommissionPct        = 10
+	DefaultCommissionMonths     = 12
+	// MinJustification: tamanho mínimo da justificativa do desconto estratégico.
+	MinJustification = 10
 )
 
 // PriceTable são as condições comerciais do Didax, iguais para todas as
@@ -67,12 +74,19 @@ const (
 type PriceTable struct {
 	// SetupFeeCents é a taxa de implantação, cobrada uma vez.
 	SetupFeeCents int64
-	// UpfrontDiscountPct é o desconto do pagamento anual à vista.
+	// UpfrontDiscountPct é o desconto padrão do pagamento anual à vista.
 	UpfrontDiscountPct int
+	// StrategicDiscountPct é o maior desconto à vista, concedido só com
+	// justificativa e registro de quem aprovou (DIDAX-COM-005 §5.2).
+	StrategicDiscountPct int
 	// Escola-piloto: implantação isenta e os primeiros PilotMonths meses
 	// com PilotDiscountPct de desconto.
 	PilotMonths      int
 	PilotDiscountPct int
+	// CommissionPct do recebido nos primeiros CommissionMonths meses do
+	// contrato vai para o responsável comercial (DIDAX-COM-005 §8).
+	CommissionPct    int
+	CommissionMonths int
 	Version          int
 	UpdatedAt        time.Time
 }
@@ -80,7 +94,9 @@ type PriceTable struct {
 // DefaultTable são as condições antes de alguém configurar.
 func DefaultTable() PriceTable {
 	return PriceTable{SetupFeeCents: DefaultSetupFeeCents, UpfrontDiscountPct: DefaultUpfrontDiscountPct,
-		PilotMonths: DefaultPilotMonths, PilotDiscountPct: DefaultPilotDiscountPct}
+		StrategicDiscountPct: DefaultStrategicDiscountPct,
+		PilotMonths:          DefaultPilotMonths, PilotDiscountPct: DefaultPilotDiscountPct,
+		CommissionPct: DefaultCommissionPct, CommissionMonths: DefaultCommissionMonths}
 }
 
 // Validate confere as condições antes de gravar.
@@ -92,8 +108,17 @@ func (t PriceTable) Validate() error {
 	if t.UpfrontDiscountPct < 0 || t.UpfrontDiscountPct > 50 {
 		fe = append(fe, lessonplan.FieldError{Field: "upfront_discount_pct", Reason: "out_of_range"})
 	}
+	if t.StrategicDiscountPct < t.UpfrontDiscountPct || t.StrategicDiscountPct > 50 {
+		fe = append(fe, lessonplan.FieldError{Field: "strategic_discount_pct", Reason: "out_of_range"})
+	}
 	if t.PilotMonths < 0 || t.PilotMonths > 12 {
 		fe = append(fe, lessonplan.FieldError{Field: "pilot_months", Reason: "out_of_range"})
+	}
+	if t.CommissionPct < 0 || t.CommissionPct > 50 {
+		fe = append(fe, lessonplan.FieldError{Field: "commission_pct", Reason: "out_of_range"})
+	}
+	if t.CommissionMonths < 0 || t.CommissionMonths > MaxMonths {
+		fe = append(fe, lessonplan.FieldError{Field: "commission_months", Reason: "out_of_range"})
 	}
 	if t.PilotDiscountPct < 0 || t.PilotDiscountPct > 100 {
 		fe = append(fe, lessonplan.FieldError{Field: "pilot_discount_pct", Reason: "out_of_range"})
@@ -162,6 +187,17 @@ type Terms struct {
 	// Upfront: pagamento anual à vista, com UpfrontDiscountPct de desconto.
 	Upfront            bool
 	UpfrontDiscountPct int
+	// StrategicDiscount: o à vista leva o desconto estratégico no lugar do
+	// padrão, com a justificativa e quem aprovou (DIDAX-COM-005 §5.2).
+	StrategicDiscount     bool
+	DiscountJustification string
+	DiscountApprovedBy    string
+	// SalesRep é o responsável comercial, que recebe a comissão.
+	SalesRep string
+	// CommissionPct e CommissionMonths: condição de comissão copiada das
+	// condições comerciais.
+	CommissionPct    int
+	CommissionMonths int
 	// NoSetupFee: a proposta não cobra implantação (decisão de 2026-12-23).
 	NoSetupFee bool
 	// Pilot: escola-piloto (implantação isenta, PilotMonths meses com desconto).
@@ -317,8 +353,14 @@ func (p *Proposal) Normalize() {
 		t.FixedCents = 0
 		t.FixedPeriod = ""
 	}
+	t.SalesRep = strings.TrimSpace(t.SalesRep)
+	t.DiscountJustification = strings.TrimSpace(t.DiscountJustification)
 	if !t.Upfront {
 		t.UpfrontDiscountPct = 0
+		t.StrategicDiscount = false
+	}
+	if !t.StrategicDiscount {
+		t.DiscountJustification, t.DiscountApprovedBy = "", ""
 	}
 	if !t.Pilot {
 		t.PilotMonths, t.PilotDiscountPct = 0, 0
@@ -387,6 +429,15 @@ func (p *Proposal) Validate() error {
 	if t.Upfront && t.Months%12 != 0 {
 		add("terms.upfront", "months_not_yearly")
 	}
+	if t.StrategicDiscount && utf8.RuneCountInString(t.DiscountJustification) < MinJustification {
+		add("terms.discount_justification", "required")
+	}
+	if utf8.RuneCountInString(t.DiscountJustification) > MaxNotes {
+		add("terms.discount_justification", "too_long")
+	}
+	if utf8.RuneCountInString(t.SalesRep) > MaxText {
+		add("terms.sales_rep", "too_long")
+	}
 	if t.Pilot && (t.Upfront || (t.Mode == ModeFixed && t.FixedPeriod == PeriodYear)) {
 		add("terms.pilot", "annual_billing")
 	}
@@ -412,8 +463,12 @@ func (p *Proposal) Validate() error {
 func (p *Proposal) ApplyPrices(t PriceTable, plans []PlanPrice) {
 	tr := &p.Terms
 	tr.SetupFeeCents = t.SetupFeeCents
+	tr.CommissionPct, tr.CommissionMonths = t.CommissionPct, t.CommissionMonths
 	if tr.Upfront {
 		tr.UpfrontDiscountPct = t.UpfrontDiscountPct
+		if tr.StrategicDiscount {
+			tr.UpfrontDiscountPct = t.StrategicDiscountPct
+		}
 	}
 	if tr.Pilot {
 		tr.PilotMonths, tr.PilotDiscountPct = t.PilotMonths, t.PilotDiscountPct

@@ -39,6 +39,23 @@ export interface PackCost {
   /** Parte do custo que veio da geração de temas. */
   themes_cost_micro_usd: number
   brl_per_usd_cents: number
+  /** Margem alvo (Configurações › Rentabilidade, DIDAX-COM-005 §7.3). */
+  target_margin_pct?: number
+  /** Preço mínimo por correção para a margem alvo: custo ÷ (1 − margem). */
+  min_per_correction_cents?: number
+  /** Preço mínimo e margem de cada pacote do catálogo. */
+  offers?: OfferPricing[]
+}
+
+export interface OfferPricing {
+  id: string
+  name: string
+  corrections: number
+  price_cents: number
+  min_price_cents: number
+  /** null sem preço cadastrado ou sem custo medido. */
+  margin_pct: number | null
+  below_target: boolean
 }
 
 /** Pacote lançado para a escola. */

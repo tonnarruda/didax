@@ -157,7 +157,22 @@ func (s *Server) boPackCost(w http.ResponseWriter, r *http.Request) {
 		"from": c.From, "to": c.To, "corrections": c.Corrections, "cost_micro_usd": c.CostMicroUSD,
 		"cost_cents": c.CostCents, "per_correction_cents": c.PerCorrectionCents,
 		"themes_cost_micro_usd": c.ThemesCostMicroUSD, "brl_per_usd_cents": c.BRLPerUSDCents,
+		"target_margin_pct": c.TargetMarginPct, "min_per_correction_cents": c.MinPerCorrectionCents,
+		"offers": offerPricingJSON(c.Offers),
 	})
+}
+
+func offerPricingJSON(in []backoffice.OfferPricing) []map[string]any {
+	out := make([]map[string]any, 0, len(in))
+	for _, o := range in {
+		row := map[string]any{"id": o.ID, "name": o.Name, "corrections": o.Corrections, "price_cents": o.PriceCents,
+			"min_price_cents": o.MinPriceCents, "below_target": o.BelowTarget, "margin_pct": nil}
+		if o.HasMargin {
+			row["margin_pct"] = o.MarginPct
+		}
+		out = append(out, row)
+	}
+	return out
 }
 
 type packJSON struct {

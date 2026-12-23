@@ -116,7 +116,7 @@ export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
   const { run, busy } = useAction()
   const [f, setF] = useState({
     mode: 'por_aluno' as ContractMode, plan_ids: [] as string[], setup_fee: true, students: '', upfront: false, pilot: false,
-    value: '', fixed_period: 'mes' as 'mes' | 'ano', starts_on: view.today, months: '12', day: '10', notes: '',
+    value: '', fixed_period: 'mes' as 'mes' | 'ano', starts_on: view.today, months: '12', day: '10', notes: '', sales_rep: '',
   })
   const [errors, setErrors] = useState<Errors>({})
   const [body, setBody] = useState<RegisterContractBody | null>(null)
@@ -145,7 +145,7 @@ export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
     setBody({
       terms: {
         mode: f.mode, package: '', plan_ids: f.plan_ids, no_setup_fee: !f.setup_fee, students, upfront, pilot: f.pilot,
-        fixed_cents: cents, fixed_period: fixed ? f.fixed_period : '', months, notes: f.notes.trim(),
+        fixed_cents: cents, fixed_period: fixed ? f.fixed_period : '', months, notes: f.notes.trim(), sales_rep: f.sales_rep.trim(),
       },
       starts_on: f.starts_on,
       billing_day: day,
@@ -224,6 +224,9 @@ export function RegisterContractForm({ view, onClose, onSaved }: FormProps) {
             )}
             <CheckField label="Cobrar implantação" hint="Na primeira mensalidade, pelo valor das condições comerciais." checked={f.setup_fee && !f.pilot} onChange={(v) => set({ setup_fee: v })} />
             <CheckField label="Escola-piloto" hint="Implantação isenta e desconto nos primeiros meses." checked={f.pilot} onChange={(v) => set({ pilot: v })} error={errors.pilot} />
+            <Field label="Responsável comercial" hint="Recebe a comissão das primeiras mensalidades.">
+              <input className="input" maxLength={200} value={f.sales_rep} onChange={(e) => set({ sales_rep: e.target.value })} />
+            </Field>
             <Field label="Observações" error={errors.notes} wide>
               <textarea className="input" rows={3} maxLength={2000} value={f.notes} onChange={(e) => set({ notes: e.target.value })} />
             </Field>
@@ -269,7 +272,7 @@ export function EditContractForm({ view, contract: c, onClose, onSaved }: FormPr
   const { run, busy } = useAction()
   const [f, setF] = useState({
     students: c.students ? String(c.students) : '', day: String(c.billing_day), ends_on: c.ends_on, notes: c.notes ?? '',
-    value: centsToInput(c.monthly_cents), effective_from: '',
+    value: centsToInput(c.monthly_cents), effective_from: '', sales_rep: c.sales_rep ?? '',
   })
   const [errors, setErrors] = useState<Errors>({})
   const [pending, setPending] = useState<{ body: ContractEditBody; plan: ContractEditPlan } | null>(null)
@@ -298,6 +301,7 @@ export function EditContractForm({ view, contract: c, onClose, onSaved }: FormPr
     if (day !== c.billing_day) body.billing_day = day
     if (f.ends_on !== c.ends_on) body.ends_on = f.ends_on
     if (f.notes.trim() !== (c.notes ?? '')) body.notes = f.notes.trim()
+    if (f.sales_rep.trim() !== (c.sales_rep ?? '')) body.sales_rep = f.sales_rep.trim()
     if (monthly !== undefined && monthly !== c.monthly_cents) body.monthly_cents = monthly
     if (Object.keys(body).length <= 2) {
       setNotice('Nada mudou no contrato.')
@@ -366,6 +370,9 @@ export function EditContractForm({ view, contract: c, onClose, onSaved }: FormPr
                 <input className="input" inputMode="decimal" value={f.value} onChange={(e) => set({ value: e.target.value })} />
               </Field>
             )}
+            <Field label="Responsável comercial" hint="Recebe a comissão; trocar não muda o que já foi pago.">
+              <input className="input" maxLength={200} value={f.sales_rep} onChange={(e) => set({ sales_rep: e.target.value })} />
+            </Field>
             <Field label="Observações" error={errors.notes} wide>
               <textarea className="input" rows={3} maxLength={2000} value={f.notes} onChange={(e) => set({ notes: e.target.value })} />
             </Field>

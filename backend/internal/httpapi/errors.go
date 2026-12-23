@@ -76,12 +76,13 @@ const codeAIBudgetExhausted = "ai_budget_exhausted"
 // errAIBudgetExhausted: a franquia de IA da escola acabou no mês (COM-003 §6).
 // resetsOn é AAAA-MM-DD.
 func errAIBudgetExhausted(resetsOn string) error {
+	// Texto do DIDAX-COM-005 §6.3.
 	when := "no próximo mês"
 	if t, err := time.Parse(time.DateOnly, resetsOn); err == nil {
 		when = "em " + t.Format("02/01")
 	}
 	return &rateLimitedError{code: codeAIBudgetExhausted, final: true,
-		message: "A IA da escola atingiu o limite deste mês. Fale com a coordenação. O limite renova " + when + "."}
+		message: "A IA da escola atingiu o limite de utilização deste mês. Entre em contato com a coordenação. O limite será renovado " + when + "."}
 }
 
 const codeFeatureDisabled = "feature_disabled"

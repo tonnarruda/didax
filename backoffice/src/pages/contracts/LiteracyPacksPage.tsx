@@ -139,18 +139,33 @@ function PackCostDetails({ cost: c, offers }: { cost: PackCost; offers: PackOffe
           {formatDate(c.from)} a {formatDate(c.to)}
         </dd>
       </dl>
+      {c.target_margin_pct != null && (
+        <p className="muted small">
+          Preço mínimo para {c.target_margin_pct}% de margem (custo ÷ (1 − margem), §7.3): {formatCents(c.min_per_correction_cents ?? 0)} por correção. O custo medido
+          é só o de IA; infraestrutura e processamento ficam na margem. A margem alvo fica em Configurações › Rentabilidade.
+        </p>
+      )}
       {active.length > 0 && (
         <dl className="dl" aria-label="Custo estimado por pacote">
           {active.map((o) => {
             const est = estimatedPackCents(c.per_correction_cents, o.corrections)
+            const pr = c.offers?.find((x) => x.id === o.id)
             return (
               <Fragment key={o.id}>
                 <dt>Custo estimado de um pacote de {formatNumber(o.corrections)} correções</dt>
                 <dd>
                   {formatCents(est)}
+                  {pr?.below_target && (
+                    <>
+                      {' '}
+                      <Badge tone="warn">Margem abaixo da alvo</Badge>
+                    </>
+                  )}
                   <span className="cell-sub">
                     {o.name} · preço {offerPrice(o.price_cents)}
                     {o.price_cents > 0 ? ` · IA em ${formatPercent(est / o.price_cents)} do preço` : ''}
+                    {pr && pr.margin_pct != null ? ` · margem ${pr.margin_pct}%` : ''}
+                    {pr && pr.min_price_cents > 0 ? ` · mínimo ${formatCents(pr.min_price_cents)}` : ''}
                   </span>
                 </dd>
               </Fragment>

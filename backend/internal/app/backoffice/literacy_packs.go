@@ -29,17 +29,29 @@ func (s *Service) needPacks() error {
 	return nil
 }
 
-// EnsurePackOfferSeed cria o catálogo inicial na primeira subida.
+// EnsurePackOfferSeed cria o catálogo do DIDAX-COM-005 §7.2. Na primeira
+// subida, os cinco pacotes ativos; num catálogo que já existe, só os que
+// faltam, inativos, para ninguém vender pacote a R$ 0 sem querer. Oferta não
+// se apaga (só desativa), então o que o operador desligou não volta.
 func (s *Service) EnsurePackOfferSeed(ctx context.Context) error {
 	if s.records == nil {
 		return nil
 	}
 	list, err := s.PackOffers(ctx)
-	if err != nil || len(list) > 0 {
+	if err != nil {
 		return err
 	}
+	have := map[string]bool{}
+	for _, o := range list {
+		have[o.ID] = true
+	}
+	fresh := len(list) == 0
 	now := s.clock.Now()
 	for _, o := range correctionpack.Defaults() {
+		if have[o.ID] {
+			continue
+		}
+		o.Active = fresh
 		o.CreatedAt, o.UpdatedAt = now, now
 		if err := s.records.InsertRecord(ctx, KindPackOffers, o.ID, o); err != nil {
 			return err
@@ -167,6 +179,26 @@ type PackCost struct {
 	PerCorrectionCents float64
 	ThemesCostMicroUSD int64 // parte da geração de temas
 	BRLPerUSDCents     int64
+	// TargetMarginPct é a margem alvo (Configurações, §7.3) e
+	// MinPerCorrectionCents o preço mínimo por correção para ela.
+	TargetMarginPct       int
+	MinPerCorrectionCents int64
+	// Offers: preço mínimo e margem de cada pacote do catálogo.
+	Offers []OfferPricing
+}
+
+// OfferPricing é a conta de um pacote do catálogo.
+type OfferPricing struct {
+	ID            string
+	Name          string
+	Corrections   int
+	PriceCents    int64
+	MinPriceCents int64
+	// MarginPct ao preço cadastrado; HasMargin false sem preço ou sem custo.
+	MarginPct int
+	HasMargin bool
+	// BelowTarget: o preço cadastrado dá margem abaixo da alvo.
+	BelowTarget bool
 }
 
 // LiteracyPackCost calcula o custo por correção.
@@ -209,6 +241,20 @@ func (s *Service) LiteracyPackCost(ctx context.Context) (*PackCost, error) {
 	}
 	if out.Corrections > 0 {
 		out.PerCorrectionCents = float64(out.CostCents) / float64(out.Corrections)
+	}
+	out.TargetMarginPct = s.settingInt(ctx, SettingLiteracyMargin)
+	out.MinPerCorrectionCents = correctionpack.MinPriceCents(out.PerCorrectionCents, 1, out.TargetMarginPct)
+	offers, err := s.PackOffers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out.Offers = []OfferPricing{}
+	for _, o := range offers {
+		op := OfferPricing{ID: o.ID, Name: o.Name, Corrections: o.Corrections, PriceCents: o.PriceCents,
+			MinPriceCents: correctionpack.MinPriceCents(out.PerCorrectionCents, o.Corrections, out.TargetMarginPct)}
+		op.MarginPct, op.HasMargin = correctionpack.MarginPct(out.PerCorrectionCents, o.Corrections, o.PriceCents)
+		op.BelowTarget = op.HasMargin && op.MarginPct < out.TargetMarginPct
+		out.Offers = append(out.Offers, op)
 	}
 	return out, nil
 }

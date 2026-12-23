@@ -15,7 +15,7 @@ const WEIGHT_FIELDS: { key: keyof Weights; label: string }[] = [
   { key: 'evolucao', label: 'Evolução da utilização' },
 ]
 
-const CATEGORY_ORDER = ['geral', 'comercial', 'analytics', 'ia', 'tecnica', 'notificacoes']
+const CATEGORY_ORDER = ['geral', 'comercial', 'rentabilidade', 'analytics', 'ia', 'tecnica', 'notificacoes']
 
 function asWeights(v: unknown): Weights {
   const o = (v && typeof v === 'object' ? v : {}) as Partial<Record<keyof Weights, unknown>>

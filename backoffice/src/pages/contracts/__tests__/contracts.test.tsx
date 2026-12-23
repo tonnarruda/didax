@@ -271,7 +271,8 @@ describe('Planos e contratos (RF-005)', () => {
     renderRoutes(routes, '/contratos/propostas')
     expect(await screen.findByText('Condições comerciais')).toBeInTheDocument()
     expect(screen.getByText('R$ 1.500,00')).toBeInTheDocument()
-    expect(screen.getByText('8%')).toBeInTheDocument()
+    expect(screen.getByText(/8% padrão · até 8% com justificativa e aprovação/)).toBeInTheDocument()
+    expect(screen.getByText(/10% do recebido nos 12 primeiros meses/)).toBeInTheDocument()
     expect(screen.getByText('Implantação isenta e 3 primeiros meses com 50% de desconto')).toBeInTheDocument()
     expect(screen.getByText(/O preço por aluno e o mínimo mensal ficam em Planos/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Editar condições' }))
@@ -289,7 +290,10 @@ describe('Planos e contratos (RF-005)', () => {
     await userEvent.type(pct, '50')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar condições' }))
     const call = api.calls.find((c) => c.method === 'PUT' && c.path === '/proposals/prices')
-    expect(call?.body).toEqual({ version: 4, setup_fee_cents: 120000, upfront_discount_pct: 8, pilot_months: 3, pilot_discount_pct: 50 })
+    expect(call?.body).toEqual({
+      version: 4, setup_fee_cents: 120000, upfront_discount_pct: 8, strategic_discount_pct: 8, pilot_months: 3, pilot_discount_pct: 50,
+      commission_pct: 10, commission_months: 12,
+    })
   })
 
   it('proposta por aluno: prévia com mínimo, à vista, piloto e implantação; envia os termos novos', async () => {
@@ -329,9 +333,12 @@ describe('Planos e contratos (RF-005)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Criar rascunho' }))
     const call = api.calls.find((c) => c.method === 'POST' && c.path === '/proposals')
     expect(call?.body).toMatchObject({
-      terms: { mode: 'por_aluno', package: '', plan_ids: ['pln_core'], no_setup_fee: false, students: 100, upfront: false, pilot: true, fixed_cents: 0, fixed_period: '', months: 12, notes: '' },
+      terms: {
+        mode: 'por_aluno', package: '', plan_ids: ['pln_core'], no_setup_fee: false, students: 100, upfront: false, pilot: true, fixed_cents: 0, fixed_period: '', months: 12, notes: '',
+        strategic_discount: false, discount_justification: '', sales_rep: '',
+      },
     })
-    expect(Object.keys((call?.body as { terms: object }).terms).sort()).toEqual(['fixed_cents', 'fixed_period', 'mode', 'months', 'no_setup_fee', 'notes', 'package', 'pilot', 'plan_ids', 'students', 'upfront', 'valid_until'])
+    expect(Object.keys((call?.body as { terms: object }).terms).sort()).toEqual(['discount_justification', 'fixed_cents', 'fixed_period', 'mode', 'months', 'no_setup_fee', 'notes', 'package', 'pilot', 'plan_ids', 'sales_rep', 'strategic_discount', 'students', 'upfront', 'valid_until'])
   })
 
   it('proposta: à vista exige meses múltiplos de 12', async () => {
@@ -454,7 +461,7 @@ describe('Planos e contratos (RF-005)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cadastrar contrato' }))
     const call = api.calls.find((x) => x.method === 'POST' && x.path === '/schools/sch_1/contract')
     expect(call?.body).toEqual({
-      terms: { mode: 'por_aluno', package: '', plan_ids: ['pln_1'], no_setup_fee: false, students: 250, upfront: true, pilot: false, fixed_cents: 0, fixed_period: '', months: 12, notes: '' },
+      terms: { mode: 'por_aluno', package: '', plan_ids: ['pln_1'], no_setup_fee: false, students: 250, upfront: true, pilot: false, fixed_cents: 0, fixed_period: '', months: 12, notes: '', sales_rep: '' },
       starts_on: '2026-12-21',
       billing_day: 10,
     })

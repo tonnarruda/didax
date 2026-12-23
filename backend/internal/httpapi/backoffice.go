@@ -247,6 +247,7 @@ func (s *Server) registerBackoffice(mux *http.ServeMux) {
 	s.registerBackofficeFairUse(mux)
 	s.registerBackofficeProposals(mux)
 	s.registerBackofficeContracts(mux)
+	s.registerBackofficeMonetization(mux)
 	s.registerBackofficeLetramento(mux)
 	s.registerBackofficeOps(mux)
 	s.registerBackofficeOrgs(mux)

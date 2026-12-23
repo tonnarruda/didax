@@ -48,7 +48,7 @@ func TestAIBudgetStopsAIWhenExhausted(t *testing.T) {
 	if body["code"] != "ai_budget_exhausted" || body["retryable"] != false || c.fake.GenerateCalls != calls {
 		t.Fatalf("erro = %v, chamadas à IA %d → %d", body, calls, c.fake.GenerateCalls)
 	}
-	if !strings.Contains(body["message"].(string), "Fale com a coordenação") {
+	if !strings.Contains(body["message"].(string), "Entre em contato com a coordenação") {
 		t.Fatalf("mensagem = %v", body["message"])
 	}
 

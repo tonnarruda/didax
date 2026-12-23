@@ -90,6 +90,12 @@ func priceTableDiff(a, b proposal.PriceTable) string {
 	if a.UpfrontDiscountPct != b.UpfrontDiscountPct {
 		out = append(out, fmt.Sprintf("desconto à vista %d%% → %d%%", a.UpfrontDiscountPct, b.UpfrontDiscountPct))
 	}
+	if a.StrategicDiscountPct != b.StrategicDiscountPct {
+		out = append(out, fmt.Sprintf("desconto estratégico %d%% → %d%%", a.StrategicDiscountPct, b.StrategicDiscountPct))
+	}
+	if a.CommissionPct != b.CommissionPct || a.CommissionMonths != b.CommissionMonths {
+		out = append(out, fmt.Sprintf("comissão %d%% por %d meses → %d%% por %d meses", a.CommissionPct, a.CommissionMonths, b.CommissionPct, b.CommissionMonths))
+	}
 	if a.PilotMonths != b.PilotMonths {
 		out = append(out, fmt.Sprintf("piloto %d → %d meses", a.PilotMonths, b.PilotMonths))
 	}
@@ -195,6 +201,12 @@ func (s *Service) fill(ctx context.Context, p *proposal.Proposal, in ProposalInp
 	p.Terms = proposal.Terms{
 		Mode: t.Mode, Package: t.Package, PlanID: t.PlanID, Plans: t.Plans, Students: t.Students, Upfront: t.Upfront, Pilot: t.Pilot, NoSetupFee: t.NoSetupFee,
 		FixedCents: t.FixedCents, FixedPeriod: t.FixedPeriod, Months: t.Months, ValidUntil: t.ValidUntil, Notes: t.Notes,
+		StrategicDiscount: t.StrategicDiscount, DiscountJustification: t.DiscountJustification, SalesRep: t.SalesRep,
+	}
+	if t.StrategicDiscount {
+		// Quem salva o desconto estratégico é quem aprova (DIDAX-COM-005 §5.2):
+		// só quem edita contratos chega aqui, e o nome fica na proposta.
+		p.Terms.DiscountApprovedBy = s.operatorName(ctx)
 	}
 	p.Normalize()
 	if p.Customer.SchoolID != "" {

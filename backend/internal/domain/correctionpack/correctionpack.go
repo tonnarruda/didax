@@ -114,8 +114,43 @@ func (o Offer) Validate() error {
 
 // Defaults é o catálogo inicial. O preço nasce zerado: a Didax ainda não
 // definiu o valor e o backoffice mostra o custo medido para ajudar.
+//
+// O catálogo do DIDAX-COM-005 §7.2: cinco pacotes válidos por 12 meses. O
+// preço nasce zerado: o backoffice sugere o mínimo pelo custo medido e pela
+// margem alvo (§7.3), e o operador cadastra o definitivo.
 func Defaults() []Offer {
-	return []Offer{{ID: "pack_1000_12", Name: "1.000 correções", Corrections: 1000, ValidityMonths: 12, Active: true}}
+	return []Offer{
+		{ID: "pack_100_12", Name: "Letramento 100", Corrections: 100, ValidityMonths: 12, Active: true},
+		{ID: "pack_300_12", Name: "Letramento 300", Corrections: 300, ValidityMonths: 12, Active: true},
+		{ID: "pack_500_12", Name: "Letramento 500", Corrections: 500, ValidityMonths: 12, Active: true},
+		{ID: "pack_1000_12", Name: "Letramento 1.000", Corrections: 1000, ValidityMonths: 12, Active: true},
+		{ID: "pack_3000_12", Name: "Letramento 3.000", Corrections: 3000, ValidityMonths: 12, Active: true},
+	}
+}
+
+// MinPriceCents é o preço mínimo de n correções para a margem dada (§7.3):
+// custo ÷ (1 − margem), arredondado para cima. 0 sem custo medido.
+func MinPriceCents(perCorrectionCents float64, n, marginPct int) int64 {
+	if perCorrectionCents <= 0 || n <= 0 || marginPct < 0 || marginPct >= 100 {
+		return 0
+	}
+	cost := perCorrectionCents * float64(n)
+	v := cost * 100 / float64(100-marginPct)
+	c := int64(v)
+	if float64(c) < v {
+		c++
+	}
+	return c
+}
+
+// MarginPct é a margem de contribuição do pacote ao preço dado, sobre o
+// custo de IA medido; ok false sem preço ou sem custo.
+func MarginPct(perCorrectionCents float64, n int, priceCents int64) (int, bool) {
+	if priceCents <= 0 || perCorrectionCents <= 0 || n <= 0 {
+		return 0, false
+	}
+	cost := perCorrectionCents * float64(n)
+	return int((float64(priceCents) - cost) * 100 / float64(priceCents)), true
 }
 
 // Pack é um pacote lançado numa escola.

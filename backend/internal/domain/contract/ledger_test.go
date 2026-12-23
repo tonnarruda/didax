@@ -427,3 +427,16 @@ func TestLedgerInvariantRandom(t *testing.T) {
 		}
 	}
 }
+
+// DIDAX-COM-005 §8: a renovação mantém o responsável, mas não leva comissão.
+func TestRenewHasNoCommission(t *testing.T) {
+	c := hundredStudents(t)
+	c.SalesRep, c.CommissionPct, c.CommissionMonths = "Ana", 10, 12
+	n, err := c.Renew(RenewInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n.CommissionPct != 0 || n.CommissionMonths != 0 || n.SalesRep != "Ana" {
+		t.Fatalf("renovação: %+v", n)
+	}
+}

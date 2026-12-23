@@ -737,6 +737,9 @@ func runWithContext(rootCtx context.Context) error {
 	}
 
 	go runPurgeJob(rootCtx, svc, cfg.PurgeInterval, log)
+	if backofficeSvc != nil {
+		go runBillableCountJob(rootCtx, backofficeSvc, log) // foto mensal dos alunos faturáveis (DIDAX-COM-005 §3.1)
+	}
 	go runBlobPurgeJob(rootCtx, legacyAudioStore, scanStore, correctionsSvc, cfg.PurgeInterval, log)
 	go runLivePurgeJob(rootCtx, liveSvc, cfg.PurgeInterval, log)
 	go scansSvc.Run(rootCtx)
@@ -1019,6 +1022,35 @@ func loadJWTPrivateKey(cfg config.Config) (ed25519.PrivateKey, error) {
 		return nil, fmt.Errorf("chave JWT Ed25519: %w", err)
 	}
 	return priv, nil
+}
+
+// runBillableCountJob tira a foto mensal dos alunos faturáveis: uma rodada
+// na subida e outra a cada hora; o serviço grava uma foto por escola por mês
+// (no primeiro passe do mês) e ignora as que já existem.
+func runBillableCountJob(ctx context.Context, svc *backoffice.Service, log *slog.Logger) {
+	run := func() {
+		runCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
+		n, err := svc.TakeBillableCounts(runCtx)
+		if err != nil {
+			log.Error("contagem de alunos faturáveis falhou", slog.String("error", err.Error()))
+			return
+		}
+		if n > 0 {
+			log.Info("alunos faturáveis contados", slog.Int("escolas", n))
+		}
+	}
+	run()
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			run()
+		}
+	}
 }
 
 // runPurgeJob apaga periodicamente os planos com prazo de lixeira expirado —

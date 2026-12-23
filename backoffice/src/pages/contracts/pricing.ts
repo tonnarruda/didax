@@ -88,6 +88,7 @@ export function currentPrices(plans: Plan[], c: CommercialConditions | null | un
     addon_fixed_cents: plans.filter((p) => p.pricing !== 'por_aluno').reduce((s, p) => s + p.fixed_cents, 0),
     setup_fee_cents: c?.setup_fee_cents ?? 0,
     upfront_discount_pct: c?.upfront_discount_pct ?? 0,
+    strategic_discount_pct: c?.strategic_discount_pct ?? c?.upfront_discount_pct ?? 0,
     pilot_months: c?.pilot_months ?? 0,
     pilot_discount_pct: c?.pilot_discount_pct ?? 0,
   }
