@@ -6,7 +6,7 @@ pede acesso: ele chega por convite da escola.
 
 - Produção: https://didaxedu.app (projeto Vercel `didax-landing`, Root Directory
   `landing-page`). Cada push na `main` publica sozinho; PR não gera preview.
-- O app da escola e o backoffice continuam na Cloudflare (`docs/app-cloudflare.md`).
+- App da escola e backoffice: `docs/hospedagem.md`.
 
 ## Rodar localmente
 
