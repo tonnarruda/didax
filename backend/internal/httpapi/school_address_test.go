@@ -10,7 +10,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
 )
 
-const testSchoolURL = "https://{slug}-didax.app-edu.workers.dev"
+const testSchoolURL = "https://{slug}.didaxedu.app"
 
 func createSchoolFor(t *testing.T, h *boHarness, auth string, id, name string, seed int) *httptest.ResponseRecorder {
 	t.Helper()
@@ -39,9 +39,11 @@ func TestSchoolBySlugIsPublicAndReturnsOnlyTheName(t *testing.T) {
 	if rec := createSchoolFor(t, h, auth, "sch_colegio-azul", "Outro Azul", 2); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "endereço") {
 		t.Errorf("duas escolas com o mesmo endereço: %d %s", rec.Code, rec.Body)
 	}
-	// backoffice-didax é o endereço do backoffice.
-	if rec := createSchoolFor(t, h, auth, "sch_backoffice", "Backoffice", 3); rec.Code != http.StatusUnprocessableEntity {
-		t.Errorf("escola no endereço do backoffice: %d %s", rec.Code, rec.Body)
+	// Endereços do próprio Didax não podem ser de escola.
+	for i, slug := range []string{"backoffice", "www", "app", "api"} {
+		if rec := createSchoolFor(t, h, auth, "sch_"+slug, "Reservada "+slug, 3+i); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "endereço") {
+			t.Errorf("escola no endereço reservado %s: %d %s", slug, rec.Code, rec.Body)
+		}
 	}
 }
 
@@ -64,11 +66,11 @@ func TestInviteLinkUsesTheSchoolAddress(t *testing.T) {
 		t.Errorf("sem modelo, link = %s", link)
 	}
 	h.server.SetSchoolURLTemplate(testSchoolURL + "/")
-	if link := invite("rita2@azul.com"); !strings.HasPrefix(link, "https://colegio-azul-didax.app-edu.workers.dev/convite#") {
+	if link := invite("rita2@azul.com"); !strings.HasPrefix(link, "https://colegio-azul.didaxedu.app/convite#") {
 		t.Errorf("com modelo, link = %s", link)
 	}
 	rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/schools/sch_colegio-azul", nil, nil, auth)
-	if !strings.Contains(rec.Body.String(), `"url":"https://colegio-azul-didax.app-edu.workers.dev"`) {
+	if !strings.Contains(rec.Body.String(), `"url":"https://colegio-azul.didaxedu.app"`) {
 		t.Errorf("detalhe sem o endereço: %s", rec.Body)
 	}
 }
@@ -93,7 +95,7 @@ func TestSessionTellsTheSchoolAddress(t *testing.T) {
 		t.Errorf("sem modelo, school_url = %v", got)
 	}
 	h.server.SetSchoolURLTemplate(testSchoolURL)
-	if got := me(); got != "https://a-didax.app-edu.workers.dev" {
+	if got := me(); got != "https://a.didaxedu.app" {
 		t.Errorf("school_url = %v", got)
 	}
 }
@@ -101,7 +103,7 @@ func TestSessionTellsTheSchoolAddress(t *testing.T) {
 func TestChosenSlugReplacesTheOneFromTheID(t *testing.T) {
 	h := newBOHarnessGated(t)
 	auth := h.login(t)
-	h.server.SetSchoolURLTemplate("https://{slug}-didax.app-edu.workers.dev")
+	h.server.SetSchoolURLTemplate("https://{slug}.didaxedu.app")
 	sc, err := school.New("sch_didax_demo", "Escola Demo", h.clock.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -118,7 +120,7 @@ func TestChosenSlugReplacesTheOneFromTheID(t *testing.T) {
 	}
 	rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools/sch_didax_demo/users",
 		map[string]string{"role": "coordenador", "name": "Rita Lima", "email": "rita@demo.com"}, nil, auth)
-	if link, _ := decodeMap(t, rec)["link"].(string); !strings.HasPrefix(link, "https://escola-demo-didax.app-edu.workers.dev/convite#") {
+	if link, _ := decodeMap(t, rec)["link"].(string); !strings.HasPrefix(link, "https://escola-demo.didaxedu.app/convite#") {
 		t.Errorf("convite = %d %s", rec.Code, link)
 	}
 	if rec := createSchoolFor(t, h, auth, "sch_escola-demo", "Outra", 4); rec.Code != http.StatusUnprocessableEntity {

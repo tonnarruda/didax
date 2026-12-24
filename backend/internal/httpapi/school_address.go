@@ -13,7 +13,7 @@ import (
 const SchoolURLSlug = "{slug}"
 
 // SetSchoolURLTemplate define o endereço de cada escola, com {slug} no lugar
-// do nome (https://{slug}-didax.app-edu.workers.dev). Vazio: todas usam a
+// do nome (https://{slug}.didaxedu.app). Vazio: todas usam a
 // APP_BASE_URL e a sessão não diz endereço nenhum.
 func (s *Server) SetSchoolURLTemplate(raw string) *Server {
 	s.schoolURLTemplate = strings.TrimRight(strings.TrimSpace(raw), "/")
