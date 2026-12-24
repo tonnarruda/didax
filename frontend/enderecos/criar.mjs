@@ -2,6 +2,8 @@
 //
 //   node enderecos/criar.mjs sch_colegio-azul [sch_outra…]   (em frontend/)
 //
+// Escola com slug próprio: passe o slug (escola-demo) no lugar do ID.
+//
 // O workers.dev não aceita "qualquer coisa-didax" de uma vez: cada endereço é
 // um Worker, que repassa para o didax-app. Rodar de novo não estraga nada.
 import { execFileSync } from 'node:child_process'
@@ -26,7 +28,7 @@ export const configFor = (slug) => ({
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const ids = process.argv.slice(2)
-  const bad = ids.filter((id) => !/^sch_[a-z0-9_-]{1,44}$/.test(id) || !slugOf(id) || slugOf(id) === 'backoffice')
+  const bad = ids.filter((id) => !/^(sch_)?[a-z0-9_-]{1,44}$/.test(id) || !slugOf(id) || slugOf(id) === 'backoffice')
   if (!ids.length || bad.length) {
     console.error(bad.length ? `ID de escola inválido: ${bad.join(', ')}` : 'Uso: node enderecos/criar.mjs sch_colegio-azul')
     process.exit(1)

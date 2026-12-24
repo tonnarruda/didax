@@ -128,7 +128,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		ID: actor.UserID, Name: actor.Name, Role: string(actor.Role),
 		TenantID: actor.TenantID, ClassIDs: actor.ClassIDs, Scoped: actor.Scope != nil,
 		Modules: s.sessionModules(r, actor.TenantID), Features: s.sessionFeatures(r, actor.TenantID),
-		SchoolURL: s.schoolURL(actor.TenantID),
+		SchoolURL: s.schoolURL(r.Context(), actor.TenantID),
 	})
 }
 
@@ -197,7 +197,7 @@ func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, sess *appi
 			Scoped:    s.coordinatorScoped(r, sess.User.Role, sess.User.TenantID, sess.User.ID),
 			Modules:   s.sessionModules(r, sess.User.TenantID),
 			Features:  s.sessionFeatures(r, sess.User.TenantID),
-			SchoolURL: s.schoolURL(sess.User.TenantID),
+			SchoolURL: s.schoolURL(r.Context(), sess.User.TenantID),
 		},
 	})
 }

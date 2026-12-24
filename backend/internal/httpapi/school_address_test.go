@@ -97,3 +97,31 @@ func TestSessionTellsTheSchoolAddress(t *testing.T) {
 		t.Errorf("school_url = %v", got)
 	}
 }
+
+func TestChosenSlugReplacesTheOneFromTheID(t *testing.T) {
+	h := newBOHarnessGated(t)
+	auth := h.login(t)
+	h.server.SetSchoolURLTemplate("https://{slug}-didax.app-edu.workers.dev")
+	sc, err := school.New("sch_didax_demo", "Escola Demo", h.clock.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc.Slug = "escola-demo"
+	if err := h.repo.InsertSchool(context.Background(), sc); err != nil {
+		t.Fatal(err)
+	}
+	bySlug := func(slug string) int {
+		return doJSON(h.handler, http.MethodGet, "/v1/schools/by-slug/"+slug, nil, nil).Code
+	}
+	if bySlug("escola-demo") != http.StatusOK || bySlug("didax-demo") != http.StatusNotFound {
+		t.Errorf("novo = %d, antigo = %d", bySlug("escola-demo"), bySlug("didax-demo"))
+	}
+	rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools/sch_didax_demo/users",
+		map[string]string{"role": "coordenador", "name": "Rita Lima", "email": "rita@demo.com"}, nil, auth)
+	if link, _ := decodeMap(t, rec)["link"].(string); !strings.HasPrefix(link, "https://escola-demo-didax.app-edu.workers.dev/convite#") {
+		t.Errorf("convite = %d %s", rec.Code, link)
+	}
+	if rec := createSchoolFor(t, h, auth, "sch_escola-demo", "Outra", 4); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("escola nova com endereço já escolhido: %d %s", rec.Code, rec.Body)
+	}
+}

@@ -1,7 +1,8 @@
 # App da escola na Cloudflare, com um endereço por escola
 
 Endereço: `https://{slug}-didax.app-edu.workers.dev`. O slug é o ID da escola sem `sch_`
-(`sch_colegio-azul` → `colegio-azul`); não muda depois do cadastro.
+(`sch_colegio-azul` → `colegio-azul`), ou o campo `slug` da escola no banco, quando preenchido.
+Trocar o slug exige criar o Worker novo antes e apagar o antigo depois.
 
 ## Peças
 

@@ -230,7 +230,7 @@ func (s *Service) addressTaken(ctx context.Context, id string) (bool, error) {
 		return false, err
 	}
 	for _, sc := range all {
-		if sc.ID != id && school.Slug(sc.ID) == slug {
+		if sc.ID != id && sc.URLSlug() == slug {
 			return true, nil
 		}
 	}

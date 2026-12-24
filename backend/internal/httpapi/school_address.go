@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -20,8 +21,16 @@ func (s *Server) SetSchoolURLTemplate(raw string) *Server {
 }
 
 // schoolURL é o endereço da escola; vazio sem modelo configurado.
-func (s *Server) schoolURL(schoolID string) string {
-	slug := school.Slug(schoolID)
+func (s *Server) schoolURL(ctx context.Context, schoolID string) string {
+	if s.schoolURLTemplate != "" && s.schoolGate != nil && schoolID != "" {
+		if sc, err := s.schoolGate.School(ctx, schoolID); err == nil {
+			return s.slugURL(sc.URLSlug())
+		}
+	}
+	return s.slugURL(school.Slug(schoolID))
+}
+
+func (s *Server) slugURL(slug string) string {
 	if s.schoolURLTemplate == "" || slug == "" {
 		return ""
 	}
@@ -30,8 +39,8 @@ func (s *Server) schoolURL(schoolID string) string {
 
 // schoolBase é a base dos links de uma escola: o endereço dela ou, sem modelo,
 // a base geral.
-func (s *Server) schoolBase(base, schoolID string) string {
-	if own := s.schoolURL(schoolID); own != "" {
+func (s *Server) schoolBase(ctx context.Context, base, schoolID string) string {
+	if own := s.schoolURL(ctx, schoolID); own != "" {
 		return own
 	}
 	return base
@@ -47,13 +56,13 @@ func (s *Server) schoolBySlug(w http.ResponseWriter, r *http.Request) {
 	}
 	slug := r.PathValue("slug")
 	sc, err := s.schoolGate.School(r.Context(), "sch_"+slug)
-	if lessonplan.CodeOf(err) == lessonplan.CodeNotFound && strings.Contains(slug, "-") {
-		// O ID pode ter "_", que no endereço vira "-" (sch_didax_demo).
+	if lessonplan.CodeOf(err) == lessonplan.CodeNotFound || (err == nil && sc.URLSlug() != slug) {
+		// O slug não é o ID: a escola tem endereço próprio, ou o ID tem "_".
 		var all []*school.School
 		if all, err = s.schoolGate.schools.ListSchools(r.Context()); err == nil {
 			err = lessonplan.NotFound("escola não encontrada")
 			for _, one := range all {
-				if school.Slug(one.ID) == slug {
+				if one.URLSlug() == slug {
 					sc, err = one, nil
 					break
 				}

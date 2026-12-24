@@ -203,7 +203,7 @@ func (s *Server) studentAccessByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, studentInvite(s.schoolBase(base, actorFrom(r.Context()).TenantID), inv))
+	writeJSON(w, http.StatusOK, studentInvite(s.schoolBase(r.Context(), base, actorFrom(r.Context()).TenantID), inv))
 }
 
 type enrollResultResponse struct {
@@ -355,7 +355,7 @@ func (s *Server) inviteTeacher(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusCreated, newTeacherInvite(s.schoolBase(base, actorFrom(r.Context()).TenantID), res))
+	writeJSON(w, http.StatusCreated, newTeacherInvite(s.schoolBase(r.Context(), base, actorFrom(r.Context()).TenantID), res))
 }
 
 // reissueTeacherInvite é POST /v1/school/teachers/{id}/invite (PF-03).
@@ -375,7 +375,7 @@ func (s *Server) reissueTeacherInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, newTeacherInvite(s.schoolBase(base, actorFrom(r.Context()).TenantID), res))
+	writeJSON(w, http.StatusOK, newTeacherInvite(s.schoolBase(r.Context(), base, actorFrom(r.Context()).TenantID), res))
 }
 
 type rosterResponse struct {
