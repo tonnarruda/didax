@@ -4,6 +4,7 @@ import { useCan } from '@/permissions/RequirePermission'
 import { errorMessage } from '@/services/errors'
 import { Button, Card, ConfirmDialog, Kpi, KpiGrid, useToast } from '@/ui'
 import { formatCNPJ, formatDate, formatDateTime, formatNumber } from '@/utils/format'
+import { AccessLink } from '../AccessLink'
 import { FinanceBadge, SchoolStatusBadge } from '../../shared/labels'
 import { useModuleCatalog } from '@/hooks/useModuleCatalog'
 import { modulesSummary } from '@/utils/modules'
@@ -63,11 +64,7 @@ export function GeneralTab({ school: s, onChange }: { school: School; onChange: 
             {s.url && (
               <>
                 <dt>Link de acesso</dt>
-                <dd>
-                  <a href={s.url} target="_blank" rel="noreferrer">
-                    {s.url.replace(/^https?:\/\//, '')}
-                  </a>
-                </dd>
+                <dd><AccessLink url={s.url} /></dd>
               </>
             )}
             <dt>Razão social</dt>

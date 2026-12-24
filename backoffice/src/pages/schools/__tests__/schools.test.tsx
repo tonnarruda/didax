@@ -34,6 +34,18 @@ describe('Escolas e unidades (RF-003)', () => {
     expect(screen.getByRole('button', { name: 'Exportar CSV' })).toBeEnabled()
   })
 
+  it('mostra o link de acesso da escola, quando a API informa', async () => {
+    signIn('operacional')
+    mockApi({
+      'GET /auth/me': null,
+      'GET /schools': { items: [school({ url: 'https://escola-demo-didax.app-edu.workers.dev' }), school({ id: 'sch_dois', name: 'Escola Dois' })] },
+    })
+    renderRoutes(routes, '/escolas')
+    const link = await screen.findByRole('link', { name: 'escola-demo-didax.app-edu.workers.dev' })
+    expect(link).toHaveAttribute('href', 'https://escola-demo-didax.app-edu.workers.dev')
+    expect(screen.getAllByRole('link', { name: /workers\.dev/ })).toHaveLength(1)
+  })
+
   it('aguenta 200+ escolas e nome longo (paginação da tabela)', async () => {
     signIn('operacional')
     const many = Array.from({ length: 230 }, (_, i) => school({ id: `sch_${i}`, name: `${i === 0 ? 'Colégio Estadual de Ensino Fundamental e Médio Professora Maria Aparecida dos Santos Oliveira' : 'Escola'} ${i}` }))
