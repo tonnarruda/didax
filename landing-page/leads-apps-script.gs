@@ -11,7 +11,7 @@
  * 3. No editor, escolha a função "testarEmail" e clique em Executar. Autorize
  *    o envio de e-mail; chega uma mensagem de teste.
  * 4. Implantar → Nova implantação → App da Web (Executar como: Eu; Quem pode
- *    acessar: Qualquer pessoa). A URL /exec vira LEADS_SHEET_URL na Cloudflare.
+ *    acessar: Qualquer pessoa). A URL /exec vira LEADS_SHEET_URL no Vercel.
  *
  * Atualizar o código depois: Implantar → Gerenciar implantações → lápis →
  * Versão: "Nova versão". "Nova implantação" gera OUTRA URL e a landing

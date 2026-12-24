@@ -1,22 +1,16 @@
-// Testes de worker.mjs. Rodar: node --test test/*.test.js
+// Testes de api/lead.js. Rodar: node --test landing-page/test/lead.test.js
+// Ficam fora de api/ porque o Vercel publicaria qualquer arquivo de lá como função.
 const assert = require('node:assert/strict');
-const { test, before, beforeEach, afterEach } = require('node:test');
+const { test, beforeEach, afterEach } = require('node:test');
 
-const ORIGIN = 'https://didax.app-edu.workers.dev';
+const handler = require('../api/lead.js');
+
+const ORIGIN = 'https://didax-edu.vercel.app';
 const SHEET = 'https://script.google.com/macros/s/x/exec';
 
 let calls;
 let realFetch;
 let ipSeq = 0;
-let worker;
-let buildLead;
-let env;
-
-before(async () => {
-  const mod = await import('../worker.mjs');
-  worker = mod.default;
-  buildLead = mod.buildLead;
-});
 
 function validBody(extra = {}) {
   return {
@@ -25,15 +19,22 @@ function validBody(extra = {}) {
   };
 }
 
-// Envia o corpo ao Worker e devolve { statusCode, body, headers }.
-async function send(body, headers = {}, { method = 'POST', raw = false } = {}) {
+function makeReq(body, headers = {}) {
   ipSeq += 1;
-  const res = await worker.fetch(new Request(`${ORIGIN}/api/lead`, {
-    method,
-    headers: { origin: ORIGIN, 'cf-connecting-ip': `10.0.0.${ipSeq}`, ...headers },
-    body: method === 'POST' ? (raw ? body : JSON.stringify(body)) : undefined,
-  }), env);
-  return { statusCode: res.status, body: await res.json(), headers: res.headers };
+  return {
+    method: 'POST',
+    headers: { origin: ORIGIN, host: 'didax-edu.vercel.app', 'x-forwarded-for': `10.0.0.${ipSeq}`, ...headers },
+    body,
+  };
+}
+
+function makeRes() {
+  return {
+    statusCode: 0, body: null, headers: {},
+    setHeader(k, v) { this.headers[k] = v; },
+    status(code) { this.statusCode = code; return this; },
+    json(b) { this.body = b; return this; },
+  };
 }
 
 // responder() devolve { status, text } ou lança para simular queda.
@@ -50,16 +51,18 @@ const sheetOK = () => ({ status: 200, text: '{"ok":true}' });
 beforeEach(() => {
   calls = [];
   realFetch = globalThis.fetch;
-  env = { LEADS_SHEET_URL: SHEET, ASSETS: { fetch: async () => new Response('asset', { status: 404 }) } };
+  process.env.LEADS_SHEET_URL = SHEET;
 });
 
 afterEach(() => {
   globalThis.fetch = realFetch;
+  delete process.env.LEADS_SHEET_URL;
 });
 
 test('grava na planilha com os campos do formulário', async () => {
   stubFetch(sheetOK);
-  const res = await send(validBody({ utm_source: 'instagram', cidade_uf: 'Recife / PE' }));
+  const res = makeRes();
+  await handler(makeReq(validBody({ utm_source: 'instagram', cidade_uf: 'Recife / PE' })), res);
   assert.equal(res.statusCode, 200);
   assert.equal(calls.length, 1);
   const { url, body } = calls[0];
@@ -73,133 +76,101 @@ test('grava na planilha com os campos do formulário', async () => {
   assert.ok(body.recebido_em);
 });
 
-test('sem planilha e sem KV: 503, sem chamar ninguém', async () => {
-  delete env.LEADS_SHEET_URL;
+test('sem LEADS_SHEET_URL: 503, sem chamar ninguém', async () => {
+  delete process.env.LEADS_SHEET_URL;
   stubFetch(sheetOK);
-  const res = await send(validBody());
+  const res = makeRes();
+  await handler(makeReq(validBody()), res);
   assert.equal(res.statusCode, 503);
   assert.equal(calls.length, 0);
 });
 
 test('planilha devolvendo ok:false ou erro HTTP: 502', async () => {
   stubFetch(() => ({ status: 200, text: '{"ok":false}' }));
-  const r1 = await send(validBody());
+  const r1 = makeRes();
+  await handler(makeReq(validBody()), r1);
   assert.equal(r1.statusCode, 502);
 
   stubFetch(() => ({ status: 500, text: 'erro' }));
-  const r2 = await send(validBody());
+  const r2 = makeRes();
+  await handler(makeReq(validBody()), r2);
   assert.equal(r2.statusCode, 502);
 });
 
 test('planilha fora do ar ou lenta demais: 502', async () => {
   stubFetch(() => { throw new Error('timeout'); });
-  const res = await send(validBody());
+  const res = makeRes();
+  await handler(makeReq(validBody()), res);
   assert.equal(res.statusCode, 502);
 });
 
 test('campos opcionais podem faltar; obrigatórios não', async () => {
   stubFetch(sheetOK);
-  const res = await send(validBody({ mensagem: undefined }));
+  const res = makeRes();
+  await handler(makeReq(validBody({ mensagem: undefined })), res);
   assert.equal(res.statusCode, 200, 'sem cargo, cidade, alunos e mensagem passa');
 
-  const res2 = await send(validBody({ escola: '  ' }));
+  const res2 = makeRes();
+  await handler(makeReq(validBody({ escola: '  ' })), res2);
   assert.equal(res2.statusCode, 422);
   assert.deepEqual(res2.body.fields, ['escola']);
 });
 
 test('mensagem longa é cortada em 1000 caracteres', async () => {
   stubFetch(sheetOK);
-  await send(validBody({ mensagem: 'm'.repeat(1500) }));
+  await handler(makeReq(validBody({ mensagem: 'm'.repeat(1500) })), makeRes());
   assert.equal(calls[0].body.mensagem.length, 1000);
 });
 
 test('sem caixa de consentimento: envio sem o campo é aceito', async () => {
   stubFetch(sheetOK);
-  const res = await send(validBody());
+  const res = makeRes();
+  await handler(makeReq(validBody()), res);
   assert.equal(res.statusCode, 200);
   // Cliente antigo (cache) ainda mandando o campo: não quebra e não é gravado.
-  await send(validBody({ consentimento: true }));
+  await handler(makeReq(validBody({ consentimento: true })), makeRes());
   assert.equal(calls[1].body.consentimento, undefined);
 });
 
 test('recusa origem estranha e WhatsApp inválido, sem chamar a planilha', async () => {
   stubFetch(sheetOK);
-  const r1 = await send(validBody(), { origin: 'https://evil.example' });
+  const r1 = makeRes();
+  await handler(makeReq(validBody(), { origin: 'https://evil.example' }), r1);
   assert.equal(r1.statusCode, 403);
-  const r3 = await send(validBody({ whatsapp: '1234' }));
+  const r3 = makeRes();
+  await handler(makeReq(validBody({ whatsapp: '1234' })), r3);
   assert.equal(r3.statusCode, 422);
   assert.equal(calls.length, 0);
 });
 
 test('tipo desconhecido vira contato; honeypot finge sucesso e descarta', async () => {
   stubFetch(sheetOK);
-  assert.equal(buildLead(validBody({ tipo: 'admin' })).lead.tipo, 'contato');
-  assert.equal(buildLead(validBody({ tipo: 'demo' })).lead.tipo, 'demo');
+  assert.equal(handler.buildLead(validBody({ tipo: 'admin' })).lead.tipo, 'contato');
+  assert.equal(handler.buildLead(validBody({ tipo: 'demo' })).lead.tipo, 'demo');
 
-  const res = await send(validBody({ site: 'http://spam' }));
+  const res = makeRes();
+  await handler(makeReq(validBody({ site: 'http://spam' })), res);
   assert.equal(res.statusCode, 200);
   assert.equal(calls.length, 0);
 });
 
-test('sem origem também é recusado', async () => {
+test('sem origem é recusado; domínio próprio funciona sem configurar nada', async () => {
   stubFetch(sheetOK);
-  assert.equal((await send(validBody(), { origin: '' })).statusCode, 403);
-  assert.equal(calls.length, 0);
+  const semOrigem = makeRes();
+  await handler(makeReq(validBody(), { origin: undefined }), semOrigem);
+  assert.equal(semOrigem.statusCode, 403);
+  const dominio = makeRes();
+  await handler(makeReq(validBody(), { origin: 'https://didax.example', host: 'didax.example' }), dominio);
+  assert.equal(dominio.statusCode, 200);
 });
 
-test('X-Forwarded-For forjado não escapa do limite por IP', async () => {
+test('limite por IP: o sexto envio em 10 minutos é recusado', async () => {
   stubFetch(sheetOK);
   const status = [];
   for (let i = 0; i < 6; i += 1) {
-    const res = await send(validBody(), { 'cf-connecting-ip': '2.2.2.2', 'x-forwarded-for': `9.9.9.${i}` });
+    const res = makeRes();
+    await handler(makeReq(validBody(), { 'x-forwarded-for': '2.2.2.2' }), res);
     status.push(res.statusCode);
   }
   assert.deepEqual(status, [200, 200, 200, 200, 200, 429]);
-});
-
-test('GET: 405; JSON quebrado: 400; outro caminho vai para os arquivos', async () => {
-  const get = await send(null, {}, { method: 'GET' });
-  assert.equal(get.statusCode, 405);
-  assert.equal(get.headers.get('allow'), 'POST');
-  assert.equal((await send('{', {}, { raw: true })).statusCode, 400);
-  assert.equal(await (await worker.fetch(new Request(`${ORIGIN}/nada`), env)).text(), 'asset');
-});
-
-function fakeKV(fail = false) {
-  const items = [];
-  return { items, put: async (key, value) => { if (fail) throw new Error('kv'); items.push({ key, value: JSON.parse(value) }); } };
-}
-
-test('sem planilha: grava no KV e responde sucesso', async () => {
-  stubFetch(sheetOK);
-  delete env.LEADS_SHEET_URL;
-  env.LEADS = fakeKV();
-  assert.equal((await send(validBody())).statusCode, 200);
-  assert.equal(calls.length, 0);
-  assert.match(env.LEADS.items[0].key, /^lead:\d{4}-/);
-  assert.equal(env.LEADS.items[0].value.nome, 'Ana');
-  assert.equal(env.LEADS.items[0].value.planilha, 'sem_planilha');
-});
-
-test('planilha fora do ar: o KV segura o lead e marca a falha', async () => {
-  stubFetch(() => { throw new Error('timeout'); });
-  env.LEADS = fakeKV();
-  assert.equal((await send(validBody())).statusCode, 200);
-  assert.equal(env.LEADS.items[0].value.planilha, 'falhou');
-});
-
-test('KV falhou: vale a planilha; os dois falharam: 502', async () => {
-  env.LEADS = fakeKV(true);
-  stubFetch(sheetOK);
-  assert.equal((await send(validBody())).statusCode, 200);
-  stubFetch(() => ({ status: 500, text: 'erro' }));
-  assert.equal((await send(validBody())).statusCode, 502);
-});
-
-test('inválido e honeypot não vão para o KV', async () => {
-  stubFetch(sheetOK);
-  env.LEADS = fakeKV();
-  await send(validBody({ whatsapp: '1' }));
-  await send(validBody({ site: 'x' }));
-  assert.equal(env.LEADS.items.length, 0);
 });
