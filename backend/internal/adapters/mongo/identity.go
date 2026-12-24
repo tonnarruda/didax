@@ -81,6 +81,7 @@ type contactDoc struct {
 
 type schoolDoc struct {
 	ID        string     `bson:"_id"`
+	Slug      string     `bson:"slug,omitempty"`
 	Name      string     `bson:"name"`
 	LegalName string     `bson:"legal_name,omitempty"`
 	CNPJ      string     `bson:"cnpj,omitempty"`
@@ -465,7 +466,7 @@ func (r *Repo) RevokeUserInvites(ctx context.Context, userID string, at time.Tim
 func toSchoolDoc(s *school.School) schoolDoc {
 	a := s.Address
 	return schoolDoc{
-		ID: s.ID, Name: s.Name, LegalName: s.LegalName, CNPJ: s.CNPJ,
+		ID: s.ID, Slug: s.Slug, Name: s.Name, LegalName: s.LegalName, CNPJ: s.CNPJ,
 		Address: addressDoc{CEP: a.CEP, Street: a.Street, Number: a.Number, Complement: a.Complement, District: a.District, City: a.City, UF: a.UF},
 		Contact: contactDoc{Name: s.Contact.Name, Email: s.Contact.Email, Phone: s.Contact.Phone},
 		Status:  string(s.Status),
@@ -517,7 +518,7 @@ func modulesFromDoc(mods []string) []school.Module {
 func (d schoolDoc) toDomain() *school.School {
 	a := d.Address
 	return &school.School{
-		ID: d.ID, Name: d.Name, LegalName: d.LegalName, CNPJ: d.CNPJ,
+		ID: d.ID, Slug: d.Slug, Name: d.Name, LegalName: d.LegalName, CNPJ: d.CNPJ,
 		Address: school.Address{CEP: a.CEP, Street: a.Street, Number: a.Number, Complement: a.Complement, District: a.District, City: a.City, UF: a.UF},
 		Contact: school.Contact{Name: d.Contact.Name, Email: d.Contact.Email, Phone: d.Contact.Phone},
 		Status:  school.Status(d.Status),

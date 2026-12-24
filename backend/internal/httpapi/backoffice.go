@@ -420,7 +420,7 @@ func (s *Server) toSchoolResponse(st backoffice.SchoolStats) schoolResponse {
 	sc := st.School
 	a, c := sc.Address, sc.Contact
 	return schoolResponse{
-		ID: sc.ID, URL: s.schoolURL(sc.ID), Name: sc.Name, LegalName: sc.LegalName, CNPJ: sc.CNPJ,
+		ID: sc.ID, URL: s.slugURL(sc.URLSlug()), Name: sc.Name, LegalName: sc.LegalName, CNPJ: sc.CNPJ,
 		Address: addressJSON{CEP: a.CEP, Street: a.Street, Number: a.Number, Complement: a.Complement, District: a.District, City: a.City, UF: a.UF},
 		Contact: contactJSON{Name: c.Name, Email: c.Email, Phone: c.Phone},
 		Status:  string(sc.Status), CreatedAt: sc.CreatedAt.UTC(),
@@ -613,7 +613,7 @@ func (s *Server) boInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, inviteLinkResponse{
-		Login: inv.User.Login(), Username: inv.User.Username, Name: inv.User.Name, Link: inviteURL(s.schoolBase(base, inv.User.TenantID), inv.Token), ExpiresAt: inv.ExpiresAt.UTC(),
+		Login: inv.User.Login(), Username: inv.User.Username, Name: inv.User.Name, Link: inviteURL(s.schoolBase(r.Context(), base, inv.User.TenantID), inv.Token), ExpiresAt: inv.ExpiresAt.UTC(),
 	})
 }
 
@@ -686,7 +686,7 @@ func (s *Server) boAddUser(w http.ResponseWriter, r *http.Request) {
 	}
 	exp := u.InviteExpiresAt.UTC()
 	writeJSON(w, http.StatusCreated, inviteLinkResponse{
-		Login: u.Login, Username: u.Username, Name: u.Name, Link: inviteURL(s.schoolBase(base, r.PathValue("id")), u.InviteToken), ExpiresAt: exp,
+		Login: u.Login, Username: u.Username, Name: u.Name, Link: inviteURL(s.schoolBase(r.Context(), base, r.PathValue("id")), u.InviteToken), ExpiresAt: exp,
 	})
 }
 

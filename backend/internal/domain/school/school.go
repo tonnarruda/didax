@@ -31,7 +31,9 @@ var idPattern = regexp.MustCompile(`^sch_[a-z0-9_-]{1,44}$`)
 
 // School é uma escola do piloto.
 type School struct {
-	ID        string
+	ID string
+	// Slug é o endereço escolhido para a escola; vazio = sai do ID (URLSlug).
+	Slug      string
 	Name      string
 	LegalName string
 	CNPJ      string // só dígitos

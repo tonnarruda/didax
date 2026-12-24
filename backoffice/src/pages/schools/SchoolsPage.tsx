@@ -6,6 +6,7 @@ import { useCan } from '@/permissions/RequirePermission'
 import { Button, DataTable, downloadCSV, matches, PageHeader, SearchInput, SelectFilter, useToast, type Column, type CsvColumn } from '@/ui'
 import { formatCNPJ, formatNumber } from '@/utils/format'
 import { FinanceBadge, SchoolStatusBadge } from '../shared/labels'
+import { AccessLink } from './AccessLink'
 import { OnboardingBadge, teachersText } from './labels'
 import { SchoolForm } from './SchoolForm'
 
@@ -14,6 +15,7 @@ const CSV: CsvColumn<School>[] = [
   { header: 'Escola', value: (s) => s.name },
   { header: 'CNPJ', value: (s) => formatCNPJ(s.cnpj) },
   { header: 'ID', value: (s) => s.id },
+  { header: 'Acesso', value: (s) => s.url ?? '' },
   { header: 'Organização', value: (s) => s.organization_name },
   { header: 'Situação', value: (s) => (s.status === 'suspended' ? 'Suspensa' : 'Ativa') },
   { header: 'Onboarding', value: (s) => ONBOARDING_LABELS[s.onboarding] ?? s.onboarding },
@@ -64,6 +66,7 @@ export function SchoolsPage() {
         <>
           <span className="cell-title">{s.name}</span>
           <span className="cell-sub">{s.cnpj ? formatCNPJ(s.cnpj) : s.id}</span>
+          {s.url && <span className="cell-sub"><AccessLink url={s.url} /></span>}
         </>
       ),
     },

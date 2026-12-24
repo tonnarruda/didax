@@ -1,0 +1,15 @@
+{
+  "$schema": "https://developers.cloudflare.com/schemas/wrangler.json",
+  "name": "backoffice-didax",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "build",
+    "binding": "ASSETS",
+    // Rota do React (/escolas, /contratos…) abre o index.html.
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/v1/*"]
+  },
+  "vars": { "API_ORIGIN": "https://didax-api.onrender.com" },
+  "observability": { "enabled": true }
+}

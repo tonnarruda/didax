@@ -9,3 +9,11 @@ import "strings"
 func Slug(id string) string {
 	return strings.Trim(strings.ReplaceAll(strings.TrimPrefix(id, "sch_"), "_", "-"), "-")
 }
+
+// URLSlug é o slug em uso: o escolhido para a escola ou, sem ele, o do ID.
+func (s School) URLSlug() string {
+	if s.Slug != "" {
+		return s.Slug
+	}
+	return Slug(s.ID)
+}
