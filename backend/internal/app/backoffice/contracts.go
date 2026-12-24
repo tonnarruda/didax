@@ -982,7 +982,13 @@ func (s *Service) freeSchoolID(ctx context.Context, name string) (string, error)
 			id = fmt.Sprintf("sch_%s-%d", slug, i)
 		}
 		if _, err := s.schools.FindSchool(ctx, id); lessonplan.CodeOf(err) == lessonplan.CodeNotFound {
-			return id, nil
+			taken, err := s.addressTaken(ctx, id)
+			if err != nil {
+				return "", err
+			}
+			if !taken {
+				return id, nil
+			}
 		} else if err != nil {
 			return "", err
 		}

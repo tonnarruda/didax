@@ -4,6 +4,7 @@ import { listClasses } from '../api/classes.js'
 import { createGuardianLink, getGuardiansAdmin, reissueGuardianInvite, revokeGuardianLink } from '../api/guardians.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { NEVER_SHOWN, RELATIONSHIPS, accessLabel, inviteURL, linkErrors, linksSummary } from '../lib/guardians.js'
+import { getUser } from '../lib/session.js'
 import { useConfirm } from './Confirm.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from './PanelState.jsx'
 import { Banner, Field } from './ui.jsx'
@@ -48,7 +49,7 @@ export default function GuardianPortalSettings() {
       admin.reload()
       setForm(EMPTY)
       if (out.invite) {
-        setInvite({ name: out.link.guardian_name, login: out.invite.login, url: inviteURL(window.location.origin, out.invite.token) })
+        setInvite({ name: out.link.guardian_name, login: out.invite.login, url: inviteURL(getUser()?.school_url || window.location.origin, out.invite.token) })
       }
       setFeedback({ tone: 'success', text: `${out.link.guardian_name} agora é ${out.link.relationship_label.toLowerCase()} de ${out.link.student_name} no portal.` })
     } catch (err) {
@@ -85,7 +86,7 @@ export default function GuardianPortalSettings() {
     setBusy(l.id)
     try {
       const out = await reissueGuardianInvite(l.id)
-      setInvite({ name: l.guardian_name, login: out.login, url: inviteURL(window.location.origin, out.token) })
+      setInvite({ name: l.guardian_name, login: out.login, url: inviteURL(getUser()?.school_url || window.location.origin, out.token) })
     } catch (err) {
       setFeedback({ tone: 'error', text: err?.userMessage || err?.message || 'Não foi possível gerar o convite.' })
     } finally {

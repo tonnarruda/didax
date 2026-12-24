@@ -15,6 +15,8 @@ export interface SchoolContractBrief {
 /** schoolResponse: GET /schools e /schools/{id}. */
 export interface School {
   id: string
+  /** Endereço da escola no app; ausente enquanto não há endereço por escola. */
+  url?: string
   name: string
   legal_name: string
   cnpj: string

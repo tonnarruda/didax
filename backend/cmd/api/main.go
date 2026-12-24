@@ -722,6 +722,7 @@ func runWithContext(rootCtx context.Context) error {
 	}
 	apiHandler.SetTrustedProxies(proxies)
 	apiHandler.SetAppBaseURL(cfg.AppBaseURL)
+	apiHandler.SetSchoolURLTemplate(cfg.SchoolURLTemplate)
 	apiHandler.SetAICatalog(aiCatalogInfo(cfg))
 
 	server := &http.Server{

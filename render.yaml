@@ -1,7 +1,7 @@
 # Blueprint do Render para a API do Didax.
 #
-# O front (Vercel) encaminha /v1/* para cá via rewrite em frontend/vercel.json,
-# então o navegador fala só com o domínio da Vercel: sem CORS, e o cookie de
+# O front (Cloudflare) encaminha /v1/* para cá por frontend/worker.mjs, então o
+# navegador fala só com o domínio do app: sem CORS, e o cookie de
 # refresh (SameSite=Lax, path /v1/auth) continua first-party.
 #
 # Variáveis com sync: false são pedidas no painel ao aplicar o Blueprint.
@@ -57,6 +57,9 @@ services:
         sync: false
       - key: R2_BUCKET
         sync: false
-      # URL pública do front na Vercel, usada nos links de convite.
+      # URL geral do app, usada nos links quando não há endereço por escola.
       - key: APP_BASE_URL
         sync: false
+      # Endereço de cada escola (docs/app-cloudflare.md).
+      - key: SCHOOL_URL_TEMPLATE
+        value: https://{slug}-didax.app-edu.workers.dev

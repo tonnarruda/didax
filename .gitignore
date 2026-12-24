@@ -50,3 +50,6 @@ tmp/
 
 # Cache do Vite/Vitest
 .vite/
+
+# Cache do wrangler (Cloudflare)
+.wrangler/

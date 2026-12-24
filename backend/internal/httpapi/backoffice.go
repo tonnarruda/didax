@@ -74,7 +74,9 @@ type contactJSON struct {
 }
 
 type schoolResponse struct {
-	ID        string      `json:"id"`
+	ID string `json:"id"`
+	// URL é o endereço da escola no app; vazio sem SCHOOL_URL_TEMPLATE.
+	URL       string      `json:"url,omitempty"`
 	Name      string      `json:"name"`
 	LegalName string      `json:"legal_name"`
 	CNPJ      string      `json:"cnpj"`
@@ -414,11 +416,11 @@ func (s *Server) operatorMe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toOperatorResponse(operatorFrom(r.Context()).ref))
 }
 
-func toSchoolResponse(st backoffice.SchoolStats) schoolResponse {
+func (s *Server) toSchoolResponse(st backoffice.SchoolStats) schoolResponse {
 	sc := st.School
 	a, c := sc.Address, sc.Contact
 	return schoolResponse{
-		ID: sc.ID, Name: sc.Name, LegalName: sc.LegalName, CNPJ: sc.CNPJ,
+		ID: sc.ID, URL: s.schoolURL(sc.ID), Name: sc.Name, LegalName: sc.LegalName, CNPJ: sc.CNPJ,
 		Address: addressJSON{CEP: a.CEP, Street: a.Street, Number: a.Number, Complement: a.Complement, District: a.District, City: a.City, UF: a.UF},
 		Contact: contactJSON{Name: c.Name, Email: c.Email, Phone: c.Phone},
 		Status:  string(sc.Status), CreatedAt: sc.CreatedAt.UTC(),
@@ -457,7 +459,7 @@ func (s *Server) boListSchools(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]schoolResponse, 0, len(list))
 	for _, st := range list {
-		resp := toSchoolResponse(st)
+		resp := s.toSchoolResponse(st)
 		resp.OrganizationID = orgOf[st.School.ID]
 		resp.OrganizationName = orgNames[resp.OrganizationID]
 		items = append(items, resp)
@@ -482,7 +484,7 @@ func (s *Server) boGetSchool(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, st := range list {
 		if st.School.ID == r.PathValue("id") {
-			resp := toSchoolResponse(st)
+			resp := s.toSchoolResponse(st)
 			if orgOf, names, err := s.schoolOrgMaps(r); err == nil {
 				resp.OrganizationID = orgOf[st.School.ID]
 				resp.OrganizationName = names[resp.OrganizationID]
@@ -510,7 +512,7 @@ func (s *Server) boCreateSchool(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, toSchoolResponse(backoffice.SchoolStats{School: *sc}))
+	writeJSON(w, http.StatusCreated, s.toSchoolResponse(backoffice.SchoolStats{School: *sc}))
 }
 
 func (s *Server) boUpdateSchool(w http.ResponseWriter, r *http.Request) {
@@ -535,7 +537,7 @@ func (s *Server) boSchoolStatus(status school.Status) http.HandlerFunc {
 			s.writeError(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, toSchoolResponse(backoffice.SchoolStats{School: *sc}))
+		writeJSON(w, http.StatusOK, s.toSchoolResponse(backoffice.SchoolStats{School: *sc}))
 	}
 }
 
@@ -611,7 +613,7 @@ func (s *Server) boInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, inviteLinkResponse{
-		Login: inv.User.Login(), Username: inv.User.Username, Name: inv.User.Name, Link: inviteURL(base, inv.Token), ExpiresAt: inv.ExpiresAt.UTC(),
+		Login: inv.User.Login(), Username: inv.User.Username, Name: inv.User.Name, Link: inviteURL(s.schoolBase(base, inv.User.TenantID), inv.Token), ExpiresAt: inv.ExpiresAt.UTC(),
 	})
 }
 
@@ -684,7 +686,7 @@ func (s *Server) boAddUser(w http.ResponseWriter, r *http.Request) {
 	}
 	exp := u.InviteExpiresAt.UTC()
 	writeJSON(w, http.StatusCreated, inviteLinkResponse{
-		Login: u.Login, Username: u.Username, Name: u.Name, Link: inviteURL(base, u.InviteToken), ExpiresAt: exp,
+		Login: u.Login, Username: u.Username, Name: u.Name, Link: inviteURL(s.schoolBase(base, r.PathValue("id")), u.InviteToken), ExpiresAt: exp,
 	})
 }
 

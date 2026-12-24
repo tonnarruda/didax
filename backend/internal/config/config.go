@@ -53,6 +53,9 @@ type Config struct {
 	TrustedProxies string
 	// AppBaseURL é a URL pública do app, usada nos links de convite.
 	AppBaseURL string
+	// SchoolURLTemplate é o endereço de cada escola, com {slug} no lugar do
+	// nome. Vazio: todas usam a AppBaseURL.
+	SchoolURLTemplate string
 	// DidaxWhatsApp é o WhatsApp do Didax (só dígitos, com DDI) que o aviso
 	// de mensalidade em atraso mostra à direção (SPEC-026 AV-06). Vazio: o
 	// aviso sai sem link.
@@ -133,6 +136,7 @@ func Load() (Config, error) {
 		SeedDemo:                envBool("AUTH_SEED_DEMO", !IsProduction()),
 		TrustedProxies:          env("TRUSTED_PROXIES", ""),
 		AppBaseURL:              env("APP_BASE_URL", ""),
+		SchoolURLTemplate:       env("SCHOOL_URL_TEMPLATE", ""),
 		DidaxWhatsApp:           digitsOnly(env("DIDAX_WHATSAPP", "")),
 		AIProvider:              env("AI_PROVIDER", AIClaude),
 		AnthropicAPIKey:         firstNonEmpty(env("ANTHROPIC_API_KEY", ""), env("CLAUDE_API_KEY", "")),
@@ -170,6 +174,10 @@ func Load() (Config, error) {
 	}
 	if !c.UseMongo() {
 		problems = append(problems, "MONGO_URI é obrigatório — a API não sobe sem banco de dados")
+	}
+
+	if t := c.SchoolURLTemplate; t != "" && (strings.Count(t, "{slug}") != 1 || !(strings.HasPrefix(t, "https://") || (!IsProduction() && strings.HasPrefix(t, "http://")))) {
+		problems = append(problems, "SCHOOL_URL_TEMPLATE precisa começar com https:// e ter {slug} uma vez")
 	}
 
 	switch c.AuthMode {

@@ -44,6 +44,9 @@ type sessionUserResponse struct {
 	// "literacy_writing" quando a Produção Textual está liberada. Sempre
 	// explícita; sem escola conhecida, vazia (fail-closed).
 	Features []string `json:"features"`
+	// SchoolURL é o endereço da escola: quem entrou pelo de outra é levado
+	// para ele. Vazio sem SCHOOL_URL_TEMPLATE.
+	SchoolURL string `json:"school_url,omitempty"`
 }
 
 type sessionResponse struct {
@@ -125,6 +128,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		ID: actor.UserID, Name: actor.Name, Role: string(actor.Role),
 		TenantID: actor.TenantID, ClassIDs: actor.ClassIDs, Scoped: actor.Scope != nil,
 		Modules: s.sessionModules(r, actor.TenantID), Features: s.sessionFeatures(r, actor.TenantID),
+		SchoolURL: s.schoolURL(actor.TenantID),
 	})
 }
 
@@ -190,9 +194,10 @@ func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, sess *appi
 			ID: sess.User.ID, Email: sess.User.Email, Username: sess.User.Username, Name: sess.User.Name,
 			DisplayName: sess.DisplayName,
 			Role:        string(sess.User.Role), TenantID: sess.User.TenantID, ClassIDs: sess.User.ClassIDs,
-			Scoped:   s.coordinatorScoped(r, sess.User.Role, sess.User.TenantID, sess.User.ID),
-			Modules:  s.sessionModules(r, sess.User.TenantID),
-			Features: s.sessionFeatures(r, sess.User.TenantID),
+			Scoped:    s.coordinatorScoped(r, sess.User.Role, sess.User.TenantID, sess.User.ID),
+			Modules:   s.sessionModules(r, sess.User.TenantID),
+			Features:  s.sessionFeatures(r, sess.User.TenantID),
+			SchoolURL: s.schoolURL(sess.User.TenantID),
 		},
 	})
 }

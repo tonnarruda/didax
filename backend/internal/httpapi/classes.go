@@ -446,7 +446,7 @@ func (s *Server) studentAccess(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	out := studentInvite(base, inv)
+	out := studentInvite(s.schoolBase(base, actorFrom(r.Context()).TenantID), inv)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, out)
 }
@@ -478,7 +478,7 @@ func (s *Server) studentsAccessAll(w http.ResponseWriter, r *http.Request) {
 		Failures []failure               `json:"failures"`
 	}{Invites: []studentInviteResponse{}, Failures: []failure{}}
 	for i := range invites {
-		out.Invites = append(out.Invites, *studentInvite(base, &invites[i]))
+		out.Invites = append(out.Invites, *studentInvite(s.schoolBase(base, actorFrom(r.Context()).TenantID), &invites[i]))
 	}
 	for _, f := range failures {
 		msg := f.Err.Error()

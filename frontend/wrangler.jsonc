@@ -1,0 +1,15 @@
+{
+  "$schema": "https://developers.cloudflare.com/schemas/wrangler.json",
+  "name": "didax-app",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    // Rota do React (/turmas, /coordenador…) abre o index.html.
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/v1/*"]
+  },
+  "vars": { "API_ORIGIN": "https://didax-api.onrender.com" },
+  "observability": { "enabled": true }
+}

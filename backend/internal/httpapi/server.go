@@ -107,6 +107,7 @@ type Server struct {
 	operatorLoginLimiter *aiLimiter
 	trustedProxies       []netip.Prefix
 	appBaseURL           string
+	schoolURLTemplate    string
 	aiCatalog            AICatalogInfo
 	ops                  *appops.Service
 	history              *appaudit.Service
@@ -251,6 +252,7 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("GET /docs", gone)
 		mux.HandleFunc("GET /docs/", gone)
 	}
+	mux.HandleFunc("GET /v1/schools/by-slug/{slug}", s.schoolBySlug)
 	mux.HandleFunc("POST /v1/auth/login", s.login)
 	mux.HandleFunc("POST /v1/auth/refresh", s.refresh)
 	mux.HandleFunc("POST /v1/auth/logout", s.logout)

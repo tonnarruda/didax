@@ -1,13 +1,16 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 
-import { login } from '../api/auth.js'
+import { login, logout } from '../api/auth.js'
+import { ErrorCode } from '../api/client.js'
+import { fetchSchoolBySlug } from '../api/schoolAddress.js'
 import AuthLayout from '../components/AuthLayout.jsx'
 import { IconAlert, IconEye, IconEyeOff } from '../components/icons/Icons.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import { areaAllowedForRole, homePathForRole } from '../lib/session.js'
 import { loginErrorMessage } from '../lib/loginError.js'
+import { FROM_OTHER_SCHOOL, rightSchoolAddress, schoolSlugFromHost } from '../lib/schoolAddress.js'
 import '../components/ui.css'
 import './LoginPage.css'
 
@@ -27,12 +30,36 @@ const SHOW_DEMO = import.meta.env.DEV === true
 /** Motivos de sessão encerrada pelo servidor que o login explica (SPEC-022). */
 const SESSION_LOST_NOTICES = new Set(['school_suspended', 'guardian_portal_unavailable'])
 
+/**
+ * Escola dona do endereço: { name } quando existe, { missing: true } quando o
+ * endereço não é de nenhuma. Falha de rede não tranca o login: a tela fica sem
+ * o nome.
+ */
+function useAddressSchool() {
+  const [school, setSchool] = useState({})
+  useEffect(() => {
+    const slug = schoolSlugFromHost(window.location.hostname)
+    if (!slug) return undefined
+    const controller = new AbortController()
+    fetchSchoolBySlug(slug, controller.signal)
+      .then((data) => setSchool({ name: data.name }))
+      .catch((err) => {
+        if (err?.code === ErrorCode.notFound) setSchool({ missing: true })
+      })
+    return () => controller.abort()
+  }, [])
+  return school
+}
+
 export default function LoginPage() {
   useDocumentTitle('Entrar')
   const { user, ready, refreshUser, lostReason } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const fromInvite = new URLSearchParams(location.search).get('convite') === 'ok'
+  const params = new URLSearchParams(location.search)
+  const fromInvite = params.get('convite') === 'ok'
+  const fromOtherSchool = params.has(FROM_OTHER_SCHOOL)
+  const school = useAddressSchool()
   const [email, setEmail] = useState(
     () => location.state?.login ?? (SHOW_DEMO && !fromInvite ? 'ana@escola.didax' : ''),
   )
@@ -64,6 +91,14 @@ export default function LoginPage() {
     setError('')
     try {
       const data = await login(email, password)
+      // Entrou pelo endereço de outra escola: a sessão daqui acaba, e a pessoa
+      // entra de novo no endereço da sua (o cookie não passa de um para o outro).
+      const right = rightSchoolAddress(window.location.hostname, data.user.school_url)
+      if (right) {
+        await logout().catch(() => {})
+        window.location.replace(right)
+        return
+      }
       refreshUser()
       navigate(destFor(data.user.role), { replace: true })
     } catch (err) {
@@ -73,14 +108,30 @@ export default function LoginPage() {
     }
   }
 
+  if (school.missing) {
+    return (
+      <AuthLayout>
+        <div className="login__form" data-testid="school-missing">
+          <h1 className="login__title">Escola não encontrada</h1>
+          <p className="login__lead">Confira o endereço que você recebeu ou fale com a coordenação da sua escola.</p>
+        </div>
+      </AuthLayout>
+    )
+  }
+
   return (
     <AuthLayout>
       <form className="login__form" onSubmit={submit}>
-        <h1 className="login__title">Entrar no Didax</h1>
+        <h1 className="login__title">{school.name ? `Entrar · ${school.name}` : 'Entrar no Didax'}</h1>
         <p className="login__lead">Acesse com o e-mail ou usuário fornecido pela sua escola.</p>
         {fromInvite && (
           <p className="login__notice" role="status">
             Senha criada. Agora entre com seu login e a nova senha.
+          </p>
+        )}
+        {fromOtherSchool && !error && (
+          <p className="login__notice" role="status">
+            Este é o endereço da sua escola. Entre de novo por aqui e use sempre este link.
           </p>
         )}
         {!error && SESSION_LOST_NOTICES.has(lostReason) && (
