@@ -35,17 +35,10 @@ node enderecos/criar.mjs sch_colegio-azul
 
 Sem esse passo, o link do convite não abre.
 
-## Virada do Vercel, nesta ordem
+## Variáveis no Render
 
-1. Merge na `main` e API nova no ar. Nada muda para as escolas: a variável ainda está vazia.
-2. Publicar o `didax-app`.
-3. Criar o endereço de **todas** as escolas já cadastradas.
-4. Abrir cada endereço: o login mostra o nome da escola. Testar login, geração com IA, envio de foto e
-   gravação de áudio.
-5. No Render, `SCHOOL_URL_TEMPLATE=https://{slug}-didax.app-edu.workers.dev` e
-   `APP_BASE_URL=https://didax-app.app-edu.workers.dev`.
-6. Avisar as escolas do novo link. Todos entram de novo: a sessão não passa de um domínio para o outro.
-7. Só então desligar o `didax-app` no Vercel. Convites já enviados com o endereço do Vercel param de
-   funcionar nesse momento: gere outros.
+`SCHOOL_URL_TEMPLATE=https://{slug}-didax.app-edu.workers.dev` e
+`APP_BASE_URL=https://didax-app.app-edu.workers.dev`. Para conferir: a ficha da escola no backoffice mostra
+o "Link de acesso".
 
-Para voltar atrás antes do passo 7: esvaziar `SCHOOL_URL_TEMPLATE` e devolver o `APP_BASE_URL` anterior.
+O app e o backoffice saíram do Vercel em 2026-12-24.
