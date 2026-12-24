@@ -8,7 +8,7 @@ const AZUL = 'https://colegio-azul.didaxedu.app'
 test('o slug é o subdomínio de didaxedu.app', () => {
   assert.equal(schoolSlugFromHost('colegio-azul.didaxedu.app'), 'colegio-azul')
   assert.equal(schoolSlugFromHost('A.DidaxEdu.app'), 'a')
-  for (const h of ['didaxedu.app', 'www.didaxedu.app', 'app.didaxedu.app', 'api.didaxedu.app', 'backoffice.didaxedu.app',
+  for (const h of ['didaxedu.app', 'www.didaxedu.app', 'app.didaxedu.app', 'api.didaxedu.app', 'admin.didaxedu.app', 'backoffice.didaxedu.app',
     'a.b.didaxedu.app', '-a.didaxedu.app', 'azul.didaxedu.app.evil.com', 'azul.outrodidaxedu.app', '127.0.0.1', 'localhost', '']) {
     assert.equal(schoolSlugFromHost(h), '', h)
   }

@@ -9,10 +9,11 @@
      o perfil e o "Sair" continuam à vista, e só a navegação rola se faltar
      espaço. dvh desconta a barra de endereço do navegador no celular. */
   position: sticky;
-  top: 0;
+  /* --admin-bar-h: faixa do admin (admin.didaxedu.app); nas escolas não existe. */
+  top: var(--admin-bar-h, 0px);
   align-self: flex-start;
-  height: 100vh;
-  height: 100dvh;
+  height: calc(100vh - var(--admin-bar-h, 0px));
+  height: calc(100dvh - var(--admin-bar-h, 0px));
 }
 
 /* ------------------------------------------------------------- marca ---- */

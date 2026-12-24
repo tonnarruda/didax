@@ -1,5 +1,5 @@
 /** Endereços de didaxedu.app que não são de escola (backend: reservedSlugs). */
-const RESERVED = new Set(['www', 'app', 'api', 'backoffice'])
+const RESERVED = new Set(['www', 'app', 'api', 'admin', 'backoffice'])
 
 /**
  * Endereço por escola: colegio-azul.didaxedu.app é a escola colegio-azul. O

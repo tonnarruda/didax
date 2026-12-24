@@ -1,6 +1,6 @@
 .app {
   display: flex;
-  min-height: 100vh;
+  min-height: calc(100vh - var(--admin-bar-h, 0px));
   background: var(--surface);
 }
 

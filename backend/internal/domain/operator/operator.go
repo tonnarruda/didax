@@ -87,6 +87,10 @@ const (
 	ActionUserAdd        = "usuario.adicionar"
 	ActionUserDisable    = "usuario.desativar"
 	ActionUserEnable     = "usuario.reativar"
+	// Uso do app como uma pessoa da escola (admin.didaxedu.app): a entrada e
+	// cada alteração feita no nome dela.
+	ActionViewAs = "usuario.ver_como"
+	ActionActAs  = "usuario.alterar_como"
 	// Saldo pré-pago na Anthropic e uso justo de IA.
 	ActionAnthropicTopup = "anthropic.aporte"
 	ActionAnthropicCheck = "anthropic.conferencia"

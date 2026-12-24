@@ -36,6 +36,8 @@ type Claims struct {
 	// AuthTime é quando a pessoa digitou a senha (OIDC auth_time). Sessão
 	// renovada guarda o do login, para o teto absoluto (SPEC-016 BO-02).
 	AuthTime int64 `json:"auth_time,omitempty"`
+	// Act é o operador Didax que usa o app como esta pessoa (admin.didaxedu.app).
+	Act string `json:"act,omitempty"`
 }
 
 // Expected descreve o que o verificador exige além da assinatura.

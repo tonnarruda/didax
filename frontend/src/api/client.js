@@ -157,9 +157,36 @@ function emitSessionLost(reason) {
   emitAll(sessionLostListeners, reason)
 }
 
+let sessionRenewer = null
+
+/**
+ * Troca a forma de renovar a sessão. O admin (admin.didaxedu.app) não tem o
+ * cookie da escola: quem renova é a sessão do operador. null volta ao cookie.
+ *
+ * @param {null | (() => Promise<{access_token: string, user: object}>)} renew
+ */
+export function setSessionRenewer(renew) {
+  sessionRenewer = renew
+}
+
+async function renewWith(renew) {
+  try {
+    const data = await renew()
+    setSession(data.access_token, data.user)
+    return true
+  } catch (err) {
+    // Rede ou servidor instável não encerra a sessão, como no cookie.
+    if (!err?.status || err.status >= 500) return false
+    clearSession()
+    emitSessionLost(err.code)
+    return false
+  }
+}
+
 async function rotateRefresh() {
   if (refreshInFlight) return refreshInFlight
   refreshInFlight = (async () => {
+    if (sessionRenewer) return renewWith(sessionRenewer)
     const url = new URL(`${BASE_URL}/v1/auth/refresh`, window.location.origin)
     let response
     try {
@@ -199,7 +226,8 @@ export async function tryRefreshSession() {
  *
  * @param {string} path caminho a partir de /v1
  * @param {{method?: string, body?: unknown, query?: Record<string, unknown>,
- *          signal?: AbortSignal, raw?: boolean, auth?: boolean, skipRefresh?: boolean}} [options]
+ *          signal?: AbortSignal, raw?: boolean, auth?: boolean, skipRefresh?: boolean,
+ *          headers?: Record<string, string>}} [options] headers: só com auth false
  */
 export async function request(path, options = {}) {
   const { method = 'GET', body, query, signal, raw = false, auth = true, skipRefresh = false } = options
@@ -214,7 +242,7 @@ export async function request(path, options = {}) {
     }
   }
 
-  const headers = auth ? { ...authHeaders() } : {}
+  const headers = auth ? { ...authHeaders() } : { ...options.headers }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   // Ação de IA: a mesma tentativa reenviada não gera nem cobra de novo.
   const attempt = beginAttempt(method, url, body)

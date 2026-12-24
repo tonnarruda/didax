@@ -7,8 +7,11 @@ import { getAccessToken, getUser, setSession } from '../lib/session.js'
 
 const AuthContext = createContext(null)
 
-/** Provider da sessão JWT. Tenta renovar o refresh no boot. */
-export function AuthProvider({ children }) {
+/**
+ * Provider da sessão JWT. Tenta renovar o refresh no boot. onLogout troca o que
+ * o "Sair" faz (admin: volta à escolha de pessoa).
+ */
+export function AuthProvider({ children, onLogout }) {
   const [user, setUser] = useState(getUser)
   const [ready, setReady] = useState(false)
   // Motivo da última sessão encerrada pelo servidor (ex.: school_suspended),
@@ -91,6 +94,10 @@ export function AuthProvider({ children }) {
   }, [])
 
   const logout = useCallback(async () => {
+    if (onLogout) {
+      onLogout()
+      return
+    }
     try {
       await apiLogout()
     } finally {
@@ -99,7 +106,7 @@ export function AuthProvider({ children }) {
       setLostReason(null)
       setUser(null)
     }
-  }, [])
+  }, [onLogout])
 
   const value = useMemo(
     () => ({ user, ready, refreshUser, logout, lostReason, reloadModules }),

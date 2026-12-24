@@ -40,7 +40,7 @@ func TestSchoolBySlugIsPublicAndReturnsOnlyTheName(t *testing.T) {
 		t.Errorf("duas escolas com o mesmo endereço: %d %s", rec.Code, rec.Body)
 	}
 	// Endereços do próprio Didax não podem ser de escola.
-	for i, slug := range []string{"backoffice", "www", "app", "api"} {
+	for i, slug := range []string{"backoffice", "admin", "www", "app", "api"} {
 		if rec := createSchoolFor(t, h, auth, "sch_"+slug, "Reservada "+slug, 3+i); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "endereço") {
 			t.Errorf("escola no endereço reservado %s: %d %s", slug, rec.Code, rec.Body)
 		}

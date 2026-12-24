@@ -212,7 +212,7 @@ func (s *Service) CreateSchoolWithModules(ctx context.Context, id string, p scho
 
 // reservedSlugs são os endereços de didaxedu.app que não podem ser de escola
 // (frontend: schoolAddress.js).
-var reservedSlugs = map[string]bool{"www": true, "app": true, "api": true, "backoffice": true}
+var reservedSlugs = map[string]bool{"www": true, "app": true, "api": true, "admin": true, "backoffice": true}
 
 // addressTaken diz se o endereço que sai do ID já é de outra escola:
 // sch_a_b e sch_a-b são IDs diferentes, mas dariam o mesmo a-b. ID repetido é
