@@ -128,7 +128,7 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]*classroo
 		}
 		out := make([]*classroom.Class, 0)
 		for _, c := range all {
-			if c.HasStudent(actor.UserID) {
+			if c.Enrolls(actor) {
 				out = append(out, forViewer(actor, c))
 			}
 		}
@@ -153,7 +153,7 @@ func (s *Service) List(ctx context.Context, actor lessonplan.Actor) ([]*classroo
 // professores delas. O alcance é o do cadastro (identity.Reach), nunca
 // deduzido de ter ou não turma atribuída.
 func (s *Service) CoordinatorScope(ctx context.Context, tenantID, userID string) (*lessonplan.ViewScope, error) {
-	if s.users == nil {
+	if s.users == nil || lessonplan.IsRoleViewID(userID) {
 		return nil, nil
 	}
 	u, err := s.users.FindUserByID(ctx, userID)
@@ -776,7 +776,7 @@ func (s *Service) UpsertAttendance(ctx context.Context, actor lessonplan.Actor, 
 	}
 	// Cada professor faz a chamada da própria disciplina; a administração,
 	// de qualquer uma (F1-02).
-	if !access.AllowsFor(actor, access.Class, access.Manage, c.Teaches(actor.UserID, subject)) {
+	if !access.AllowsFor(actor, access.Class, access.Manage, c.SubjectTaughtBy(actor, subject)) {
 		return nil, lessonplan.Forbidden("a chamada desta disciplina é do professor dela")
 	}
 	if s.attendanceLock != nil {
@@ -884,7 +884,7 @@ func (s *Service) WithAttendanceLock(l AttendanceLock) *Service {
 // da turma quando quem edita é a administração. Com mais de uma possível, a
 // troca é pelos vínculos (F1-02).
 func renameOwnSubject(c *classroom.Class, actor lessonplan.Actor, subject string, now time.Time) (*string, error) {
-	candidates := c.SubjectsOf(actor.UserID)
+	candidates := c.SubjectsTaughtBy(actor)
 	if len(candidates) == 0 {
 		candidates = []string{}
 		for _, a := range c.Teachers {
@@ -904,10 +904,29 @@ func renameOwnSubject(c *classroom.Class, actor lessonplan.Actor, subject string
 	return nil, lessonplan.Conflict("a turma tem mais de uma disciplina: altere pelos vínculos de professores")
 }
 
+// allClassIDs são as turmas da escola, para o papel visto pela equipe Didax.
+func (s *Service) allClassIDs(ctx context.Context, tenantID string, onlyActive bool) ([]string, error) {
+	list, err := s.repo.ListClasses(ctx, tenantID, "")
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(list))
+	for _, c := range list {
+		if !onlyActive || c.IsActive() {
+			ids = append(ids, c.ID)
+		}
+	}
+	sort.Strings(ids)
+	return ids, nil
+}
+
 // TeacherClassIDs devolve as turmas em que o professor está vinculado a uma
 // disciplina (TU-07): o compartilhamento com turma confere o vínculo na
 // turma, não o User.ClassIDs do diretório.
 func (s *Service) TeacherClassIDs(ctx context.Context, tenantID, userID string) ([]string, error) {
+	if lessonplan.IsRoleViewID(userID) {
+		return s.allClassIDs(ctx, tenantID, false)
+	}
 	list, err := s.repo.ListClasses(ctx, tenantID, userID)
 	if err != nil {
 		return nil, err

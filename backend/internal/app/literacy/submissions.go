@@ -31,7 +31,7 @@ func (s *Service) studentContext(ctx context.Context, actor lessonplan.Actor, ac
 	}
 	for _, id := range a.ClassIDs {
 		c, err := s.classes.FindClassByID(ctx, actor.TenantID, id)
-		if err == nil && c.HasStudent(actor.UserID) {
+		if err == nil && c.Enrolls(actor) {
 			return a, c, nil
 		}
 	}
@@ -165,7 +165,7 @@ func (s *Service) canSeeSubmission(ctx context.Context, actor lessonplan.Actor, 
 	case actor.Role == lessonplan.RoleStudent && sub.StudentID == actor.UserID:
 		return a, nil
 	case actor.Role == lessonplan.RoleStudent:
-	case access.ScopeOf(actor.Role, access.Literacy, access.View) == access.Tenant:
+	case access.ScopeFor(actor, access.Literacy, access.View) == access.Tenant:
 		return a, nil
 	case a.AuthorID == actor.UserID:
 		return a, nil
@@ -191,7 +191,7 @@ func (s *Service) GetSubmission(ctx context.Context, actor lessonplan.Actor, id 
 		return nil, err
 	}
 	f := ports.ResultFilter{SubmissionID: sub.ID}
-	if actor.Role == lessonplan.RoleStudent || access.ScopeOf(actor.Role, access.Literacy, access.Manage) == access.None {
+	if actor.Role == lessonplan.RoleStudent || access.ScopeFor(actor, access.Literacy, access.Manage) == access.None {
 		f.Status = lit.ReviewPublished
 	}
 	results, err := s.results.ListLiteracyResults(ctx, actor.TenantID, f)

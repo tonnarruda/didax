@@ -374,6 +374,9 @@ func (s *Service) Onboarding(ctx context.Context, actor lessonplan.Actor) (Onboa
 	if err := actor.Validate(); err != nil {
 		return Onboarding{}, err
 	}
+	if actor.RoleView() {
+		return Onboarding{}, nil // não é o primeiro acesso de ninguém
+	}
 	n, err := s.repo.CountOwned(ctx, actor.TenantID, actor.UserID)
 	if err != nil {
 		return Onboarding{}, err
@@ -394,7 +397,7 @@ type UpdateInput struct {
 // compartilhamento) ligava e desligava a estrela do dono e mudava a ordem dos
 // recentes dele (M8, decisão D4). Favorito por usuário fica para depois.
 func ensureFavoriteOwner(p *lessonplan.Plan, actor lessonplan.Actor) error {
-	if p.OwnerID != actor.UserID {
+	if !actor.Owns(p.OwnerID) {
 		return lessonplan.Forbidden("só o autor do plano pode favoritá-lo")
 	}
 	return nil
@@ -637,6 +640,11 @@ func (s *Service) Purge(ctx context.Context, actor lessonplan.Actor, id string) 
 func (s *Service) EmptyTrash(ctx context.Context, actor lessonplan.Actor) (int, error) {
 	if err := actor.Validate(); err != nil {
 		return 0, err
+	}
+	// O papel de professor vê a lixeira de todos: esvaziar apagaria de vez, de
+	// uma só vez, os planos da escola inteira.
+	if actor.RoleView() {
+		return 0, lessonplan.Forbidden("esta lixeira tem os planos de todos os professores: exclua um por um")
 	}
 
 	// Percorre a lixeira em páginas: esvaziar sempre lê a primeira página, e cada

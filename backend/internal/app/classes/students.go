@@ -654,6 +654,9 @@ func (s *Service) ActiveEnrollmentIn(ctx context.Context, actor lessonplan.Actor
 // ano letivo), para ele continuar vendo o boletim e as atividades daquele ano.
 // Transferido, saída e correção não contam.
 func (s *Service) EnrolledClassIDs(ctx context.Context, tenantID, userID string) ([]string, error) {
+	if lessonplan.IsRoleViewID(userID) {
+		return s.allClassIDs(ctx, tenantID, true)
+	}
 	if s.enrollments == nil {
 		return []string{}, nil
 	}

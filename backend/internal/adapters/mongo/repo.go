@@ -582,7 +582,10 @@ func (r *Repo) listFilter(actor lessonplan.Actor, q lessonplan.Query) bson.M {
 			}})
 		}
 	case lessonplan.RoleProfessor:
-		and = append(and, bson.M{"$or": visibilityClauses(actor)})
+		// O papel de professor visto pela equipe Didax vale por todos eles.
+		if !actor.RoleView() {
+			and = append(and, bson.M{"$or": visibilityClauses(actor)})
+		}
 	case lessonplan.RoleStudent:
 		// Aluno: só plano publicado de turma em que está matriculado.
 		classIDs := actor.ClassIDs

@@ -1,3 +1,5 @@
+import { ownsContent } from './session.js'
+
 /**
  * Disciplinas da turma (F1-02). Cada disciplina tem um professor; chamada,
  * fechamento e boletim são por disciplina.
@@ -6,7 +8,7 @@
 /** As disciplinas que o usuário escolhe na tela: o professor, as suas; coordenação e direção, todas. */
 export function subjectOptions(klass, user) {
   const teachers = klass?.teachers ?? []
-  const own = teachers.filter((t) => t.teacher_id === user?.id).map((t) => t.subject)
+  const own = teachers.filter((t) => ownsContent(user, t.teacher_id)).map((t) => t.subject)
   if (user?.role === 'professor' && own.length > 0) return own
   return teachers.map((t) => t.subject)
 }

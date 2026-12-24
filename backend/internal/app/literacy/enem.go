@@ -190,7 +190,7 @@ func (s *Service) canSeeStudent(ctx context.Context, actor lessonplan.Actor, stu
 		if g, ok := lit.ParseGrade(c.Grade); ok && (grade == "" || g.Index() > grade.Index()) {
 			grade = g
 		}
-		if c.HasTeacher(actor.UserID) {
+		if c.TaughtBy(actor) {
 			teaches = true
 		}
 	}
@@ -198,7 +198,7 @@ func (s *Service) canSeeStudent(ctx context.Context, actor lessonplan.Actor, stu
 	case actor.Role == lessonplan.RoleStudent && actor.UserID == studentID:
 	case actor.Role == lessonplan.RoleStudent:
 		return "", lessonplan.NotFound("aluno não encontrado")
-	case access.ScopeOf(actor.Role, access.Literacy, access.View) == access.Tenant:
+	case access.ScopeFor(actor, access.Literacy, access.View) == access.Tenant:
 	case teaches:
 	default:
 		return "", lessonplan.NotFound("aluno não encontrado")

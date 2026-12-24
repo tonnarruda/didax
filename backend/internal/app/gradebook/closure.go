@@ -72,7 +72,7 @@ func (s *Service) Close(ctx context.Context, actor lessonplan.Actor, classID, su
 	if err != nil {
 		return nil, err
 	}
-	if !access.AllowsFor(actor, access.Gradebook, access.Close, class.Teaches(actor.UserID, subject)) {
+	if !access.AllowsFor(actor, access.Gradebook, access.Close, class.SubjectTaughtBy(actor, subject)) {
 		return nil, lessonplan.Forbidden("só o professor da disciplina fecha o período")
 	}
 	if strings.TrimSpace(periodID) == "" {

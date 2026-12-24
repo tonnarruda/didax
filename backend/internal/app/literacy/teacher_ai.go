@@ -43,7 +43,7 @@ func (s *Service) CorrectWithAI(ctx context.Context, actor lessonplan.Actor, ids
 			continue
 		}
 		a, err := s.canSeeSubmission(ctx, actor, sub)
-		if err != nil || (a.AuthorID != actor.UserID && actor.Role != lessonplan.RoleAdmin) {
+		if err != nil || (!actor.Owns(a.AuthorID) && actor.Role != lessonplan.RoleAdmin) {
 			out.Skipped[id] = "produção não encontrada"
 			continue
 		}
@@ -214,7 +214,7 @@ func (s *Service) WaitingForTeacher(ctx context.Context, actor lessonplan.Actor)
 		return nil, err
 	}
 	f := ports.ActivityFilter{}
-	if access.ScopeOf(actor.Role, access.Literacy, access.Manage) != access.Tenant {
+	if access.ScopeFor(actor, access.Literacy, access.Manage) != access.Tenant {
 		f.AuthorID = actor.UserID
 	}
 	acts, err := s.activities.ListActivities(ctx, actor.TenantID, f)

@@ -84,7 +84,7 @@ func (s *Service) CreateFromSheet(ctx context.Context, actor lessonplan.Actor, i
 	var value *correction.Submission
 	created := len(existing) == 0
 	if created {
-		value, err = correction.New(s.ids.NewID("sub"), actor.TenantID, actor.UserID, correction.Input{
+		value, err = correction.New(s.ids.NewID("sub"), actor.TenantID, asm.OwnerID, correction.Input{
 			AssessmentID: in.AssessmentID, ClassID: in.ClassID, StudentID: in.StudentID, StudentName: in.StudentName,
 			Answers: in.Answers, Origin: correction.OriginImport, Attachments: []correction.Attachment{in.Attachment},
 		}, now)

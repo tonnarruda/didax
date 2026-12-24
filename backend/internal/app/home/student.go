@@ -211,7 +211,7 @@ func (s *Service) listEnrolledClasses(ctx context.Context, actor lessonplan.Acto
 	}
 	out := make([]*classroom.Class, 0)
 	for _, c := range all {
-		if c.HasStudent(actor.UserID) {
+		if c.Enrolls(actor) {
 			out = append(out, c)
 		}
 	}

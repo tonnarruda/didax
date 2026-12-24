@@ -4,6 +4,7 @@ import * as api from '../../api/literacy.js'
 import { useAsync } from '../../hooks/useAsync.js'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { blankCriterion, genreLabel, gradesSummary, rubricErrors, stageLabel } from '../../lib/literacy.js'
+import { ownsContent } from '../../lib/session.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../PanelState.jsx'
 import { Banner, Chip, Modal } from '../ui.jsx'
 import './Literacy.css'
@@ -26,7 +27,7 @@ export default function RubricsPanel({ canManage }) {
   const items = data?.items ?? []
   if (!items.length) return <PanelEmpty message="Nenhuma rubrica ativa." />
 
-  const canEdit = (r) => canManage && !r.global && (user?.role === 'administrador' || r.created_by === user?.id)
+  const canEdit = (r) => canManage && !r.global && (user?.role === 'administrador' || ownsContent(user, r.created_by))
 
   const duplicate = async (r) => {
     setFailure('')

@@ -78,3 +78,12 @@ export function areaAllowedForRole(role, pathname = '') {
   if (role === 'responsavel') return area === 'responsavel'
   return area === 'professor'
 }
+
+/**
+ * O conteúdo é desta sessão? A equipe Didax com o papel de professor (admin)
+ * responde por todos os professores da escola, como no backend (Actor.Owns).
+ */
+export function ownsContent(user, ownerId) {
+  if (!user?.id || !ownerId) return false
+  return ownerId === user.id || (user.role === 'professor' && user.id.startsWith('didax:'))
+}

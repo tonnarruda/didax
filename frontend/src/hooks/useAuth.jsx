@@ -9,7 +9,7 @@ const AuthContext = createContext(null)
 
 /**
  * Provider da sessão JWT. Tenta renovar o refresh no boot. onLogout troca o que
- * o "Sair" faz (admin: volta à escolha de pessoa).
+ * o "Sair" faz (admin: volta à página inicial dele).
  */
 export function AuthProvider({ children, onLogout }) {
   const [user, setUser] = useState(getUser)

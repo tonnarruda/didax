@@ -79,6 +79,15 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in correct
 	if err := s.checkTeacherSubmission(ctx, actor, in); err != nil {
 		return nil, err
 	}
+	// Lançada pela equipe Didax, a correção é do professor da prova: com outro
+	// dono, ela sumiria da lista dele.
+	if actor.RoleView() && s.assessments != nil {
+		asm, err := s.assessments.FindAssessmentByID(ctx, actor.TenantID, value.AssessmentID)
+		if err != nil {
+			return nil, err
+		}
+		value.OwnerID = asm.OwnerID
+	}
 	if err := s.repo.InsertSubmission(ctx, value); err != nil {
 		return nil, err
 	}
@@ -104,7 +113,7 @@ func (s *Service) checkTeacherSubmission(ctx context.Context, actor lessonplan.A
 		}
 		return err
 	}
-	if asm.OwnerID != actor.UserID {
+	if !actor.Owns(asm.OwnerID) {
 		return notFound
 	}
 	classID := strings.TrimSpace(in.ClassID)
@@ -194,7 +203,7 @@ func (s *Service) studentClassIDs(ctx context.Context, actor lessonplan.Actor) (
 	}
 	ids := make([]string, 0)
 	for _, c := range all {
-		if c.HasStudent(actor.UserID) {
+		if c.Enrolls(actor) {
 			ids = append(ids, c.ID)
 		}
 	}

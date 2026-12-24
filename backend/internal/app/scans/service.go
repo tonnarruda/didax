@@ -124,7 +124,7 @@ func (s *Service) ownAssessment(ctx context.Context, actor lessonplan.Actor, id 
 	if err != nil {
 		return nil, err
 	}
-	if asm.OwnerID != actor.UserID {
+	if !actor.Owns(asm.OwnerID) {
 		return nil, lessonplan.NotFound("avaliação não encontrada")
 	}
 	return asm, nil
@@ -219,7 +219,7 @@ func (s *Service) Sheets(ctx context.Context, actor lessonplan.Actor, assessment
 		}
 		switch {
 		case sh == nil:
-			sh = &answersheet.Sheet{ID: s.ids.NewID("sht"), TenantID: actor.TenantID, OwnerID: actor.UserID,
+			sh = &answersheet.Sheet{ID: s.ids.NewID("sht"), TenantID: actor.TenantID, OwnerID: asm.OwnerID,
 				AssessmentID: asm.ID, ClassID: class.ID, StudentID: st.ID, StudentName: st.Name,
 				Nonce: s.ids.NewID("n"), Layout: layout, Items: items, DiscItems: disc, CreatedAt: now, UpdatedAt: now}
 			sh.TokenHash = answersheet.HashToken(answersheet.Token(s.tokenKey, sh.ID, sh.Nonce))

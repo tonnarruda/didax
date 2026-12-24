@@ -221,7 +221,7 @@ func (s *Service) AccessFor(ctx context.Context, actor lessonplan.Actor) (Access
 	if err != nil {
 		return Access{}, err
 	}
-	return Access{Restricted: sc.FluencyRestricted(), Allowed: actor.Role != lessonplan.RoleProfessor || sc.FluencyAllowed(actor.UserID)}, nil
+	return Access{Restricted: sc.FluencyRestricted(), Allowed: actor.Role != lessonplan.RoleProfessor || actor.RoleView() || sc.FluencyAllowed(actor.UserID)}, nil
 }
 
 // Allowed implementa o vigia das tarefas de fluência (app/fluency).
@@ -230,7 +230,7 @@ func (s *Service) Allowed(ctx context.Context, tenantID, userID string) (bool, e
 	if err != nil {
 		return false, err
 	}
-	return sc.FluencyAllowed(userID), nil
+	return lessonplan.IsRoleViewID(userID) || sc.FluencyAllowed(userID), nil
 }
 
 // ErrNotAllowed é o erro do professor fora dos escolhidos (SPEC-023 LF-04):
@@ -276,7 +276,7 @@ func (s *Service) RequireWriting(ctx context.Context, actor lessonplan.Actor) er
 	if !sc.LiteracyWritingOn() {
 		return ErrWritingDisabled()
 	}
-	if actor.Role == lessonplan.RoleProfessor && !sc.FluencyAllowed(actor.UserID) {
+	if actor.Role == lessonplan.RoleProfessor && !actor.RoleView() && !sc.FluencyAllowed(actor.UserID) {
 		return ErrNotAllowed()
 	}
 	return nil

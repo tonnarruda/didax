@@ -240,6 +240,17 @@ func ScopeOf(role lessonplan.Role, r Resource, a Action) Scope {
 	return matrix[r][role][a]
 }
 
+// ScopeFor é ScopeOf para um ator: o papel de professor visto pela equipe Didax
+// (Actor.RoleView) alcança na escola o que cada professor alcança no que é
+// dele. A agenda continua pessoal.
+func ScopeFor(actor lessonplan.Actor, r Resource, a Action) Scope {
+	s := ScopeOf(actor.Role, r, a)
+	if s == Own && r != Calendar && actor.Role == lessonplan.RoleProfessor && actor.RoleView() {
+		return Tenant
+	}
+	return s
+}
+
 // Allows diz se o ator faz a ação em pelo menos algum recurso desse tipo (ex.:
 // pode criar avaliações).
 func Allows(actor lessonplan.Actor, r Resource, a Action) bool {
@@ -250,7 +261,7 @@ func Allows(actor lessonplan.Actor, r Resource, a Action) bool {
 // Ver com alcance da escola respeita o recorte da coordenação (F1-01b): só o
 // conteúdo dos professores das turmas atribuídas a ela.
 func AllowsOn(actor lessonplan.Actor, r Resource, a Action, ownerID string) bool {
-	if a == View && ScopeOf(actor.Role, r, a) == Tenant && !actor.SeesOwner(ownerID) {
+	if a == View && ScopeFor(actor, r, a) == Tenant && !actor.SeesOwner(ownerID) {
 		return false
 	}
 	return AllowsFor(actor, r, a, ownerID != "" && ownerID == actor.UserID)
@@ -259,7 +270,7 @@ func AllowsOn(actor lessonplan.Actor, r Resource, a Action, ownerID string) bool
 // AllowsFor é AllowsOn quando "ser dono" não é um campo só: a turma tem
 // vários professores (F1-02), e own diz se o ator é um deles.
 func AllowsFor(actor lessonplan.Actor, r Resource, a Action, own bool) bool {
-	switch ScopeOf(actor.Role, r, a) {
+	switch ScopeFor(actor, r, a) {
 	case Tenant:
 		return true
 	case Own:
@@ -272,7 +283,7 @@ func AllowsFor(actor lessonplan.Actor, r Resource, a Action, own bool) bool {
 // toda; senão, só os do ator. Sem permissão de ver, filtra pelo próprio ator
 // (lista vazia na prática), nunca pela escola toda.
 func ListOwner(actor lessonplan.Actor, r Resource) string {
-	if ScopeOf(actor.Role, r, View) == Tenant {
+	if ScopeFor(actor, r, View) == Tenant {
 		return ""
 	}
 	return actor.UserID

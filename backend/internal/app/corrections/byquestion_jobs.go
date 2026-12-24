@@ -45,7 +45,7 @@ func (s *Service) StartOpenAIJob(ctx context.Context, plan *OpenAIPlan) (*OpenAI
 	}
 	now := s.clock.Now()
 	job := &opengrade.Job{
-		ID: s.ids.NewID("ogj"), TenantID: plan.actor.TenantID, OwnerID: plan.actor.UserID,
+		ID: s.ids.NewID("ogj"), TenantID: plan.actor.TenantID, OwnerID: plan.bundle.asm.OwnerID,
 		AssessmentID: plan.bundle.asm.ID, ClassID: plan.bundle.classID, Status: opengrade.JobRunning,
 		CreatedAt: now, UpdatedAt: now,
 	}

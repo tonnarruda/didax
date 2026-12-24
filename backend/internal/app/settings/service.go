@@ -28,7 +28,7 @@ func (s *Service) WithUsers(users ports.UserDirectory) *Service {
 // registeredName é o nome cadastrado no backoffice. Sem o cadastro ligado
 // (testes), vale o nome da sessão.
 func (s *Service) registeredName(ctx context.Context, actor lessonplan.Actor) (string, error) {
-	if s.users == nil {
+	if s.users == nil || actor.RoleView() {
 		return actor.Name, nil
 	}
 	u, err := s.users.FindUserByID(ctx, actor.UserID)

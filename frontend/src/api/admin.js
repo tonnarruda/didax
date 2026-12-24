@@ -51,8 +51,6 @@ export async function operatorLogout() {
 
 export const listSchools = (signal) => asOperator('/schools', { signal }).then((d) => d.items ?? [])
 
-export const listSchoolUsers = (schoolId, signal) =>
-  asOperator(`/schools/${encodeURIComponent(schoolId)}/users`, { signal }).then((d) => d.items ?? [])
-
-/** Sessão do app como a pessoa: { access_token, user }. */
-export const viewAs = (userId) => asOperator(`/users/${encodeURIComponent(userId)}/view-as`, { method: 'POST' })
+/** Sessão do app com um papel da escola: { access_token, user }. */
+export const viewAs = (schoolId, role) =>
+  asOperator(`/schools/${encodeURIComponent(schoolId)}/view-as`, { method: 'POST', body: { role } })

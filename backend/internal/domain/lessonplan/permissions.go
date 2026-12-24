@@ -37,6 +37,29 @@ func (a Actor) SeesOwner(ownerID string) bool {
 	return a.Scope == nil || a.Scope.Teachers[ownerID]
 }
 
+// roleViewPrefix marca o ator que é um papel da escola, e não uma pessoa: a
+// equipe Didax no admin. Nenhum cadastro gera um ID assim.
+const roleViewPrefix = "didax:"
+
+// RoleViewID é o ID do papel na escola (admin.didaxedu.app). Um por escola,
+// para que preferências e avisos não passem de uma para outra.
+func RoleViewID(role Role, tenantID string) string {
+	return roleViewPrefix + string(role) + ":" + tenantID
+}
+
+// IsRoleViewID diz se o ID é de um papel, e não de uma pessoa do cadastro.
+func IsRoleViewID(id string) bool { return strings.HasPrefix(id, roleViewPrefix) }
+
+// RoleView diz se o ator é um papel da escola. O professor assim vale por
+// todos os professores; o aluno, por todas as turmas, mas sem nota nem entrega.
+func (a Actor) RoleView() bool { return IsRoleViewID(a.UserID) }
+
+// Owns diz se o conteúdo é do ator. O papel de professor é dono de tudo o que
+// é dos professores da escola.
+func (a Actor) Owns(ownerID string) bool {
+	return ownerID != "" && (ownerID == a.UserID || (a.RoleView() && a.Role == RoleProfessor))
+}
+
 // Validate verifica se o ator está completo.
 func (a Actor) Validate() error {
 	var v validation
@@ -123,7 +146,7 @@ func (p *Plan) Can(a Actor, c Capability) bool {
 	}
 
 	// Dono tem todas as capacidades, exceto publicar (só o coordenador aprova).
-	if p.OwnerID == a.UserID {
+	if a.Owns(p.OwnerID) {
 		return c != CapPublish && c != CapApprove
 	}
 

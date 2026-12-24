@@ -14,6 +14,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import { useLetramentoArea } from '../hooks/useLetramentoArea.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { useSkillDescriptions } from '../hooks/useSkillDescriptions.js'
+import { ownsContent } from '../lib/session.js'
 import {
   ENEM_RUBRIC_ID,
   GRADES,
@@ -73,7 +74,7 @@ export default function WritingPromptPage() {
   if (!isNew && loaded.error) return <PanelError error={loaded.error} onRetry={loaded.reload} />
 
   const blocked = Boolean(access.data?.restricted && !access.data.allowed)
-  const isOwner = isNew || prompt?.author_id === user?.id || user?.role === 'administrador'
+  const isOwner = isNew || ownsContent(user, prompt?.author_id) || user?.role === 'administrador'
   const editable = !readOnly && !blocked && isOwner && prompt?.status !== 'archived'
   const errs = promptFormErrors(form)
   const set = (k) => (e) => {

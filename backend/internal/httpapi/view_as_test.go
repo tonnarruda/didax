@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	domainid "github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -19,7 +18,7 @@ func viewAsHarness(t *testing.T) (*boHarness, string, string) {
 	if rec := createSchoolFor(t, h, op, "sch_a", "Escola A", 1); rec.Code != http.StatusCreated {
 		t.Fatalf("criar = %d %s", rec.Code, rec.Body)
 	}
-	rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/users/usr_c/view-as", nil, nil, op)
+	rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools/sch_a/view-as", map[string]string{"role": "coordenador"}, nil, op)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("view-as = %d %s", rec.Code, rec.Body)
 	}
@@ -45,14 +44,14 @@ func auditOf(t *testing.T, h *boHarness, action string) []operator.AuditEntry {
 	return out
 }
 
-func TestViewAsActsAsThePersonAndIsAudited(t *testing.T) {
+func TestViewAsOpensTheRoleAndIsAudited(t *testing.T) {
 	h, _, as := viewAsHarness(t)
 	me := doJSON(h.handler, http.MethodGet, "/v1/auth/me", nil, nil, as)
-	if got := decodeMap(t, me); me.Code != http.StatusOK || got["id"] != "usr_c" || got["role"] != "coordenador" || got["tenant_id"] != "sch_a" {
+	if got := decodeMap(t, me); me.Code != http.StatusOK || got["id"] != "didax:coordenador:sch_a" || got["role"] != "coordenador" || got["tenant_id"] != "sch_a" {
 		t.Fatalf("me = %d %v", me.Code, got)
 	}
 	views := auditOf(t, h, operator.ActionViewAs)
-	if len(views) != 1 || views[0].OperatorEmail != "ops@didax.com.br" || views[0].SchoolID != "sch_a" || views[0].Target != "usr_c" {
+	if len(views) != 1 || views[0].OperatorEmail != "ops@didax.com.br" || views[0].SchoolID != "sch_a" || views[0].Target != "didax:coordenador:sch_a" {
 		t.Fatalf("auditoria da entrada = %+v", views)
 	}
 	if n := len(auditOf(t, h, operator.ActionActAs)); n != 0 {
@@ -72,10 +71,10 @@ func TestViewAsActsAsThePersonAndIsAudited(t *testing.T) {
 
 func TestViewAsRequiresAnActiveOperator(t *testing.T) {
 	h, _, as := viewAsHarness(t)
-	const path = "/v1/backoffice/users/usr_c/view-as"
-	// Token da escola e a própria sessão "como" não abrem outra pessoa.
+	const path = "/v1/backoffice/schools/sch_a/view-as"
+	// Token da escola e a própria sessão do papel não abrem outra visão.
 	for _, auth := range []string{"Bearer " + h.appToken, "Bearer " + h.teacherToken, as} {
-		if rec := doJSON(h.handler, http.MethodPost, path, nil, nil, auth); rec.Code != http.StatusUnauthorized {
+		if rec := doJSON(h.handler, http.MethodPost, path, map[string]string{"role": "professor"}, nil, auth); rec.Code != http.StatusUnauthorized {
 			t.Errorf("sem operador = %d", rec.Code)
 		}
 	}
@@ -97,27 +96,31 @@ func TestViewAsAnyBackofficeRole(t *testing.T) {
 		}
 		rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/auth/login", map[string]string{"email": email, "password": pass}, nil)
 		tok, _ := decodeMap(t, rec)["access_token"].(string)
-		for _, rt := range [][2]string{
-			{http.MethodGet, "/v1/backoffice/schools"}, {http.MethodGet, "/v1/backoffice/schools/sch_a/users"},
-			{http.MethodPost, "/v1/backoffice/users/usr_c/view-as"},
-		} {
-			if rec := doJSON(h.handler, rt[0], rt[1], nil, nil, "Bearer "+tok); rec.Code != http.StatusOK {
-				t.Errorf("%s %s = %d", role, rt[1], rec.Code)
-			}
+		if rec := doJSON(h.handler, http.MethodGet, "/v1/backoffice/schools", nil, nil, "Bearer "+tok); rec.Code != http.StatusOK {
+			t.Errorf("%s escolas = %d", role, rec.Code)
+		}
+		rec = doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools/sch_a/view-as", map[string]string{"role": "diretor"}, nil, "Bearer "+tok)
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s view-as = %d", role, rec.Code)
 		}
 	}
 }
 
-func TestViewAsExpiresAndRefusesDisabledUserAndSuspendedSchool(t *testing.T) {
+func TestViewAsExpiresAndRefusesSuspendedSchoolAndUnknownRole(t *testing.T) {
 	h, op, as := viewAsHarness(t)
-	const path = "/v1/backoffice/users/usr_c/view-as"
-	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/users/nao-existe/view-as", nil, nil, op); rec.Code != http.StatusNotFound {
+	const path = "/v1/backoffice/schools/sch_a/view-as"
+	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools/nao-existe/view-as", map[string]string{"role": "professor"}, nil, op); rec.Code != http.StatusNotFound {
 		t.Errorf("inexistente = %d", rec.Code)
+	}
+	for _, role := range []string{"", "responsavel", "administrador", "xyz"} {
+		if rec := doJSON(h.handler, http.MethodPost, path, map[string]string{"role": role}, nil, op); rec.Code != http.StatusBadRequest && rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("papel %q = %d", role, rec.Code)
+		}
 	}
 	if rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools/sch_a/suspend", nil, nil, op); rec.Code != http.StatusOK {
 		t.Fatalf("suspender = %d", rec.Code)
 	}
-	if rec := doJSON(h.handler, http.MethodPost, path, nil, nil, op); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "school_suspended") {
+	if rec := doJSON(h.handler, http.MethodPost, path, map[string]string{"role": "professor"}, nil, op); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "school_suspended") {
 		t.Errorf("escola suspensa = %d %s", rec.Code, rec.Body)
 	}
 	doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools/sch_a/activate", nil, nil, op)
@@ -125,15 +128,21 @@ func TestViewAsExpiresAndRefusesDisabledUserAndSuspendedSchool(t *testing.T) {
 	if rec := doJSON(h.handler, http.MethodGet, "/v1/auth/me", nil, nil, as); rec.Code != http.StatusUnauthorized {
 		t.Errorf("token vencido = %d", rec.Code)
 	}
-	u, err := h.repo.FindUserByID(context.Background(), "usr_c")
-	if err != nil {
-		t.Fatal(err)
+}
+
+func TestViewAsStudentOnlyReads(t *testing.T) {
+	h, op, _ := viewAsHarness(t)
+	rec := doJSON(h.handler, http.MethodPost, "/v1/backoffice/schools/sch_a/view-as", map[string]string{"role": "aluno"}, nil, op)
+	tok, _ := decodeMap(t, rec)["access_token"].(string)
+	as := "Bearer " + tok
+	if rec := doJSON(h.handler, http.MethodGet, "/v1/auth/me", nil, nil, as); rec.Code != http.StatusOK {
+		t.Fatalf("me = %d", rec.Code)
 	}
-	u.Status = domainid.StatusDisabled
-	if err := h.repo.UpdateUser(context.Background(), u); err != nil {
-		t.Fatal(err)
+	rec = doJSON(h.handler, http.MethodPost, "/v1/corrections", map[string]string{}, nil, as)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "visão de aluno") {
+		t.Errorf("entrega = %d %s", rec.Code, rec.Body)
 	}
-	if rec := doJSON(h.handler, http.MethodPost, path, nil, nil, op); rec.Code != http.StatusConflict {
-		t.Errorf("desativado = %d %s", rec.Code, rec.Body)
+	if n := len(auditOf(t, h, operator.ActionActAs)); n != 0 {
+		t.Errorf("recusado não é alteração: %d", n)
 	}
 }

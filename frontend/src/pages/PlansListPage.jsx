@@ -20,6 +20,7 @@ import { PageSizeSelect } from '../components/Pagination.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import { showApproveAction } from '../lib/rolePath.js'
+import { ownsContent } from '../lib/session.js'
 import { Banner, FilterSelect, Menu, Modal, Spinner } from '../components/ui.jsx'
 import { Tag } from '../components/planEditor/PlanEditorParts.jsx'
 import {
@@ -85,7 +86,7 @@ export default function PlansListPage() {
   const { readOnly, href, isCoordinator, isDirector, scopeLabel } = useRole()
   const { user } = useAuth()
   // Só o autor favorita: o favorito é do plano, não de cada usuário (M8).
-  const canStar = (plan) => !readOnly && plan.owner_id === user?.id
+  const canStar = (plan) => !readOnly && ownsContent(user, plan.owner_id)
   const [params, setParams] = useSearchParams()
   const [feedback, setFeedback] = useState(null)
   const location = useLocation()

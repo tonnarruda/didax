@@ -44,7 +44,7 @@ func (s *Service) target(ctx context.Context, actor lessonplan.Actor, classID, s
 	if err := actor.Validate(); err != nil {
 		return nil, none, err
 	}
-	scope := access.ScopeOf(actor.Role, access.Observation, access.View)
+	scope := access.ScopeFor(actor, access.Observation, access.View)
 	if scope == access.None {
 		return nil, none, lessonplan.Forbidden("só os professores da turma e a coordenação acessam as observações pedagógicas")
 	}
@@ -52,7 +52,7 @@ func (s *Service) target(ctx context.Context, actor lessonplan.Actor, classID, s
 	if err != nil {
 		return nil, none, err
 	}
-	allowed := (scope == access.Own && c.HasTeacher(actor.UserID)) || (scope == access.Tenant && actor.SeesClass(c.ID))
+	allowed := (scope == access.Own && c.TaughtBy(actor)) || (scope == access.Tenant && actor.SeesClass(c.ID))
 	if !allowed {
 		return nil, none, lessonplan.NotFound("turma não encontrada")
 	}

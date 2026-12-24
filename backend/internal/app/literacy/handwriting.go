@@ -134,7 +134,7 @@ func (s *Service) handwritingTarget(ctx context.Context, actor lessonplan.Actor,
 	if err != nil {
 		return nil, nil, err
 	}
-	if actor.Role != lessonplan.RoleStudent && access.ScopeOf(actor.Role, access.Literacy, access.Manage) == access.None {
+	if actor.Role != lessonplan.RoleStudent && access.ScopeFor(actor, access.Literacy, access.Manage) == access.None {
 		return nil, nil, lessonplan.Forbidden("sem permissão para enviar a redação")
 	}
 	if !a.AllowsMode(lit.ModeHandwritten) {
@@ -344,7 +344,7 @@ func (s *Service) ValidateTranscription(ctx context.Context, actor lessonplan.Ac
 		return nil, lessonplan.Forbidden("o professor confere a transcrição nesta série")
 	case !teacher && actor.Role == lessonplan.RoleStudent && sub.StudentID != actor.UserID:
 		return nil, lessonplan.NotFound("produção não encontrada")
-	case actor.Role != lessonplan.RoleStudent && access.ScopeOf(actor.Role, access.Literacy, access.Manage) == access.None:
+	case actor.Role != lessonplan.RoleStudent && access.ScopeFor(actor, access.Literacy, access.Manage) == access.None:
 		return nil, lessonplan.Forbidden("sem permissão")
 	}
 	v, err := sub.ValidateTranscription(text, s.ids.NewID("wvr"), s.clock.Now())

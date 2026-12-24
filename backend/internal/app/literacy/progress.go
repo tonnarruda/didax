@@ -146,7 +146,7 @@ func (s *Service) canSeeClass(actor lessonplan.Actor, c *classroom.Class) error 
 	if actor.Role == lessonplan.RoleStudent || actor.Role == lessonplan.RoleGuardian {
 		return lessonplan.Forbidden("sem permissão")
 	}
-	if access.ScopeOf(actor.Role, access.Literacy, access.View) == access.Tenant || c.HasTeacher(actor.UserID) {
+	if access.ScopeFor(actor, access.Literacy, access.View) == access.Tenant || c.TaughtBy(actor) {
 		return nil
 	}
 	return lessonplan.NotFound("turma não encontrada")
@@ -378,7 +378,7 @@ func (s *Service) CreateIntervention(ctx context.Context, actor lessonplan.Actor
 		for _, id := range studentIDs {
 			all = all && c.HasStudent(id)
 		}
-		if all && (classID == "" || c.HasTeacher(actor.UserID)) {
+		if all && (classID == "" || c.TaughtBy(actor)) {
 			classID = c.ID
 		}
 	}
@@ -440,10 +440,10 @@ func (s *Service) Interventions(ctx context.Context, actor lessonplan.Actor, sta
 	if err != nil {
 		return nil, err
 	}
-	whole := access.ScopeOf(actor.Role, access.Literacy, access.View) == access.Tenant
+	whole := access.ScopeFor(actor, access.Literacy, access.View) == access.Tenant
 	names, classNames := map[string]string{}, map[string]string{}
 	for _, c := range classes {
-		if !whole && !c.HasTeacher(actor.UserID) {
+		if !whole && !c.TaughtBy(actor) {
 			continue
 		}
 		classNames[c.ID] = c.Name
@@ -490,8 +490,8 @@ func (s *Service) GetIntervention(ctx context.Context, actor lessonplan.Actor, i
 	if err != nil {
 		return nil, err
 	}
-	whole := access.ScopeOf(actor.Role, access.Literacy, access.View) == access.Tenant
-	if !whole && !c.HasTeacher(actor.UserID) {
+	whole := access.ScopeFor(actor, access.Literacy, access.View) == access.Tenant
+	if !whole && !c.TaughtBy(actor) {
 		return nil, lessonplan.NotFound("intervenção não encontrada")
 	}
 	names := map[string]string{}
