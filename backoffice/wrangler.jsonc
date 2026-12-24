@@ -2,6 +2,11 @@
   "$schema": "https://developers.cloudflare.com/schemas/wrangler.json",
   "name": "backoffice-didax",
   "main": "worker.mjs",
+  // Build da Cloudflare ligado a outro Worker (ex.: a landing) falha aqui em vez
+  // de publicar por cima dele.
+  "build": {
+    "command": "[ \"${WRANGLER_CI_OVERRIDE_NAME:-backoffice-didax}\" = backoffice-didax ] || { echo 'Este build publica o backoffice-didax: ligue-o ao Worker backoffice-didax.' >&2; exit 1; }"
+  },
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "build",
