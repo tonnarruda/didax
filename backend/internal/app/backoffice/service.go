@@ -198,10 +198,37 @@ func (s *Service) CreateSchoolWithModules(ctx context.Context, id string, p scho
 	if err := sc.ApplyProfile(p, now); err != nil {
 		return nil, err
 	}
+	if taken, err := s.addressTaken(ctx, sc.ID); err != nil {
+		return nil, err
+	} else if taken {
+		return nil, lessonplan.Invalid("já existe escola com este endereço: escolha outro ID",
+			lessonplan.FieldError{Field: "id", Reason: "taken"})
+	}
 	if err := s.schools.InsertSchool(ctx, sc); err != nil {
 		return nil, err
 	}
 	return sc, s.record(ctx, operator.ActionSchoolCreate, sc.ID, sc.ID, sc.Name)
+}
+
+// addressTaken diz se o endereço que sai do ID já é de outra escola:
+// sch_a_b e sch_a-b são IDs diferentes, mas dariam o mesmo a-b. ID repetido é
+// com o InsertSchool.
+func (s *Service) addressTaken(ctx context.Context, id string) (bool, error) {
+	slug := school.Slug(id)
+	if slug == "" {
+		return false, lessonplan.Invalid("ID da escola precisa ter letra ou número depois de sch_",
+			lessonplan.FieldError{Field: "id", Reason: "invalid"})
+	}
+	all, err := s.schools.ListSchools(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, sc := range all {
+		if sc.ID != id && school.Slug(sc.ID) == slug {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // UpdateSchoolProfile edita os dados cadastrais (BO-11). O ID não muda.

@@ -60,6 +60,16 @@ export function GeneralTab({ school: s, onChange }: { school: School; onChange: 
           <dl className="dl">
             <dt>ID</dt>
             <dd className="mono">{s.id}</dd>
+            {s.url && (
+              <>
+                <dt>Link de acesso</dt>
+                <dd>
+                  <a href={s.url} target="_blank" rel="noreferrer">
+                    {s.url.replace(/^https?:\/\//, '')}
+                  </a>
+                </dd>
+              </>
+            )}
             <dt>Razão social</dt>
             <dd>{s.legal_name || '—'}</dd>
             <dt>CNPJ</dt>
