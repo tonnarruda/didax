@@ -8,16 +8,17 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/operator"
 )
 
-// ViewAs abre o app como a pessoa escolhida (admin.didaxedu.app). Qualquer
-// operador ativo pode (decisão do Ton, 2026-12-24). A entrada é auditada antes
+// ViewAs abre o app da escola com o papel escolhido (admin.didaxedu.app), sem
+// ser nenhuma pessoa dela. Qualquer operador ativo pode (decisão do Ton, 2026-12-24). A entrada é auditada antes
 // de a sessão sair daqui.
-func (s *Service) ViewAs(ctx context.Context, userID string) (*appidentity.Session, error) {
-	sess, err := s.identity.SessionAs(ctx, OperatorFrom(ctx).ID, userID)
+func (s *Service) ViewAs(ctx context.Context, schoolID string, role lessonplan.Role) (*appidentity.Session, error) {
+	op := OperatorFrom(ctx)
+	sess, err := s.identity.SessionAs(ctx, op.ID, op.Name, schoolID, role)
 	if err != nil {
 		return nil, err
 	}
 	u := sess.User
-	if err := s.record(ctx, operator.ActionViewAs, u.TenantID, u.ID, u.Name+" ("+string(u.Role)+")"); err != nil {
+	if err := s.record(ctx, operator.ActionViewAs, u.TenantID, u.ID, "papel: "+string(u.Role)); err != nil {
 		return nil, err
 	}
 	return sess, nil
@@ -42,8 +43,7 @@ func (s *Service) ActiveOperator(ctx context.Context, id string) (OperatorRef, e
 	return OperatorRef{ID: o.ID, Email: o.Email, Name: o.Name, Role: o.EffectiveRole()}, nil
 }
 
-// RecordActionAs audita uma alteração feita pelo operador como outra pessoa.
-// Os registros da escola ficam no nome dela; é aqui que se sabe quem foi.
+// RecordActionAs audita uma alteração feita pelo operador com um papel da escola.
 func (s *Service) RecordActionAs(ctx context.Context, actor lessonplan.Actor, route string) error {
-	return s.record(ctx, operator.ActionActAs, actor.TenantID, actor.UserID, route+" como "+actor.Name+" ("+string(actor.Role)+")")
+	return s.record(ctx, operator.ActionActAs, actor.TenantID, actor.UserID, route+" (papel: "+string(actor.Role)+")")
 }

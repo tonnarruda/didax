@@ -467,7 +467,7 @@ type scoped struct {
 
 // resolve monta o recorte. q já vem aparado (trim).
 func (s *Service) resolve(ctx context.Context, actor lessonplan.Actor, q Query) (*scoped, error) {
-	scope := access.ScopeOf(actor.Role, access.Analytics, access.View)
+	scope := access.ScopeFor(actor, access.Analytics, access.View)
 	if scope == access.None {
 		return nil, lessonplan.Forbidden("indicadores não estão disponíveis para este perfil")
 	}
@@ -537,7 +537,7 @@ func (s *Service) resolve(ctx context.Context, actor lessonplan.Actor, q Query) 
 	classes := map[string]*classroom.Class{}
 	var visible []*classroom.Class
 	for _, c := range all {
-		if scope == access.Own && len(c.SubjectsOf(actor.UserID)) == 0 {
+		if scope == access.Own && len(c.SubjectsTaughtBy(actor)) == 0 {
 			continue
 		}
 		if !actor.SeesClass(c.ID) {
@@ -592,7 +592,7 @@ func (s *Service) resolve(ctx context.Context, actor lessonplan.Actor, q Query) 
 				subject = ""
 			}
 			// O professor vê só as disciplinas dele na turma (F1-02).
-			if scope == access.Own && (subject == "" || !c.Teaches(actor.UserID, subject)) {
+			if scope == access.Own && (subject == "" || !c.SubjectTaughtBy(actor, subject)) {
 				continue
 			}
 			u := &unit{a: a, c: c, subject: subject, period: pid, counts: a.CountsTowardGrade(), weight: gradebook.Weight(a)}

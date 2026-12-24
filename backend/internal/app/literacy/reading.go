@@ -135,7 +135,7 @@ func (s *Service) readingVisible(ctx context.Context, actor lessonplan.Actor, a 
 			return nil, lessonplan.NotFound("avaliação não encontrada")
 		}
 		for _, id := range a.ClassIDs {
-			if c, err := s.classes.FindClassByID(ctx, actor.TenantID, id); err == nil && c.HasStudent(actor.UserID) {
+			if c, err := s.classes.FindClassByID(ctx, actor.TenantID, id); err == nil && c.Enrolls(actor) {
 				return c, nil
 			}
 		}
@@ -144,7 +144,7 @@ func (s *Service) readingVisible(ctx context.Context, actor lessonplan.Actor, a 
 	if err := canView(actor); err != nil {
 		return nil, err
 	}
-	if access.ScopeOf(actor.Role, access.Literacy, access.View) != access.Tenant && a.AuthorID != actor.UserID {
+	if access.ScopeFor(actor, access.Literacy, access.View) != access.Tenant && a.AuthorID != actor.UserID {
 		return nil, lessonplan.NotFound("avaliação não encontrada")
 	}
 	return nil, nil
@@ -182,7 +182,7 @@ func (s *Service) ListReadingActivities(ctx context.Context, actor lessonplan.Ac
 	if err := canView(actor); err != nil {
 		return nil, err
 	}
-	if access.ScopeOf(actor.Role, access.Literacy, access.View) != access.Tenant {
+	if access.ScopeFor(actor, access.Literacy, access.View) != access.Tenant {
 		f.AuthorID = actor.UserID
 	}
 	return s.reading.ListReadingActivities(ctx, actor.TenantID, f)
@@ -418,7 +418,7 @@ func (s *Service) readingForTeacher(ctx context.Context, actor lessonplan.Actor,
 	if manage {
 		act = access.Manage
 	}
-	switch access.ScopeOf(actor.Role, access.Literacy, act) {
+	switch access.ScopeFor(actor, access.Literacy, act) {
 	case access.Tenant:
 	case access.Own:
 		if a.AuthorID != actor.UserID {

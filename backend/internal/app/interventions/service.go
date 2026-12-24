@@ -123,7 +123,7 @@ func (s *Service) Baseline(ctx context.Context, actor lessonplan.Actor, in Basel
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	subject, err := pickSubject(class.Subjects(), class.SubjectsOf(actor.UserID), strings.TrimSpace(in.Subject))
+	subject, err := pickSubject(class.Subjects(), class.SubjectsTaughtBy(actor), strings.TrimSpace(in.Subject))
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -403,7 +403,7 @@ func (s *Service) LinkActivity(ctx context.Context, actor lessonplan.Actor, id, 
 		return nil, err
 	}
 	// O professor liga as avaliações dele; a coordenação, as do recorte.
-	if !access.AllowsOn(actor, access.Assessment, access.View, asm.OwnerID) || ((actor.Role == lessonplan.RoleProfessor) && asm.OwnerID != actor.UserID) {
+	if !access.AllowsOn(actor, access.Assessment, access.View, asm.OwnerID) || ((actor.Role == lessonplan.RoleProfessor) && !actor.Owns(asm.OwnerID)) {
 		return nil, lessonplan.NotFound("avaliação não encontrada")
 	}
 	if !contains(asm.ClassIDs, it.ClassID) {
@@ -489,7 +489,7 @@ func (s *Service) canView(actor lessonplan.Actor) error {
 	if err := actor.Validate(); err != nil {
 		return err
 	}
-	if access.ScopeOf(actor.Role, access.Intervention, access.View) == access.None {
+	if access.ScopeFor(actor, access.Intervention, access.View) == access.None {
 		return lessonplan.Forbidden("as intervenções são dos professores, da coordenação e da direção")
 	}
 	return nil
@@ -499,16 +499,16 @@ func (s *Service) canCreate(actor lessonplan.Actor) error {
 	if err := actor.Validate(); err != nil {
 		return err
 	}
-	if access.ScopeOf(actor.Role, access.Intervention, access.Manage) == access.None {
+	if access.ScopeFor(actor, access.Intervention, access.Manage) == access.None {
 		return lessonplan.Forbidden("só professores e a coordenação registram intervenções")
 	}
 	return nil
 }
 
 func (s *Service) viewClass(actor lessonplan.Actor, c *classroom.Class) bool {
-	switch access.ScopeOf(actor.Role, access.Intervention, access.View) {
+	switch access.ScopeFor(actor, access.Intervention, access.View) {
 	case access.Own:
-		return c.HasTeacher(actor.UserID)
+		return c.TaughtBy(actor)
 	case access.Tenant:
 		return actor.SeesClass(c.ID)
 	}
@@ -516,9 +516,9 @@ func (s *Service) viewClass(actor lessonplan.Actor, c *classroom.Class) bool {
 }
 
 func (s *Service) manageClass(actor lessonplan.Actor, c *classroom.Class) bool {
-	switch access.ScopeOf(actor.Role, access.Intervention, access.Manage) {
+	switch access.ScopeFor(actor, access.Intervention, access.Manage) {
 	case access.Own:
-		return c.HasTeacher(actor.UserID)
+		return c.TaughtBy(actor)
 	case access.Tenant:
 		return actor.SeesClass(c.ID)
 	}
@@ -528,9 +528,9 @@ func (s *Service) manageClass(actor lessonplan.Actor, c *classroom.Class) bool {
 // canManage: a coordenação no recorte; o professor da turma que é o
 // responsável ou registrou.
 func (s *Service) canManage(actor lessonplan.Actor, it *intervention.Intervention, c *classroom.Class) bool {
-	switch access.ScopeOf(actor.Role, access.Intervention, access.Manage) {
+	switch access.ScopeFor(actor, access.Intervention, access.Manage) {
 	case access.Own:
-		return c.HasTeacher(actor.UserID) && (it.ResponsibleID == actor.UserID || it.CreatedBy == actor.UserID)
+		return c.TaughtBy(actor) && (it.ResponsibleID == actor.UserID || it.CreatedBy == actor.UserID)
 	case access.Tenant:
 		return actor.SeesClass(c.ID)
 	}

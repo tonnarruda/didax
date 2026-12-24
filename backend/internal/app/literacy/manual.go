@@ -47,7 +47,7 @@ func (s *Service) manualTarget(ctx context.Context, actor lessonplan.Actor, id s
 		return nil, nil, err
 	}
 	a, err := s.canSeeSubmission(ctx, actor, sub)
-	if err != nil || (a.AuthorID != actor.UserID && actor.Role != lessonplan.RoleAdmin) {
+	if err != nil || (!actor.Owns(a.AuthorID) && actor.Role != lessonplan.RoleAdmin) {
 		return nil, nil, lessonplan.NotFound("produção não encontrada")
 	}
 	switch sub.Status {

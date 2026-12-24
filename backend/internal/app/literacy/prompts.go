@@ -22,14 +22,14 @@ func (s *Service) promptsReady() error {
 // canSeePrompt: professor vê as próprias e as compartilhadas aprovadas;
 // coordenação, direção e administração veem a escola (LF-12).
 func canSeePrompt(actor lessonplan.Actor, p *lit.WritingPrompt) bool {
-	if access.ScopeOf(actor.Role, access.Literacy, access.View) == access.Tenant {
+	if access.ScopeFor(actor, access.Literacy, access.View) == access.Tenant {
 		return true
 	}
 	return p.AuthorID == actor.UserID || (p.Shared && p.Status == lit.PromptApproved)
 }
 
 func canChangePrompt(actor lessonplan.Actor, p *lit.WritingPrompt) error {
-	switch access.ScopeOf(actor.Role, access.Literacy, access.Manage) {
+	switch access.ScopeFor(actor, access.Literacy, access.Manage) {
 	case access.Tenant:
 		return nil
 	case access.Own:
@@ -105,7 +105,7 @@ func (s *Service) ListPrompts(ctx context.Context, actor lessonplan.Actor, f por
 	if err := canView(actor); err != nil {
 		return nil, err
 	}
-	if access.ScopeOf(actor.Role, access.Literacy, access.View) != access.Tenant {
+	if access.ScopeFor(actor, access.Literacy, access.View) != access.Tenant {
 		f.AuthorID, f.IncludeShared = actor.UserID, true
 	}
 	return s.prompts.ListPrompts(ctx, actor.TenantID, f)

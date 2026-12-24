@@ -151,12 +151,12 @@ func (s *Service) loadClass(ctx context.Context, actor lessonplan.Actor, assessm
 		}
 		return nil, err
 	}
-	owner := asm.OwnerID == actor.UserID
+	owner := actor.Owns(asm.OwnerID)
 	if manage {
 		if !access.Allows(actor, access.Correction, access.Manage) || !owner {
 			return nil, notFound
 		}
-	} else if !owner && (access.ScopeOf(actor.Role, access.Correction, access.View) != access.Tenant || !actor.SeesClass(classID)) {
+	} else if !owner && (access.ScopeFor(actor, access.Correction, access.View) != access.Tenant || !actor.SeesClass(classID)) {
 		return nil, notFound
 	}
 	classID = strings.TrimSpace(classID)
@@ -361,7 +361,7 @@ func (s *Service) OpenAnswers(ctx context.Context, actor lessonplan.Actor, asses
 	}
 	view := &OpenAnswersView{
 		AssessmentID: b.asm.ID, ClassID: strings.TrimSpace(classID), Title: b.asm.Title,
-		CanManage:   b.asm.OwnerID == actor.UserID && access.Allows(actor, access.Correction, access.Manage),
+		CanManage:   actor.Owns(b.asm.OwnerID) && access.Allows(actor, access.Correction, access.Manage),
 		Submissions: len(b.subs), Excluded: b.excluded,
 	}
 	subsByID := map[string]*correction.Submission{}

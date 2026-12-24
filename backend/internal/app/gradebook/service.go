@@ -68,7 +68,7 @@ func (s *Service) ClassPeriod(ctx context.Context, actor lessonplan.Actor, class
 // subjectOptions são as disciplinas da turma que o ator escolhe na tela: o
 // professor, as suas; coordenação e administração, todas.
 func subjectOptions(class *classroom.Class, actor lessonplan.Actor) []string {
-	if own := class.SubjectsOf(actor.UserID); len(own) > 0 && actor.Role == lessonplan.RoleProfessor {
+	if own := class.SubjectsTaughtBy(actor); len(own) > 0 && actor.Role == lessonplan.RoleProfessor {
 		return own
 	}
 	out := []string{}

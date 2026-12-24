@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
-  clearOperator, getOperator, getView, isAdminHost, matches, operatorIsStale, peopleOf, saveOperator, saveView, viewOptions,
+  clearOperator, findSchools, getLastSchool, getOperator, getView, isAdminHost, operatorIsStale, saveLastSchool, saveOperator, saveView, startSchool,
 } from './adminSession.js'
 
 function fakeStorage() {
@@ -34,36 +34,41 @@ test('sessão do operador: vence, renova e some ao sair', () => {
   assert.equal(getOperator(now, st), null)
 })
 
-test('trocar de pessoa não leva rascunho de uma escola para outra', () => {
+test('trocar de visão não leva rascunho de uma escola para outra', () => {
   const st = fakeStorage()
   saveOperator({ access_token: 't', expires_at: '2999-01-01T00:00:00Z', operator: {} }, 0, st)
-  saveView({ userId: 'u1' }, st)
+  saveView({ role: 'professor', schoolId: 's1' }, st)
   st.setItem('didax.assessment.handoff', 'rascunho da escola A')
-  saveView({ userId: 'u2' }, st)
+  saveView({ role: 'aluno', schoolId: 's2' }, st)
   assert.equal(st.getItem('didax.assessment.handoff'), null)
-  assert.equal(getView(st).userId, 'u2')
+  assert.equal(getView(st).schoolId, 's2')
   assert.ok(getOperator(1, st), 'o operador continua dentro')
+  saveView({ role: 'responsavel', schoolId: 's2' }, st)
+  assert.equal(getView(st), null, 'papel que o admin não abre')
   saveView(null, st)
   assert.equal(getView(st), null)
 })
 
-const users = [
-  { name: 'Zuleica', role: 'professor', status: 'active', login: 'z@a.com', classes: [{ name: '9º ano A' }] },
-  { name: 'Ângela', role: 'professor', status: 'pending', login: 'angela', classes: [] },
-  { name: 'Beto', role: 'professor', status: 'disabled', login: 'b' },
-  { name: 'Lia', role: 'aluno', status: 'active', login: 'lia' },
+const schools = [
+  { id: 'b', name: 'Escola 10', cnpj: '11.222.333/0001-81', organization_name: 'Grupo Sul' },
+  { id: 'a', name: 'Escola 2', organization_name: 'Colégio São João' },
 ]
 
-test('visões contam só quem dá para abrir', () => {
-  const n = Object.fromEntries(viewOptions(users).map((v) => [v.role, v.count]))
-  assert.deepEqual(n, { diretor: 0, coordenador: 0, professor: 2, aluno: 1, responsavel: 0 })
+test('busca de escola sem acento, por organização e por CNPJ', () => {
+  const ids = (t) => findSchools(schools, t).map((s) => s.id)
+  assert.deepEqual(ids(''), ['a', 'b'], '2 vem antes de 10')
+  assert.deepEqual(ids('sao joao'), ['a'])
+  assert.deepEqual(ids('11222333'), ['b'])
+  assert.deepEqual(ids('11.222.333'), ['b'])
+  assert.deepEqual(ids('escola 2'), ['a'])
+  assert.deepEqual(ids('xyz'), [])
 })
 
-test('pessoas em ordem, com busca sem acento por nome, login e turma', () => {
-  const names = (t) => peopleOf(users, 'professor', t).map((u) => u.name)
-  assert.deepEqual(names(''), ['Ângela', 'Zuleica'])
-  assert.deepEqual(names('angela'), ['Ângela'])
-  assert.deepEqual(names('9º ano'), ['Zuleica'])
-  assert.deepEqual(names('beto'), [])
-  assert.equal(matches('  ', undefined), true)
+test('página inicial: última escola, a única, ou nenhuma', () => {
+  const st = fakeStorage()
+  saveLastSchool('b', st)
+  assert.equal(startSchool(schools, getLastSchool(st)).id, 'b')
+  assert.equal(startSchool(schools, 'apagada'), null)
+  assert.equal(startSchool([schools[1]], '').id, 'a')
+  assert.equal(startSchool([], ''), null)
 })

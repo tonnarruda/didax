@@ -22,10 +22,13 @@ troque os nameservers.
 ## Admin
 
 `admin.didaxedu.app` é o app das escolas para a equipe Didax: entra com a conta do backoffice, escolhe a
-escola, a visão e a pessoa, e usa o app como ela. Qualquer operador ativo pode, e pode alterar tudo.
+escola no topo e o papel (direção, coordenação, professor ou aluno) e usa o app assim, sem ser nenhuma
+pessoa da escola. Qualquer operador ativo pode, e pode alterar tudo o que o papel altera.
 
-- A alteração fica no nome da pessoa dentro da escola. Quem fez de verdade está na auditoria do backoffice:
-  "Entrou no app como usuário" e "Alterou algo no app como usuário", gravada antes de alterar.
+- Direção e coordenação veem a escola inteira. Professor vale por todos os professores: vê, edita e corrige
+  o de todos, mas não esvazia a lixeira. Aluno vê o que foi publicado para as turmas e não responde.
+- O que for criado sai com o nome do operador ("Nome · Didax"). A auditoria do backoffice registra "Entrou no
+  app com um papel da escola" e "Alterou algo no app com um papel da escola", antes de alterar.
 - Desativar o operador corta o acesso na hora. No desenvolvimento: `http://admin.localhost:5173`.
 
 ## Publicar

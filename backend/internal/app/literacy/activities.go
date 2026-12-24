@@ -36,7 +36,7 @@ func (s *Service) classesFor(ctx context.Context, actor lessonplan.Actor, ids []
 		if err != nil {
 			return nil, lessonplan.Invalid("turma não encontrada", lessonplan.FieldError{Field: "class_ids", Reason: "invalid"})
 		}
-		if access.ScopeOf(actor.Role, access.Literacy, access.Manage) != access.Tenant && !c.HasTeacher(actor.UserID) {
+		if access.ScopeFor(actor, access.Literacy, access.Manage) != access.Tenant && !c.TaughtBy(actor) {
 			return nil, lessonplan.Forbidden("você só publica para as suas turmas")
 		}
 		out = append(out, c)
@@ -120,7 +120,7 @@ func (s *Service) ownActivity(ctx context.Context, actor lessonplan.Actor, id st
 	if err != nil {
 		return nil, err
 	}
-	if access.ScopeOf(actor.Role, access.Literacy, access.Manage) != access.Tenant && a.AuthorID != actor.UserID {
+	if access.ScopeFor(actor, access.Literacy, access.Manage) != access.Tenant && a.AuthorID != actor.UserID {
 		return nil, lessonplan.NotFound("atividade não encontrada")
 	}
 	return a, nil
@@ -216,7 +216,7 @@ func (s *Service) GetActivity(ctx context.Context, actor lessonplan.Actor, id st
 	if err := canView(actor); err != nil {
 		return nil, err
 	}
-	if access.ScopeOf(actor.Role, access.Literacy, access.View) != access.Tenant && a.AuthorID != actor.UserID {
+	if access.ScopeFor(actor, access.Literacy, access.View) != access.Tenant && a.AuthorID != actor.UserID {
 		return nil, lessonplan.NotFound("atividade não encontrada")
 	}
 	return a, nil
@@ -252,7 +252,7 @@ func (s *Service) ListActivities(ctx context.Context, actor lessonplan.Actor, f 
 	if err := canView(actor); err != nil {
 		return nil, err
 	}
-	if access.ScopeOf(actor.Role, access.Literacy, access.View) != access.Tenant {
+	if access.ScopeFor(actor, access.Literacy, access.View) != access.Tenant {
 		f.AuthorID = actor.UserID
 	}
 	return s.activities.ListActivities(ctx, actor.TenantID, f)
@@ -265,7 +265,7 @@ func (s *Service) studentClassIDs(ctx context.Context, actor lessonplan.Actor) (
 	}
 	ids := []string{}
 	for _, c := range all {
-		if c.HasStudent(actor.UserID) {
+		if c.Enrolls(actor) {
 			ids = append(ids, c.ID)
 		}
 	}

@@ -103,7 +103,7 @@ func (s *Service) Open(ctx context.Context, actor lessonplan.Actor, quizID strin
 	opt.ClassID = strings.TrimSpace(opt.ClassID)
 	if opt.ClassID != "" {
 		c, err := s.classes.FindClassByID(ctx, actor.TenantID, opt.ClassID)
-		if err != nil || !c.IsActive() || !(c.HasTeacher(actor.UserID) || c.CanManage(actor)) {
+		if err != nil || !c.IsActive() || !(c.TaughtBy(actor) || c.CanManage(actor)) {
 			return nil, lessonplan.Invalid("escolha uma turma sua", lessonplan.FieldError{Field: "class_id", Reason: "not_found"})
 		}
 	}

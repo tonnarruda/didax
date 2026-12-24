@@ -518,7 +518,7 @@ func (s *Service) studentClassIDs(ctx context.Context, actor lessonplan.Actor) (
 	}
 	ids := make([]string, 0)
 	for _, c := range all {
-		if c.HasStudent(actor.UserID) {
+		if c.Enrolls(actor) {
 			ids = append(ids, c.ID)
 		}
 	}

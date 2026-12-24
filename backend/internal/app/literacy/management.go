@@ -101,7 +101,7 @@ func (s *Service) ManagementOverview(ctx context.Context, actor lessonplan.Actor
 	if err := canView(actor); err != nil {
 		return nil, err
 	}
-	if access.ScopeOf(actor.Role, access.Literacy, access.View) != access.Tenant {
+	if access.ScopeFor(actor, access.Literacy, access.View) != access.Tenant {
 		return nil, lessonplan.Forbidden("o painel é da coordenação e da direção")
 	}
 	now := s.clock.Now()

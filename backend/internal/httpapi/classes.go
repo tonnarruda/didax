@@ -184,7 +184,7 @@ func (s *Server) classOut(r *http.Request, c *classroom.Class, names map[string]
 // nenhuma (coordenação, direção, ou professor sem vínculo) vê todas.
 func mySubjects(c *classroom.Class, actor lessonplan.Actor) []string {
 	if actor.Role == lessonplan.RoleProfessor {
-		if own := c.SubjectsOf(actor.UserID); len(own) > 0 {
+		if own := c.SubjectsTaughtBy(actor); len(own) > 0 {
 			return own
 		}
 	}

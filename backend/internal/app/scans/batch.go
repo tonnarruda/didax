@@ -79,7 +79,7 @@ func (s *Service) CreateBatch(ctx context.Context, actor lessonplan.Actor, asses
 	if _, err := answersheet.ItemsFor(asm); err != nil {
 		return nil, err
 	}
-	batch := &scan.Batch{ID: s.ids.NewID("scb"), TenantID: actor.TenantID, OwnerID: actor.UserID, AssessmentID: asm.ID, CreatedAt: s.clock.Now()}
+	batch := &scan.Batch{ID: s.ids.NewID("scb"), TenantID: actor.TenantID, OwnerID: asm.OwnerID, AssessmentID: asm.ID, CreatedAt: s.clock.Now()}
 	if err := s.repo.InsertScanBatch(ctx, batch); err != nil {
 		return nil, err
 	}
@@ -130,7 +130,7 @@ func (s *Service) AddFile(ctx context.Context, actor lessonplan.Actor, batchID s
 		name = "arquivo"
 	}
 	newPage := func(number int) *scan.Page {
-		return &scan.Page{ID: s.ids.NewID("scp"), TenantID: actor.TenantID, OwnerID: actor.UserID, BatchID: batch.ID,
+		return &scan.Page{ID: s.ids.NewID("scp"), TenantID: actor.TenantID, OwnerID: batch.OwnerID, BatchID: batch.ID,
 			AssessmentID: batch.AssessmentID, FileName: name, PageNumber: number, Status: scan.StatusQueued, CreatedAt: now, UpdatedAt: now}
 	}
 	failed := func(reason, msg string) {
@@ -220,7 +220,7 @@ func (s *Service) ownBatch(ctx context.Context, actor lessonplan.Actor, id strin
 	if err != nil {
 		return nil, err
 	}
-	if b.OwnerID != actor.UserID {
+	if !actor.Owns(b.OwnerID) {
 		return nil, lessonplan.NotFound("lote não encontrado")
 	}
 	return b, nil
@@ -234,7 +234,7 @@ func (s *Service) ownPage(ctx context.Context, actor lessonplan.Actor, id string
 	if err != nil {
 		return nil, err
 	}
-	if p.OwnerID != actor.UserID {
+	if !actor.Owns(p.OwnerID) {
 		return nil, lessonplan.NotFound("página não encontrada")
 	}
 	return p, nil

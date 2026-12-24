@@ -33,7 +33,7 @@ func (s *Service) PendingReviews(ctx context.Context, actor lessonplan.Actor) ([
 		return nil, err
 	}
 	f := ports.ActivityFilter{}
-	if access.ScopeOf(actor.Role, access.Literacy, access.Manage) != access.Tenant {
+	if access.ScopeFor(actor, access.Literacy, access.Manage) != access.Tenant {
 		f.AuthorID = actor.UserID
 	}
 	acts, err := s.activities.ListActivities(ctx, actor.TenantID, f)
@@ -88,7 +88,7 @@ func (s *Service) GetResult(ctx context.Context, actor lessonplan.Actor, id stri
 	if err != nil {
 		return nil, err
 	}
-	if (actor.Role == lessonplan.RoleStudent || access.ScopeOf(actor.Role, access.Literacy, access.Manage) == access.None) && r.ReviewStatus != lit.ReviewPublished {
+	if (actor.Role == lessonplan.RoleStudent || access.ScopeFor(actor, access.Literacy, access.Manage) == access.None) && r.ReviewStatus != lit.ReviewPublished {
 		return nil, lessonplan.NotFound("correção não encontrada")
 	}
 	v, err := s.subs.FindWritingVersion(ctx, actor.TenantID, r.VersionID)
@@ -112,7 +112,7 @@ func (s *Service) reviewable(ctx context.Context, actor lessonplan.Actor, id str
 	if err != nil {
 		return nil, err
 	}
-	if access.ScopeOf(actor.Role, access.Literacy, access.Manage) != access.Tenant && v.Activity.AuthorID != actor.UserID {
+	if access.ScopeFor(actor, access.Literacy, access.Manage) != access.Tenant && v.Activity.AuthorID != actor.UserID {
 		return nil, lessonplan.Forbidden("só o professor da atividade revisa a correção")
 	}
 	return v, nil

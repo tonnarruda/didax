@@ -65,7 +65,7 @@ func (s *Service) CanView(ctx context.Context, actor lessonplan.Actor, v *questi
 }
 
 // Mine diz se a questão é do ator (só o autor edita e exclui).
-func Mine(actor lessonplan.Actor, v *question.Question) bool { return v.OwnerID == actor.UserID }
+func Mine(actor lessonplan.Actor, v *question.Question) bool { return actor.Owns(v.OwnerID) }
 
 // OwnerNames devolve o nome dos autores, para mostrar de quem é a questão
 // compartilhada. Vazio sem diretório.

@@ -64,7 +64,7 @@ func canEdit(actor lessonplan.Actor, r *lit.Rubric) error {
 	if actor.Role == lessonplan.RoleAdmin {
 		return nil
 	}
-	if actor.Role == lessonplan.RoleProfessor && r.CreatedBy == actor.UserID {
+	if actor.Role == lessonplan.RoleProfessor && actor.Owns(r.CreatedBy) {
 		return nil
 	}
 	return lessonplan.Forbidden("só quem criou a rubrica ou a administração pode editá-la")

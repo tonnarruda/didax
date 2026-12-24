@@ -234,6 +234,33 @@ func (c *Class) SubjectsOf(userID string) []string {
 	return out
 }
 
+// TaughtBy diz se o ator dá aula na turma (o papel de professor, em todas).
+func (c *Class) TaughtBy(actor lessonplan.Actor) bool {
+	return c != nil && (c.HasTeacher(actor.UserID) || teachesAll(actor))
+}
+
+// SubjectsTaughtBy são as disciplinas que o ator dá na turma.
+func (c *Class) SubjectsTaughtBy(actor lessonplan.Actor) []string {
+	if teachesAll(actor) {
+		return c.Subjects()
+	}
+	return c.SubjectsOf(actor.UserID)
+}
+
+// SubjectTaughtBy diz se o ator dá a disciplina na turma.
+func (c *Class) SubjectTaughtBy(actor lessonplan.Actor, subject string) bool {
+	return c.Teaches(actor.UserID, subject) || teachesAll(actor)
+}
+
+// Enrolls diz se o ator é aluno da turma (o papel de aluno, de todas).
+func (c *Class) Enrolls(actor lessonplan.Actor) bool {
+	return c != nil && (c.HasStudent(actor.UserID) || (actor.RoleView() && lessonplan.IsStudent(actor)))
+}
+
+func teachesAll(actor lessonplan.Actor) bool {
+	return actor.RoleView() && actor.Role == lessonplan.RoleProfessor
+}
+
 // SubjectLabel junta as disciplinas para exibição ("Ciências, Geografia").
 func (c *Class) SubjectLabel() string {
 	return strings.Join(c.Subjects(), ", ")
@@ -342,7 +369,7 @@ func (c *Class) ResolveSubject(actor lessonplan.Actor, subject string) (string, 
 		}
 		return "", lessonplan.Invalid("disciplina não encontrada nesta turma", lessonplan.FieldError{Field: "subject", Reason: "not_in_class"})
 	}
-	if own := c.SubjectsOf(actor.UserID); len(own) == 1 {
+	if own := c.SubjectsTaughtBy(actor); len(own) == 1 {
 		return own[0], nil
 	}
 	if len(c.Teachers) == 1 {
@@ -367,7 +394,7 @@ func (c *Class) Teaches(userID, subject string) bool {
 // CanManage indica se o ator pode alterar a turma: um professor da turma ou a
 // administração da escola (matriz em domain/access), no mesmo tenant.
 func (c *Class) CanManage(actor lessonplan.Actor) bool {
-	return c != nil && c.TenantID == actor.TenantID && access.AllowsFor(actor, access.Class, access.Manage, c.HasTeacher(actor.UserID))
+	return c != nil && c.TenantID == actor.TenantID && access.AllowsFor(actor, access.Class, access.Manage, c.TaughtBy(actor))
 }
 
 // IsActive diz se a turma está em andamento.
@@ -433,10 +460,10 @@ func (c *Class) CanView(actor lessonplan.Actor) bool {
 	}
 	// Coordenação com turmas atribuídas só vê as suas (F1-01b): as outras
 	// dão 404, como turma de outra escola.
-	if access.AllowsFor(actor, access.Class, access.View, c.HasTeacher(actor.UserID)) && actor.SeesClass(c.ID) {
+	if access.AllowsFor(actor, access.Class, access.View, c.TaughtBy(actor)) && actor.SeesClass(c.ID) {
 		return true
 	}
-	if lessonplan.IsStudent(actor) && c.HasStudent(actor.UserID) {
+	if lessonplan.IsStudent(actor) && c.Enrolls(actor) {
 		return true
 	}
 	return false
