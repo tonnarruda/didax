@@ -38,12 +38,12 @@ describe('Escolas e unidades (RF-003)', () => {
     signIn('operacional')
     mockApi({
       'GET /auth/me': null,
-      'GET /schools': { items: [school({ url: 'https://escola-demo-didax.app-edu.workers.dev' }), school({ id: 'sch_dois', name: 'Escola Dois' })] },
+      'GET /schools': { items: [school({ url: 'https://escola-demo.didaxedu.app' }), school({ id: 'sch_dois', name: 'Escola Dois' })] },
     })
     renderRoutes(routes, '/escolas')
-    const link = await screen.findByRole('link', { name: 'escola-demo-didax.app-edu.workers.dev' })
-    expect(link).toHaveAttribute('href', 'https://escola-demo-didax.app-edu.workers.dev')
-    expect(screen.getAllByRole('link', { name: /workers\.dev/ })).toHaveLength(1)
+    const link = await screen.findByRole('link', { name: 'escola-demo.didaxedu.app' })
+    expect(link).toHaveAttribute('href', 'https://escola-demo.didaxedu.app')
+    expect(screen.getAllByRole('link', { name: /didaxedu\.app/ })).toHaveLength(1)
   })
 
   it('aguenta 200+ escolas e nome longo (paginação da tabela)', async () => {

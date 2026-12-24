@@ -62,4 +62,4 @@ services:
         sync: false
       # Endereço de cada escola (docs/app-cloudflare.md).
       - key: SCHOOL_URL_TEMPLATE
-        value: https://{slug}-didax.app-edu.workers.dev
+        value: https://{slug}.didaxedu.app

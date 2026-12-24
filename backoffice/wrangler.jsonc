@@ -7,6 +7,10 @@
   "build": {
     "command": "[ \"${WRANGLER_CI_OVERRIDE_NAME:-backoffice-didax}\" = backoffice-didax ] || { echo 'Este build publica o backoffice-didax: ligue-o ao Worker backoffice-didax.' >&2; exit 1; }"
   },
+  // Rota mais específica que a curinga do didax-app, então ganha dela.
+  "routes": [{ "pattern": "backoffice.didaxedu.app/*", "zone_name": "didaxedu.app" }],
+  // Com rota, o wrangler desliga o workers.dev se não for dito aqui.
+  "workers_dev": true,
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "build",

@@ -1,45 +1,44 @@
-# App da escola na Cloudflare, com um endereço por escola
+# App da escola e backoffice na Cloudflare
 
-Endereço: `https://{slug}-didax.app-edu.workers.dev`. O slug é o ID da escola sem `sch_`
-(`sch_colegio-azul` → `colegio-azul`), ou o campo `slug` da escola no banco, quando preenchido.
-Trocar o slug exige criar o Worker novo antes e apagar o antigo depois.
+Um frontend só atende todas as escolas, em `https://{slug}.didaxedu.app`. O slug é o ID da escola sem
+`sch_` (`sch_colegio-azul` → `colegio-azul`), ou o campo `slug` da escola no banco, quando preenchido.
+**Escola nova não exige passo nenhum na Cloudflare:** o endereço abre assim que ela é cadastrada.
+Subdomínio que não é de escola mostra "Escola não encontrada".
 
 ## Peças
 
-| Peça | Onde | Papel |
+| Endereço | Quem atende | Onde |
 |---|---|---|
-| Worker `didax-app` | `frontend/worker.mjs`, `frontend/wrangler.jsonc` | Serve o build e repassa `/v1/*` para a API no Render |
-| Worker `{slug}-didax` | `frontend/enderecos/` | Endereço da escola; só repassa para o `didax-app` |
-| Worker `backoffice-didax` | `backoffice/worker.mjs`, `backoffice/wrangler.jsonc` | Backoffice, em `https://backoffice-didax.app-edu.workers.dev` |
-| `SCHOOL_URL_TEMPLATE` | API no Render | Liga o endereço nos convites, no login e no backoffice |
+| `*.didaxedu.app` | Worker `didax-app` | `frontend/worker.mjs`, `frontend/wrangler.jsonc` |
+| `backoffice.didaxedu.app` | Worker `backoffice-didax` (rota mais específica, ganha da curinga) | `backoffice/worker.mjs`, `backoffice/wrangler.jsonc` |
+| `didaxedu.app`, `www` | Landing, no Vercel | `landing-page/` |
 
-O `workers.dev` não aceita endereço curinga, por isso cada escola precisa do seu Worker. Publicar o
-`didax-app` atualiza todas de uma vez.
+Os Workers servem o build e repassam `/v1/*` para a API no Render. `www`, `app`, `api` e `backoffice`
+são reservados: o cadastro recusa escola com esses endereços.
 
-## Publicar uma versão do app
+## DNS (zona `didaxedu.app` na Cloudflare)
+
+| Tipo | Nome | Valor | Proxy |
+|---|---|---|---|
+| A | `@` | `76.76.21.21` | **Desligado** (cinza) |
+| CNAME | `www` | `cname.vercel-dns.com` | **Desligado** (cinza) |
+| AAAA | `*` | `100::` | **Ligado** (laranja) |
+
+O `100::` é um endereço vazio: com o proxy ligado, a rota do Worker responde antes. Com o proxy
+desligado, nenhuma escola abre. Com o proxy ligado em `www`, a rota curinga tomaria o lugar da landing.
+
+## Publicar
+
+O merge na `main` publica a API (Render), o app e o backoffice (builds da Cloudflare). À mão, em
+`frontend/` ou `backoffice/`:
 
 ```sh
-cd frontend
 npm ci && npm run build && npx wrangler@4 deploy
 ```
 
-O backoffice publica do mesmo jeito, dentro de `backoffice/`. O deploy é manual: o push na `main` publica a API, mas não o app na Cloudflare. Publique a API antes.
-
-## Escola nova
-
-Depois de cadastrar no backoffice e **antes de enviar convites**:
-
-```sh
-cd frontend
-node enderecos/criar.mjs sch_colegio-azul
-```
-
-Sem esse passo, o link do convite não abre.
-
 ## Variáveis no Render
 
-`SCHOOL_URL_TEMPLATE=https://{slug}-didax.app-edu.workers.dev` e
-`APP_BASE_URL=https://didax-app.app-edu.workers.dev`. Para conferir: a ficha da escola no backoffice mostra
-o "Link de acesso".
+`SCHOOL_URL_TEMPLATE=https://{slug}.didaxedu.app` define os links de convite, o login e o "Link de
+acesso" do backoffice. `APP_BASE_URL` é o endereço geral, usado quando não há endereço por escola.
 
-O app e o backoffice saíram do Vercel em 2026-12-24.
+Os endereços `app-edu.workers.dev` são os antigos, mantidos na transição.

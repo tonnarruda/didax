@@ -84,7 +84,7 @@ faltando algo obrigatório, o processo não sobe.
 | `AUTH_DEMO_PASSWORD` | `Didax!demo` | Senha dos usuários de piloto. Com `ENV=production` e seed ligado, a senha padrão é recusada no boot |
 | `AUTH_SEED_DEMO` | `true` fora de produção | Grava escola e usuários demo com diretório vazio. Em `ENV=production` fica desligado, salvo `AUTH_SEED_DEMO=true` (SPEC-015 LG-05) |
 | `APP_BASE_URL` | — | URL pública do app, usada nos links de convite. Sem ela, o backoffice usa a origem da requisição |
-| `SCHOOL_URL_TEMPLATE` | — | Endereço de cada escola, com `{slug}`: `https://{slug}-didax.app-edu.workers.dev`. Vale nos convites e no login. O slug é o ID sem `sch_`. Vazio: todas usam `APP_BASE_URL` |
+| `SCHOOL_URL_TEMPLATE` | — | Endereço de cada escola, com `{slug}`: `https://{slug}.didaxedu.app`. Vale nos convites e no login. O slug é o ID sem `sch_`. Vazio: todas usam `APP_BASE_URL` |
 | `TRUSTED_PROXIES` | — | CIDRs cujo `X-Forwarded-For` identifica o cliente no limite por IP do convite. Vazio: o cabeçalho é ignorado |
 | `AI_PROVIDER` | `fake` | `claude` \| `fake` |
 | `ANTHROPIC_API_KEY` | — | Obrigatório em `claude` |
@@ -128,7 +128,7 @@ Escolas, usuários e convites são cadastrados pela Didax, nunca pela escola
 ([SPEC-015](../specs/015-onboarding-convite/spec.md),
 [SPEC-016](../specs/016-backoffice/spec.md)). Há dois caminhos, sobre o mesmo serviço:
 
-- **Tela:** app próprio, fora do bundle da escola: `https://backoffice-didax.app-edu.workers.dev`
+- **Tela:** app próprio, fora do bundle da escola: `https://backoffice.didaxedu.app`
   em produção (Worker `backoffice-didax`, ver [docs/app-cloudflare.md](../docs/app-cloudflare.md)) e `http://backoffice.localhost:5173` no dev, servido pelo
   mesmo Vite e escolhido pelo host. Login de operador, painel, escolas, importação CSV,
   convites e auditoria. O token de operador tem audiência própria e não entra no app.

@@ -210,8 +210,9 @@ func (s *Service) CreateSchoolWithModules(ctx context.Context, id string, p scho
 	return sc, s.record(ctx, operator.ActionSchoolCreate, sc.ID, sc.ID, sc.Name)
 }
 
-// backofficeSlug é o endereço do próprio backoffice (backoffice-didax).
-const backofficeSlug = "backoffice"
+// reservedSlugs são os endereços de didaxedu.app que não podem ser de escola
+// (frontend: schoolAddress.js).
+var reservedSlugs = map[string]bool{"www": true, "app": true, "api": true, "backoffice": true}
 
 // addressTaken diz se o endereço que sai do ID já é de outra escola:
 // sch_a_b e sch_a-b são IDs diferentes, mas dariam o mesmo a-b. ID repetido é
@@ -222,7 +223,7 @@ func (s *Service) addressTaken(ctx context.Context, id string) (bool, error) {
 		return false, lessonplan.Invalid("ID da escola precisa ter letra ou número depois de sch_",
 			lessonplan.FieldError{Field: "id", Reason: "invalid"})
 	}
-	if slug == backofficeSlug {
+	if reservedSlugs[slug] {
 		return true, nil
 	}
 	all, err := s.schools.ListSchools(ctx)
