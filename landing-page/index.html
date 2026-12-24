@@ -42,7 +42,7 @@
         </a>
         <nav class="main-nav" aria-label="Principal">
           <a href="#como-funciona">Como funciona</a>
-          <a href="#tuco">Tuco</a>
+          <a href="#para-quem">Para quem</a>
           <a href="#recursos">Recursos</a>
           <a href="#faq">Dúvidas</a>
         </nav>
@@ -51,212 +51,214 @@
     </header>
 
     <main id="conteudo">
-      <!-- HERO -->
+      <!-- HERO: a dificuldade encontrada e o próximo passo, lado a lado com a promessa -->
       <section class="hero">
         <div class="hero-frame">
           <div class="hero-copy">
-            <p class="kicker">Inteligência pedagógica para escolas</p>
             <h1 class="display">Sua escola já avalia. O Didax mostra <em>o próximo passo.</em></h1>
-          </div>
-          <div class="hero-tuco">
-            <img src="assets/tuco.webp" alt="Tuco, o tucano de óculos e moletom roxo do Didax" width="574" height="720" />
-          </div>
-          <div class="hero-cards">
-            <div class="hero-card">
-              <p class="subhead">Da prova corrigida à recuperação do aluno, em um só lugar.</p>
-              <p>Menos tempo corrigindo e procurando dados. Mais tempo ensinando.</p>
-              <a href="#contato" class="btn btn-primary">Quero o Didax na minha escola</a>
+            <p class="hero-lead">Corrija as provas, veja a dificuldade de cada turma por habilidade da BNCC e recupere os alunos certos, em um só lugar.</p>
+            <div class="hero-actions">
+              <a href="#contato" class="btn btn-light">Quero o Didax na minha escola</a>
+              <a href="#como-funciona" class="btn btn-ghost">Ver como funciona</a>
             </div>
-            <div class="hero-fact">
-              <span class="hero-fact-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5 M4 19h16 M8 16v-4 M12 16V8 M16 16v-6" /></svg></span>
-              <strong>BNCC</strong>
-              <p>O resultado aparece por habilidade, e não só pela nota.</p>
+          </div>
+          <div class="hero-scene">
+            <img class="hero-tuco" src="assets/tuco.webp" alt="Tuco, o tucano de óculos e moletom roxo do Didax" width="574" height="720" />
+            <div class="hero-cards" role="img" aria-label="Exemplo: o 7º A acertou 38% em comparar e ordenar frações. Próximo passo: atividade de recuperação para 3 alunos.">
+              <div class="mock hero-diag" aria-hidden="true">
+                <small>Matemática · 7º A</small>
+                <b>Comparar e ordenar frações</b>
+                <p class="hero-num">38%<span>de acerto</span></p>
+                <span class="bar"><i class="low" style="width:38%"></i></span>
+              </div>
+              <div class="mock hero-next" aria-hidden="true">
+                <small>Próximo passo</small>
+                <b>Atividade de recuperação para 3 alunos</b>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- CICLO: corrigir, diagnosticar, intervir -->
-      <section class="stories" id="como-funciona" aria-label="Como funciona">
+      <!-- CICLO: corrigir, diagnosticar, recuperar. O mesmo exemplo (7º A, frações) segue nos três passos. -->
+      <section class="section" id="como-funciona" aria-labelledby="como-titulo">
         <div class="container">
-        <article class="story">
-          <div class="story-media">
-            <div class="mock mock-sheet" role="img" aria-label="Exemplo de folha de respostas com QR code e bolhas preenchidas, lida pelo Didax">
-              <div aria-hidden="true">
-                <div class="mock-head"><div><b>Folha de respostas</b><small>Matemática · 7º A</small></div><span class="qr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h2v2h-2z M18 18h2v2h-2z M18 14h2 M14 20h2" /></svg></span></div>
-                <ol class="omr"><li><span>1</span><span class="bubbles"><i class="">A</i><i class="on">B</i><i class="">C</i><i class="">D</i><i class="">E</i></span></li><li><span>2</span><span class="bubbles"><i class="">A</i><i class="">B</i><i class="">C</i><i class="on">D</i><i class="">E</i></span></li><li><span>3</span><span class="bubbles"><i class="on">A</i><i class="">B</i><i class="">C</i><i class="">D</i><i class="">E</i></span></li><li><span>4</span><span class="bubbles"><i class="">A</i><i class="">B</i><i class="on">C</i><i class="">D</i><i class="">E</i></span></li><li><span>5</span><span class="bubbles"><i class="">A</i><i class="">B</i><i class="">C</i><i class="">D</i><i class="on">E</i></span></li></ol>
-                <p class="mock-tag">Folha identificada pelo QR</p>
+          <div class="section-head">
+            <h2 class="display" id="como-titulo">Da prova corrigida ao aluno recuperado</h2>
+            <p>Acompanhe o 7º A em uma prova de frações.</p>
+          </div>
+          <ol class="steps">
+            <li class="step">
+              <div class="step-copy">
+                <h3>Corrija sem perder o fim de semana</h3>
+                <p>Aplique no papel ou na tela. No papel, fotografe as folhas de resposta ou envie o PDF do scanner: o QR diz de quem é cada uma.</p>
               </div>
-            </div>
-          </div>
-          <div class="story-copy">
-            <div class="thread" aria-hidden="true"><span class="thread-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h2v2h-2z M18 18h2v2h-2z M18 14h2 M14 20h2" /></svg></span></div>
-            <div class="story-text">
-              <h2 class="display"><em>Correção</em> que não toma o fim de semana.</h2>
-              <p class="subhead">Aplique no papel ou na tela.</p>
-              <p>Fotografe as folhas de resposta ou envie o PDF do scanner: o QR diz de quem é cada uma. Nas discursivas, a IA sugere a nota e o professor revisa antes de concluir.</p>
-            </div>
-          </div>
-        </article>
-
-        <article class="story story-rev">
-          <div class="story-media">
-            <div class="mock" role="img" aria-label="Exemplo de diagnóstico por habilidade: frações com 38% de acerto, razão com 64% e proporcionalidade com 82%">
-              <div aria-hidden="true">
-                <div class="mock-head"><div><b>Diagnóstico por habilidade</b><small>Matemática · 7º A</small></div></div>
-                <ul class="skills"><li><div><b>EF07MA08</b><span>38%</span></div><small>Comparar e ordenar frações</small><span class="bar"><i class="low" style="width:38%"></i></span></li><li><div><b>EF07MA09</b><span>64%</span></div><small>Associar razão e fração</small><span class="bar"><i class="" style="width:64%"></i></span></li><li><div><b>EF07MA17</b><span>82%</span></div><small>Proporcionalidade entre grandezas</small><span class="bar"><i class="" style="width:82%"></i></span></li></ul>
+              <div class="step-media">
+                <div class="mock" role="img" aria-label="Exemplo de folha de respostas com QR code e bolhas preenchidas, lida pelo Didax">
+                  <div aria-hidden="true">
+                    <div class="mock-head"><div><b>Folha de respostas</b><small>Matemática · 7º A</small></div><span class="qr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h2v2h-2z M18 18h2v2h-2z M18 14h2 M14 20h2" /></svg></span></div>
+                    <ol class="omr"><li><span>1</span><span class="bubbles"><i>A</i><i class="on">B</i><i>C</i><i>D</i><i>E</i></span></li><li><span>2</span><span class="bubbles"><i>A</i><i>B</i><i>C</i><i class="on">D</i><i>E</i></span></li><li><span>3</span><span class="bubbles"><i class="on">A</i><i>B</i><i>C</i><i>D</i><i>E</i></span></li><li><span>4</span><span class="bubbles"><i>A</i><i>B</i><i class="on">C</i><i>D</i><i>E</i></span></li><li><span>5</span><span class="bubbles"><i>A</i><i>B</i><i>C</i><i>D</i><i class="on">E</i></span></li></ol>
+                    <p class="mock-tag">Folha identificada pelo QR</p>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
-          <div class="story-copy">
-            <div class="thread" aria-hidden="true"><span class="thread-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5 M4 19h16 M8 16v-4 M12 16V8 M16 16v-6" /></svg></span></div>
-            <div class="story-text">
-              <h2 class="display"><em>Diagnóstico</em> por habilidade da BNCC.</h2>
-              <p class="subhead">A média da turma esconde quem precisa de ajuda.</p>
-              <p>Cada prova corrigida mostra o que os alunos dominam e onde têm dificuldade, com as questões que comprovam. Dá para ver a escola, a turma ou um aluno.</p>
-            </div>
-          </div>
-        </article>
-
-        <article class="story">
-          <div class="story-media">
-            <div class="mock" role="img" aria-label="Exemplo de intervenção em frações, com o acerto de cada aluno antes e depois">
-              <div aria-hidden="true">
-                <div class="mock-head"><div><b>Intervenção em frações</b><small>7º A · 3 alunos</small></div></div>
-                <ul class="compare"><li class="compare-h"><span>Aluno</span><span>Antes</span><span>Depois</span></li><li><span>Aluno A</span><span>30%</span><span>75%</span></li><li><span>Aluno B</span><span>42%</span><span>80%</span></li><li><span>Aluno C</span><span>35%</span><span>58%</span></li></ul>
+            </li>
+            <li class="step">
+              <div class="step-copy">
+                <h3>Descubra o que a média esconde</h3>
+                <p>Cada prova corrigida mostra o que os alunos dominam e onde têm dificuldade, por habilidade da BNCC, com as questões que comprovam. Dá para ver a escola, a turma ou um aluno.</p>
               </div>
-            </div>
-          </div>
-          <div class="story-copy">
-            <div class="thread" aria-hidden="true"><span class="thread-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l6-6 4 4 6-8 M15 7h5v5" /></svg></span></div>
-            <div class="story-text">
-              <h2 class="display"><em>Intervenção</em> com antes e depois.</h2>
-              <p class="subhead">Saber onde está a dificuldade é só metade do trabalho.</p>
-              <p>O professor gera uma atividade de recuperação para os alunos certos, e a escola acompanha se a dificuldade foi mesmo superada.</p>
-            </div>
-          </div>
-        </article>
-
+              <div class="step-media">
+                <div class="mock" role="img" aria-label="Exemplo de diagnóstico por habilidade: frações com 38% de acerto, razão com 64% e proporcionalidade com 82%">
+                  <div aria-hidden="true">
+                    <div class="mock-head"><div><b>Diagnóstico por habilidade</b><small>Matemática · 7º A</small></div></div>
+                    <ul class="skills"><li><div><b>EF07MA08</b><span>38%</span></div><small>Comparar e ordenar frações</small><span class="bar"><i class="low" style="width:38%"></i></span></li><li><div><b>EF07MA09</b><span>64%</span></div><small>Associar razão e fração</small><span class="bar"><i style="width:64%"></i></span></li><li><div><b>EF07MA17</b><span>82%</span></div><small>Proporcionalidade entre grandezas</small><span class="bar"><i style="width:82%"></i></span></li></ul>
+                  </div>
+                </div>
+              </div>
+            </li>
+            <li class="step">
+              <div class="step-copy">
+                <h3>Recupere e confira se funcionou</h3>
+                <p>O professor gera uma atividade de recuperação para os alunos certos, e a escola compara o antes e o depois de cada um.</p>
+              </div>
+              <div class="step-media">
+                <div class="mock" role="img" aria-label="Exemplo de intervenção em frações, com o acerto de cada aluno antes e depois">
+                  <div aria-hidden="true">
+                    <div class="mock-head"><div><b>Intervenção em frações</b><small>7º A · 3 alunos</small></div></div>
+                    <ul class="compare"><li class="compare-h"><span>Aluno</span><span>Antes</span><span>Depois</span></li><li><span>Aluno A</span><span>30%</span><span>75%</span></li><li><span>Aluno B</span><span>42%</span><span>80%</span></li><li><span>Aluno C</span><span>35%</span><span>58%</span></li></ul>
+                  </div>
+                </div>
+              </div>
+            </li>
+          </ol>
           <p class="mock-note">Telas ilustrativas, com dados de exemplo.</p>
         </div>
       </section>
 
-      <!-- MANIFESTO -->
-      <section class="section">
-        <div class="container pitch">
+      <!-- PERFIS: cada linha descreve o que a tela inicial daquele perfil mostra hoje -->
+      <section class="section roles" id="para-quem" aria-labelledby="roles-titulo">
+        <div class="container roles-grid">
           <div>
-            <p class="kicker">Didax</p>
-            <h2 class="display">O dado da prova vira <em>decisão.</em></h2>
+            <h2 class="display" id="roles-titulo">O que muda para cada pessoa da escola</h2>
             <a href="#contato" class="btn btn-primary">Quero o Didax na minha escola</a>
           </div>
-          <img class="pitch-shot" loading="lazy" src="assets/tela-inicial.webp" alt="Tela inicial do Didax: atalhos para criar plano de aula e avaliação, próximos eventos, análise da turma e uma dica do Tuco." width="1103" height="733" />
+          <dl class="roles-list">
+            <div>
+              <dt>Direção</dt>
+              <dd>Vê a evolução da escola no ano e as séries, disciplinas e turmas que precisam de atenção.</dd>
+            </div>
+            <div>
+              <dt>Coordenação</dt>
+              <dd>Aprova ou devolve planos de aula com comentário e descobre quais turmas têm a mesma dificuldade.</dd>
+            </div>
+            <div>
+              <dt>Professor</dt>
+              <dd>Prepara a aula e a prova com um rascunho pronto, corrige mais rápido e sabe quem precisa de reforço.</dd>
+            </div>
+            <div>
+              <dt>Aluno e família</dt>
+              <dd>O aluno vê o que tem para hoje. Os responsáveis acompanham boletim, atividades e notas.</dd>
+            </div>
+          </dl>
         </div>
       </section>
 
-      <!-- TUCO -->
-      <section class="section" id="tuco">
-        <div class="container">
-          <div class="story story-tuco">
-            <div class="tuco-card">
-              <p class="tuco-says">“Sua turma do 7º A teve mais dificuldade em frações. Que tal uma atividade de revisão?”</p>
-              <p class="tuco-name"><strong>Tuco</strong>Assistente de IA do Didax</p>
-            </div>
-            <div class="story-copy">
-              <div class="thread" aria-hidden="true"><span class="thread-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z M8 9h8 M8 12h5" /></svg></span></div>
-              <div class="story-text">
-                <h2 class="display"><em>O Tuco sugere.</em> Quem decide é o professor.</h2>
-                <p>Ele prepara o rascunho do plano, da prova e da atividade. Tudo fica editável, e dá para criar sem IA também.</p>
+      <!-- TUCO: a objeção é "a IA vai dar nota?". O exemplo mostra o professor mudando a sugestão. -->
+      <section class="section" id="tuco" aria-labelledby="tuco-titulo">
+        <div class="container tuco-grid">
+          <div class="step-media">
+            <div class="mock" role="img" aria-label="Exemplo de correção de discursiva: a IA sugere nota 1,5 de 2,0, e o professor muda para 1,8 antes de concluir">
+              <div aria-hidden="true">
+                <div class="mock-head"><div><b>Questão discursiva</b><small>Matemática · vale 2,0</small></div></div>
+                <p class="answer">“3/4 é maior que 2/3, porque 9/12 é maior que 8/12.”</p>
+                <ul class="grade">
+                  <li><span>Sugestão da IA</span><s>1,5</s></li>
+                  <li><span>Nota do professor</span><b>1,8</b></li>
+                </ul>
               </div>
             </div>
+          </div>
+          <div class="tuco-copy">
+            <h2 class="display" id="tuco-titulo">O Tuco sugere. Quem decide é o professor.</h2>
+            <p>O Tuco é o assistente de IA do Didax. Ele prepara o rascunho do plano, da prova e da atividade, e sugere a nota das discursivas.</p>
+            <p>Tudo fica editável, nenhuma nota sugerida vale antes da revisão do professor, e dá para criar sem IA também.</p>
           </div>
         </div>
       </section>
 
       <!-- RECURSOS -->
-      <section class="resources" id="recursos" aria-labelledby="recursos-titulo">
-        <div class="stripe" aria-hidden="true"></div>
-        <div class="container res-grid">
-          <div class="res-copy">
-            <h2 class="display" id="recursos-titulo"><em>Monte o Didax</em> do jeito da sua escola.</h2>
-            <p class="subhead">Comece pelo que a sua escola mais precisa.</p>
-            <p>Os recursos funcionam juntos ou separados. Dá para começar pela correção de provas, por exemplo, e ampliar depois.</p>
-            <a href="#contato" class="btn btn-dark">Montar com o time</a>
+      <section class="section resources" id="recursos" aria-labelledby="recursos-titulo">
+        <div class="container">
+          <div class="section-head">
+            <h2 class="display" id="recursos-titulo">Comece pelo que a sua escola mais precisa</h2>
+            <p>Dá para começar pela correção de provas, por exemplo, e ampliar depois.</p>
           </div>
-          <div class="res-side">
-            <ul class="res-track" id="res-track" tabindex="0" aria-label="Recursos do Didax">
-            <li class="res-card">
-              <span class="res-pin" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z M14 3v5h5 M10 13h6 M10 17h6" /></svg></span>
-              <div class="res-top tile-violet" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z M14 3v5h5 M10 13h6 M10 17h6" /></svg></div>
-              <h3>Planos de aula</h3>
-              <p>O Tuco faz o rascunho ligado à BNCC. O professor edita, e a coordenação aprova ou devolve.</p>
+          <ul class="res-grid">
+            <li>
+              <span class="res-icon tile-violet" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z M14 3v5h5 M10 13h6 M10 17h6" /></svg></span>
+              <div>
+                <h3>Planos de aula</h3>
+                <p>O Tuco faz o rascunho ligado à BNCC. O professor edita, e a coordenação aprova ou devolve.</p>
+              </div>
             </li>
-            <li class="res-card">
-              <span class="res-pin" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l2 2 4-4 M5 4h14v16H5z" /></svg></span>
-              <div class="res-top tile-teal" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l2 2 4-4 M5 4h14v16H5z" /></svg></div>
-              <h3>Questões e provas</h3>
-              <p>Banco de questões e avaliações com IA, para aplicar na tela ou no papel.</p>
+            <li>
+              <span class="res-icon tile-teal" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l2 2 4-4 M5 4h14v16H5z" /></svg></span>
+              <div>
+                <h3>Questões e provas</h3>
+                <p>Banco de questões e avaliações com IA, para aplicar na tela ou no papel.</p>
+              </div>
             </li>
-            <li class="res-card">
-              <span class="res-pin" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z M13 7l4 4" /></svg></span>
-              <div class="res-top tile-amber" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z M13 7l4 4" /></svg></div>
-              <h3>Produção textual</h3>
-              <p>Correção por rubrica, com sugestão da IA e revisão do professor. Inclui a redação do ENEM.</p>
+            <li>
+              <span class="res-icon tile-amber" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z M13 7l4 4" /></svg></span>
+              <div>
+                <h3>Produção textual</h3>
+                <p>Correção por rubrica, com sugestão da IA e revisão do professor. Inclui a redação do ENEM.</p>
+              </div>
             </li>
-            <li class="res-card">
-              <span class="res-pin" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3z M6 11a6 6 0 0012 0 M12 17v4" /></svg></span>
-              <div class="res-top tile-pink" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3z M6 11a6 6 0 0012 0 M12 17v4" /></svg></div>
-              <h3>Fluência leitora</h3>
-              <p>O aluno lê em voz alta, e o professor acompanha a evolução da leitura.</p>
+            <li>
+              <span class="res-icon tile-pink" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3z M6 11a6 6 0 0012 0 M12 17v4" /></svg></span>
+              <div>
+                <h3>Fluência leitora</h3>
+                <p>O aluno lê em voz alta, e o professor acompanha a evolução da leitura.</p>
+              </div>
             </li>
-            <li class="res-card">
-              <span class="res-pin" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3z M8 21h8 M12 16v5" /></svg></span>
-              <div class="res-top tile-violet" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3z M8 21h8 M12 16v5" /></svg></div>
-              <h3>Slides e fichas</h3>
-              <p>Materiais de apoio criados com IA e publicados direto para a turma.</p>
+            <li>
+              <span class="res-icon tile-violet" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3z M8 21h8 M12 16v5" /></svg></span>
+              <div>
+                <h3>Slides e fichas</h3>
+                <p>Materiais de apoio criados com IA e publicados direto para a turma.</p>
+              </div>
             </li>
-            <li class="res-card">
-              <span class="res-pin" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l12 8-12 8z" /></svg></span>
-              <div class="res-top tile-teal" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l12 8-12 8z" /></svg></div>
-              <h3>Quiz ao vivo</h3>
-              <p>Perguntas no telão e respostas pelo celular, com relatório de acertos no fim.</p>
+            <li>
+              <span class="res-icon tile-teal" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l12 8-12 8z" /></svg></span>
+              <div>
+                <h3>Quiz ao vivo</h3>
+                <p>Perguntas no telão e respostas pelo celular, com relatório de acertos no fim.</p>
+              </div>
             </li>
-            <li class="res-card">
-              <span class="res-pin" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5 M4 19h16 M8 16v-4 M12 16V8 M16 16v-6" /></svg></span>
-              <div class="res-top tile-amber" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5 M4 19h16 M8 16v-4 M12 16V8 M16 16v-6" /></svg></div>
-              <h3>Painéis da gestão</h3>
-              <p>Coordenação e direção veem cada turma sem depender de planilha.</p>
+            <li>
+              <span class="res-icon tile-amber" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5 M4 19h16 M8 16v-4 M12 16V8 M16 16v-6" /></svg></span>
+              <div>
+                <h3>Painéis da gestão</h3>
+                <p>Coordenação e direção veem cada turma sem depender de planilha.</p>
+              </div>
             </li>
-            <li class="res-card">
-              <span class="res-pin" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 100-6 3 3 0 000 6z M3 20a6 6 0 0112 0 M16 5a3 3 0 010 6 M17 14a6 6 0 014 6" /></svg></span>
-              <div class="res-top tile-pink" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 100-6 3 3 0 000 6z M3 20a6 6 0 0112 0 M16 5a3 3 0 010 6 M17 14a6 6 0 014 6" /></svg></div>
-              <h3>Portal da família</h3>
-              <p>Responsáveis acompanham boletim, atividades e notas do aluno.</p>
+            <li>
+              <span class="res-icon tile-pink" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 100-6 3 3 0 000 6z M3 20a6 6 0 0112 0 M16 5a3 3 0 010 6 M17 14a6 6 0 014 6" /></svg></span>
+              <div>
+                <h3>Portal da família</h3>
+                <p>Responsáveis acompanham boletim, atividades e notas do aluno.</p>
+              </div>
             </li>
-            </ul>
-            <div class="res-nav">
-              <button type="button" data-dir="-1" aria-controls="res-track" aria-label="Recursos anteriores"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
-              <button type="button" data-dir="1" aria-controls="res-track" aria-label="Próximos recursos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
-            </div>
-          </div>
-        </div>
-        <div class="stripe stripe-rev" aria-hidden="true"></div>
-      </section>
-
-      <!-- PERGUNTA -->
-      <section class="section">
-        <div class="container ask">
-          <h2 class="display">E se a sua escola soubesse <em>quem precisa de ajuda</em> antes do fim do bimestre?</h2>
-          <div>
-            <p>Quando a dificuldade só aparece no boletim, sobra pouco tempo para agir.</p>
-            <a href="#contato" class="btn btn-primary">Quero o Didax na minha escola</a>
-          </div>
+          </ul>
         </div>
       </section>
 
       <!-- FAQ -->
       <section class="section faq" id="faq">
         <div class="container narrow">
-          <h2 class="display">Você pode estar se <em>perguntando...</em></h2>
+          <h2 class="display">Dúvidas frequentes</h2>
           <details>
             <summary>A IA substitui o professor?</summary>
             <p>
@@ -265,10 +267,17 @@
             </p>
           </details>
           <details>
+            <summary>Preciso trocar a prova em papel?</summary>
+            <p>
+              Não. A prova pode ser aplicada no papel ou na tela. No papel, basta fotografar as folhas
+              de resposta ou enviar o PDF do scanner.
+            </p>
+          </details>
+          <details>
             <summary>O conteúdo segue a BNCC?</summary>
             <p>
               Sim. Os planos são ligados às habilidades da BNCC da etapa e do componente curricular
-              escolhidos.
+              escolhidos, e o resultado das provas aparece por habilidade.
             </p>
           </details>
           <details>
@@ -285,7 +294,7 @@
           <details>
             <summary>Quanto custa?</summary>
             <p>
-              O valor depende do tamanho da escola e é apresentado na conversa com o nosso time.
+              O valor depende do tamanho da escola e dos recursos escolhidos, e é apresentado na conversa com o nosso time.
             </p>
           </details>
         </div>
@@ -295,7 +304,7 @@
       <section class="closing" id="contato">
         <div class="container contact">
           <div class="contact-copy">
-            <h2 class="display">Vamos conversar sobre <em>a sua escola.</em></h2>
+            <h2 class="display">Vamos conversar sobre a sua escola</h2>
             <p>Deixe seu contato. O nosso time retorna para entender a sua escola, mostrar o Didax funcionando e acompanhar a implantação.</p>
           </div>
           <div class="form-card">
@@ -308,31 +317,36 @@
                 <label>E-mail<input name="email" type="email" required autocomplete="email" maxlength="160" pattern="[^\s@]+@[^\s@]+\.[^\s@]+" /></label>
                 <label>WhatsApp<input name="whatsapp" type="tel" required autocomplete="tel" placeholder="(11) 90000-0000" pattern="[0-9 \(\)+\-]{10,20}" /></label>
               </div>
-              <div class="field-row">
-                <label><span>Cargo <span class="opt">(opcional)</span></span>
-                  <select name="cargo">
-                    <option value="">Selecione</option>
-                    <option>Direção</option>
-                    <option>Coordenação pedagógica</option>
-                    <option>Mantenedora</option>
-                    <option>Professor(a)</option>
-                    <option>Outro</option>
-                  </select>
-                </label>
-                <label><span>Nº de alunos <span class="opt">(opcional)</span></span>
-                  <select name="faixa_alunos">
-                    <option value="">Selecione</option>
-                    <option>Até 200</option>
-                    <option>201 a 500</option>
-                    <option>501 a 1.000</option>
-                    <option>Mais de 1.000</option>
-                  </select>
-                </label>
-              </div>
-              <label><span>Cidade / UF <span class="opt">(opcional)</span></span><input name="cidade_uf" maxlength="80" placeholder="Ex.: Campinas / SP" /></label>
-              <label><span>Mensagem <span class="opt">(opcional)</span></span>
-                <textarea name="mensagem" rows="3" maxlength="1000" placeholder="Conte o que a sua escola procura"></textarea>
-              </label>
+              <details class="more">
+                <summary>Contar mais sobre a escola (opcional)</summary>
+                <div class="more-fields">
+                  <div class="field-row">
+                    <label>Cargo
+                      <select name="cargo">
+                        <option value="">Selecione</option>
+                        <option>Direção</option>
+                        <option>Coordenação pedagógica</option>
+                        <option>Mantenedora</option>
+                        <option>Professor(a)</option>
+                        <option>Outro</option>
+                      </select>
+                    </label>
+                    <label>Nº de alunos
+                      <select name="faixa_alunos">
+                        <option value="">Selecione</option>
+                        <option>Até 200</option>
+                        <option>201 a 500</option>
+                        <option>501 a 1.000</option>
+                        <option>Mais de 1.000</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label>Cidade / UF<input name="cidade_uf" maxlength="80" placeholder="Ex.: Campinas / SP" /></label>
+                  <label>Mensagem
+                    <textarea name="mensagem" rows="3" maxlength="1000" placeholder="Conte o que a sua escola procura"></textarea>
+                  </label>
+                </div>
+              </details>
               <input class="hp" name="site" tabindex="-1" autocomplete="off" aria-hidden="true" />
               <!-- Sem caixa de consentimento: a base legal é o pedido de contato do titular
                    (LGPD art. 7º, V). Ao publicar a política, linkar aqui. -->
@@ -349,7 +363,7 @@
       <div class="container footer-inner">
         <img src="assets/didax-logo-white.png" alt="didax" width="100" height="30" />
         <nav aria-label="Rodapé">
-          <a href="/politica-de-privacidade">Política de Privacidade</a>
+          <!-- Voltar com o link /politica-de-privacidade quando ela for publicada: hoje dá 404. -->
           <a href="#contato">Contato</a>
         </nav>
         <p>© <span id="ano"></span> Didax</p>

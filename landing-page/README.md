@@ -36,7 +36,7 @@ Pedido de exclusão (LGPD): apagar a linha na planilha e o e-mail de aviso.
 
 1. **Política de Privacidade:** `politica-de-privacidade.html` tem os dados da empresa marcados em
    amarelo (razão social, CNPJ, endereço, encarregado/DPO, prazo de retenção). Fica fora do deploy
-   via `.vercelignore`; ao preencher, tirar a linha de lá. Até então o link do consentimento dá 404.
+   via `.vercelignore`; ao preencher, tirar a linha de lá. O link saiu do rodapé porque dava 404: devolver em `index.html` junto.
    Ela também precisa dizer que o lead fica numa planilha do Google e no e-mail do time.
 2. **Promessas da copy que dependem do time:** implantação acompanhada
    (`index.html`, seção `#contato`).
