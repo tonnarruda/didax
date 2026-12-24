@@ -53,3 +53,6 @@ tmp/
 
 # Cache do wrangler (Cloudflare)
 .wrangler/
+
+# Vínculo local com o Vercel
+.vercel

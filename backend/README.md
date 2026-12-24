@@ -129,7 +129,7 @@ Escolas, usuários e convites são cadastrados pela Didax, nunca pela escola
 [SPEC-016](../specs/016-backoffice/spec.md)). Há dois caminhos, sobre o mesmo serviço:
 
 - **Tela:** app próprio, fora do bundle da escola: `https://backoffice.didaxedu.app`
-  em produção (Worker `backoffice-didax`, ver [docs/app-cloudflare.md](../docs/app-cloudflare.md)) e `http://backoffice.localhost:5173` no dev, servido pelo
+  em produção (projeto `didax-backoffice` no Vercel, ver [docs/hospedagem.md](../docs/hospedagem.md)) e `http://backoffice.localhost:5173` no dev, servido pelo
   mesmo Vite e escolhido pelo host. Login de operador, painel, escolas, importação CSV,
   convites e auditoria. O token de operador tem audiência própria e não entra no app.
   Os links de convite usam `APP_BASE_URL`; sem ela, só o host `backoffice.<app>` do dev
