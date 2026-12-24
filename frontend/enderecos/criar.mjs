@@ -26,7 +26,7 @@ export const configFor = (slug) => ({
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const ids = process.argv.slice(2)
-  const bad = ids.filter((id) => !/^sch_[a-z0-9_-]{1,44}$/.test(id) || !slugOf(id))
+  const bad = ids.filter((id) => !/^sch_[a-z0-9_-]{1,44}$/.test(id) || !slugOf(id) || slugOf(id) === 'backoffice')
   if (!ids.length || bad.length) {
     console.error(bad.length ? `ID de escola inválido: ${bad.join(', ')}` : 'Uso: node enderecos/criar.mjs sch_colegio-azul')
     process.exit(1)

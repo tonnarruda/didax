@@ -39,6 +39,10 @@ func TestSchoolBySlugIsPublicAndReturnsOnlyTheName(t *testing.T) {
 	if rec := createSchoolFor(t, h, auth, "sch_colegio-azul", "Outro Azul", 2); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "endereço") {
 		t.Errorf("duas escolas com o mesmo endereço: %d %s", rec.Code, rec.Body)
 	}
+	// backoffice-didax é o endereço do backoffice.
+	if rec := createSchoolFor(t, h, auth, "sch_backoffice", "Backoffice", 3); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("escola no endereço do backoffice: %d %s", rec.Code, rec.Body)
+	}
 }
 
 func TestInviteLinkUsesTheSchoolAddress(t *testing.T) {

@@ -9,6 +9,7 @@ Endereço: `https://{slug}-didax.app-edu.workers.dev`. O slug é o ID da escola 
 |---|---|---|
 | Worker `didax-app` | `frontend/worker.mjs`, `frontend/wrangler.jsonc` | Serve o build e repassa `/v1/*` para a API no Render |
 | Worker `{slug}-didax` | `frontend/enderecos/` | Endereço da escola; só repassa para o `didax-app` |
+| Worker `backoffice-didax` | `backoffice/worker.mjs`, `backoffice/wrangler.jsonc` | Backoffice, em `https://backoffice-didax.app-edu.workers.dev` |
 | `SCHOOL_URL_TEMPLATE` | API no Render | Liga o endereço nos convites, no login e no backoffice |
 
 O `workers.dev` não aceita endereço curinga, por isso cada escola precisa do seu Worker. Publicar o
@@ -21,7 +22,7 @@ cd frontend
 npm ci && npm run build && npx wrangler@4 deploy
 ```
 
-O deploy é manual: o push na `main` publica a API, mas não o app na Cloudflare. Publique a API antes.
+O backoffice publica do mesmo jeito, dentro de `backoffice/`. O deploy é manual: o push na `main` publica a API, mas não o app na Cloudflare. Publique a API antes.
 
 ## Escola nova
 
