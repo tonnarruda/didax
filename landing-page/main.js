@@ -11,6 +11,27 @@
     });
   });
 
+  // ---------- Carrossel de recursos ----------
+  var track = document.getElementById('res-track');
+  if (track) {
+    var arrows = document.querySelectorAll('.res-nav button');
+    var syncArrows = function () {
+      var max = track.scrollWidth - track.clientWidth;
+      arrows[0].disabled = track.scrollLeft <= 4;
+      arrows[1].disabled = track.scrollLeft >= max - 4;
+    };
+    arrows.forEach(function (button) {
+      button.addEventListener('click', function () {
+        var card = track.querySelector('.res-card');
+        var step = card.offsetWidth + parseFloat(getComputedStyle(track).columnGap);
+        track.scrollBy({ left: step * Number(button.getAttribute('data-dir')) });
+      });
+    });
+    track.addEventListener('scroll', syncArrows, { passive: true });
+    window.addEventListener('resize', syncArrows);
+    syncArrows();
+  }
+
   // ---------- Formulários ----------
   function utmParams() {
     var out = {};

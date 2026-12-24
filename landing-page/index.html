@@ -3,31 +3,31 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Didax · Planejamento e avaliação com IA para escolas</title>
+    <title>Didax · Inteligência pedagógica para escolas</title>
     <meta
       name="description"
-      content="Didax reúne plano de aula, avaliação, correção e acompanhamento da turma em um só lugar, com o Tuco, a IA alinhada à BNCC. Fale com o nosso time e leve o Didax para a sua escola."
+      content="O Didax corrige provas, mostra a dificuldade de cada turma por habilidade da BNCC e ajuda a recuperar os alunos certos. Fale com o nosso time."
     />
-    <meta property="og:title" content="Didax · Planejamento e avaliação com IA para escolas" />
+    <meta property="og:title" content="Didax · Inteligência pedagógica para escolas" />
     <meta
       property="og:description"
-      content="Plano de aula, avaliação e acompanhamento da turma com IA alinhada à BNCC."
+      content="Da prova corrigida à recuperação do aluno, por habilidade da BNCC."
     />
     <!-- URLs absolutas: WhatsApp e LinkedIn ignoram caminho relativo. Trocar ao ligar domínio próprio. -->
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="pt_BR" />
-    <meta property="og:url" content="https://didax-edu.vercel.app/" />
-    <meta property="og:image" content="https://didax-edu.vercel.app/assets/og-image.jpg" />
+    <meta property="og:url" content="https://didax.app-edu.workers.dev/" />
+    <meta property="og:image" content="https://didax.app-edu.workers.dev/assets/og-image.jpg" />
     <meta property="og:image:width" content="1103" />
     <meta property="og:image:height" content="733" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="canonical" href="https://didax-edu.vercel.app/" />
+    <link rel="canonical" href="https://didax.app-edu.workers.dev/" />
     <link rel="icon" type="image/png" href="assets/favicon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap"
     />
     <link rel="stylesheet" href="styles.css" />
   </head>
@@ -40,9 +40,9 @@
           <img src="assets/didax-logo.png" alt="didax" width="120" height="36" />
         </a>
         <nav class="main-nav" aria-label="Principal">
-          <a href="#professores">Para professores</a>
-          <a href="#escolas">Para escolas</a>
           <a href="#como-funciona">Como funciona</a>
+          <a href="#tuco">Tuco</a>
+          <a href="#recursos">Recursos</a>
           <a href="#faq">Dúvidas</a>
         </nav>
         <a href="#contato" class="btn btn-primary btn-sm">Fale com a gente</a>
@@ -52,240 +52,252 @@
     <main id="conteudo">
       <!-- HERO -->
       <section class="hero">
-        <div class="container hero-grid">
+        <div class="hero-frame">
           <div class="hero-copy">
-            <span class="eyebrow">IA para a escola brasileira, alinhada à BNCC</span>
-            <h1>Menos tempo planejando. Mais tempo ensinando.</h1>
-            <p class="lead">
-              O Didax junta plano de aula, avaliação, correção e acompanhamento da turma em um só
-              lugar. O Tuco, nosso assistente de IA, faz o rascunho e o professor decide o que vai
-              para a sala.
-            </p>
-            <div class="hero-ctas">
-              <a href="#contato" class="btn btn-primary"
-                >Quero o Didax na minha escola</a
-              >
-              <a href="#como-funciona" class="btn btn-ghost">Ver como funciona</a>
+            <p class="kicker">Inteligência pedagógica para escolas</p>
+            <h1 class="display">Sua escola já avalia. O Didax mostra <em>o próximo passo.</em></h1>
+          </div>
+          <div class="hero-tuco">
+            <img src="assets/tuco.webp" alt="Tuco, o tucano de óculos e moletom roxo do Didax" width="574" height="720" />
+          </div>
+          <div class="hero-cards">
+            <div class="hero-card">
+              <p class="subhead">Da prova corrigida à recuperação do aluno, em um só lugar.</p>
+              <p>Menos tempo corrigindo e procurando dados. Mais tempo ensinando.</p>
+              <a href="#contato" class="btn btn-primary">Quero o Didax na minha escola</a>
             </div>
-            <ul class="hero-proof">
-              <li>Planos ligados às habilidades da BNCC</li>
-              <li>Coordenação aprova sem trocar arquivos</li>
-              <li>Funciona no navegador, sem instalar nada</li>
-            </ul>
-          </div>
-          <div class="hero-visual">
-            <figure class="browser">
-              <div class="browser-bar" aria-hidden="true"><span></span><span></span><span></span></div>
-              <img
-                src="assets/tela-inicial.webp"
-                alt="Tela inicial do Didax: atalhos para criar plano de aula, gerar avaliação e criar slides, próximos eventos, análise da turma e uma dica do Tuco."
-                width="1103"
-                height="733"
-              />
-            </figure>
+            <div class="hero-fact">
+              <span class="hero-fact-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5 M4 19h16 M8 16v-4 M12 16V8 M16 16v-6" /></svg></span>
+              <strong>BNCC</strong>
+              <p>O resultado aparece por habilidade, e não só pela nota.</p>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- PROBLEMA -->
-      <section class="section problem">
+      <!-- CICLO: corrigir, diagnosticar, intervir -->
+      <section class="stories" id="como-funciona" aria-label="Como funciona">
         <div class="container">
-          <h2 class="section-title">O planejamento não cabe na hora-atividade</h2>
-          <div class="cards-3">
-            <article class="card">
-              <h3>Horas de pesquisa por aula</h3>
-              <p>
-                Conteúdo, habilidade da BNCC, objetivos, etapas, atividade e critério de avaliação.
-                Tudo do zero, toda semana.
-              </p>
-            </article>
-            <article class="card">
-              <h3>Material espalhado</h3>
-              <p>
-                Planos no Word, provas no e-mail, slides no pen drive. O que funcionou no ano passado
-                se perde.
-              </p>
-            </article>
-            <article class="card">
-              <h3>Coordenação no escuro</h3>
-              <p>
-                Revisar planos vira caça a anexos, e saber onde cada turma está com dificuldade
-                depende de planilha.
-              </p>
-            </article>
+        <article class="story">
+          <div class="story-media">
+            <div class="mock mock-sheet" role="img" aria-label="Exemplo de folha de respostas com QR code e bolhas preenchidas, lida pelo Didax">
+              <div aria-hidden="true">
+                <div class="mock-head"><div><b>Folha de respostas</b><small>Matemática · 7º A</small></div><span class="qr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h2v2h-2z M18 18h2v2h-2z M18 14h2 M14 20h2" /></svg></span></div>
+                <ol class="omr"><li><span>1</span><span class="bubbles"><i class="">A</i><i class="on">B</i><i class="">C</i><i class="">D</i><i class="">E</i></span></li><li><span>2</span><span class="bubbles"><i class="">A</i><i class="">B</i><i class="">C</i><i class="on">D</i><i class="">E</i></span></li><li><span>3</span><span class="bubbles"><i class="on">A</i><i class="">B</i><i class="">C</i><i class="">D</i><i class="">E</i></span></li><li><span>4</span><span class="bubbles"><i class="">A</i><i class="">B</i><i class="on">C</i><i class="">D</i><i class="">E</i></span></li><li><span>5</span><span class="bubbles"><i class="">A</i><i class="">B</i><i class="">C</i><i class="">D</i><i class="on">E</i></span></li></ol>
+                <p class="mock-tag">Folha identificada pelo QR</p>
+              </div>
+            </div>
           </div>
+          <div class="story-copy">
+            <div class="thread" aria-hidden="true"><span class="thread-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h2v2h-2z M18 18h2v2h-2z M18 14h2 M14 20h2" /></svg></span></div>
+            <div class="story-text">
+              <h2 class="display"><em>Correção</em> que não toma o fim de semana.</h2>
+              <p class="subhead">Aplique no papel ou na tela.</p>
+              <p>Fotografe as folhas de resposta ou envie o PDF do scanner: o QR diz de quem é cada uma. Nas discursivas, a IA sugere a nota e o professor revisa antes de concluir.</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="story story-rev">
+          <div class="story-media">
+            <div class="mock" role="img" aria-label="Exemplo de diagnóstico por habilidade: frações com 38% de acerto, razão com 64% e proporcionalidade com 82%">
+              <div aria-hidden="true">
+                <div class="mock-head"><div><b>Diagnóstico por habilidade</b><small>Matemática · 7º A</small></div></div>
+                <ul class="skills"><li><div><b>EF07MA08</b><span>38%</span></div><small>Comparar e ordenar frações</small><span class="bar"><i class="low" style="width:38%"></i></span></li><li><div><b>EF07MA09</b><span>64%</span></div><small>Associar razão e fração</small><span class="bar"><i class="" style="width:64%"></i></span></li><li><div><b>EF07MA17</b><span>82%</span></div><small>Proporcionalidade entre grandezas</small><span class="bar"><i class="" style="width:82%"></i></span></li></ul>
+              </div>
+            </div>
+          </div>
+          <div class="story-copy">
+            <div class="thread" aria-hidden="true"><span class="thread-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5 M4 19h16 M8 16v-4 M12 16V8 M16 16v-6" /></svg></span></div>
+            <div class="story-text">
+              <h2 class="display"><em>Diagnóstico</em> por habilidade da BNCC.</h2>
+              <p class="subhead">A média da turma esconde quem precisa de ajuda.</p>
+              <p>Cada prova corrigida mostra o que os alunos dominam e onde têm dificuldade, com as questões que comprovam. Dá para ver a escola, a turma ou um aluno.</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="story">
+          <div class="story-media">
+            <div class="mock" role="img" aria-label="Exemplo de intervenção em frações, com o acerto de cada aluno antes e depois">
+              <div aria-hidden="true">
+                <div class="mock-head"><div><b>Intervenção em frações</b><small>7º A · 3 alunos</small></div></div>
+                <ul class="compare"><li class="compare-h"><span>Aluno</span><span>Antes</span><span>Depois</span></li><li><span>Aluno A</span><span>30%</span><span>75%</span></li><li><span>Aluno B</span><span>42%</span><span>80%</span></li><li><span>Aluno C</span><span>35%</span><span>58%</span></li></ul>
+              </div>
+            </div>
+          </div>
+          <div class="story-copy">
+            <div class="thread" aria-hidden="true"><span class="thread-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l6-6 4 4 6-8 M15 7h5v5" /></svg></span></div>
+            <div class="story-text">
+              <h2 class="display"><em>Intervenção</em> com antes e depois.</h2>
+              <p class="subhead">Saber onde está a dificuldade é só metade do trabalho.</p>
+              <p>O professor gera uma atividade de recuperação para os alunos certos, e a escola acompanha se a dificuldade foi mesmo superada.</p>
+            </div>
+          </div>
+        </article>
+
+          <p class="mock-note">Telas ilustrativas, com dados de exemplo.</p>
         </div>
       </section>
 
-      <!-- PROFESSORES -->
-      <section class="section" id="professores">
-        <div class="container">
-          <span class="eyebrow">Para professores</span>
-          <h2 class="section-title">Do plano à correção, sem trocar de ferramenta</h2>
-          <div class="features">
-            <article class="feature">
-              <span class="tile tile-violet" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z M14 3v5h5 M10 13h6 M10 17h6" /></svg>
-              </span>
-              <h3>Plano de aula com IA</h3>
-              <p>
-                Diga a turma, o tema e a habilidade. O Tuco monta o rascunho com objetivos, etapas e
-                avaliação. Prefere escrever sozinho? Dá para criar sem IA também.
-              </p>
-            </article>
-            <article class="feature">
-              <span class="tile tile-teal" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M9 11l2 2 4-4 M5 4h14v16H5z" /></svg>
-              </span>
-              <h3>Avaliações e banco de questões</h3>
-              <p>
-                Gere provas a partir do conteúdo da turma, reaproveite questões e aplique para os
-                alunos responderem na plataforma.
-              </p>
-            </article>
-            <article class="feature">
-              <span class="tile tile-amber" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z M13 7l4 4" /></svg>
-              </span>
-              <h3>Correções em um só lugar</h3>
-              <p>Veja o que cada aluno entregou, corrija e acompanhe quem ainda não respondeu.</p>
-            </article>
-            <article class="feature">
-              <span class="tile tile-pink" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M3 5h18v11H3z M8 21h8 M12 16v5" /></svg>
-              </span>
-              <h3>Materiais e slides</h3>
-              <p>
-                Crie materiais de apoio e publique para a turma. O aluno abre direto na área dele.
-              </p>
-            </article>
-            <article class="feature">
-              <span class="tile tile-violet" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M4 19V5 M4 19h16 M8 15l3-4 3 2 4-6" /></svg>
-              </span>
-              <h3>Relatórios da turma</h3>
-              <p>
-                Desempenho, alunos que precisam de atenção e os assuntos com mais erro, para
-                planejar a revisão certa.
-              </p>
-            </article>
-            <article class="feature">
-              <span class="tile tile-teal" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M12 3a4 4 0 014 4v4a4 4 0 01-8 0V7a4 4 0 014-4z M5 11a7 7 0 0014 0 M12 18v3" /></svg>
-              </span>
-              <h3>Fluência leitora</h3>
-              <p>
-                Proponha leituras em voz alta e acompanhe a evolução da fluência de cada aluno.
-              </p>
-            </article>
+      <!-- MANIFESTO -->
+      <section class="section">
+        <div class="container pitch">
+          <div>
+            <p class="kicker">Didax</p>
+            <h2 class="display">O dado da prova vira <em>decisão.</em></h2>
+            <a href="#contato" class="btn btn-primary">Quero o Didax na minha escola</a>
           </div>
+          <img class="pitch-shot" loading="lazy" src="assets/tela-inicial.webp" alt="Tela inicial do Didax: atalhos para criar plano de aula e avaliação, próximos eventos, análise da turma e uma dica do Tuco." width="1103" height="733" />
         </div>
       </section>
 
       <!-- TUCO -->
-      <section class="section tuco-band">
-        <div class="container tuco-grid">
-          <img src="assets/tuco.webp" loading="lazy" alt="Tuco, o tucano de óculos e moletom roxo do Didax" width="574" height="720" />
-          <div>
-            <span class="eyebrow">Conheça o Tuco</span>
-            <h2 class="section-title">Um assistente que sugere, não decide</h2>
-            <p class="lead">
-              O Tuco olha para a sua turma e propõe o próximo passo: "a turma do 9º A errou mais em
-              frações, que tal uma atividade de revisão?". Ele gera o rascunho. Você edita, aprova e
-              assina.
-            </p>
-            <ul class="checks">
-              <li>Conversa em português, no contexto da sua turma</li>
-              <li>Tudo o que ele cria fica editável</li>
-              <li>Se a IA estiver fora do ar, o trabalho continua sem ela</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <!-- ESCOLAS -->
-      <section class="section" id="escolas">
+      <section class="section" id="tuco">
         <div class="container">
-          <span class="eyebrow">Para coordenação e direção</span>
-          <h2 class="section-title">A escola inteira no mesmo planejamento</h2>
-          <div class="split">
-            <div class="split-list">
-              <article class="row-item">
-                <h3>Fila de aprovação de planos</h3>
-                <p>
-                  O professor envia o plano para aprovação. A coordenação aprova ou devolve com um
-                  clique, sem e-mail e sem anexo.
-                </p>
-              </article>
-              <article class="row-item">
-                <h3>Visão por turma</h3>
-                <p>
-                  Acompanhe turmas, frequência e desempenho para agir antes do fim do bimestre.
-                </p>
-              </article>
-              <article class="row-item">
-                <h3>Professores e alunos por convite</h3>
-                <p>
-                  A escola cadastra as turmas e convida a equipe. Cada pessoa entra com o próprio
-                  acesso: professor, coordenação ou aluno.
-                </p>
-              </article>
-              <article class="row-item">
-                <h3>Dado de aluno tratado com cuidado</h3>
-                <p>
-                  Cada aluno vê apenas as próprias informações, como notas, entregas e frequência.
-                </p>
-              </article>
+          <div class="story story-tuco">
+            <div class="tuco-card">
+              <p class="tuco-says">“Sua turma do 7º A teve mais dificuldade em frações. Que tal uma atividade de revisão?”</p>
+              <p class="tuco-name"><strong>Tuco</strong>Assistente de IA do Didax</p>
             </div>
-            <aside class="pilot-card">
-              <h3>Piloto com as primeiras escolas</h3>
-              <p>
-                Estamos abrindo o Didax para um grupo pequeno de escolas, com implantação
-                acompanhada pelo nosso time.
-              </p>
-              <a href="#contato" class="btn btn-primary">Quero participar</a>
-            </aside>
+            <div class="story-copy">
+              <div class="thread" aria-hidden="true"><span class="thread-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z M8 9h8 M8 12h5" /></svg></span></div>
+              <div class="story-text">
+                <h2 class="display"><em>O Tuco sugere.</em> Quem decide é o professor.</h2>
+                <p>Ele prepara o rascunho do plano, da prova e da atividade. Tudo fica editável, e dá para criar sem IA também.</p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- COMO FUNCIONA -->
-      <section class="section soft" id="como-funciona">
-        <div class="container">
-          <h2 class="section-title center">Como funciona</h2>
-          <ol class="steps">
-            <li>
-              <span class="step-n">1</span>
-              <h3>A escola organiza as turmas</h3>
-              <p>Cadastra turmas e convida professores e alunos.</p>
+      <!-- RECURSOS -->
+      <section class="resources" id="recursos" aria-labelledby="recursos-titulo">
+        <div class="stripe" aria-hidden="true"></div>
+        <div class="container res-grid">
+          <div class="res-copy">
+            <h2 class="display" id="recursos-titulo"><em>Monte o Didax</em> do jeito da sua escola.</h2>
+            <p class="subhead">Comece pelo que a sua escola mais precisa.</p>
+            <p>Os recursos funcionam juntos ou separados. Dá para começar pela correção de provas, por exemplo, e ampliar depois.</p>
+            <a href="#contato" class="btn btn-dark">Montar com o time</a>
+          </div>
+          <div class="res-side">
+            <ul class="res-track" id="res-track" tabindex="0" aria-label="Recursos do Didax">
+            <li class="res-card">
+              <span class="res-pin" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z M14 3v5h5 M10 13h6 M10 17h6" /></svg></span>
+              <div class="res-top tile-violet" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z M14 3v5h5 M10 13h6 M10 17h6" /></svg></div>
+              <h3>Planos de aula</h3>
+              <p>O Tuco faz o rascunho ligado à BNCC. O professor edita, e a coordenação aprova ou devolve.</p>
             </li>
-            <li>
-              <span class="step-n">2</span>
-              <h3>O professor cria com o Tuco</h3>
-              <p>Planos, avaliações e materiais prontos para revisar em minutos.</p>
+            <li class="res-card">
+              <span class="res-pin" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l2 2 4-4 M5 4h14v16H5z" /></svg></span>
+              <div class="res-top tile-teal" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l2 2 4-4 M5 4h14v16H5z" /></svg></div>
+              <h3>Questões e provas</h3>
+              <p>Banco de questões e avaliações com IA, para aplicar na tela ou no papel.</p>
             </li>
-            <li>
-              <span class="step-n">3</span>
-              <h3>A coordenação aprova e acompanha</h3>
-              <p>Fila de aprovação e relatórios mostram onde cada turma está.</p>
+            <li class="res-card">
+              <span class="res-pin" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z M13 7l4 4" /></svg></span>
+              <div class="res-top tile-amber" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z M13 7l4 4" /></svg></div>
+              <h3>Produção textual</h3>
+              <p>Correção por rubrica, com sugestão da IA e revisão do professor. Inclui a redação do ENEM.</p>
             </li>
-          </ol>
+            <li class="res-card">
+              <span class="res-pin" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3z M6 11a6 6 0 0012 0 M12 17v4" /></svg></span>
+              <div class="res-top tile-pink" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3z M6 11a6 6 0 0012 0 M12 17v4" /></svg></div>
+              <h3>Fluência leitora</h3>
+              <p>O aluno lê em voz alta, e o professor acompanha a evolução da leitura.</p>
+            </li>
+            <li class="res-card">
+              <span class="res-pin" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3z M8 21h8 M12 16v5" /></svg></span>
+              <div class="res-top tile-violet" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3z M8 21h8 M12 16v5" /></svg></div>
+              <h3>Slides e fichas</h3>
+              <p>Materiais de apoio criados com IA e publicados direto para a turma.</p>
+            </li>
+            <li class="res-card">
+              <span class="res-pin" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l12 8-12 8z" /></svg></span>
+              <div class="res-top tile-teal" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l12 8-12 8z" /></svg></div>
+              <h3>Quiz ao vivo</h3>
+              <p>Perguntas no telão e respostas pelo celular, com relatório de acertos no fim.</p>
+            </li>
+            <li class="res-card">
+              <span class="res-pin" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5 M4 19h16 M8 16v-4 M12 16V8 M16 16v-6" /></svg></span>
+              <div class="res-top tile-amber" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5 M4 19h16 M8 16v-4 M12 16V8 M16 16v-6" /></svg></div>
+              <h3>Painéis da gestão</h3>
+              <p>Coordenação e direção veem cada turma sem depender de planilha.</p>
+            </li>
+            <li class="res-card">
+              <span class="res-pin" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 100-6 3 3 0 000 6z M3 20a6 6 0 0112 0 M16 5a3 3 0 010 6 M17 14a6 6 0 014 6" /></svg></span>
+              <div class="res-top tile-pink" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 100-6 3 3 0 000 6z M3 20a6 6 0 0112 0 M16 5a3 3 0 010 6 M17 14a6 6 0 014 6" /></svg></div>
+              <h3>Portal da família</h3>
+              <p>Responsáveis acompanham boletim, atividades e notas do aluno.</p>
+            </li>
+            </ul>
+            <div class="res-nav">
+              <button type="button" data-dir="-1" aria-controls="res-track" aria-label="Recursos anteriores"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+              <button type="button" data-dir="1" aria-controls="res-track" aria-label="Próximos recursos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="stripe stripe-rev" aria-hidden="true"></div>
+      </section>
+
+      <!-- PERGUNTA -->
+      <section class="section">
+        <div class="container ask">
+          <h2 class="display">E se a sua escola soubesse <em>quem precisa de ajuda</em> antes do fim do bimestre?</h2>
+          <div>
+            <p>Quando a dificuldade só aparece no boletim, sobra pouco tempo para agir.</p>
+            <a href="#contato" class="btn btn-primary">Quero o Didax na minha escola</a>
+          </div>
         </div>
       </section>
 
-      <!-- CONTATO / FORMULÁRIOS -->
-      <section class="section" id="contato">
+      <!-- FAQ -->
+      <section class="section faq" id="faq">
+        <div class="container narrow">
+          <h2 class="display">Você pode estar se <em>perguntando...</em></h2>
+          <details>
+            <summary>A IA substitui o professor?</summary>
+            <p>
+              Não. O Tuco faz rascunhos e sugestões. Todo plano, prova e material é editável, e o
+              professor pode criar tudo sem IA se preferir.
+            </p>
+          </details>
+          <details>
+            <summary>O conteúdo segue a BNCC?</summary>
+            <p>
+              Sim. Os planos são ligados às habilidades da BNCC da etapa e do componente curricular
+              escolhidos.
+            </p>
+          </details>
+          <details>
+            <summary>Posso usar sozinho, sem a minha escola?</summary>
+            <p>
+              Ainda não. O acesso é liberado pela escola. Se você é professor e quer o Didax, indique
+              esta página para a sua coordenação.
+            </p>
+          </details>
+          <details>
+            <summary>Precisa instalar alguma coisa?</summary>
+            <p>Não. O Didax funciona no navegador, para professores, coordenação e alunos.</p>
+          </details>
+          <details>
+            <summary>Quanto custa?</summary>
+            <p>
+              O valor depende do tamanho da escola e é apresentado na conversa com o nosso time.
+            </p>
+          </details>
+        </div>
+      </section>
+
+      <!-- CONTATO -->
+      <section class="closing" id="contato">
         <div class="container contact">
           <div class="contact-copy">
-            <h2 class="section-title">Vamos conversar</h2>
-            <p class="lead">
-              Deixe seu contato e o nosso time retorna para entender a sua escola e mostrar o Didax
-              funcionando com as suas turmas.
-            </p>
+            <h2 class="display">Vamos conversar sobre <em>a sua escola.</em></h2>
+            <p>Deixe seu contato. O nosso time retorna para entender a sua escola, mostrar o Didax funcionando e acompanhar a implantação.</p>
           </div>
-
           <div class="form-card">
-
             <form id="panel-contato" aria-label="Fale com a gente" class="lead-form" data-kind="contato" novalidate>
               <div class="field-row">
                 <label>Nome<input name="nome" required autocomplete="name" maxlength="120" /></label>
@@ -330,49 +342,11 @@
           </div>
         </div>
       </section>
-
-      <!-- FAQ -->
-      <section class="section soft" id="faq">
-        <div class="container narrow">
-          <h2 class="section-title center">Dúvidas frequentes</h2>
-          <details>
-            <summary>A IA substitui o professor?</summary>
-            <p>
-              Não. O Tuco faz rascunhos e sugestões. Todo plano, prova e material é editável, e o
-              professor pode criar tudo sem IA se preferir.
-            </p>
-          </details>
-          <details>
-            <summary>O conteúdo segue a BNCC?</summary>
-            <p>
-              Sim. Os planos são ligados às habilidades da BNCC da etapa e do componente curricular
-              escolhidos.
-            </p>
-          </details>
-          <details>
-            <summary>Posso usar sozinho, sem a minha escola?</summary>
-            <p>
-              Ainda não. O acesso é liberado pela escola. Se você é professor e quer o Didax, indique
-              esta página para a sua coordenação.
-            </p>
-          </details>
-          <details>
-            <summary>Precisa instalar alguma coisa?</summary>
-            <p>Não. O Didax funciona no navegador, para professores, coordenação e alunos.</p>
-          </details>
-          <details>
-            <summary>Quanto custa?</summary>
-            <p>
-              O valor depende do tamanho da escola e é apresentado na conversa com o nosso time.
-            </p>
-          </details>
-        </div>
-      </section>
     </main>
 
-    <footer class="site-footer">
+    <footer class="site-footer footer-dark">
       <div class="container footer-inner">
-        <img src="assets/didax-logo.png" alt="didax" width="100" height="30" />
+        <img src="assets/didax-logo-white.png" alt="didax" width="100" height="30" />
         <nav aria-label="Rodapé">
           <a href="/politica-de-privacidade">Política de Privacidade</a>
           <a href="#contato">Contato</a>

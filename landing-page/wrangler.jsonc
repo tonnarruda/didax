@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developers.cloudflare.com/schemas/wrangler.json",
+  "name": "didax",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  // Só vai ao ar o que o .assetsignore libera.
+  "assets": { "directory": ".", "binding": "ASSETS" },
+  // Todo lead fica gravado aqui; a planilha é cópia. Ler: node leads.mjs
+  "kv_namespaces": [{ "binding": "LEADS", "id": "e7d1e7e224a94e53923a0eda5a45b09c" }],
+  "observability": { "enabled": true }
+  // LEADS_SHEET_URL é segredo: `npx wrangler secret put LEADS_SHEET_URL`. Não entra neste arquivo.
+}
