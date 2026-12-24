@@ -242,6 +242,7 @@ func (s *Server) registerBackoffice(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/backoffice/users/{id}/invite", s.operatorCan(operator.PermUsersWrite, s.boInvite))
 	mux.HandleFunc("POST /v1/backoffice/users/{id}/disable", s.operatorCan(operator.PermUsersWrite, s.boUserStatus(domainid.StatusDisabled)))
 	mux.HandleFunc("POST /v1/backoffice/users/{id}/enable", s.operatorCan(operator.PermUsersWrite, s.boUserStatus(domainid.StatusActive)))
+	mux.HandleFunc("POST /v1/backoffice/users/{id}/view-as", s.operatorOnly(s.boViewAs))
 	mux.HandleFunc("GET /v1/backoffice/audit", s.operatorCan(operator.PermAuditRead, s.boAudit))
 	s.registerBackofficeAIProvider(mux)
 	s.registerBackofficeAIBudget(mux)

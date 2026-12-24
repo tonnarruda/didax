@@ -65,6 +65,17 @@ func (s *Signer) IssueUntil(sub, name, role, tenant string, authTime, notAfter t
 	return token, jti, exp, err
 }
 
+// IssueAs é Issue para o operador Didax que usa o app como a pessoa: o token
+// vale como o dela e diz quem está por trás (act).
+func (s *Signer) IssueAs(operatorID, sub, name, role, tenant string, classes []string) (token string, err error) {
+	now := s.clock.Now()
+	return edjwt.Sign(s.priv, edjwt.Claims{
+		Sub: sub, Name: name, Role: role, Tenant: tenant, Classes: classes, Act: operatorID,
+		Iss: s.issuer, Aud: s.audience, JTI: s.ids.NewID("jti"),
+		Iat: now.Unix(), Exp: now.Add(s.accessTTL).Unix(), Nbf: now.Unix(),
+	})
+}
+
 // AccessTTL é a validade do access token.
 func (s *Signer) AccessTTL() time.Duration { return s.accessTTL }
 

@@ -186,7 +186,11 @@ func (s *Server) sessionModules(r *http.Request, tenantID string) []string {
 
 func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, sess *appidentity.Session) {
 	setRefreshCookie(w, sess.RefreshToken, s.hsts)
-	writeJSON(w, http.StatusOK, sessionResponse{
+	writeJSON(w, http.StatusOK, s.toSessionResponse(r, sess))
+}
+
+func (s *Server) toSessionResponse(r *http.Request, sess *appidentity.Session) sessionResponse {
+	return sessionResponse{
 		TokenType:   "Bearer",
 		AccessToken: sess.AccessToken,
 		ExpiresIn:   sess.ExpiresIn,
@@ -199,7 +203,7 @@ func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, sess *appi
 			Features:  s.sessionFeatures(r, sess.User.TenantID),
 			SchoolURL: s.schoolURL(r.Context(), sess.User.TenantID),
 		},
-	})
+	}
 }
 
 func refreshFromRequest(r *http.Request) string {

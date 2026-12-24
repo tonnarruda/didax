@@ -16,6 +16,9 @@ type Actor struct {
 	// atribuídas a ela e os professores dessas turmas. Nil: sem recorte (a
 	// escola toda), inclusive para o coordenador ainda sem turma atribuída.
 	Scope *ViewScope
+	// OperatorID é o operador Didax que usa o app como esta pessoa (admin).
+	// Vazio quando é a própria pessoa.
+	OperatorID string
 }
 
 // ViewScope é o recorte de visão de um coordenador com turmas atribuídas.

@@ -9,14 +9,24 @@ que não é de escola mostra "Escola não encontrada".
 |---|---|---|
 | `didaxedu.app`, `www` | `didax-landing` | `landing-page` |
 | `*.didaxedu.app` | `didax-app` | `frontend` |
+| `admin.didaxedu.app` | `didax-app`, o mesmo das escolas (ver abaixo) | `frontend` |
 | `backoffice.didaxedu.app` | `didax-backoffice` (endereço exato ganha do curinga) | `backoffice` |
 
 O app e o backoffice repassam `/v1/*` para a API no Render (`vercel.json` de cada um), então o navegador
-fala com um domínio só. `www`, `app`, `api` e `backoffice` são reservados: o cadastro recusa escola
+fala com um domínio só. `www`, `app`, `api`, `admin` e `backoffice` são reservados: o cadastro recusa escola
 com esses endereços.
 
 O DNS fica no próprio Vercel (`ns1` e `ns2.vercel-dns.com`). O certificado curinga depende disso: não
 troque os nameservers.
+
+## Admin
+
+`admin.didaxedu.app` é o app das escolas para a equipe Didax: entra com a conta do backoffice, escolhe a
+escola, a visão e a pessoa, e usa o app como ela. Qualquer operador ativo pode, e pode alterar tudo.
+
+- A alteração fica no nome da pessoa dentro da escola. Quem fez de verdade está na auditoria do backoffice:
+  "Entrou no app como usuário" e "Alterou algo no app como usuário", gravada antes de alterar.
+- Desativar o operador corta o acesso na hora. No desenvolvimento: `http://admin.localhost:5173`.
 
 ## Publicar
 

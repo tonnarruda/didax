@@ -91,11 +91,12 @@ func (a *JWTAuth) Actor(r *http.Request) (lessonplan.Actor, error) {
 	}
 
 	actor := lessonplan.Actor{
-		UserID:   claims.Sub,
-		Name:     claims.Name,
-		Role:     lessonplan.Role(claims.Role),
-		TenantID: claims.Tenant,
-		ClassIDs: claims.Classes,
+		UserID:     claims.Sub,
+		Name:       claims.Name,
+		Role:       lessonplan.Role(claims.Role),
+		TenantID:   claims.Tenant,
+		ClassIDs:   claims.Classes,
+		OperatorID: claims.Act,
 	}
 	if err := actor.Validate(); err != nil {
 		return lessonplan.Actor{}, errUnauthenticated("claims incompletas no token")
@@ -191,6 +192,11 @@ func (s *Server) resolveActor(r *http.Request) (lessonplan.Actor, error) {
 	actor, err := s.auth.Actor(r)
 	if err != nil {
 		return lessonplan.Actor{}, err
+	}
+	if actor.OperatorID != "" {
+		if err := s.checkOperatorAs(r, actor); err != nil {
+			return lessonplan.Actor{}, err
+		}
 	}
 	// As turmas do aluno vêm da matrícula atual, não do token: o token
 	// carregava as turmas do diretório estático, e plano e home divergiam

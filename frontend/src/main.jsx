@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { lazy, Suspense } from 'react'
 import ReactDOM from 'react-dom/client'
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router-dom'
 
@@ -68,6 +68,7 @@ import RequireModule from './components/RequireModule.jsx'
 import { interventionsOn, LETRAMENTO, Module } from './lib/modules.js'
 import RequireFeature from './components/RequireFeature.jsx'
 import { AuthProvider } from './hooks/useAuth.jsx'
+import { isAdminHost } from './lib/adminSession.js'
 
 import './styles/tokens.css'
 import './styles/global.css'
@@ -295,12 +296,28 @@ const router = createBrowserRouter([
   },
 ])
 
-ReactDOM.createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
-    <AuthProvider>
+// Admin da Didax: as mesmas telas, com a escolha de escola e pessoa antes. Só o
+// endereço dele baixa este código.
+const AdminApp = lazy(() => import('./admin/AdminApp.jsx'))
+
+function SchoolApp({ onLogout }) {
+  return (
+    <AuthProvider onLogout={onLogout}>
       <ConfirmProvider>
         <RouterProvider router={router} />
       </ConfirmProvider>
     </AuthProvider>
+  )
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    {isAdminHost(window.location.hostname) ? (
+      <Suspense fallback={<div className="auth-boot" aria-busy="true" />}>
+        <AdminApp renderApp={(props) => <SchoolApp {...props} />} />
+      </Suspense>
+    ) : (
+      <SchoolApp />
+    )}
   </React.StrictMode>
 )
