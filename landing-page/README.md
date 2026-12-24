@@ -4,7 +4,7 @@ Site estático (HTML, CSS e JS puro, sem build) com uma função serverless. A c
 escola (direção e coordenação): formulário "Fale com a gente", que pede contato. O professor não
 pede acesso: ele chega por convite da escola.
 
-- Produção: https://didax-edu.vercel.app (projeto Vercel `didax-landing`, Root Directory
+- Produção: https://didaxedu.app (projeto Vercel `didax-landing`, Root Directory
   `landing-page`). Cada push na `main` publica sozinho; PR não gera preview.
 - O app da escola e o backoffice continuam na Cloudflare (`docs/app-cloudflare.md`).
 
@@ -40,8 +40,7 @@ Pedido de exclusão (LGPD): apagar a linha na planilha e o e-mail de aviso.
    Ela também precisa dizer que o lead fica numa planilha do Google e no e-mail do time.
 2. **Promessas da copy que dependem do time:** implantação acompanhada
    (`index.html`, seção `#contato`).
-3. **Domínio próprio:** ao ligar, trocar as URLs absolutas de `og:*` e `canonical` no `index.html`.
-4. **Prova social:** sem números nem depoimentos de propósito. Entram quando o piloto gerar dados reais;
+3. **Prova social:** sem números nem depoimentos de propósito. Entram quando o piloto gerar dados reais;
    o lugar do depoimento é a seção `#tuco`. As telas da seção `#como-funciona` são ilustrativas.
 
 Assets em `assets/` são cópias de `frontend/public/` e `imagens/`. As cores espelham
