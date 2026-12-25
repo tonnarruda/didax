@@ -36,6 +36,10 @@ func cloneReadingAttempt(t *literacy.ReadingAttempt) *literacy.ReadingAttempt {
 			m.ReviewReasons = append([]string(nil), p.Metrics.ReviewReasons...)
 			p.Metrics = &m
 		}
+		if p.Analysis != nil {
+			an := *p.Analysis
+			p.Analysis = &an
+		}
 		out.Parts[i] = p
 	}
 	out.Answers = append([]literacy.ReadingAnswer(nil), t.Answers...)

@@ -587,6 +587,10 @@
 .lit-w--low {
   outline: 1px dashed var(--text-muted);
 }
+.lit-w--accent {
+  text-decoration: underline wavy var(--text-muted);
+  text-underline-offset: 4px;
+}
 .lit-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));

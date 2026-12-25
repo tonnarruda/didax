@@ -85,30 +85,41 @@ func toReadingActivityJSON(a *lit.ReadingActivity, teacher bool) readingActivity
 }
 
 type alignedJSON struct {
-	Op   string `json:"op"`
-	Ref  string `json:"ref,omitempty"`
-	Read string `json:"read,omitempty"`
-	Low  bool   `json:"low_recognition,omitempty"`
+	Op     string `json:"op"`
+	Ref    string `json:"ref,omitempty"`
+	Read   string `json:"read,omitempty"`
+	Low    bool   `json:"low_recognition,omitempty"`
+	Accent bool   `json:"accent_doubt,omitempty"`
+}
+
+// readingAnalysisJSON só vai para a escola, nunca para o aluno.
+type readingAnalysisJSON struct {
+	Model      string    `json:"model"`
+	Version    string    `json:"version"`
+	Transcript string    `json:"transcript"`
+	At         time.Time `json:"at"`
 }
 
 type readingPartJSON struct {
-	Part          string        `json:"part"`
-	AudioSeconds  float64       `json:"audio_seconds"`
-	Recorded      bool          `json:"recorded"`
-	Measured      bool          `json:"measured"`
-	Adjusted      bool          `json:"adjusted,omitempty"`
-	Correct       *int          `json:"correct_words,omitempty"`
-	Omissions     *int          `json:"omissions,omitempty"`
-	Substitutions *int          `json:"substitutions,omitempty"`
-	Insertions    *int          `json:"insertions,omitempty"`
-	Unrecognized  *int          `json:"unrecognized,omitempty"`
-	WCPM          *float64      `json:"words_per_minute,omitempty"`
-	Accuracy      *float64      `json:"accuracy,omitempty"`
-	Duration      *float64      `json:"duration_seconds,omitempty"`
-	Prosody       string        `json:"prosody_label,omitempty"`
-	ProsodyScore  *float64      `json:"prosody_score,omitempty"`
-	ReviewReasons []string      `json:"review_reasons,omitempty"`
-	Alignment     []alignedJSON `json:"alignment,omitempty"`
+	Part          string               `json:"part"`
+	AudioSeconds  float64              `json:"audio_seconds"`
+	Recorded      bool                 `json:"recorded"`
+	Measured      bool                 `json:"measured"`
+	Adjusted      bool                 `json:"adjusted,omitempty"`
+	Correct       *int                 `json:"correct_words,omitempty"`
+	Omissions     *int                 `json:"omissions,omitempty"`
+	Substitutions *int                 `json:"substitutions,omitempty"`
+	Insertions    *int                 `json:"insertions,omitempty"`
+	Unrecognized  *int                 `json:"unrecognized,omitempty"`
+	WCPM          *float64             `json:"words_per_minute,omitempty"`
+	Accuracy      *float64             `json:"accuracy,omitempty"`
+	Duration      *float64             `json:"duration_seconds,omitempty"`
+	Prosody       string               `json:"prosody_label,omitempty"`
+	ProsodyScore  *float64             `json:"prosody_score,omitempty"`
+	ReviewReasons []string             `json:"review_reasons,omitempty"`
+	Alignment     []alignedJSON        `json:"alignment,omitempty"`
+	AccentDoubts  *int                 `json:"accent_doubts,omitempty"`
+	Analysis      *readingAnalysisJSON `json:"analysis,omitempty"`
 }
 
 type readingAttemptJSON struct {
@@ -150,16 +161,21 @@ func toReadingAttemptJSON(t *lit.ReadingAttempt, a *lit.ReadingActivity, teacher
 					pj.Correct, pj.Omissions, pj.Substitutions, pj.Insertions, pj.Unrecognized = &c, &o, &s, &i, &u
 					pj.WCPM, pj.Accuracy, pj.Duration, pj.Prosody, pj.ProsodyScore = &w, &acc, &d, m.Prosody.Label, &ps
 					for _, al := range lit.Align(lit.TokenizeReference(a.Reference(p)), r.Words) {
-						pj.Alignment = append(pj.Alignment, alignedJSON{Op: string(al.Op), Ref: al.Ref, Read: al.Read, Low: al.LowRec})
+						pj.Alignment = append(pj.Alignment, alignedJSON{Op: string(al.Op), Ref: al.Ref, Read: al.Read, Low: al.LowRec, Accent: teacher && al.Accent})
 					}
 					if teacher {
-						if r, ok := t.PartResult(lit.PartText); ok && r.Metrics != nil {
-							if rec, ok := lit.SuggestFromReading(*r.Metrics, a.Text.Title); ok {
+						if tx, ok := t.PartResult(lit.PartText); ok && tx.Metrics != nil {
+							if rec, ok := lit.SuggestFromReading(*tx.Metrics, a.Text.Title); ok {
 								j := recommendationJSON(rec)
 								out.Suggested = &j
 							}
 						}
 						pj.ReviewReasons = m.ReviewReasons
+						ad := m.AccentDoubts
+						pj.AccentDoubts = &ad
+						if an := r.Analysis; an != nil {
+							pj.Analysis = &readingAnalysisJSON{Model: an.Model, Version: an.Version, Transcript: an.Transcript, At: an.At}
+						}
 					}
 				}
 			}

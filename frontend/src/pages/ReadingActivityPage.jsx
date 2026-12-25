@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import * as api from '../api/literacy.js'
 import AudioRecorder from '../components/literacy/AudioRecorder.jsx'
 import '../components/literacy/Literacy.css'
-import { AlignedWords, PartMetrics, partLabel } from '../components/literacy/ReadingParts.jsx'
+import { AlignedWords, PartAnalysis, PartMetrics, partLabel } from '../components/literacy/ReadingParts.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Chip, Modal } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
@@ -214,7 +214,7 @@ function TeacherReading({ activityId }) {
                   <th scope="row">{t.student_name || 'Aluno'}</th>
                   <td>
                     {STATUS[t.status]}
-                    {t.needs_review && ' · revisar'}
+                    {t.needs_review && t.status !== 'published' && ' · revisar'}
                   </td>
                   <td>{textPart(t)?.words_per_minute ?? '—'}</td>
                   <td>{percent(textPart(t)?.accuracy)}</td>
@@ -326,9 +326,10 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged }) {
         <section key={p.part} className="lit-crit">
           <h3 className="lit-h3">{partLabel(p.part)}</h3>
           <PartAudio attemptId={t.id} part={p.part} />
-          {p.review_reasons?.length > 0 && <Banner tone="info">{p.review_reasons.join(' ')}</Banner>}
+          {p.review_reasons?.length > 0 && <Banner tone="info">{p.review_reasons.join('; ')}</Banner>}
           {p.alignment && <AlignedWords alignment={p.alignment} />}
           <PartMetrics part={p} />
+          <PartAnalysis analysis={p.analysis} />
           {p.adjusted && <Chip tone="amber">Contagem ajustada pelo professor</Chip>}
           {!readOnly &&
             (edit?.part === p.part ? (

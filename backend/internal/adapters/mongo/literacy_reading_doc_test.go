@@ -1,0 +1,37 @@
+package mongo
+
+import (
+	"reflect"
+	"testing"
+	"time"
+
+	"go.mongodb.org/mongo-driver/bson"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/literacy"
+)
+
+// Ida e volta pelo BSON, sem servidor: a análise é preservada, e a leitura
+// gravada antes dela continua abrindo.
+func TestReadingAttemptDocKeepsAnalysis(t *testing.T) {
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	an := &literacy.ReadingAnalysis{Model: "whisper-1", Version: "2", Transcript: "O avô.", At: now}
+	for name, analysis := range map[string]*literacy.ReadingAnalysis{"nova": an, "antiga": nil} {
+		in := &literacy.ReadingAttempt{ID: "rat", CreatedAt: now, UpdatedAt: now, Parts: []literacy.ReadingPartResult{{
+			Part: literacy.PartText, Metrics: &literacy.ReadingMetrics{Correct: 2, AccentDoubts: 1}, Analysis: analysis}}}
+		raw, err := bson.Marshal(toReadingAttemptDoc(in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := bson.Raw(raw).LookupErr("parts", "0", "analysis"); (err == nil) != (analysis != nil) {
+			t.Fatalf("%s: campo analysis no documento: %v", name, err)
+		}
+		var d readingAttemptDoc
+		if err := bson.Unmarshal(raw, &d); err != nil {
+			t.Fatal(err)
+		}
+		got := fromReadingAttemptDoc(d).Parts[0]
+		if !reflect.DeepEqual(got.Analysis, analysis) || got.Metrics.AccentDoubts != 1 {
+			t.Fatalf("%s: %+v %+v", name, got.Analysis, got.Metrics)
+		}
+	}
+}

@@ -69,6 +69,9 @@ func TestReadingFluencyFlow(t *testing.T) {
 	if w.Metrics.Correct != len(testWords) {
 		t.Fatalf("palavras corretas = %d", w.Metrics.Correct)
 	}
+	if w.Analysis == nil || w.Analysis.Model != "fake" || w.Analysis.Transcript != speech.Text || w.Analysis.Version != lit.ReadingAnalysisVersion {
+		t.Fatalf("análise = %+v", w.Analysis)
+	}
 	if got.Profile != lit.ReaderBeginner {
 		t.Fatalf("perfil = %s", got.Profile)
 	}
@@ -119,6 +122,9 @@ func TestReadingWithoutSpeech(t *testing.T) {
 	tx, _ := got.PartResult(lit.PartText)
 	if got.Status != lit.ReadingCompleted || !got.NeedsReview || !strings.Contains(strings.Join(tx.Metrics.ReviewReasons, " "), "não configurado") {
 		t.Fatalf("sem reconhecedor = %+v", got)
+	}
+	if tx.Analysis == nil || tx.Analysis.Model != "" {
+		t.Fatalf("sem reconhecedor não há modelo: %+v", tx.Analysis)
 	}
 	if got.Profile != "" {
 		t.Fatal("leitura simples não tem perfil")

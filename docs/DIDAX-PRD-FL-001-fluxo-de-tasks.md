@@ -4,7 +4,7 @@
 |---|---|
 | Origem | [PRD DIDAX-PRD-FL-001](DIDAX-AI-Reading-Assessment-Engine.md) |
 | Data | 25/12/2026 |
-| Status | S01 feita, só para uso local; demais tasks não iniciadas |
+| Status | T01 e T02 implementadas na branch `reading-ai-engine`; S01 feita, só para uso local; demais tasks não iniciadas |
 
 ## Resumo
 
@@ -87,8 +87,8 @@ flowchart TD
 
 | Task | O que fazer | Pronto quando | Depende de | PRD |
 |---|---|---|---|---|
-| **T01 Acentos** | Hoje "avó" e "avô" são iguais na comparação. Tratar diferença só de acento ou cedilha como caso duvidoso, para o professor decidir | "avô" lido no lugar de "avó" aparece sinalizado e não conta como acerto confirmado; caixa e pontuação seguem ignoradas | nenhuma | 5.2 |
-| **T02 Modelo e versão** | Guardar em cada análise o modelo usado, a versão do cálculo e a transcrição original | Toda análise nova mostra modelo e versão; leituras antigas abrem sem erro | nenhuma | 8.3, 13.3 |
+| **T01 Acentos** (feita) | Antes, "avó" e "avô" eram iguais na comparação. Tratar diferença só de acento ou cedilha como caso duvidoso, para o professor decidir | "avô" lido no lugar de "avó" aparece sinalizado e pede revisão, contado como correto até o professor ajustar; caixa, pontuação e grafias de mesmo som (à/a, têm/tem) seguem ignoradas | nenhuma | 5.2 |
+| **T02 Modelo e versão** (feita) | Guardar em cada análise o modelo usado, a versão do cálculo e a transcrição original | Toda análise nova mostra modelo e versão; leituras antigas abrem sem erro | nenhuma | 8.3, 13.3 |
 | **T03 Repetições e autocorreções** | Separar repetição e autocorreção de palavra acrescentada; marcar hesitação pelas pausas | Repetir palavra ou se corrigir não reduz a precisão; os casos aparecem na contagem | T01 | 5.2 |
 | **T04 Índice de confiança** | Calcular nota de 0 a 100 com reconhecimento, alinhamento e palavras duvidosas, guardando os motivos | Abaixo de 70 exige revisão; a tela diz o motivo; limites configuráveis e marcados como provisórios | T02, T03 | 5.6 |
 | **T05 Reprocessamento** | Permitir nova análise da mesma gravação, criando outra versão | A versão anterior continua consultável; ajustes humanos não são apagados; áudio já descartado gera aviso claro | T02 | 9, FL-016 |

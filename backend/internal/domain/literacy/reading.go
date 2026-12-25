@@ -6,6 +6,8 @@ import (
 	"time"
 	"unicode"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
 
@@ -233,6 +235,7 @@ type AlignedWord struct {
 	Start  float64
 	End    float64
 	LowRec bool // reconhecimento duvidoso: pode ser falha do reconhecedor, não erro de leitura
+	Accent bool // igual à referência, menos no acento ou na cedilha: o professor confere
 }
 
 // TokenizeReference separa o texto de referência em palavras, mantendo a
@@ -253,6 +256,29 @@ func foldWord(w string) string {
 	return strings.TrimFunc(f, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
 }
 
+// ReadingAnalysisVersion identifica a regra de medição. Sobe quando muda
+// qualquer cálculo que altere o resultado. A versão 1, sem registro na
+// leitura, ignorava os acentos.
+const ReadingAnalysisVersion = "2"
+
+// spokenWord é a palavra sem caixa e pontuação, com os acentos que mudam o
+// som. A crase e o circunflexo de plural (tem/têm, contém/contêm) não mudam a
+// leitura em voz alta e não podem virar dúvida.
+func spokenWord(w string) string {
+	f := strings.TrimFunc(norm.NFC.String(strings.ToLower(w)), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
+	f = strings.ReplaceAll(f, "à", "a")
+	switch {
+	case f == "têm" || f == "vêm":
+		return strings.Replace(f, "ê", "e", 1)
+	case strings.HasSuffix(f, "êm"):
+		return strings.TrimSuffix(f, "êm") + "ém"
+	}
+	return f
+}
+
+// accentCost desempata o alinhamento a favor da palavra com o acento certo.
+const accentCost = 0.1
+
 // Align alinha a referência com o que foi lido, por distância de edição de
 // palavras (PRD §5.5: comparar com o texto de referência). A troca entre
 // palavras parecidas custa menos, para parear "pescava" com "pecava" e não
@@ -261,19 +287,23 @@ func foldWord(w string) string {
 // texto (onde a leitura parou), não no começo.
 func Align(reference []string, read []RecognizedWord) []AlignedWord {
 	n, m := len(reference), len(read)
-	ref := make([]string, n)
+	type word struct{ plain, spoken string }
+	ref := make([]word, n)
 	for i, w := range reference {
-		ref[n-1-i] = foldWord(w)
+		ref[n-1-i] = word{foldWord(w), spokenWord(w)}
 	}
-	got := make([]string, m)
+	got := make([]word, m)
 	for j, w := range read {
-		got[m-1-j] = foldWord(w.Text)
+		got[m-1-j] = word{foldWord(w.Text), spokenWord(w.Text)}
 	}
-	cost := func(a, b string) float64 {
-		if a == b {
+	cost := func(a, b word) float64 {
+		switch {
+		case a.spoken == b.spoken:
 			return 0
+		case a.plain == b.plain:
+			return accentCost
 		}
-		return 1 + 0.5*(1-similarity(a, b))
+		return 1 + 0.5*(1-similarity(a.plain, b.plain))
 	}
 	dp := make([][]float64, n+1)
 	for i := range dp {
@@ -298,10 +328,11 @@ func Align(reference []string, read []RecognizedWord) []AlignedWord {
 		case i > 0 && j > 0 && math.Abs(dp[i][j]-(dp[i-1][j-1]+cost(ref[i-1], got[j-1]))) < eps:
 			w := read[rj]
 			op := OpSubstitution
-			if ref[i-1] == got[j-1] {
+			if ref[i-1].plain == got[j-1].plain {
 				op = OpCorrect
 			}
-			out = append(out, AlignedWord{Op: op, Ref: reference[ri], Read: w.Text, Start: w.Start, End: w.End, LowRec: w.Confidence < LowRecognition})
+			out = append(out, AlignedWord{Op: op, Ref: reference[ri], Read: w.Text, Start: w.Start, End: w.End, LowRec: w.Confidence < LowRecognition,
+				Accent: op == OpCorrect && ref[i-1].spoken != got[j-1].spoken})
 			i, j = i-1, j-1
 		case i > 0 && math.Abs(dp[i][j]-(dp[i-1][j]+1)) < eps:
 			out = append(out, AlignedWord{Op: OpOmission, Ref: reference[ri]})
@@ -348,6 +379,7 @@ type ReadingMetrics struct {
 	Substitutions   int
 	Insertions      int
 	Unrecognized    int
+	AccentDoubts    int // contadas em Correct até o professor conferir
 	DurationSeconds float64
 	WCPM            float64 // palavras corretas por minuto
 	Accuracy        float64 // 0..1
@@ -400,6 +432,9 @@ func Measure(reference []string, read []RecognizedWord, timed bool, audioSeconds
 		if a.LowRec {
 			m.Unrecognized++
 		}
+		if a.Accent {
+			m.AccentDoubts++
+		}
 		if a.Op != OpInsertion {
 			m.TotalWords++
 		}
@@ -430,6 +465,9 @@ func Measure(reference []string, read []RecognizedWord, timed bool, audioSeconds
 	}
 	if m.TotalWords > 0 && float64(m.Unrecognized)/float64(m.TotalWords) > 0.15 {
 		m.NeedsReview, m.ReviewReasons = true, append(m.ReviewReasons, "muitas palavras com reconhecimento duvidoso")
+	}
+	if m.AccentDoubts > 0 {
+		m.NeedsReview, m.ReviewReasons = true, append(m.ReviewReasons, "há palavras com diferença só de acento ou cedilha, contadas como corretas: ouça e ajuste a contagem se o aluno errou")
 	}
 	return m
 }

@@ -227,12 +227,20 @@ type readingMetricsDoc struct {
 	Substitutions   int        `bson:"substitutions"`
 	Insertions      int        `bson:"insertions"`
 	Unrecognized    int        `bson:"unrecognized"`
+	AccentDoubts    int        `bson:"accent_doubts,omitempty"`
 	DurationSeconds float64    `bson:"duration_seconds"`
 	WCPM            float64    `bson:"words_per_minute"`
 	Accuracy        float64    `bson:"accuracy"`
 	Prosody         prosodyDoc `bson:"prosody_result"`
 	NeedsReview     bool       `bson:"needs_review"`
 	ReviewReasons   []string   `bson:"review_reasons"`
+}
+
+type readingAnalysisDoc struct {
+	Model      string    `bson:"model"`
+	Version    string    `bson:"version"`
+	Transcript string    `bson:"transcript"`
+	At         time.Time `bson:"at"`
 }
 
 type readingPartDoc struct {
@@ -242,6 +250,7 @@ type readingPartDoc struct {
 	AudioSeconds float64             `bson:"audio_seconds"`
 	Words        []recognizedWordDoc `bson:"words"`
 	Metrics      *readingMetricsDoc  `bson:"metrics,omitempty"`
+	Analysis     *readingAnalysisDoc `bson:"analysis,omitempty"`
 	Adjusted     bool                `bson:"adjusted,omitempty"`
 }
 
@@ -297,8 +306,12 @@ func toReadingAttemptDoc(t *literacy.ReadingAttempt) readingAttemptDoc {
 		}
 		if m := p.Metrics; m != nil {
 			pd.Metrics = &readingMetricsDoc{TotalWords: m.TotalWords, Correct: m.Correct, Omissions: m.Omissions, Substitutions: m.Substitutions,
-				Insertions: m.Insertions, Unrecognized: m.Unrecognized, DurationSeconds: m.DurationSeconds, WCPM: m.WCPM, Accuracy: m.Accuracy,
+				Insertions: m.Insertions, Unrecognized: m.Unrecognized, AccentDoubts: m.AccentDoubts, DurationSeconds: m.DurationSeconds, WCPM: m.WCPM, Accuracy: m.Accuracy,
 				Prosody: prosodyDoc(m.Prosody), NeedsReview: m.NeedsReview, ReviewReasons: nonNil(m.ReviewReasons)}
+		}
+		if p.Analysis != nil {
+			an := readingAnalysisDoc(*p.Analysis)
+			pd.Analysis = &an
 		}
 		d.Parts = append(d.Parts, pd)
 	}
@@ -323,8 +336,13 @@ func fromReadingAttemptDoc(d readingAttemptDoc) *literacy.ReadingAttempt {
 		}
 		if m := p.Metrics; m != nil {
 			pr.Metrics = &literacy.ReadingMetrics{TotalWords: m.TotalWords, Correct: m.Correct, Omissions: m.Omissions, Substitutions: m.Substitutions,
-				Insertions: m.Insertions, Unrecognized: m.Unrecognized, DurationSeconds: m.DurationSeconds, WCPM: m.WCPM, Accuracy: m.Accuracy,
+				Insertions: m.Insertions, Unrecognized: m.Unrecognized, AccentDoubts: m.AccentDoubts, DurationSeconds: m.DurationSeconds, WCPM: m.WCPM, Accuracy: m.Accuracy,
 				Prosody: literacy.ProsodyEstimate(m.Prosody), NeedsReview: m.NeedsReview, ReviewReasons: m.ReviewReasons}
+		}
+		if p.Analysis != nil {
+			an := literacy.ReadingAnalysis(*p.Analysis)
+			an.At = an.At.UTC()
+			pr.Analysis = &an
 		}
 		t.Parts = append(t.Parts, pr)
 	}

@@ -47,8 +47,8 @@ func TestReadingAttemptFlow(t *testing.T) {
 	if err := at.Submit(a, now); err != nil {
 		t.Fatal(err)
 	}
-	_ = at.ApplyRecognition(a, PartWords, words(strings.Join(a.Words, " "), 0.9), now)
-	_ = at.ApplyRecognition(a, PartPseudowords, words(strings.Join(a.Pseudowords, " "), 0.9), now)
+	_ = at.ApplyRecognition(a, PartWords, Recognition{Words: words(strings.Join(a.Words, " "), 0.9)}, now)
+	_ = at.ApplyRecognition(a, PartPseudowords, Recognition{Words: words(strings.Join(a.Pseudowords, " "), 0.9)}, now)
 	if at.Status != ReadingSubmitted {
 		t.Fatal("completou antes da última parte")
 	}
@@ -57,7 +57,7 @@ func TestReadingAttemptFlow(t *testing.T) {
 	for i, w := range TokenizeReference(a.Text.Content)[:20] {
 		slow = append(slow, RecognizedWord{Text: w, Start: float64(i) * 3, End: float64(i)*3 + 0.4, Confidence: 0.9})
 	}
-	_ = at.ApplyRecognition(a, PartText, slow, now)
+	_ = at.ApplyRecognition(a, PartText, Recognition{Words: slow}, now)
 	if at.Status != ReadingCompleted || at.Profile != ReaderBeginner || at.ProfileNeedsConfirm {
 		t.Fatalf("perfil = %s confirmar=%v status=%s", at.Profile, at.ProfileNeedsConfirm, at.Status)
 	}
@@ -89,12 +89,36 @@ func TestReadingNoProfileOutsideSecondGrade(t *testing.T) {
 	}
 	_ = at.Submit(a, now)
 	for _, p := range a.Parts() {
-		_ = at.ApplyRecognition(a, p, words(a.Reference(p), 0.9), now)
+		_ = at.ApplyRecognition(a, p, Recognition{Words: words(a.Reference(p), 0.9)}, now)
 	}
 	if at.Status != ReadingCompleted || at.Profile != "" || at.ProfileScale != "" {
 		t.Fatalf("3º ano com perfil: %+v", at.Profile)
 	}
 	if err := at.ConfirmProfile(ReaderFluent, "prof", now); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
 		t.Fatalf("confirmar perfil no 3º ano = %v", err)
+	}
+}
+
+// T02: a parte guarda modelo, versão e transcrição original, e o ajuste não mexe nela.
+func TestReadingAnalysisIsRecordedAndKept(t *testing.T) {
+	now := time.Now()
+	a := testActivity(t)
+	at := NewReadingAttempt("rat", "sch", a.ID, "al", "Ana", "c", "EF3", now)
+	for _, p := range a.Parts() {
+		_, _ = at.RecordPart(a, p, "k", "audio/webm", 50, now)
+	}
+	_ = at.Submit(a, now)
+	for _, p := range a.Parts() {
+		if err := at.ApplyRecognition(a, p, Recognition{Model: "m1", Transcript: "O menino.", Words: words("o menino", 0.9)}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := at.AdjustCounts(a, PartText, CountsEdit{Correct: 1}, "prof", "ouvi de novo", now); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := at.PartResult(PartText)
+	want := ReadingAnalysis{Model: "m1", Version: ReadingAnalysisVersion, Transcript: "O menino.", At: now}
+	if r.Analysis == nil || *r.Analysis != want || len(r.Words) != 2 {
+		t.Fatalf("análise = %+v, palavras = %d", r.Analysis, len(r.Words))
 	}
 }

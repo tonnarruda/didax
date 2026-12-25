@@ -25,7 +25,7 @@ func TestOpenAICompatible(t *testing.T) {
 		if string(data) != "AUDIO" {
 			t.Fatalf("áudio = %q", data)
 		}
-		_, _ = w.Write([]byte(`{"duration":3.2,"words":[{"word":" O","start":0.1,"end":0.3},{"word":"menino","start":0.4,"end":0.9}],
+		_, _ = w.Write([]byte(`{"duration":3.2,"text":" O menino.","words":[{"word":" O","start":0.1,"end":0.3},{"word":"menino","start":0.4,"end":0.9}],
 			"segments":[{"start":0,"end":3.2,"avg_logprob":-0.1}]}`))
 	}))
 	defer srv.Close()

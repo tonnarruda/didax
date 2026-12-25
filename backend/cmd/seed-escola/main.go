@@ -210,7 +210,7 @@ func main() {
 				must(err)
 				must(att.Answer(act, answers(st.questions, p.compreh[r]), readAt))
 				must(att.Submit(act, readAt))
-				must(att.ApplyRecognition(act, lit.PartText, words, readAt.Add(2*time.Minute)))
+				must(att.ApplyRecognition(act, lit.PartText, lit.Recognition{Model: "simulado", Words: words}, readAt.Add(2*time.Minute)))
 				pub := at.AddDate(0, 0, 1+i%3) // publicada no mesmo mês da leitura
 				must(att.Publish(pub))
 				must(repo.InsertReadingAttempt(ctx, att))

@@ -105,6 +105,7 @@ func (o *OpenAICompatible) RecognizeSpeech(ctx context.Context, audio []byte, co
 	}
 	var out struct {
 		Duration float64 `json:"duration"`
+		Text     string  `json:"text"`
 		Words    []struct {
 			Word  string  `json:"word"`
 			Start float64 `json:"start"`
@@ -119,7 +120,7 @@ func (o *OpenAICompatible) RecognizeSpeech(ctx context.Context, audio []byte, co
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return ports.SpeechRecognition{}, lessonplan.AIInvalidOutput("resposta do reconhecimento de fala inválida", err)
 	}
-	res := ports.SpeechRecognition{Duration: out.Duration, Model: o.Model}
+	res := ports.SpeechRecognition{Duration: out.Duration, Model: o.Model, Transcript: strings.TrimSpace(out.Text)}
 	for _, w := range out.Words {
 		conf := 0.9
 		for _, s := range out.Segments {
@@ -155,7 +156,7 @@ func (f *Fake) RecognizeSpeech(_ context.Context, audio []byte, _, _ string) (po
 	if conf == 0 {
 		conf = 0.95
 	}
-	res := ports.SpeechRecognition{Model: "fake"}
+	res := ports.SpeechRecognition{Model: "fake", Transcript: f.Text}
 	t := 0.5
 	for _, w := range strings.Fields(f.Text) {
 		res.Words = append(res.Words, literacy.RecognizedWord{Text: w, Start: t, End: t + 0.3, Confidence: conf})

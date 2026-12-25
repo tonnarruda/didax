@@ -347,6 +347,8 @@ type SpeechRecognition struct {
 	Words    []literacy.RecognizedWord
 	Duration float64
 	Model    string
+	// Transcript é o texto original do reconhecedor, para auditoria.
+	Transcript string
 }
 
 // SpeechRecognitionProvider transcreve a leitura com o tempo de cada palavra

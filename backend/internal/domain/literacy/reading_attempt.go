@@ -22,6 +22,23 @@ const (
 	ReadingFailed     ReadingAttemptStatus = "failed"
 )
 
+// Recognition é o que o reconhecedor de fala devolveu. Model fica vazio quando
+// não houve reconhecimento automático.
+type Recognition struct {
+	Model      string
+	Transcript string
+	Words      []RecognizedWord
+}
+
+// ReadingAnalysis diz como a parte foi medida. A transcrição é a original do
+// reconhecedor: os ajustes do professor não a alteram.
+type ReadingAnalysis struct {
+	Model      string
+	Version    string
+	Transcript string
+	At         time.Time
+}
+
 // ReadingPartResult é uma parte gravada e o que foi medido nela.
 type ReadingPartResult struct {
 	Part         ReadingPart
@@ -30,6 +47,7 @@ type ReadingPartResult struct {
 	AudioSeconds float64
 	Words        []RecognizedWord
 	Metrics      *ReadingMetrics
+	Analysis     *ReadingAnalysis // nil nas leituras medidas antes do registro
 	Adjusted     bool
 }
 
@@ -152,13 +170,14 @@ func (t *ReadingAttempt) Submit(a *ReadingActivity, now time.Time) error {
 // ApplyRecognition grava as palavras reconhecidas de uma parte e mede. Com
 // todas as partes medidas, a tentativa fica completa (e com perfil, no teste
 // do 2º ano).
-func (t *ReadingAttempt) ApplyRecognition(a *ReadingActivity, p ReadingPart, words []RecognizedWord, now time.Time) error {
+func (t *ReadingAttempt) ApplyRecognition(a *ReadingActivity, p ReadingPart, rec Recognition, now time.Time) error {
 	r, ok := t.PartResult(p)
 	if !ok {
 		return lessonplan.NotFound("parte não gravada")
 	}
-	m := Measure(TokenizeReference(a.Reference(p)), words, a.TimedPart(), r.AudioSeconds)
-	r.Words, r.Metrics = words, &m
+	m := Measure(TokenizeReference(a.Reference(p)), rec.Words, a.TimedPart(), r.AudioSeconds)
+	r.Words, r.Metrics = rec.Words, &m
+	r.Analysis = &ReadingAnalysis{Model: rec.Model, Version: ReadingAnalysisVersion, Transcript: rec.Transcript, At: now}
 	t.UpdatedAt = now
 	for _, x := range t.Parts {
 		if x.Metrics == nil {

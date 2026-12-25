@@ -6,10 +6,11 @@ export function AlignedWords({ alignment }) {
     <p className="lit-words">
       {alignment.map((a, i) => {
         const word = a.op === 'adicao' ? a.read : a.ref
-        const title = a.op === 'substituicao' ? `leu “${a.read}”` : a.op === 'omissao' ? 'pulou' : a.op === 'adicao' ? 'acrescentou' : undefined
+        const accent = a.accent_doubt ? `confira o acento: o sistema ouviu “${a.read}”` : undefined
+        const title = accent ?? (a.op === 'substituicao' ? `leu “${a.read}”` : a.op === 'omissao' ? 'pulou' : a.op === 'adicao' ? 'acrescentou' : undefined)
         return (
           <span key={i}>
-            <span className={`lit-w lit-w--${a.op}${a.low_recognition ? ' lit-w--low' : ''}`} title={title}>
+            <span className={`lit-w lit-w--${a.op}${a.low_recognition ? ' lit-w--low' : ''}${accent ? ' lit-w--accent' : ''}`} title={title}>
               {word}
             </span>{' '}
           </span>
@@ -45,6 +46,20 @@ export function PartMetrics({ part }) {
         </div>
       )}
     </div>
+  )
+}
+
+/** Como a parte foi medida (só para a escola): transcrição original, modelo e versão. */
+export function PartAnalysis({ analysis }) {
+  if (!analysis?.model) return null
+  return (
+    <details className="lit-details">
+      <summary>Transcrição automática</summary>
+      <p className="lit-text">{analysis.transcript || 'O reconhecedor não devolveu a transcrição.'}</p>
+      <p className="lit-muted">
+        Modelo {analysis.model} · regra de medição {analysis.version}
+      </p>
+    </details>
   )
 }
 

@@ -147,3 +147,42 @@ func TestNewReadingActivity(t *testing.T) {
 		t.Fatal("questão inválida aceita")
 	}
 }
+
+// T01: diferença só de acento ou cedilha vira dúvida; caixa, pontuação e
+// grafias de mesmo som, não.
+func TestAccentDoubt(t *testing.T) {
+	cases := []struct {
+		ref, read string
+		op        AlignOp
+		doubt     bool
+	}{
+		{"avó", "avô", OpCorrect, true},
+		{"caça", "caca", OpCorrect, true},
+		{"sabia", "sabiá", OpCorrect, true},
+		{"Avó,", "avó", OpCorrect, false},
+		{"avó", "avo\u0301", OpCorrect, false}, // acento decomposto
+		{"à", "a", OpCorrect, false},
+		{"Àquela", "aquela", OpCorrect, false},
+		{"têm", "tem", OpCorrect, false},
+		{"contêm", "contém", OpCorrect, false},
+		{"avó", "ave", OpSubstitution, false},
+	}
+	for _, c := range cases {
+		al := Align([]string{c.ref}, words(c.read, 0.9))
+		if len(al) != 1 || al[0].Op != c.op || al[0].Accent != c.doubt {
+			t.Errorf("%s lido %s = %+v", c.ref, c.read, al)
+		}
+	}
+	// Entre duas leituras, a de acento certo é a que casa com o texto.
+	al := Align([]string{"avó"}, words("avô avó", 0.9))
+	if len(al) != 2 || al[0].Op != OpInsertion || al[1].Op != OpCorrect || al[1].Accent {
+		t.Fatalf("desempate = %+v", al)
+	}
+	m := Measure(TokenizeReference("A avó saiu cedo"), words("a avô saiu cedo", 0.9), false, 5)
+	if m.AccentDoubts != 1 || m.Correct != 4 || !m.NeedsReview || len(m.ReviewReasons) != 1 {
+		t.Fatalf("medida = %+v", m)
+	}
+	if m := Measure(TokenizeReference("A avó saiu cedo"), words("a avó saiu cedo", 0.9), false, 5); m.NeedsReview {
+		t.Fatalf("leitura certa pediu revisão: %+v", m)
+	}
+}
