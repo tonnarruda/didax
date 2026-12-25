@@ -26,10 +26,9 @@ func cloneReadingActivity(a *literacy.ReadingActivity) *literacy.ReadingActivity
 	return &out
 }
 
-func cloneReadingAttempt(t *literacy.ReadingAttempt) *literacy.ReadingAttempt {
-	out := *t
-	out.Parts = make([]literacy.ReadingPartResult, len(t.Parts))
-	for i, p := range t.Parts {
+func cloneReadingParts(parts []literacy.ReadingPartResult) []literacy.ReadingPartResult {
+	out := make([]literacy.ReadingPartResult, len(parts))
+	for i, p := range parts {
 		p.Words = append([]literacy.RecognizedWord(nil), p.Words...)
 		p.Reviewed = append([]literacy.AlignedWord(nil), p.Reviewed...)
 		if p.Metrics != nil {
@@ -45,7 +44,18 @@ func cloneReadingAttempt(t *literacy.ReadingAttempt) *literacy.ReadingAttempt {
 			an := *p.Analysis
 			p.Analysis = &an
 		}
-		out.Parts[i] = p
+		out[i] = p
+	}
+	return out
+}
+
+func cloneReadingAttempt(t *literacy.ReadingAttempt) *literacy.ReadingAttempt {
+	out := *t
+	out.Parts = cloneReadingParts(t.Parts)
+	out.Versions = append([]literacy.ReadingVersion(nil), t.Versions...)
+	for i := range out.Versions {
+		out.Versions[i].Parts = cloneReadingParts(out.Versions[i].Parts)
+		out.Versions[i].Answers = append([]literacy.ReadingAnswer(nil), out.Versions[i].Answers...)
 	}
 	out.Answers = append([]literacy.ReadingAnswer(nil), t.Answers...)
 	out.Adjustments = append([]literacy.Adjustment(nil), t.Adjustments...)

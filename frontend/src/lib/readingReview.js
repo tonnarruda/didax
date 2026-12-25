@@ -45,3 +45,15 @@ export const editsToSend = (alignment, edits) =>
 
 /** Troca sem a palavra lida não pode ser salva. */
 export const incomplete = (edits) => Object.values(edits).some((e) => e.op === 'substituicao' && !e.read.trim())
+
+/** O que substituiu uma versão anterior da leitura. */
+export const VERSION_CAUSE = { nova_analise: 'nova análise', nova_gravacao: 'nova gravação' }
+/** Situação em que a versão estava quando foi guardada. */
+export const VERSION_STATUS = { completed: 'Em revisão', published: 'Publicada', rejected: 'Rejeitada' }
+
+/** Situação na lista do professor, com o que a versão nova está esperando. */
+export function attemptStatus(t) {
+  if (t.reanalyzing) return 'Analisando de novo'
+  if (t.rerecording) return 'Aguardando nova gravação'
+  return { in_progress: 'Gravando', submitted: 'Enviada', completed: 'Medida, aguardando revisão', published: 'Publicada', rejected: 'Rejeitada', failed: 'Falhou' }[t.status]
+}

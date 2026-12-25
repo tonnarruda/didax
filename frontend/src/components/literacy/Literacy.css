@@ -599,6 +599,32 @@
 .lit-crit > .chip {
   align-self: flex-start;
 }
+.lit-versions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lit-versions__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lit-versions__part {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.lit-versions__part > .chip {
+  align-self: flex-start;
+}
+
 .lit-word-review {
   display: flex;
   flex-direction: column;

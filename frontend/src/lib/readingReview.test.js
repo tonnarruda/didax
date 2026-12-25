@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { REMOVE, bareWord, editsToSend, incomplete, preview, wordOptions } from './readingReview.js'
+import { REMOVE, attemptStatus, bareWord, editsToSend, incomplete, preview, wordOptions } from './readingReview.js'
 
 const al = [
   { op: 'correta', ref: 'avô.', read: 'avó', accent_doubt: true },
@@ -44,4 +44,10 @@ test('troca sem palavra lida fica incompleta', () => {
 test('prévia tira a dúvida de acento da palavra corrigida', () => {
   assert.deepEqual(preview(al[0], { op: 'correta', read: '' }), { op: 'correta', ref: 'avô.', read: 'avô.' })
   assert.equal(preview(al[2], undefined), al[2])
+})
+
+test('situação na lista do professor', () => {
+  assert.equal(attemptStatus({ status: 'submitted' }), 'Enviada')
+  assert.equal(attemptStatus({ status: 'submitted', reanalyzing: true }), 'Analisando de novo')
+  assert.equal(attemptStatus({ status: 'in_progress', rerecording: true }), 'Aguardando nova gravação')
 })

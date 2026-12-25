@@ -4,6 +4,8 @@ import { Link, useParams } from 'react-router-dom'
 import * as api from '../api/literacy.js'
 import AudioRecorder from '../components/literacy/AudioRecorder.jsx'
 import '../components/literacy/Literacy.css'
+import PartAudio from '../components/literacy/PartAudio.jsx'
+import ReadingVersions from '../components/literacy/ReadingVersions.jsx'
 import WordReview from '../components/literacy/WordReview.jsx'
 import { AlignedWords, PartAnalysis, PartMetrics, PartReliability, partLabel } from '../components/literacy/ReadingParts.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
@@ -13,6 +15,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import { useRole } from '../hooks/useRole.jsx'
 import LiteracyInterventionDialog from '../components/literacy/LiteracyInterventionDialog.jsx'
 import { PROFILE_OPTIONS, PROSODY_LABEL, READING_KIND_LABEL, lowestConfidence, percent, recordingLimit } from '../lib/literacy.js'
+import { attemptStatus } from '../lib/readingReview.js'
 import './ModulePages.css'
 
 /**
@@ -27,7 +30,7 @@ export default function ReadingActivityPage() {
 }
 
 const PROSODY_OPTIONS = ['baixa', 'media', 'boa']
-const STATUS = { in_progress: 'Gravando', submitted: 'Enviada', completed: 'Medida, aguardando revisão', published: 'Publicada', rejected: 'Rejeitada', failed: 'Falhou' }
+const REFRESH_MS = 5000 // enquanto houver leitura em análise
 // O que o aluno lê: sem termos internos da medição.
 const STUDENT_STATUS = {
   in_progress: 'Para gravar',
@@ -107,6 +110,7 @@ function StudentReading({ activityId }) {
       {(t.status === 'submitted' || t.status === 'completed') && !notice && (
         <Banner tone="info">Leitura enviada. O professor vai conferir e publicar o resultado. A gravação não pode mais ser trocada.</Banner>
       )}
+      {t.rerecording && !notice && <Banner tone="info">Seu professor pediu outra gravação desta leitura. Grave de novo e envie.</Banner>}
       {t.status === 'rejected' && <Banner tone="info">O professor não aproveitou esta leitura. Fale com ele para saber o próximo passo.</Banner>}
       {t.status === 'failed' && <Banner tone="error">Não conseguimos medir a sua leitura. A gravação está guardada; avise o professor.</Banner>}
       {a.parts.map((part) => {
@@ -177,6 +181,14 @@ function TeacherReading({ activityId }) {
   const activity = useAsync((signal) => api.getReadingActivity(activityId, signal), { deps: [activityId] })
   const attempts = useAsync((signal) => api.listReadingAttempts(activityId, signal), { deps: [activityId] })
   const [open, setOpen] = useState(null)
+  const [notice, setNotice] = useState('')
+  const waiting = attempts.data?.items?.some((t) => t.status === 'submitted') ?? false
+  const { reload, loading } = attempts
+  useEffect(() => {
+    if (!waiting || loading) return undefined
+    const timer = setTimeout(reload, REFRESH_MS)
+    return () => clearTimeout(timer)
+  }, [waiting, loading, reload])
   useDocumentTitle(activity.data?.text?.title || 'Leitura')
   if (activity.error) return <PanelError error={activity.error} onRetry={activity.reload} />
   if (!activity.data) return <PanelLoading rows={4} />
@@ -194,6 +206,11 @@ function TeacherReading({ activityId }) {
           <p className="page-head__subtitle">{READING_KIND_LABEL[a.kind]}</p>
         </div>
       </header>
+      {notice && (
+        <Banner tone="info" onClose={() => setNotice('')}>
+          {notice}
+        </Banner>
+      )}
       {!items.length ? (
         <PanelEmpty message="Nenhum aluno gravou ainda." />
       ) : (
@@ -218,7 +235,7 @@ function TeacherReading({ activityId }) {
                 <tr key={t.id}>
                   <th scope="row">{t.student_name || 'Aluno'}</th>
                   <td>
-                    {STATUS[t.status]}
+                    {attemptStatus(t)}
                     {t.needs_review && t.status !== 'published' && ' · revisar'}
                   </td>
                   <td>{textPart(t)?.words_per_minute ?? '—'}</td>
@@ -227,9 +244,9 @@ function TeacherReading({ activityId }) {
                   <td>{lowestConfidence(t.parts) ?? '—'}</td>
                   {a.kind === 'teste_fluencia' && <td>{t.profile_label || '—'}</td>}
                   <td>
-                    {(t.status === 'completed' || t.status === 'published' || t.status === 'rejected') && (
+                    {(t.status === 'completed' || t.status === 'published' || t.status === 'rejected' || t.versions?.length > 0) && (
                       <button type="button" className="btn btn--subtle" onClick={() => setOpen(t)}>
-                        {readOnly ? 'Ver' : 'Revisar'}
+                        {readOnly || t.status === 'in_progress' || t.status === 'submitted' ? 'Ver' : 'Revisar'}
                       </button>
                     )}
                   </td>
@@ -249,31 +266,18 @@ function TeacherReading({ activityId }) {
             setOpen(t)
             attempts.reload()
           }}
+          onRestarted={(message) => {
+            setOpen(null)
+            setNotice(message)
+            attempts.reload()
+          }}
         />
       )}
     </div>
   )
 }
 
-function PartAudio({ attemptId, part }) {
-  const [url, setUrl] = useState('')
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    let made = ''
-    api
-      .readingAudioURL(attemptId, part)
-      .then((u) => {
-        made = u
-        setUrl(u)
-      })
-      .catch(() => setFailed(true))
-    return () => made && URL.revokeObjectURL(made)
-  }, [attemptId, part])
-  if (failed) return <p className="lit-muted">Gravação indisponível (pode ter sido apagada pela retenção de 90 dias).</p>
-  return url ? <audio controls src={url} className="lit-audio" /> : null
-}
-
-function ReadingReview({ attempt, activity, readOnly, onClose, onChanged }) {
+function ReadingReview({ attempt, activity, readOnly, onClose, onChanged, onRestarted }) {
   const [t, setT] = useState(attempt)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -282,9 +286,11 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged }) {
   const [wordsOf, setWordsOf] = useState('')
   const [prosody, setProsody] = useState(null)
   const [rejecting, setRejecting] = useState(null)
+  const [again, setAgain] = useState(null)
+  const measured = t.status !== 'in_progress' && t.status !== 'submitted'
   const editable = !readOnly && (t.status === 'completed' || t.status === 'published')
   // Aprovar com um formulário aberto perderia o que não foi salvo.
-  const unsaved = !!(wordsOf || prosody || edit)
+  const unsaved = !!(wordsOf || prosody || edit || again != null)
   const decision = t.adjustments?.findLast((x) => x.field === 'decisao')
   const run = async (fn) => {
     setBusy(true)
@@ -300,6 +306,18 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged }) {
     } catch (err) {
       setError(err.userMessage || err.message)
     } finally {
+      setBusy(false)
+    }
+  }
+  // Nova análise e nova gravação tiram a leitura da revisão: a janela fecha.
+  const restart = async (fn, message) => {
+    setBusy(true)
+    setError('')
+    try {
+      await fn()
+      onRestarted(message)
+    } catch (err) {
+      setError(err.userMessage || err.message)
       setBusy(false)
     }
   }
@@ -323,12 +341,22 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged }) {
       wide
       footer={
         !readOnly && t.status === 'rejected' ? (
-          <button type="button" className="btn btn--ghost" onClick={() => run(() => api.reopenReading(t.id))} disabled={busy}>
-            Reabrir revisão
-          </button>
+          <>
+            <button type="button" className="btn btn--ghost" onClick={() => run(() => api.reopenReading(t.id))} disabled={busy}>
+              Reabrir revisão
+            </button>
+            <button type="button" className="btn btn--primary" onClick={() => restart(() => api.rerecordReading(t.id), 'Nova gravação pedida. O aluno recebeu um aviso.')} disabled={busy}>
+              Pedir nova gravação
+            </button>
+          </>
         ) : editable && (
           <>
-            {rejecting == null && (
+            {again == null && rejecting == null && (
+              <button type="button" className="btn btn--ghost" onClick={() => setAgain('')} disabled={busy || unsaved}>
+                Analisar de novo
+              </button>
+            )}
+            {rejecting == null && again == null && (
               <button type="button" className="btn btn--ghost" onClick={() => setRejecting('')} disabled={busy}>
                 Rejeitar leitura
               </button>
@@ -366,7 +394,28 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged }) {
           </div>
         </section>
       )}
-      {t.parts.map((p) => (
+      {editable && again != null && (
+        <section className="lit-crit" aria-label="Analisar de novo">
+          <p className="lit-muted">
+            O sistema mede a mesma gravação outra vez. A versão atual, com as suas correções, fica guardada para consulta; a nova começa sem elas.
+            {t.status === 'published' && ' O resultado sai do aluno até você aprovar de novo.'}
+          </p>
+          <label className="field">
+            <span className="field__label">Motivo da nova análise</span>
+            <input className="input" value={again} onChange={(e) => setAgain(e.target.value)} />
+          </label>
+          <div className="lit-actions">
+            <button type="button" className="btn btn--primary" disabled={busy || !again.trim()} onClick={() => restart(() => api.reanalyzeReading(t.id, again), 'Nova análise pedida. A lista atualiza sozinha quando ela terminar.')}>
+              Confirmar nova análise
+            </button>
+            <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setAgain(null)}>
+              Cancelar
+            </button>
+          </div>
+        </section>
+      )}
+      {!measured && <Banner tone="info">{attemptStatus(t)}. Abaixo estão as versões anteriores.</Banner>}
+      {measured && t.parts.map((p) => (
         <section key={p.part} className="lit-crit">
           <h3 className="lit-h3">{partLabel(p.part)}</h3>
           <PartAudio attemptId={t.id} part={p.part} />
@@ -474,7 +523,7 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged }) {
           )}
         </section>
       ))}
-      {t.profile_scale && (
+      {measured && t.profile_scale && (
         <section className="lit-crit">
           <h3 className="lit-h3">Perfil de leitor</h3>
           <p className="lit-muted">
@@ -494,7 +543,8 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged }) {
           )}
         </section>
       )}
-      {activity.questions.length > 0 && <p>Compreensão: {percent(t.comprehension_score)} de acertos</p>}
+      {measured && activity.questions.length > 0 && <p>Compreensão: {percent(t.comprehension_score)} de acertos</p>}
+      <ReadingVersions attempt={t} />
     </Modal>
   )
 }

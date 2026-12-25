@@ -151,6 +151,11 @@ export const reviewReadingWords = (id, body) => request(`${reading}/attempts/${e
 export const adjustReadingProsody = (id, prosody_label, reason) => request(`${reading}/attempts/${enc(id)}/prosody`, { method: 'POST', body: { prosody_label, reason } })
 export const rejectReading = (id, reason) => request(`${reading}/attempts/${enc(id)}/reject`, { method: 'POST', body: { reason } })
 export const reopenReading = (id) => request(`${reading}/attempts/${enc(id)}/reopen`, { method: 'POST' })
+/** Analisa de novo a mesma gravação; a versão atual fica guardada. */
+export const reanalyzeReading = (id, reason) => request(`${reading}/attempts/${enc(id)}/reanalyze`, { method: 'POST', body: { reason } })
+/** Libera outra gravação para o aluno de uma leitura rejeitada. */
+export const rerecordReading = (id) => request(`${reading}/attempts/${enc(id)}/rerecord`, { method: 'POST' })
+export const getReadingVersion = (id, number, signal) => request(`${reading}/attempts/${enc(id)}/versions/${number}`, { signal })
 export const publishReading = (id) => request(`${reading}/attempts/${enc(id)}/publish`, { method: 'POST' })
 export const readingHistory = (studentId = 'me', signal) => request(`${reading}/students/${enc(studentId)}/history`, { signal })
 
@@ -171,9 +176,10 @@ export async function uploadReadingAudio(id, part, blob, seconds) {
   return response.json()
 }
 
-/** URL local (blob:) da gravação de uma parte. */
-export async function readingAudioURL(id, part) {
+/** URL local (blob:) da gravação de uma parte; version abre a de uma versão anterior. */
+export async function readingAudioURL(id, part, version) {
   const url = new URL(apiURL(`${reading}/attempts/${enc(id)}/audio/${enc(part)}`), window.location.origin)
+  if (version) url.searchParams.set('version', version)
   const response = await authFetch(url, { headers: { ...identityHeaders() }, credentials: 'include' })
   if (!response.ok) throw await errorFrom(response)
   return URL.createObjectURL(await response.blob())

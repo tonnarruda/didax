@@ -59,6 +59,7 @@ type readingActivityJSON struct {
 }
 
 type myReadingJSON struct {
+	Rerecording bool       `json:"rerecording,omitempty"`
 	ID          string     `json:"id"`
 	Status      string     `json:"status"`
 	SubmittedAt *time.Time `json:"submitted_at"`
@@ -135,35 +136,68 @@ type readingPartJSON struct {
 	Analysis        *readingAnalysisJSON   `json:"analysis,omitempty"`
 }
 
+// readingVersionJSON resume uma versão anterior; o conteúdo vem da rota dela.
+type readingVersionJSON struct {
+	Number   int       `json:"number"`
+	At       time.Time `json:"at"`
+	Cause    string    `json:"cause"`
+	Reason   string    `json:"reason,omitempty"`
+	Status   string    `json:"status"`
+	Model    string    `json:"model,omitempty"`
+	WCPM     *float64  `json:"words_per_minute,omitempty"`
+	Accuracy *float64  `json:"accuracy,omitempty"`
+}
+
+func toReadingVersionsJSON(vs []lit.ReadingVersion) []readingVersionJSON {
+	var out []readingVersionJSON
+	for _, v := range vs {
+		j := readingVersionJSON{Number: v.Number, At: v.At, Cause: string(v.Cause), Reason: v.Reason, Status: string(v.Status)}
+		for _, p := range v.Parts {
+			if p.Part == lit.PartText && p.Metrics != nil {
+				w, acc := p.Metrics.WCPM, p.Metrics.Accuracy
+				j.WCPM, j.Accuracy = &w, &acc
+				if p.Analysis != nil {
+					j.Model = p.Analysis.Model
+				}
+			}
+		}
+		out = append(out, j)
+	}
+	return out
+}
+
 type readingAttemptJSON struct {
-	ID                  string              `json:"id"`
-	ActivityID          string              `json:"activity_id"`
-	StudentID           string              `json:"student_id"`
-	StudentName         string              `json:"student_name"`
-	ClassID             string              `json:"class_id"`
-	Grade               string              `json:"grade"`
-	Status              string              `json:"status"`
-	Parts               []readingPartJSON   `json:"parts"`
-	Answers             []map[string]any    `json:"answers"`
-	Comprehension       *float64            `json:"comprehension_score,omitempty"`
-	Profile             string              `json:"profile,omitempty"`
-	ProfileLabel        string              `json:"profile_label,omitempty"`
-	ProfileSuggested    string              `json:"profile_suggested,omitempty"`
-	ProfileNeedsConfirm bool                `json:"profile_needs_confirm,omitempty"`
-	ProfileScale        string              `json:"profile_scale,omitempty"`
-	Suggested           *recommendationJSON `json:"suggested_intervention,omitempty"`
-	NeedsReview         bool                `json:"needs_review,omitempty"`
-	Revision            int                 `json:"revision"`
-	Adjustments         []map[string]any    `json:"adjustments,omitempty"`
-	SubmittedAt         *time.Time          `json:"submitted_at"`
-	PublishedAt         *time.Time          `json:"published_at"`
+	ID                  string               `json:"id"`
+	ActivityID          string               `json:"activity_id"`
+	StudentID           string               `json:"student_id"`
+	StudentName         string               `json:"student_name"`
+	ClassID             string               `json:"class_id"`
+	Grade               string               `json:"grade"`
+	Status              string               `json:"status"`
+	Parts               []readingPartJSON    `json:"parts"`
+	Answers             []map[string]any     `json:"answers"`
+	Comprehension       *float64             `json:"comprehension_score,omitempty"`
+	Profile             string               `json:"profile,omitempty"`
+	ProfileLabel        string               `json:"profile_label,omitempty"`
+	ProfileSuggested    string               `json:"profile_suggested,omitempty"`
+	ProfileNeedsConfirm bool                 `json:"profile_needs_confirm,omitempty"`
+	ProfileScale        string               `json:"profile_scale,omitempty"`
+	Suggested           *recommendationJSON  `json:"suggested_intervention,omitempty"`
+	NeedsReview         bool                 `json:"needs_review,omitempty"`
+	Revision            int                  `json:"revision"`
+	Adjustments         []map[string]any     `json:"adjustments,omitempty"`
+	Versions            []readingVersionJSON `json:"versions,omitempty"`
+	Reanalyzing         bool                 `json:"reanalyzing,omitempty"`
+	Rerecording         bool                 `json:"rerecording,omitempty"` // também para o aluno
+	SubmittedAt         *time.Time           `json:"submitted_at"`
+	PublishedAt         *time.Time           `json:"published_at"`
 }
 
 // toReadingAttemptJSON: o aluno só vê indicadores e perfil depois da publicação.
 func toReadingAttemptJSON(t *lit.ReadingAttempt, a *lit.ReadingActivity, teacher bool) readingAttemptJSON {
 	show := teacher || t.Status == lit.ReadingPublished
 	out := readingAttemptJSON{ID: t.ID, ActivityID: t.ActivityID, StudentID: t.StudentID, StudentName: t.StudentName, ClassID: t.ClassID, Grade: string(t.Grade),
-		Status: string(t.Status), SubmittedAt: t.SubmittedAt, PublishedAt: t.PublishedAt, Parts: []readingPartJSON{}, Answers: []map[string]any{}}
+		Status: string(t.Status), SubmittedAt: t.SubmittedAt, PublishedAt: t.PublishedAt, Rerecording: t.Rerecording(), Parts: []readingPartJSON{}, Answers: []map[string]any{}}
 	for _, p := range a.Parts() {
 		pj := readingPartJSON{Part: string(p)}
 		if r, ok := t.PartResult(p); ok {
@@ -228,6 +262,7 @@ func toReadingAttemptJSON(t *lit.ReadingAttempt, a *lit.ReadingActivity, teacher
 	if teacher {
 		out.ProfileSuggested, out.ProfileNeedsConfirm, out.NeedsReview = string(t.ProfileSuggested), t.ProfileNeedsConfirm, t.NeedsReview
 		out.Revision = t.Revision()
+		out.Versions, out.Reanalyzing = toReadingVersionsJSON(t.Versions), t.Reanalyzing()
 		for _, ad := range t.Adjustments {
 			out.Adjustments = append(out.Adjustments, map[string]any{"at": ad.At, "by": ad.By, "field": ad.Field, "before": ad.Before, "after": ad.After, "reason": ad.Reason})
 		}
@@ -315,7 +350,7 @@ func (s *Server) listReadingActivities(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, t := range attempts {
-			mine[t.ActivityID] = &myReadingJSON{ID: t.ID, Status: string(t.Status), SubmittedAt: t.SubmittedAt, PublishedAt: t.PublishedAt}
+			mine[t.ActivityID] = &myReadingJSON{ID: t.ID, Rerecording: t.Rerecording(), Status: string(t.Status), SubmittedAt: t.SubmittedAt, PublishedAt: t.PublishedAt}
 		}
 	}
 	items := make([]readingActivityJSON, 0, len(list))
@@ -517,13 +552,45 @@ func (s *Server) reopenReading(w http.ResponseWriter, r *http.Request) {
 	s.writeReadingAttempt(w, r, t, err)
 }
 
+func (s *Server) reanalyzeReading(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	t, err := s.literacy.ReanalyzeReading(r.Context(), actorFrom(r.Context()), r.PathValue("id"), req.Reason)
+	s.writeReadingAttempt(w, r, t, err)
+}
+
+func (s *Server) requestReadingRecording(w http.ResponseWriter, r *http.Request) {
+	t, err := s.literacy.RequestReadingRecording(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
+	s.writeReadingAttempt(w, r, t, err)
+}
+
+func (s *Server) readingVersion(w http.ResponseWriter, r *http.Request) {
+	n, _ := strconv.Atoi(r.PathValue("number")) // inválido vira 0: versão não encontrada
+	t, err := s.literacy.ReadingAtVersion(r.Context(), actorFrom(r.Context()), r.PathValue("id"), n)
+	s.writeReadingAttempt(w, r, t, err)
+}
+
 func (s *Server) publishReading(w http.ResponseWriter, r *http.Request) {
 	t, err := s.literacy.PublishReading(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
 	s.writeReadingAttempt(w, r, t, err)
 }
 
 func (s *Server) readingAudio(w http.ResponseWriter, r *http.Request) {
-	data, ct, err := s.literacy.ReadingAudio(r.Context(), actorFrom(r.Context()), r.PathValue("id"), lit.ReadingPart(r.PathValue("part")))
+	version := 0
+	if q := r.URL.Query().Get("version"); q != "" {
+		n, err := strconv.Atoi(q)
+		if err != nil || n < 1 {
+			s.writeError(w, r, lessonplan.NotFound("versão não encontrada"))
+			return
+		}
+		version = n
+	}
+	data, ct, err := s.literacy.ReadingAudio(r.Context(), actorFrom(r.Context()), r.PathValue("id"), lit.ReadingPart(r.PathValue("part")), version)
 	if err != nil {
 		s.writeError(w, r, err)
 		return

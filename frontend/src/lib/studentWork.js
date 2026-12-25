@@ -45,6 +45,7 @@ export function readingState(activity) {
   const t = activity.my_attempt
   const closed = activity.status !== 'published'
   if (!t) return closed ? { group: 'closed', label: 'Encerrada sem leitura', tone: 'neutral' } : { group: 'todo', label: 'Para gravar', tone: 'violet' }
+  if (t.rerecording && !closed) return { group: 'todo', label: 'Gravar de novo', tone: 'amber', note: 'Seu professor pediu outra gravação.' }
   if (t.status === 'in_progress') return closed ? { group: 'closed', label: 'Encerrada · não enviada', tone: 'neutral' } : { group: 'todo', label: 'Gravação começada', tone: 'amber' }
   if (t.status === 'published') return { group: 'done', label: 'Resultado disponível', tone: 'teal' }
   if (t.status === 'failed') return { group: 'waiting', label: 'Problema na medição', tone: 'pink' }

@@ -35,3 +35,31 @@ func TestReadingAnalysisOnlyForTeacher(t *testing.T) {
 		}
 	}
 }
+
+// O aluno sabe que precisa gravar de novo, mas não recebe versões nem motivos.
+func TestReadingVersionsOnlyForTeacher(t *testing.T) {
+	now := time.Now()
+	a := &lit.ReadingActivity{ID: "rac", Text: lit.ReadingText{Content: "A avó saiu"}}
+	at := lit.NewReadingAttempt("rat", "sch", "rac", "al", "Ana", "c", "EF3", now)
+	at.Status = lit.ReadingCompleted
+	at.Parts = []lit.ReadingPartResult{{Part: lit.PartText, Metrics: &lit.ReadingMetrics{}}}
+	if err := at.Reanalyze("prof", "motivo secreto", now); err != nil {
+		t.Fatal(err)
+	}
+	at.Versions = append(at.Versions, lit.ReadingVersion{Number: 2, Cause: lit.CauseNewRecording, Status: lit.ReadingRejected})
+	at.Status = lit.ReadingInProgress
+	for _, teacher := range []bool{true, false} {
+		b, err := json.Marshal(toReadingAttemptJSON(at, a, teacher))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), `"rerecording":true`) {
+			t.Errorf("professor=%v sem o pedido de nova gravação", teacher)
+		}
+		for _, field := range []string{"motivo secreto", `"versions"`} {
+			if strings.Contains(string(b), field) != teacher {
+				t.Errorf("professor=%v, campo %s: %s", teacher, field, b)
+			}
+		}
+	}
+}

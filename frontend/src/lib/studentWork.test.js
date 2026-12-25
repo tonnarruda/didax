@@ -50,6 +50,7 @@ test('readingState pelo my_attempt', () => {
   assert.equal(readingState({ status: 'published', my_attempt: { status: 'completed' } }).label, 'Enviada · aguardando o professor')
   assert.equal(readingState({ status: 'published', my_attempt: { status: 'published' } }).label, 'Resultado disponível')
   assert.equal(readingState({ status: 'closed' }).group, 'closed')
+  assert.equal(readingState({ status: 'published', my_attempt: { status: 'in_progress', rerecording: true } }).label, 'Gravar de novo')
 })
 
 test('deliveryMode: reescrita digita, fotos recebidas são papel, senão a escolha', async () => {

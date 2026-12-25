@@ -12,7 +12,8 @@ export default function WordReview({ alignment, busy, onSave, onCancel }) {
   const [reason, setReason] = useState('')
   const pending = editsToSend(alignment, edits)
   const current = at == null ? null : alignment[at]
-  const edit = at == null ? null : (edits[at] ?? { op: current.op, read: bareWord(current.read) })
+  // Dúvida de acento abre sem marcação: "Leu certo" já marcado não daria para confirmar.
+  const edit = at == null ? null : (edits[at] ?? { op: current.accent_doubt ? '' : current.op, read: bareWord(current.read) })
   const change = (next) => setEdits({ ...edits, [at]: { ...edit, ...next } })
 
   return (

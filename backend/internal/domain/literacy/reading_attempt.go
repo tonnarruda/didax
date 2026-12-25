@@ -89,6 +89,7 @@ type ReadingAttempt struct {
 	ProfileScale        string
 	NeedsReview         bool
 	Adjustments         []Adjustment
+	Versions            []ReadingVersion // estados anteriores, do mais antigo ao mais novo
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
 	SubmittedAt         *time.Time

@@ -298,17 +298,101 @@ func (s *Service) SubmitReading(ctx context.Context, actor lessonplan.Actor, id 
 	if err := s.reading.UpdateReadingAttempt(ctx, t); err != nil {
 		return nil, err
 	}
+	if err := s.enqueueRecognition(ctx, t, a); err != nil {
+		return nil, err
+	}
+	return t, nil
+}
+
+// enqueueRecognition põe cada parte no reconhecimento. A revisão entra na chave
+// da nova análise, que usa a mesma gravação e não pode ser tomada por repetida.
+func (s *Service) enqueueRecognition(ctx context.Context, t *lit.ReadingAttempt, a *lit.ReadingActivity) error {
 	for _, p := range t.Parts {
 		now := s.clock.Now()
 		ref := t.ID + ":" + string(p.Part) + ":" + p.AudioKey
+		if t.Reanalyzing() {
+			ref += fmt.Sprintf(":r%d", t.Revision())
+		}
 		j := lit.NewJob(s.ids.NewID("ljb"), t.TenantID, lit.JobRecognize, t.ID, string(p.Part), lit.JobKey(lit.JobRecognize, ref), s.ids.NewID("trc"), now)
 		j.ChargedTo = a.AuthorID
 		if _, _, err := s.jobs.EnqueueLiteracyJob(ctx, j); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	s.Wake()
+	return nil
+}
+
+// ReanalyzeReading analisa de novo a mesma gravação com o reconhecedor atual.
+// Tudo é conferido antes de mudar a leitura: sem gravação ou reconhecedor, o
+// resultado de agora fica como está.
+func (s *Service) ReanalyzeReading(ctx context.Context, actor lessonplan.Actor, id, reason string) (*lit.ReadingAttempt, error) {
+	t, a, err := s.readingForTeacher(ctx, actor, id, true)
+	if err != nil {
+		return nil, err
+	}
+	if s.speech == nil || s.raudio == nil {
+		return nil, lessonplan.Conflict("o reconhecimento automático não está configurado")
+	}
+	if err := t.Reanalyze(actor.UserID, reason, s.clock.Now()); err != nil {
+		return nil, err
+	}
+	for _, p := range t.Parts {
+		if data, _, err := s.raudio.Get(ctx, p.AudioKey); err != nil || len(data) == 0 {
+			return nil, lessonplan.Conflict("a gravação não está mais disponível (é apagada depois de 90 dias) e não pode ser analisada de novo")
+		}
+	}
+	if err := s.reading.UpdateReadingAttempt(ctx, t); err != nil {
+		return nil, err
+	}
+	if err := s.enqueueRecognition(ctx, t, a); err != nil {
+		t.CancelReanalysis(s.clock.Now())
+		_ = s.reading.UpdateReadingAttempt(ctx, t)
+		return nil, err
+	}
 	return t, nil
+}
+
+// RequestReadingRecording pede ao aluno outra gravação da leitura rejeitada.
+func (s *Service) RequestReadingRecording(ctx context.Context, actor lessonplan.Actor, id string) (*lit.ReadingAttempt, error) {
+	var title string
+	t, err := s.reviewReading(ctx, actor, id, func(t *lit.ReadingAttempt, a *lit.ReadingActivity) error {
+		title = a.Text.Title
+		return t.RequestRecording(actor.UserID, s.clock.Now())
+	})
+	if err != nil {
+		return nil, err
+	}
+	if s.notify != nil {
+		now := s.clock.Now()
+		_, _ = s.notify.AddNotification(ctx, &notification.Notification{TenantID: t.TenantID, UserID: t.StudentID, Key: "literacy_reading_again:" + t.ID + versionSuffix(t),
+			Kind: notification.KindLiteracyActivity, Title: "Grave a leitura de novo", Body: title,
+			Reason: "Seu professor pediu outra gravação.", Link: "/letramento/leitura", CreatedAt: now, UpdatedAt: now})
+	}
+	return t, nil
+}
+
+// versionSuffix deixa avisar de novo a cada versão: a chave do aviso é única.
+func versionSuffix(t *lit.ReadingAttempt) string {
+	if len(t.Versions) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(":v%d", len(t.Versions)+1)
+}
+
+// ReadingAtVersion devolve a leitura como estava numa versão guardada. Só para
+// a escola: o aluno vê apenas o resultado publicado.
+func (s *Service) ReadingAtVersion(ctx context.Context, actor lessonplan.Actor, id string, number int) (*lit.ReadingAttempt, error) {
+	t, _, err := s.readingForTeacher(ctx, actor, id, false)
+	if err != nil {
+		return nil, err
+	}
+	if actor.Role != lessonplan.RoleStudent {
+		if v, ok := t.AtVersion(number); ok {
+			return v, nil
+		}
+	}
+	return nil, lessonplan.NotFound("versão não encontrada")
 }
 
 // runRecognize reconhece a fala de uma parte (tarefa da fila). Sem
@@ -360,17 +444,21 @@ func (s *Service) runRecognize(ctx context.Context, j *lit.Job) error {
 		return err
 	}
 	if t.Status == lit.ReadingCompleted {
-		s.notifyReadingPending(ctx, a)
+		s.notifyReadingPending(ctx, a, t)
 	}
 	return nil
 }
 
-func (s *Service) notifyReadingPending(ctx context.Context, a *lit.ReadingActivity) {
+func (s *Service) notifyReadingPending(ctx context.Context, a *lit.ReadingActivity, t *lit.ReadingAttempt) {
 	if s.notify == nil {
 		return
 	}
+	key := "literacy_reading_pending:" + a.ID
+	if len(t.Versions) > 0 {
+		key += ":" + t.ID + versionSuffix(t)
+	}
 	now := s.clock.Now()
-	_, _ = s.notify.AddNotification(ctx, &notification.Notification{TenantID: a.TenantID, UserID: a.AuthorID, Key: "literacy_reading_pending:" + a.ID,
+	_, _ = s.notify.AddNotification(ctx, &notification.Notification{TenantID: a.TenantID, UserID: a.AuthorID, Key: key,
 		Kind: notification.KindLiteracyPending, Title: "Leituras para revisar", Body: a.Text.Title,
 		Reason: "As leituras gravadas foram medidas e esperam a sua revisão.", Link: "/letramento/leitura", CreatedAt: now, UpdatedAt: now})
 }
@@ -383,6 +471,15 @@ func (s *Service) readingFailed(ctx context.Context, j *lit.Job) {
 	}
 	a, err := s.reading.FindReadingActivity(ctx, j.TenantID, t.ActivityID)
 	if err != nil {
+		return
+	}
+	if t.CancelReanalysis(s.clock.Now()) {
+		if s.reading.UpdateReadingAttempt(ctx, t) == nil && s.notify != nil {
+			now := s.clock.Now()
+			_, _ = s.notify.AddNotification(ctx, &notification.Notification{TenantID: a.TenantID, UserID: a.AuthorID, Key: fmt.Sprintf("literacy_reading_reanalysis_failed:%s:%d", t.ID, t.Revision()),
+				Kind: notification.KindLiteracyPending, Title: "A nova análise da leitura falhou", Body: a.Text.Title + " · " + t.StudentName,
+				Reason: "O resultado anterior foi mantido.", Link: "/letramento/leitura/" + a.ID, CreatedAt: now, UpdatedAt: now})
+		}
 		return
 	}
 	part := lit.ReadingPart(j.VersionID)
@@ -534,7 +631,7 @@ func (s *Service) PublishReading(ctx context.Context, actor lessonplan.Actor, id
 	}
 	if s.notify != nil {
 		now := s.clock.Now()
-		_, _ = s.notify.AddNotification(ctx, &notification.Notification{TenantID: t.TenantID, UserID: t.StudentID, Key: "literacy_reading_done:" + t.ID,
+		_, _ = s.notify.AddNotification(ctx, &notification.Notification{TenantID: t.TenantID, UserID: t.StudentID, Key: "literacy_reading_done:" + t.ID + versionSuffix(t),
 			Kind: notification.KindLiteracyFeedback, Title: "Sua leitura foi avaliada", Body: a.Text.Title,
 			Reason: "O professor publicou o resultado da sua leitura.", Link: "/letramento/leitura", CreatedAt: now, UpdatedAt: now})
 	}
@@ -542,8 +639,11 @@ func (s *Service) PublishReading(ctx context.Context, actor lessonplan.Actor, id
 }
 
 // ReadingAudio devolve a gravação de uma parte (PRD §5.5: conforme permissão).
-func (s *Service) ReadingAudio(ctx context.Context, actor lessonplan.Actor, id string, part lit.ReadingPart) ([]byte, string, error) {
+func (s *Service) ReadingAudio(ctx context.Context, actor lessonplan.Actor, id string, part lit.ReadingPart, version int) ([]byte, string, error) {
 	t, _, err := s.readingForTeacher(ctx, actor, id, false)
+	if err == nil && version > 0 {
+		t, err = s.ReadingAtVersion(ctx, actor, id, version)
+	}
 	if err != nil {
 		return nil, "", err
 	}

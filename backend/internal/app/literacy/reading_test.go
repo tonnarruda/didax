@@ -94,7 +94,7 @@ func TestReadingFluencyFlow(t *testing.T) {
 	if _, err := f.s.PublishReading(ctx, prof, at.ID); err != nil {
 		t.Fatal(err)
 	}
-	if data, _, err := f.s.ReadingAudio(ctx, student("al6"), at.ID, lit.PartText); err != nil || len(data) == 0 {
+	if data, _, err := f.s.ReadingAudio(ctx, student("al6"), at.ID, lit.PartText, 0); err != nil || len(data) == 0 {
 		t.Fatalf("aluno ouve a própria gravação = %v", err)
 	}
 	hist, err := f.s.StudentReadingHistory(ctx, student("al6"), "al6")

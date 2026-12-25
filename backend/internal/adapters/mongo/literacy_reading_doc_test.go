@@ -20,6 +20,9 @@ func TestReadingAttemptDocKeepsAnalysis(t *testing.T) {
 	for name, analysis := range map[string]*literacy.ReadingAnalysis{"nova": an, "antiga": nil} {
 		in := &literacy.ReadingAttempt{ID: "rat", CreatedAt: now, UpdatedAt: now, Parts: []literacy.ReadingPartResult{{
 			Part: literacy.PartText, Metrics: &literacy.ReadingMetrics{Correct: 2, AccentDoubts: 1, Repetitions: 3, SelfCorrections: 2, Confidence: conf}, Analysis: analysis, Reviewed: rev}}}
+		choice := 1
+		in.Versions = []literacy.ReadingVersion{{Number: 1, At: now, By: "p", Cause: literacy.CauseReanalysis, Reason: "r", Parts: in.Parts,
+			Answers: []literacy.ReadingAnswer{{QuestionID: "q1", Choice: &choice}}, Status: literacy.ReadingPublished, Profile: literacy.ReaderFluent, SubmittedAt: &now, PublishedAt: &now}}
 		raw, err := bson.Marshal(toReadingAttemptDoc(in))
 		if err != nil {
 			t.Fatal(err)
@@ -31,7 +34,12 @@ func TestReadingAttemptDocKeepsAnalysis(t *testing.T) {
 		if err := bson.Unmarshal(raw, &d); err != nil {
 			t.Fatal(err)
 		}
-		got := fromReadingAttemptDoc(d).Parts[0]
+		out := fromReadingAttemptDoc(d)
+		if v := out.Versions; len(v) != 1 || !reflect.DeepEqual(v[0].Parts, out.Parts) || !reflect.DeepEqual(v[0].Answers, in.Versions[0].Answers) ||
+			v[0].Status != literacy.ReadingPublished || v[0].Profile != literacy.ReaderFluent || !v[0].PublishedAt.Equal(now) || v[0].Cause != literacy.CauseReanalysis {
+			t.Fatalf("%s: versões %+v", name, v)
+		}
+		got := out.Parts[0]
 		if !reflect.DeepEqual(got.Reviewed, rev) {
 			t.Fatalf("%s: revisão %+v", name, got.Reviewed)
 		}
