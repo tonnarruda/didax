@@ -647,7 +647,7 @@ func runWithContext(rootCtx context.Context) error {
 	// Direitos do titular sobre dados de alunos (F4-03).
 	var privacySvc *appprivacy.Service
 	if ps, ok := repo.(ports.PrivacyStore); ok {
-		privacySvc = appprivacy.New(ps, assessmentRepo, scanStore, legacyAudioStore, clock)
+		privacySvc = appprivacy.New(ps, assessmentRepo, scanStore, legacyAudioStore, clock).WithLiteracyFiles(handwritingStore, readingAudioStore)
 		if historySvc != nil {
 			privacySvc.WithAudit(historySvc)
 		}

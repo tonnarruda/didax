@@ -22,6 +22,8 @@ type Service struct {
 	assessments ports.AssessmentRepository
 	scans       ports.BlobStorage
 	audio       ports.BlobStorage
+	handwriting ports.BlobStorage
+	readings    ports.BlobStorage
 	clock       sys.Clock
 	audit       ports.AuditRecorder
 	literacy    LiteracyExporter
@@ -36,6 +38,13 @@ func New(store ports.PrivacyStore, assessments ports.AssessmentRepository, scans
 // WithLiteracy inclui as produções do Letramento na exportação (SPEC-023).
 func (s *Service) WithLiteracy(l LiteracyExporter) *Service {
 	s.literacy = l
+	return s
+}
+
+// WithLiteracyFiles liga os arquivos do Letramento (fotos das redações e áudios
+// das leituras), apagados na anonimização.
+func (s *Service) WithLiteracyFiles(handwriting, readings ports.BlobStorage) *Service {
+	s.handwriting, s.readings = handwriting, readings
 	return s
 }
 
@@ -108,6 +117,16 @@ func (s *Service) Export(ctx context.Context, actor lessonplan.Actor, studentID 
 		} else {
 			out.Notes = append(out.Notes, "As produções textuais do Letramento não puderam ser lidas agora; peça a exportação de novo.")
 		}
+		if rd, err := s.literacy.StudentReadings(ctx, actor.TenantID, studentID); err == nil {
+			out.Readings = rd
+		} else {
+			out.Notes = append(out.Notes, "As leituras do Letramento não puderam ser lidas agora; peça a exportação de novo.")
+		}
+		if iv, err := s.literacy.StudentInterventions(ctx, actor.TenantID, studentID); err == nil {
+			out.LiteracyInterventions = iv
+		} else {
+			out.Notes = append(out.Notes, "As intervenções do Letramento não puderam ser lidas agora; peça a exportação de novo.")
+		}
 	}
 	s.record(ctx, actor, audit.PrivacyExport, f, f.Name, nil)
 	return out, nil
@@ -142,7 +161,7 @@ func (s *Service) Anonymize(ctx context.Context, actor lessonplan.Actor, student
 	if err != nil {
 		return nil, err
 	}
-	rep.FilesDeleted = s.deleteFiles(ctx, rep)
+	rep.FilesDeleted, rep.FilesFailed = s.deleteFiles(ctx, rep)
 	res := &Result{Mode: "anonymized", Alias: alias, Report: rep}
 	for _, c := range domain.Catalog() {
 		if c.OnErasure == domain.FateAliased {
@@ -171,8 +190,8 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, studentID,
 	}
 	if f.HasHistory() {
 		return nil, lessonplan.Conflict(fmt.Sprintf(
-			"o aluno tem registro da vida escolar (%d correção(ões), %d presença(s), %d leitura(s), %d boletim(ns)): use a anonimização, que mantém as notas sob um código",
-			len(f.Submissions), len(f.Attendance), len(f.LegacyReadings), len(f.Results)))
+			"o aluno tem registro da vida escolar (%d correção(ões), %d presença(s), %d leitura(s), %d boletim(ns), %d registro(s) no Letramento): use a anonimização, que mantém as notas sob um código",
+			len(f.Submissions), len(f.Attendance), len(f.LegacyReadings), len(f.Results), f.LiteracyWorks))
 	}
 	rep, err := s.store.DeleteStudent(ctx, actor.TenantID, f.StudentID)
 	if err != nil {
@@ -185,35 +204,39 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, studentID,
 
 // deleteFiles apaga digitalizações e áudios. Uma falha não desfaz a
 // anonimização: o arquivo fica sem referência e a purga periódica o apaga.
-func (s *Service) deleteFiles(ctx context.Context, rep ports.ErasureReport) int {
-	n := 0
+func (s *Service) deleteFiles(ctx context.Context, rep ports.ErasureReport) (deleted, failed int) {
 	for _, set := range []struct {
 		store ports.BlobStorage
 		keys  []string
-	}{{s.scans, rep.ScanFiles}, {s.audio, rep.AudioFiles}} {
+	}{{s.scans, rep.ScanFiles}, {s.audio, rep.AudioFiles}, {s.handwriting, rep.HandwritingFiles}, {s.readings, rep.ReadingAudioFiles}} {
 		if set.store == nil {
+			failed += len(set.keys)
 			continue
 		}
 		for _, k := range set.keys {
 			if err := set.store.Delete(ctx, k); err == nil {
-				n++
+				deleted++
+			} else {
+				failed++
 			}
 		}
 	}
-	return n
+	return deleted, failed
 }
 
 func changes(rep ports.ErasureReport) []audit.Change {
 	return []audit.Change{
 		{Field: "Turmas", After: fmt.Sprint(rep.Classes)},
 		{Field: "Correções", After: fmt.Sprint(rep.Submissions)},
-		{Field: "Leituras", After: fmt.Sprint(rep.LegacyReadings)},
+		{Field: "Leituras", After: fmt.Sprint(rep.LegacyReadings + rep.Readings)},
+		{Field: "Redações", After: fmt.Sprint(rep.Writings)},
 		{Field: "Boletins", After: fmt.Sprint(rep.Results)},
 		{Field: "Observações", After: fmt.Sprint(rep.Observations)},
 		{Field: "Vínculos com responsáveis", After: fmt.Sprint(rep.GuardianLinks)},
 		{Field: "Folhas de resposta", After: fmt.Sprint(rep.SheetPages)},
 		{Field: "Conta", After: fmt.Sprint(rep.Account)},
 		{Field: "Arquivos apagados", After: fmt.Sprint(rep.FilesDeleted)},
+		{Field: "Arquivos com falha ao apagar", After: fmt.Sprint(rep.FilesFailed)},
 	}
 }
 

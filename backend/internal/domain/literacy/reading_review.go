@@ -34,6 +34,11 @@ func (r *ReadingPartResult) Alignment(a *ReadingActivity) []AlignedWord {
 	if len(r.Reviewed) > 0 {
 		return slices.Clone(r.Reviewed)
 	}
+	// Leitura anonimizada: sem áudio e sem palavras, marcaria o texto todo como
+	// omissão.
+	if r.AudioKey == "" && len(r.Words) == 0 {
+		return nil
+	}
 	return Align(TokenizeReference(a.Reference(r.Part)), withinTime(r.Words, a.TimedPart()))
 }
 

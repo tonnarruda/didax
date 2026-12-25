@@ -38,7 +38,8 @@ func (f *fakeStore) StudentFootprint(_ context.Context, tenantID, id string) (*p
 
 func (f *fakeStore) AnonymizeStudent(_ context.Context, tenantID, id, name, alias string) (ports.ErasureReport, error) {
 	f.anonymized = append(f.anonymized, id+"|"+name+"|"+alias)
-	return ports.ErasureReport{Submissions: 1, ScanFiles: []string{"scan/1"}, AudioFiles: []string{"audio/1", "audio/2"}}, nil
+	return ports.ErasureReport{Submissions: 1, ScanFiles: []string{"scan/1"}, AudioFiles: []string{"audio/1", "audio/2"},
+		HandwritingFiles: []string{"foto/1"}, ReadingAudioFiles: []string{"leitura/1"}}, nil
 }
 
 func (f *fakeStore) DeleteStudent(_ context.Context, tenantID, id string) (ports.ErasureReport, error) {
@@ -156,6 +157,8 @@ func TestAnonymize(t *testing.T) {
 	if len(store.anonymized) != 0 {
 		t.Fatal("anonimizou sem confirmação")
 	}
+	photos, readings := &fakeBlobs{}, &fakeBlobs{}
+	svc.WithLiteracyFiles(photos, readings)
 	got, err := svc.Anonymize(ctx, admin, "stu_ana", " ana souza ")
 	if err != nil {
 		t.Fatal(err)
@@ -164,12 +167,15 @@ func TestAnonymize(t *testing.T) {
 	if got.Alias != alias || store.anonymized[0] != "stu_ana|Ana Souza|"+alias {
 		t.Fatalf("anonimização = %+v, loja %v", got, store.anonymized)
 	}
-	// Um arquivo falhou: os outros dois foram apagados e o relatório diz 2.
-	if got.Report.FilesDeleted != 2 || strings.Join(scans.deleted, ",") != "scan/1" || strings.Join(audio.deleted, ",") != "audio/1" {
+	// Um arquivo falhou: os outros quatro foram apagados e o relatório diz.
+	if got.Report.FilesDeleted != 4 || got.Report.FilesFailed != 1 || strings.Join(photos.deleted, ",") != "foto/1" || strings.Join(readings.deleted, ",") != "leitura/1" || strings.Join(scans.deleted, ",") != "scan/1" || strings.Join(audio.deleted, ",") != "audio/1" {
 		t.Fatalf("arquivos: relatório %d, scans %v, áudio %v", got.Report.FilesDeleted, scans.deleted, audio.deleted)
 	}
 	if strings.Join(got.Kept, ",") != "Identificação,Intervenções pedagógicas,Notas, frequência e boletim,Desempenho por habilidade,Histórico de alterações" {
 		t.Fatalf("mantidos = %v", got.Kept)
+	}
+	if !strings.Contains(strings.Join(got.Erased, ","), "Redações do Letramento") {
+		t.Fatalf("apagados = %v", got.Erased)
 	}
 	// O histórico da anonimização leva o código, nunca o nome.
 	e := rec.entries[len(rec.entries)-1]
@@ -204,5 +210,16 @@ func TestInterventionCountsAsSchoolRecord(t *testing.T) {
 	_, err := svc.Delete(context.Background(), admin, "stu_itv", "Iara Torres")
 	if lessonplan.CodeOf(err) != lessonplan.CodeConflict || len(store.deleted) != 0 {
 		t.Fatalf("exclusão de aluno com intervenção: %v, apagados %v", err, store.deleted)
+	}
+}
+
+// Aluno só com trabalho no Letramento também não é excluído: a redação e o
+// áudio ficariam no banco com o nome.
+func TestLiteracyCountsAsSchoolRecord(t *testing.T) {
+	svc, store, _, _, _ := fixture()
+	store.footprints[tenant+"/stu_dup"].LiteracyWorks = 1
+	_, err := svc.Delete(context.Background(), admin, "stu_dup", "Caio Duplicado")
+	if lessonplan.CodeOf(err) != lessonplan.CodeConflict || len(store.deleted) != 0 {
+		t.Fatalf("exclusão de aluno com Letramento: %v, apagados %v", err, store.deleted)
 	}
 }

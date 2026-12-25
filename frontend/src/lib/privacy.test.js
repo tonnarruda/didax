@@ -27,6 +27,11 @@ test('resumo do resultado', () => {
   assert.equal(erasureSummary(null), '')
 })
 
+test('trabalhos do Letramento entram no resumo', () => {
+  assert.match(erasureSummary({ mode: 'anonymized', alias: 'Aluno removido 1A2B', report: { fluency: 1, readings: 2, writings: 1 } }), /3 leituras, 1 redação, /)
+  assert.match(erasureSummary({ mode: 'anonymized', alias: 'x', report: { files_failed: 1 } }), / 1 arquivo não pôde ser apagado agora/)
+})
+
 test('vínculos com responsáveis apagados entram no resumo (F4-02)', () => {
   assert.match(erasureSummary({ mode: 'anonymized', alias: 'Aluno removido 1A2B', report: { guardian_links: 2 } }), /; 2 vínculos com responsáveis apagados\.$/)
   assert.match(erasureSummary({ mode: 'deleted', report: { classes: 1, guardian_links: 1 } }), /; 1 vínculo com responsável apagado\.$/)

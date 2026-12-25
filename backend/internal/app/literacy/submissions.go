@@ -253,7 +253,7 @@ func (s *Service) StudentWritings(ctx context.Context, tenantID, studentID strin
 	}
 	out := make([]privacy.ExportWriting, 0, len(subs))
 	for _, sub := range subs {
-		w := privacy.ExportWriting{ActivityID: sub.ActivityID, HasPhotos: len(sub.FileKeys) > 0,
+		w := privacy.ExportWriting{ActivityID: sub.ActivityID, HasPhotos: len(sub.FileKeys) > 0, Draft: sub.DraftContent, Transcription: sub.Transcription,
 			Versions: []privacy.ExportWritingDraft{}, Feedbacks: []privacy.ExportWritingNote{}}
 		if a, err := s.activities.FindActivity(ctx, tenantID, sub.ActivityID); err == nil {
 			w.Title = a.Prompt.Title
@@ -271,7 +271,7 @@ func (s *Service) StudentWritings(ctx context.Context, tenantID, studentID strin
 		}
 		for _, r := range results {
 			w.Feedbacks = append(w.Feedbacks, privacy.ExportWritingNote{VersionNumber: r.VersionNumber, Mastery: r.Mastery, Score: r.Score,
-				Strengths: r.Final.Strengths, NextSteps: r.Final.NextSteps, PublishedAt: r.PublishedAt})
+				Strengths: r.Final.Strengths, NextSteps: r.Final.NextSteps, Comment: r.TeacherComment, PublishedAt: r.PublishedAt})
 		}
 		out = append(out, w)
 	}

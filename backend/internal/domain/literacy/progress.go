@@ -430,6 +430,10 @@ func (p *StudentProfile) NeedsAttention() []string {
 
 // ---------------------------------------- intervenção a partir de um resultado ----
 
+// EvidenceQuotePrefix antecede o trecho da redação citado na evidência; a
+// anonimização corta a partir dele.
+const EvidenceQuotePrefix = " Trecho: “"
+
 // SuggestFromResult propõe a intervenção a partir de uma correção: o critério
 // de nível mais baixo (no empate, o primeiro da rubrica), com o trecho citado
 // como evidência e a atividade do mesmo catálogo das recomendações, para que a
@@ -462,7 +466,7 @@ func SuggestFromResult(r *Rubric, ev Evaluation) (Recommendation, bool) {
 	}
 	evidence := c.Name + ": " + strings.ToLower(c.LevelLabel) + "."
 	if len(c.Evidence) > 0 && c.Evidence[0].Quote != "" {
-		evidence += " Trecho: “" + c.Evidence[0].Quote + "”."
+		evidence += EvidenceQuotePrefix + c.Evidence[0].Quote + "”."
 	}
 	return Recommendation{Competency: c.Key, Skill: t.skill, Evidence: evidence,
 		Justification: c.Name + " foi o critério de menor nível nesta correção.", Activity: t.activity, Goal: t.goal}, true

@@ -150,6 +150,12 @@ func (r *Repo) StudentFootprint(ctx context.Context, tenantID, studentID string)
 		f.Results = append(f.Results, ports.PeriodResultRow{ClassID: d.ClassID, Subject: d.Subject, PeriodID: d.PeriodID,
 			Average: d.Average, Attendance: d.Attendance, Present: d.Present, Sessions: d.Sessions, Version: d.Version})
 	}
+
+	works, err := r.literacyWorksOf(ctx, tenantID, studentID)
+	if err != nil {
+		return nil, err
+	}
+	f.LiteracyWorks = works.count()
 	return f, nil
 }
 
@@ -159,6 +165,15 @@ func (r *Repo) AnonymizeStudent(ctx context.Context, tenantID, studentID, name, 
 	var rep ports.ErasureReport
 	fail := func(what string, err error) (ports.ErasureReport, error) {
 		return rep, lessonplan.Internal("falha ao anonimizar "+what, err)
+	}
+
+	works, err := r.literacyWorksOf(ctx, tenantID, studentID)
+	if err != nil {
+		return rep, err
+	}
+	// Antes de mudar qualquer coisa: com tarefa em andamento, nada é alterado.
+	if err := r.stopLiteracyJobs(ctx, tenantID, works); err != nil {
+		return rep, err
 	}
 
 	// Arquivos antes de apagar as referências: o serviço apaga depois.
@@ -242,9 +257,15 @@ func (r *Repo) AnonymizeStudent(ctx context.Context, tenantID, studentID, name, 
 	}
 	rep.Observations = int(del.DeletedCount)
 
+	name = strings.TrimSpace(name)
+	litTargets, err := r.anonymizeLiteracy(ctx, tenantID, studentID, name, alias, works, &rep)
+	if err != nil {
+		return rep, err
+	}
+
 	// Histórico: o nome no rótulo das notas do aluno e das operações sobre ele.
-	if name = strings.TrimSpace(name); name != "" && name != alias {
-		targets := append(subTargets, "student:"+studentID)
+	if name != "" && name != alias {
+		targets := append(append(subTargets, litTargets...), "student:"+studentID)
 		cur, err = r.schoolAudit.Find(ctx, bson.M{"tenant_id": tenantID, "target": bson.M{"$in": targets}, "target_label": bson.M{"$regex": regexQuote(name)}})
 		if err != nil {
 			return fail("o histórico", err)

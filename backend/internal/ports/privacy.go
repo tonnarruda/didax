@@ -31,13 +31,15 @@ type StudentFootprint struct {
 	// Interventions são as intervenções de que o aluno participa (F2-08):
 	// registro da vida escolar sob o código, não apagado na anonimização.
 	Interventions []*intervention.Intervention
+	// LiteracyWorks conta redações, leituras e intervenções do Letramento.
+	LiteracyWorks int
 }
 
 // HasHistory diz se o aluno tem registro da vida escolar: correção, chamada,
-// leitura gravada, boletim ou intervenção. Com histórico, a exclusão vira
+// leitura gravada, boletim, intervenção ou trabalho no Letramento. Com histórico, a exclusão vira
 // anonimização.
 func (f *StudentFootprint) HasHistory() bool {
-	return len(f.Submissions) > 0 || len(f.Attendance) > 0 || len(f.LegacyReadings) > 0 || len(f.Results) > 0 || len(f.Interventions) > 0
+	return len(f.Submissions) > 0 || len(f.Attendance) > 0 || len(f.LegacyReadings) > 0 || len(f.Results) > 0 || len(f.Interventions) > 0 || f.LiteracyWorks > 0
 }
 
 // LegacyReading é uma leitura gravada na Fluência antiga (coleção
@@ -70,6 +72,8 @@ type ErasureReport struct {
 	Submissions    int `json:"submissions"`
 	LegacyReadings int `json:"fluency"` // leituras da Fluência antiga anonimizadas
 	Results        int `json:"results"`
+	Writings       int `json:"writings"` // redações do Letramento
+	Readings       int `json:"readings"` // leituras do Letramento
 	AuditEntries   int `json:"audit_entries"`
 	Observations   int `json:"observations"`
 	// GuardianLinks são os vínculos com responsáveis (F4-02), apagados nas duas operações.
@@ -79,9 +83,13 @@ type ErasureReport struct {
 	SheetPages int `json:"sheet_pages"`
 	// ScanFiles e AudioFiles são as chaves dos arquivos a apagar (estão em
 	// armazenamentos diferentes); FilesDeleted, quantos o serviço apagou.
-	ScanFiles    []string `json:"-"`
-	AudioFiles   []string `json:"-"`
-	FilesDeleted int      `json:"files_deleted"`
+	ScanFiles         []string `json:"-"`
+	AudioFiles        []string `json:"-"`
+	HandwritingFiles  []string `json:"-"` // fotos das redações do Letramento
+	ReadingAudioFiles []string `json:"-"` // áudios da Fluência Leitora, com os das versões
+	FilesDeleted      int      `json:"files_deleted"`
+	// FilesFailed são os que não puderam ser apagados agora: ficam para a purga.
+	FilesFailed int `json:"files_failed"`
 }
 
 // PrivacyStore lê e apaga os dados de um aluno numa operação (F4-03).
@@ -89,7 +97,7 @@ type PrivacyStore interface {
 	StudentFootprint(ctx context.Context, tenantID, studentID string) (*StudentFootprint, error)
 	// AnonymizeStudent troca o nome pelo código anônimo onde ele aparece
 	// (turma, correções, fluência, boletim, histórico), apaga e-mail,
-	// respostas, devolutivas, transcrições e a conta, e mantém notas,
+	// respostas, devolutivas, transcrições, textos do Letramento e a conta, e mantém notas,
 	// frequência e boletim. É idempotente.
 	AnonymizeStudent(ctx context.Context, tenantID, studentID, name, alias string) (ErasureReport, error)
 	// DeleteStudent tira o aluno das turmas e apaga a conta. Só para aluno

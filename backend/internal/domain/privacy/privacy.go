@@ -45,7 +45,7 @@ type Category struct {
 }
 
 // CatalogVersion muda quando o catálogo muda; vai em toda exportação.
-const CatalogVersion = "2026-12-04.2"
+const CatalogVersion = "2026-12-25.1"
 
 // LegalReviewPending marca o catálogo como rascunho técnico.
 const LegalReviewPending = true
@@ -74,10 +74,15 @@ func Catalog() []Category {
 			LegalBase: "Execução do contrato (art. 7º, V)." + minors,
 			Retention: "Até o fim do ano letivo; depois são apagadas automaticamente.",
 			OnErasure: FateErased},
-		{ID: "fluency", Name: "Gravações e transcrições de leitura", Data: "Áudio da leitura em voz alta, transcrição e devolutiva.",
+		{ID: "fluency", Name: "Gravações e transcrições de leitura", Data: "Áudio da leitura em voz alta, transcrição, versões anteriores e devolutiva.",
 			Purpose:   "Avaliar a fluência leitora.",
 			LegalBase: "Execução do contrato (art. 7º, V)." + minors,
 			Retention: "Áudio por 90 dias, depois apagado automaticamente; transcrição e nota enquanto a escola mantiver a atividade.",
+			OnErasure: FateErased},
+		{ID: "writings", Name: "Redações do Letramento", Data: "Texto das redações e rascunhos, fotos do manuscrito, transcrição e comentários da correção.",
+			Purpose:   "Avaliar a produção textual e orientar a reescrita.",
+			LegalBase: "Execução do contrato (art. 7º, V)." + minors,
+			Retention: "Enquanto a escola mantiver a atividade; as fotos, até o fim do ano seguinte, depois apagadas automaticamente.",
 			OnErasure: FateErased},
 		{ID: "observations", Name: "Observações pedagógicas", Data: "Texto livre do professor ou da coordenação sobre a aprendizagem do aluno.",
 			Purpose:   "Acompanhar o aluno e planejar intervenções. Só os professores da turma e a coordenação acessam, e todo acesso fica no histórico.",
@@ -89,7 +94,7 @@ func Catalog() []Category {
 			LegalBase: "Execução do contrato (art. 7º, V)." + minors,
 			Retention: "Enquanto a escola mantiver o registro da vida escolar. As anotações ficam como o professor escreveu: revise-as se citarem o aluno pelo nome.",
 			OnErasure: FateAliased},
-		{ID: "school_record", Name: "Notas, frequência e boletim", Data: "Notas por avaliação e por questão, presenças, médias e boletins fechados.",
+		{ID: "school_record", Name: "Notas, frequência e boletim", Data: "Notas por avaliação e por questão, resultados publicados do Letramento, presenças, médias e boletins fechados.",
 			Purpose:   "Registrar a vida escolar e acompanhar a aprendizagem.",
 			LegalBase: "Cumprimento de obrigação legal da escola (art. 7º, II) e execução do contrato (art. 7º, V)." + minors,
 			Retention: "Pelo prazo que a escola for obrigada a guardar o registro da vida escolar.",

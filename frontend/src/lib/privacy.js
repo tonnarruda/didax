@@ -40,9 +40,11 @@ export function erasureSummary(result) {
   }
   const parts = [
     plural(r.submissions ?? 0, 'correção', 'correções'),
-    plural(r.fluency ?? 0, 'leitura', 'leituras'),
+    plural((r.fluency ?? 0) + (r.readings ?? 0), 'leitura', 'leituras'),
+    ...(r.writings ? [plural(r.writings, 'redação', 'redações')] : []),
     plural(r.results ?? 0, 'boletim', 'boletins'),
     plural(r.files_deleted ?? 0, 'arquivo apagado', 'arquivos apagados'),
   ]
-  return `Aluno anonimizado como “${result.alias}”: ${parts.join(', ')}${r.account ? '; conta de acesso apagada' : ''}${guardians(r)}.`
+  const failed = r.files_failed ? ` ${plural(r.files_failed, 'arquivo não pôde ser apagado agora e fica', 'arquivos não puderam ser apagados agora e ficam')} para a limpeza automática.` : ''
+  return `Aluno anonimizado como “${result.alias}”: ${parts.join(', ')}${r.account ? '; conta de acesso apagada' : ''}${guardians(r)}.${failed}`
 }

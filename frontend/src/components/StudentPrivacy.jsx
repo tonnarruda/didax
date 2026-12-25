@@ -206,7 +206,7 @@ function EraseModal({ action, catalog, onClose, onDone }) {
         ) : (
           <p>
             Tira <strong>{student.name}</strong> de todas as turmas e apaga a conta de acesso. Só é possível se o aluno não tem nenhuma correção,
-            chamada, leitura ou boletim; se tiver, use <strong>Anonimizar</strong>. Não dá para desfazer.
+            chamada, leitura, redação ou boletim; se tiver, use <strong>Anonimizar</strong>. Não dá para desfazer.
           </p>
         )}
         <label className="privacy__type">

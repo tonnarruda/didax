@@ -26,8 +26,12 @@ type Export struct {
 	Interventions []ExportIntervention `json:"interventions"`
 	// Writings: produções textuais do Letramento, com os feedbacks publicados (SPEC-023 OB-04).
 	Writings []ExportWriting `json:"writings"`
-	Catalog  *CatalogResult  `json:"catalog"`
-	Notes    []string        `json:"notes"`
+	// Readings: leituras em voz alta da Fluência Leitora, com as versões anteriores.
+	Readings []ExportLiteracyReading `json:"readings"`
+	// LiteracyInterventions: intervenções do Letramento de que o aluno participa.
+	LiteracyInterventions []ExportLiteracyIntervention `json:"literacy_interventions"`
+	Catalog               *CatalogResult               `json:"catalog"`
+	Notes                 []string                     `json:"notes"`
 }
 
 // ExportStudent é a identificação do aluno.
@@ -151,6 +155,7 @@ func buildExport(f *ports.StudentFootprint, titles map[string]string, tenantID s
 	out := &Export{GeneratedAt: now.UTC(), SchoolID: tenantID, Catalog: catalog(),
 		Student: ExportStudent{ID: f.StudentID, Name: f.Name, Email: f.Email, Classes: []ExportClass{}},
 		Answers: []ExportAnswer{}, Attendance: []ExportPresence{}, Fluency: []ExportReading{}, ReportCards: []ExportResult{}, Observations: []ExportObservation{}, Interventions: []ExportIntervention{}, Writings: []ExportWriting{},
+		Readings: []ExportLiteracyReading{}, LiteracyInterventions: []ExportLiteracyIntervention{},
 		Notes: []string{
 			"Arquivos de digitalização e de áudio não vão no arquivo: a lista indica quais existem, e a escola os entrega à parte se o titular pedir.",
 			"O desempenho por habilidade é calculado das notas por questão (item_scores) e não é guardado à parte.",
@@ -228,6 +233,9 @@ type ExportWriting struct {
 	Versions   []ExportWritingDraft `json:"versions"`
 	Feedbacks  []ExportWritingNote  `json:"feedbacks"`
 	HasPhotos  bool                 `json:"has_photos"`
+	// Draft é o texto em edição e Transcription, a leitura automática das fotos.
+	Draft         string `json:"draft,omitempty"`
+	Transcription string `json:"transcription,omitempty"`
 }
 
 // ExportWritingDraft é uma versão do texto.
@@ -244,10 +252,59 @@ type ExportWritingNote struct {
 	Score         float64    `json:"score"`
 	Strengths     []string   `json:"strengths"`
 	NextSteps     []string   `json:"next_steps"`
+	Comment       string     `json:"teacher_comment,omitempty"`
 	PublishedAt   *time.Time `json:"published_at"`
 }
 
 // LiteracyExporter devolve as produções do aluno para a exportação.
 type LiteracyExporter interface {
 	StudentWritings(ctx context.Context, tenantID, studentID string) ([]ExportWriting, error)
+	StudentReadings(ctx context.Context, tenantID, studentID string) ([]ExportLiteracyReading, error)
+	StudentInterventions(ctx context.Context, tenantID, studentID string) ([]ExportLiteracyIntervention, error)
+}
+
+// ExportLiteracyReading é uma leitura da Fluência Leitora. Versions são os
+// resultados anteriores, substituídos por nova análise ou nova gravação.
+type ExportLiteracyReading struct {
+	ActivityID  string                       `json:"activity_id"`
+	Title       string                       `json:"title"`
+	Status      string                       `json:"status"`
+	Profile     string                       `json:"reader_profile,omitempty"`
+	Score       *float64                     `json:"comprehension_score,omitempty"`
+	Parts       []ExportReadingPart          `json:"parts"`
+	Versions    []ExportLiteracyReadingState `json:"versions"`
+	CreatedAt   time.Time                    `json:"created_at"`
+	PublishedAt *time.Time                   `json:"published_at,omitempty"`
+}
+
+// ExportLiteracyReadingState é uma versão anterior da leitura.
+type ExportLiteracyReadingState struct {
+	Number     int                 `json:"number"`
+	Status     string              `json:"status"`
+	Parts      []ExportReadingPart `json:"parts"`
+	ReplacedAt time.Time           `json:"replaced_at"`
+}
+
+// ExportReadingPart é uma parte gravada, com a transcrição e as medidas.
+type ExportReadingPart struct {
+	Part       string   `json:"part"`
+	HasAudio   bool     `json:"has_audio"`
+	Seconds    float64  `json:"audio_seconds"`
+	Transcript string   `json:"transcript,omitempty"`
+	WCPM       *float64 `json:"words_per_minute,omitempty"`
+	Accuracy   *float64 `json:"accuracy,omitempty"`
+	Prosody    string   `json:"expressiveness,omitempty"`
+}
+
+// ExportLiteracyIntervention é uma intervenção do Letramento. As anotações do
+// grupo não vão; a evidência só vai quando a intervenção é só deste aluno.
+type ExportLiteracyIntervention struct {
+	ID        string    `json:"id"`
+	ClassID   string    `json:"class_id"`
+	Skill     string    `json:"skill"`
+	Goal      string    `json:"goal"`
+	Activity  string    `json:"activity"`
+	Evidence  string    `json:"evidence,omitempty"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
 }
