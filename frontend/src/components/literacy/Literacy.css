@@ -596,6 +596,32 @@
   color: var(--text-muted);
   font-style: italic;
 }
+.lit-crit > .chip {
+  align-self: flex-start;
+}
+.lit-word-review {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lit-w--button {
+  min-height: 32px;
+  margin: 2px;
+  border: 1px solid var(--border);
+  font: inherit;
+  cursor: pointer;
+}
+.lit-w--button:not(.lit-w--substituicao, .lit-w--omissao, .lit-w--adicao) {
+  background: var(--surface);
+}
+.lit-w--button[aria-pressed='true'] {
+  border-color: var(--didax-link);
+  box-shadow: 0 0 0 1px var(--didax-link);
+}
+.lit-w--remover {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
 .lit-w__pause {
   color: var(--text-muted);
   font-size: 12px;

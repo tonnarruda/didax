@@ -4,7 +4,7 @@
 |---|---|
 | Origem | [PRD DIDAX-PRD-FL-001](DIDAX-AI-Reading-Assessment-Engine.md) |
 | Data | 25/12/2026 |
-| Status | T01 a T04 implementadas na branch `reading-ai-engine`; S01 feita, só para uso local; demais tasks não iniciadas |
+| Status | T01 a T04, T06 e T07 implementadas na branch `reading-ai-engine`; S01 feita, só para uso local; demais tasks não iniciadas |
 
 ## Resumo
 
@@ -92,8 +92,8 @@ flowchart TD
 | **T03 Repetições e autocorreções** (feita) | Separar repetição e autocorreção de palavra acrescentada; marcar hesitação pelas pausas | Repetir palavra ou se corrigir não reduz a precisão; os casos aparecem na contagem | T01 | 5.2 |
 | **T04 Índice de confiança** (feita) | Calcular nota de 0 a 100 com reconhecimento, alinhamento e palavras duvidosas, guardando os motivos | Abaixo de 70 exige revisão; a tela diz o motivo; limites configuráveis e marcados como provisórios | T02, T03 | 5.6 |
 | **T05 Reprocessamento** | Permitir nova análise da mesma gravação, criando outra versão | A versão anterior continua consultável; ajustes humanos não são apagados; áudio já descartado gera aviso claro | T02 | 9, FL-016 |
-| **T06 Correção por palavra** | Permitir marcar cada palavra como correta, trocada, omitida ou acrescentada e editar a transcrição | Os indicadores são recalculados; ficam registrados autor, data, antes, depois e motivo | T02 | 6.2, 6.3 |
-| **T07 Aprovar ou rejeitar** | Criar a decisão do revisor, com justificativa na rejeição, e o ajuste da prosódia | Leitura rejeitada não chega ao aluno nem aos indicadores | T06 | 6.2 |
+| **T06 Correção por palavra** (feita) | Permitir marcar cada palavra como correta, trocada, omitida ou acrescentada e editar a transcrição | Os indicadores são recalculados; ficam registrados autor, data, antes, depois e motivo | T02 | 6.2, 6.3 |
+| **T07 Aprovar ou rejeitar** (feita; aprovar é publicar) | Criar a decisão do revisor, com justificativa na rejeição, e o ajuste da prosódia | Leitura rejeitada não chega ao aluno nem aos indicadores | T06 | 6.2 |
 | **T08 Fila e amostra** | Listar pendências com motivo e tempo de espera; sortear 10% para revisão | Só aparece o que o perfil pode ver; o sorteio é registrado e reproduzível | T04, T07 | 6.1, 10.3 |
 | **T09 Telas de revisão** | Levar a fila, a confiança, o áudio por trecho e a correção por palavra às telas atuais | O professor revisa sem sair da página; layout conferido com as telas existentes, inclusive vazio e texto longo | T05, T08 | 6.2, 10 |
 | **T10 Relatórios e exportação** | Consolidar por turma e escola; exportar CSV e Excel; comparar início e fim do período | Só entram leituras aprovadas; textos não equivalentes não são comparados | T07 | FL-013 a FL-015 |

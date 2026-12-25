@@ -106,6 +106,10 @@ func (s *Server) registerLiteracyRoutes(mux *http.ServeMux) {
 	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/adjust", ownFluenciaLeitora, s.literacyHandler(s.adjustReading))
 	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/profile", ownFluenciaLeitora, s.literacyHandler(s.confirmReadingProfile))
 	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/publish", ownFluenciaLeitora, s.literacyHandler(s.publishReading))
+	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/words", ownFluenciaLeitora, s.literacyHandler(s.reviewReadingWords))
+	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/prosody", ownFluenciaLeitora, s.literacyHandler(s.adjustReadingProsody))
+	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/reject", ownFluenciaLeitora, s.literacyHandler(s.rejectReading))
+	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/reopen", ownFluenciaLeitora, s.literacyHandler(s.reopenReading))
 	s.route(mux, "GET /v1/literacy/reading/attempts/{id}/audio/{part}", ownFluenciaLeitora, s.literacyHandler(s.readingAudio))
 	s.route(mux, "GET /v1/literacy/reading/students/{id}/history", ownFluenciaLeitora, s.literacyHandler(s.studentReadingHistory))
 	// Correções (Entregas H e I).

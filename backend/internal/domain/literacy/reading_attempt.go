@@ -19,6 +19,7 @@ const (
 	ReadingSubmitted  ReadingAttemptStatus = "submitted"
 	ReadingCompleted  ReadingAttemptStatus = "completed" // indicadores prontos, esperando o professor
 	ReadingPublished  ReadingAttemptStatus = "published"
+	ReadingRejected   ReadingAttemptStatus = "rejected" // o professor descartou o resultado
 	ReadingFailed     ReadingAttemptStatus = "failed"
 )
 
@@ -48,7 +49,8 @@ type ReadingPartResult struct {
 	Words        []RecognizedWord
 	Metrics      *ReadingMetrics
 	Analysis     *ReadingAnalysis // nil nas leituras medidas antes do registro
-	Adjusted     bool
+	Reviewed     []AlignedWord    // alinhamento corrigido pelo professor; vazio sem correção
+	Adjusted     bool             // totais digitados, sem passar pelas palavras
 }
 
 // ReadingAnswer é a resposta a uma questão de compreensão.
@@ -227,40 +229,22 @@ type CountsEdit struct {
 // AdjustCounts troca as contagens de uma parte e recalcula velocidade e
 // precisão, com registro (RN-020).
 func (t *ReadingAttempt) AdjustCounts(a *ReadingActivity, p ReadingPart, c CountsEdit, by, reason string, now time.Time) error {
-	if t.Status != ReadingCompleted && t.Status != ReadingPublished {
-		return lessonplan.Conflict("a leitura ainda não foi medida")
-	}
-	if strings.TrimSpace(reason) == "" {
-		return lessonplan.Invalid("diga o motivo do ajuste", lessonplan.FieldError{Field: "reason", Reason: "required"})
+	r, err := t.reviewable(p, reason)
+	if err != nil {
+		return err
 	}
 	if c.Correct < 0 || c.Omissions < 0 || c.Substitutions < 0 || c.Insertions < 0 {
 		return lessonplan.Invalid("contagem negativa", lessonplan.FieldError{Field: "counts", Reason: "invalid"})
 	}
-	r, ok := t.PartResult(p)
-	if !ok || r.Metrics == nil {
-		return lessonplan.NotFound("parte não medida")
-	}
 	m := r.Metrics
-	before := itoa(m.Correct) + "/" + itoa(m.Omissions) + "/" + itoa(m.Substitutions) + "/" + itoa(m.Insertions)
+	before := m.countsLabel()
 	m.Correct, m.Omissions, m.Substitutions, m.Insertions = c.Correct, c.Omissions, c.Substitutions, c.Insertions
 	m.TotalWords = c.Correct + c.Omissions + c.Substitutions
-	errs := c.Omissions + c.Substitutions
-	if m.DurationSeconds >= 1 {
-		m.WCPM = math.Round(float64(m.TotalWords-errs)/(m.DurationSeconds/60)*10) / 10
-	}
-	m.Accuracy = 0
-	if c.Correct+errs > 0 {
-		m.Accuracy = math.Round(float64(c.Correct)/float64(c.Correct+errs)*1000) / 1000
-	}
+	m.rates()
 	r.Adjusted = true
 	t.Adjustments = append(t.Adjustments, Adjustment{At: now, By: by, Field: "contagem:" + string(p), Before: before,
-		After: itoa(c.Correct) + "/" + itoa(c.Omissions) + "/" + itoa(c.Substitutions) + "/" + itoa(c.Insertions), Reason: strings.TrimSpace(reason)})
-	if prev := t.Profile; a.Kind == ReadingTest && ProfileAppliesTo(t.Grade) {
-		t.suggestProfile(a)
-		if prev != t.Profile {
-			t.Adjustments = append(t.Adjustments, Adjustment{At: now, By: by, Field: "perfil", Before: string(prev), After: string(t.Profile), Reason: "recalculado depois do ajuste"})
-		}
-	}
+		After: m.countsLabel(), Reason: strings.TrimSpace(reason)})
+	t.refreshProfile(a, by, now)
 	t.UpdatedAt = now
 	return nil
 }
@@ -277,18 +261,6 @@ func (t *ReadingAttempt) ConfirmProfile(p ReaderProfile, by string, now time.Tim
 		t.Adjustments = append(t.Adjustments, Adjustment{At: now, By: by, Field: "perfil", Before: string(t.Profile), After: string(p), Reason: "decisão do professor"})
 	}
 	t.Profile, t.ProfileNeedsConfirm, t.UpdatedAt = p, false, now
-	return nil
-}
-
-// Publish libera os indicadores ao aluno.
-func (t *ReadingAttempt) Publish(now time.Time) error {
-	if t.Status != ReadingCompleted {
-		return lessonplan.Conflict("a leitura não está pronta para publicar")
-	}
-	if t.ProfileNeedsConfirm {
-		return lessonplan.Conflict("confirme o perfil de leitor antes de publicar")
-	}
-	t.Status, t.PublishedAt, t.UpdatedAt = ReadingPublished, &now, now
 	return nil
 }
 

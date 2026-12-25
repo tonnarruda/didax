@@ -468,6 +468,46 @@ func (s *Service) AdjustReadingCounts(ctx context.Context, actor lessonplan.Acto
 	return t, s.reading.UpdateReadingAttempt(ctx, t)
 }
 
+// reviewReading carrega a leitura para quem pode avaliá-la, aplica e grava.
+func (s *Service) reviewReading(ctx context.Context, actor lessonplan.Actor, id string, change func(*lit.ReadingAttempt, *lit.ReadingActivity) error) (*lit.ReadingAttempt, error) {
+	t, a, err := s.readingForTeacher(ctx, actor, id, true)
+	if err != nil {
+		return nil, err
+	}
+	if err := change(t, a); err != nil {
+		return nil, err
+	}
+	return t, s.reading.UpdateReadingAttempt(ctx, t)
+}
+
+// ReviewReadingWords corrige palavras do alinhamento (PRD FL-001 §6.2).
+func (s *Service) ReviewReadingWords(ctx context.Context, actor lessonplan.Actor, id string, part lit.ReadingPart, edits []lit.WordEdit, revision int, reason string) (*lit.ReadingAttempt, error) {
+	return s.reviewReading(ctx, actor, id, func(t *lit.ReadingAttempt, a *lit.ReadingActivity) error {
+		return t.ReviewWords(a, part, edits, revision, actor.UserID, reason, s.clock.Now())
+	})
+}
+
+// AdjustReadingProsody grava a expressividade avaliada pelo professor.
+func (s *Service) AdjustReadingProsody(ctx context.Context, actor lessonplan.Actor, id, label, reason string) (*lit.ReadingAttempt, error) {
+	return s.reviewReading(ctx, actor, id, func(t *lit.ReadingAttempt, _ *lit.ReadingActivity) error {
+		return t.AdjustProsody(label, actor.UserID, reason, s.clock.Now())
+	})
+}
+
+// RejectReading descarta o resultado da leitura.
+func (s *Service) RejectReading(ctx context.Context, actor lessonplan.Actor, id, reason string) (*lit.ReadingAttempt, error) {
+	return s.reviewReading(ctx, actor, id, func(t *lit.ReadingAttempt, _ *lit.ReadingActivity) error {
+		return t.Reject(actor.UserID, reason, s.clock.Now())
+	})
+}
+
+// ReopenReading desfaz a rejeição.
+func (s *Service) ReopenReading(ctx context.Context, actor lessonplan.Actor, id string) (*lit.ReadingAttempt, error) {
+	return s.reviewReading(ctx, actor, id, func(t *lit.ReadingAttempt, _ *lit.ReadingActivity) error {
+		return t.Reopen(actor.UserID, s.clock.Now())
+	})
+}
+
 // ConfirmReadingProfile grava a decisão do professor sobre o perfil (FL-07).
 func (s *Service) ConfirmReadingProfile(ctx context.Context, actor lessonplan.Actor, id string, p lit.ReaderProfile) (*lit.ReadingAttempt, error) {
 	t, _, err := s.readingForTeacher(ctx, actor, id, true)
@@ -486,7 +526,7 @@ func (s *Service) PublishReading(ctx context.Context, actor lessonplan.Actor, id
 	if err != nil {
 		return nil, err
 	}
-	if err := t.Publish(s.clock.Now()); err != nil {
+	if err := t.Publish(actor.UserID, s.clock.Now()); err != nil {
 		return nil, err
 	}
 	if err := s.reading.UpdateReadingAttempt(ctx, t); err != nil {

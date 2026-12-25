@@ -101,6 +101,22 @@ func TestReadingFluencyFlow(t *testing.T) {
 	if err != nil || len(hist) != 1 {
 		t.Fatalf("histórico = %d %v", len(hist), err)
 	}
+	// Rejeitar tira do aluno e dos indicadores; só quem avalia pode.
+	if _, err := f.s.RejectReading(ctx, prof2, at.ID, "x"); lessonplan.CodeOf(err) != lessonplan.CodeNotFound {
+		t.Fatalf("outro professor rejeita = %v", err)
+	}
+	if _, err := f.s.RejectReading(ctx, student("al6"), at.ID, "x"); err == nil {
+		t.Fatal("aluno rejeitou a leitura")
+	}
+	if _, err := f.s.ReviewReadingWords(ctx, student("al6"), at.ID, lit.PartText, []lit.WordEdit{{Op: lit.OpCorrect}}, 0, "x"); err == nil {
+		t.Fatal("aluno corrigiu a própria leitura")
+	}
+	if _, err := f.s.RejectReading(ctx, prof, at.ID, "ruído"); err != nil {
+		t.Fatal(err)
+	}
+	if hist, _ := f.s.StudentReadingHistory(ctx, prof, "al6"); len(hist) != 0 {
+		t.Fatalf("rejeitada ficou no histórico = %d", len(hist))
+	}
 	list, _ := f.s.ListReadingAttempts(ctx, prof, a.ID)
 	if len(list) != 1 {
 		t.Fatalf("relatório = %d", len(list))

@@ -61,6 +61,10 @@ func corrected(read string, after []AlignedWord) bool {
 // midPhrasePause diz se há pausa longa entre duas palavras lidas, sem
 // pontuação que a justifique.
 func midPhrasePause(a, b AlignedWord) bool {
+	// Sem tempo (palavra marcada pelo professor) não há pausa a medir.
+	if a.End <= 0 || b.End <= 0 {
+		return false
+	}
 	return a.Read != "" && b.Read != "" && !strings.ContainsAny(a.Ref, ".,;:!?") && b.Start-a.End > longPauseSeconds
 }
 

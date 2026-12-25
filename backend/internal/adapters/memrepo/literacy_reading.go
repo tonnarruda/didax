@@ -31,6 +31,7 @@ func cloneReadingAttempt(t *literacy.ReadingAttempt) *literacy.ReadingAttempt {
 	out.Parts = make([]literacy.ReadingPartResult, len(t.Parts))
 	for i, p := range t.Parts {
 		p.Words = append([]literacy.RecognizedWord(nil), p.Words...)
+		p.Reviewed = append([]literacy.AlignedWord(nil), p.Reviewed...)
 		if p.Metrics != nil {
 			m := *p.Metrics
 			m.ReviewReasons = append([]string(nil), p.Metrics.ReviewReasons...)

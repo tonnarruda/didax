@@ -48,6 +48,7 @@ export function readingState(activity) {
   if (t.status === 'in_progress') return closed ? { group: 'closed', label: 'Encerrada · não enviada', tone: 'neutral' } : { group: 'todo', label: 'Gravação começada', tone: 'amber' }
   if (t.status === 'published') return { group: 'done', label: 'Resultado disponível', tone: 'teal' }
   if (t.status === 'failed') return { group: 'waiting', label: 'Problema na medição', tone: 'pink' }
+  if (t.status === 'rejected') return { group: 'closed', label: 'Leitura não aproveitada', tone: 'neutral', note: 'Fale com o professor.' }
   return { group: 'waiting', label: 'Enviada · aguardando o professor', tone: 'neutral' }
 }
 

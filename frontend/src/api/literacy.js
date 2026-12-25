@@ -147,6 +147,10 @@ export const answerReading = (id, answers) => request(`${reading}/attempts/${enc
 export const submitReading = (id) => request(`${reading}/attempts/${enc(id)}/submit`, { method: 'POST' })
 export const adjustReading = (id, body) => request(`${reading}/attempts/${enc(id)}/adjust`, { method: 'POST', body })
 export const confirmReadingProfile = (id, profile) => request(`${reading}/attempts/${enc(id)}/profile`, { method: 'POST', body: { profile } })
+export const reviewReadingWords = (id, body) => request(`${reading}/attempts/${enc(id)}/words`, { method: 'POST', body })
+export const adjustReadingProsody = (id, prosody_label, reason) => request(`${reading}/attempts/${enc(id)}/prosody`, { method: 'POST', body: { prosody_label, reason } })
+export const rejectReading = (id, reason) => request(`${reading}/attempts/${enc(id)}/reject`, { method: 'POST', body: { reason } })
+export const reopenReading = (id) => request(`${reading}/attempts/${enc(id)}/reopen`, { method: 'POST' })
 export const publishReading = (id) => request(`${reading}/attempts/${enc(id)}/publish`, { method: 'POST' })
 export const readingHistory = (studentId = 'me', signal) => request(`${reading}/students/${enc(studentId)}/history`, { signal })
 

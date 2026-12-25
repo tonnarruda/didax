@@ -245,6 +245,10 @@ var moduleRoutes = map[string]string{
 	"POST /v1/literacy/reading/attempts/{id}/audio":       "fluencia_leitora",
 	"POST /v1/literacy/reading/attempts/{id}/profile":     "fluencia_leitora",
 	"POST /v1/literacy/reading/attempts/{id}/publish":     "fluencia_leitora",
+	"POST /v1/literacy/reading/attempts/{id}/words":       "fluencia_leitora",
+	"POST /v1/literacy/reading/attempts/{id}/prosody":     "fluencia_leitora",
+	"POST /v1/literacy/reading/attempts/{id}/reject":      "fluencia_leitora",
+	"POST /v1/literacy/reading/attempts/{id}/reopen":      "fluencia_leitora",
 	"POST /v1/literacy/reading/attempts/{id}/submit":      "fluencia_leitora",
 	"POST /v1/literacy/reading/texts":                     "fluencia_leitora",
 }

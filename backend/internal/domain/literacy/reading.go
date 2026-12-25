@@ -282,6 +282,9 @@ func spokenWord(w string) string {
 	return f
 }
 
+// accentReason some quando o professor resolve as dúvidas.
+const accentReason = "há palavras com diferença só de acento ou cedilha, contadas como corretas: ouça e corrija a palavra se o aluno errou"
+
 // accentCost desempata o alinhamento a favor da palavra com o acento certo.
 const accentCost = 0.1
 
@@ -404,55 +407,17 @@ type ProsodyEstimate struct {
 	Label             string  // baixa, media, boa
 	PunctuationPauses float64 // fração das pontuações respeitadas com pausa
 	LongMidPauses     int     // pausas longas no meio da frase
+	Adjusted          bool    // Label definido pelo professor
 }
 
 // Measure calcula os indicadores de uma parte. timed=true conta só os
 // primeiros 60 s (teste de fluência). As omissões depois do último ponto
 // alcançado não contam: o aluno pode não terminar o texto no tempo.
 func Measure(reference []string, read []RecognizedWord, timed bool, audioSeconds float64) ReadingMetrics {
-	if timed && len(read) > 0 {
-		limit := read[0].Start + TestPartSeconds
-		var kept []RecognizedWord
-		for _, w := range read {
-			if w.Start <= limit {
-				kept = append(kept, w)
-			}
-		}
-		read = kept
-	}
-	al := Align(reference, read)
-	// Corta as omissões do fim: a leitura parou ali.
-	last := len(al) - 1
-	for last >= 0 && al[last].Op == OpOmission {
-		last--
-	}
-	al = al[:last+1]
+	read = withinTime(read, timed)
+	al := reached(Align(reference, read))
 	var m ReadingMetrics
-	for _, a := range al {
-		switch a.Op {
-		case OpCorrect:
-			m.Correct++
-		case OpSubstitution:
-			m.Substitutions++
-		case OpOmission:
-			m.Omissions++
-		case OpInsertion:
-			m.Insertions++
-		case OpRepetition:
-			m.Repetitions++
-		case OpSelfCorrection:
-			m.SelfCorrections++
-		}
-		if a.LowRec {
-			m.Unrecognized++
-		}
-		if a.Accent {
-			m.AccentDoubts++
-		}
-		if a.Ref != "" {
-			m.TotalWords++
-		}
-	}
+	m.tally(al)
 	if len(read) > 0 {
 		m.DurationSeconds = read[len(read)-1].End - read[0].Start
 	}
@@ -462,14 +427,7 @@ func Measure(reference []string, read []RecognizedWord, timed bool, audioSeconds
 	if timed && m.DurationSeconds > TestPartSeconds {
 		m.DurationSeconds = TestPartSeconds
 	}
-	errors := m.Substitutions + m.Omissions
-	if m.DurationSeconds >= 1 {
-		// PRD §5.4: (palavras lidas − incorretas) / minutos.
-		m.WCPM = math.Round(float64(m.TotalWords-errors)/(m.DurationSeconds/60)*10) / 10
-	}
-	if m.Correct+errors > 0 {
-		m.Accuracy = math.Round(float64(m.Correct)/float64(m.Correct+errors)*1000) / 1000
-	}
+	m.rates()
 	m.Prosody = estimateProsody(al)
 	conf := assessConfidence(al)
 	m.Confidence = &conf
@@ -483,7 +441,7 @@ func Measure(reference []string, read []RecognizedWord, timed bool, audioSeconds
 		m.NeedsReview, m.ReviewReasons = true, append(m.ReviewReasons, "muitas palavras com reconhecimento duvidoso")
 	}
 	if m.AccentDoubts > 0 {
-		m.NeedsReview, m.ReviewReasons = true, append(m.ReviewReasons, "há palavras com diferença só de acento ou cedilha, contadas como corretas: ouça e ajuste a contagem se o aluno errou")
+		m.NeedsReview, m.ReviewReasons = true, append(m.ReviewReasons, accentReason)
 	}
 	return m
 }

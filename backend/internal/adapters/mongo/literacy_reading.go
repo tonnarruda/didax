@@ -218,6 +218,7 @@ type prosodyDoc struct {
 	Label             string  `bson:"label"`
 	PunctuationPauses float64 `bson:"punctuation_pauses"`
 	LongMidPauses     int     `bson:"long_mid_pauses"`
+	Adjusted          bool    `bson:"adjusted,omitempty"`
 }
 
 type readingConfidenceDoc struct {
@@ -272,7 +273,20 @@ type readingAnalysisDoc struct {
 	At         time.Time `bson:"at"`
 }
 
+// reviewedWordDoc é uma posição do alinhamento corrigido pelo professor.
+type reviewedWordDoc struct {
+	Op         string  `bson:"op"`
+	Ref        string  `bson:"ref,omitempty"`
+	Read       string  `bson:"read,omitempty"`
+	Start      float64 `bson:"start"`
+	End        float64 `bson:"end"`
+	Confidence float64 `bson:"confidence"`
+	LowRec     bool    `bson:"low_recognition,omitempty"`
+	Accent     bool    `bson:"accent_doubt,omitempty"`
+}
+
 type readingPartDoc struct {
+	Reviewed     []reviewedWordDoc   `bson:"reviewed_words,omitempty"`
 	Part         string              `bson:"part"`
 	AudioKey     string              `bson:"audio_key"`
 	AudioType    string              `bson:"audio_type"`
@@ -339,6 +353,10 @@ func toReadingAttemptDoc(t *literacy.ReadingAttempt) readingAttemptDoc {
 				Insertions: m.Insertions, Unrecognized: m.Unrecognized, AccentDoubts: m.AccentDoubts, DurationSeconds: m.DurationSeconds, WCPM: m.WCPM, Accuracy: m.Accuracy,
 				Prosody: prosodyDoc(m.Prosody), NeedsReview: m.NeedsReview, ReviewReasons: nonNil(m.ReviewReasons)}
 		}
+		for _, w := range p.Reviewed {
+			pd.Reviewed = append(pd.Reviewed, reviewedWordDoc{Op: string(w.Op), Ref: w.Ref, Read: w.Read, Start: w.Start, End: w.End,
+				Confidence: w.Confidence, LowRec: w.LowRec, Accent: w.Accent})
+		}
 		if p.Analysis != nil {
 			an := readingAnalysisDoc(*p.Analysis)
 			pd.Analysis = &an
@@ -369,6 +387,10 @@ func fromReadingAttemptDoc(d readingAttemptDoc) *literacy.ReadingAttempt {
 				TotalWords: m.TotalWords, Correct: m.Correct, Omissions: m.Omissions, Substitutions: m.Substitutions,
 				Insertions: m.Insertions, Unrecognized: m.Unrecognized, AccentDoubts: m.AccentDoubts, DurationSeconds: m.DurationSeconds, WCPM: m.WCPM, Accuracy: m.Accuracy,
 				Prosody: literacy.ProsodyEstimate(m.Prosody), NeedsReview: m.NeedsReview, ReviewReasons: m.ReviewReasons}
+		}
+		for _, w := range p.Reviewed {
+			pr.Reviewed = append(pr.Reviewed, literacy.AlignedWord{Op: literacy.AlignOp(w.Op), Ref: w.Ref, Read: w.Read, Start: w.Start, End: w.End,
+				Confidence: w.Confidence, LowRec: w.LowRec, Accent: w.Accent})
 		}
 		if p.Analysis != nil {
 			an := literacy.ReadingAnalysis(*p.Analysis)

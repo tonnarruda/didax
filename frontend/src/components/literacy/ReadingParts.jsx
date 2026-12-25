@@ -50,7 +50,7 @@ export function PartMetrics({ part }) {
       {part.part === 'texto' && (
         <div className="lit-metric">
           <span className="lit-metric__value">{PROSODY_LABEL[part.prosody_label] ?? '—'}</span>
-          <span className="lit-metric__label">expressividade (estimativa)</span>
+          <span className="lit-metric__label">{part.prosody_adjusted ? 'expressividade (avaliada pelo professor)' : 'expressividade (estimativa)'}</span>
         </div>
       )}
     </div>

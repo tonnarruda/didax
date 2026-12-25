@@ -77,3 +77,8 @@ test('teacherSubmissionLabel e canAskAI', async () => {
   assert.equal(canAskAI({ status: 'submitted', job_status: 'done' }), true) // reescrita depois de uma correção
   assert.equal(teacherSubmissionLabel({ status: 'submitted', job_status: 'queued' }), 'Na fila de correção')
 })
+
+test('leitura rejeitada não aparece como resultado nem como espera', () => {
+  const st = readingState({ status: 'published', my_attempt: { status: 'rejected' } })
+  assert.equal(st.group, 'closed')
+})

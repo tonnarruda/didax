@@ -212,7 +212,7 @@ func main() {
 				must(att.Submit(act, readAt))
 				must(att.ApplyRecognition(act, lit.PartText, lit.Recognition{Model: "simulado", Words: words}, lit.DefaultConfidencePolicy, readAt.Add(2*time.Minute)))
 				pub := at.AddDate(0, 0, 1+i%3) // publicada no mesmo mês da leitura
-				must(att.Publish(pub))
+				must(att.Publish(prof.ID, pub))
 				must(repo.InsertReadingAttempt(ctx, att))
 				attempts++
 				m := att.Parts[0].Metrics

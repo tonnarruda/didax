@@ -68,13 +68,13 @@ func TestReadingAttemptFlow(t *testing.T) {
 	if at.Profile != PreReader4 || !at.ProfileNeedsConfirm || len(at.Adjustments) != 2 {
 		t.Fatalf("depois do ajuste: perfil %s, ajustes %d", at.Profile, len(at.Adjustments))
 	}
-	if err := at.Publish(now); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+	if err := at.Publish("prof", now); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
 		t.Fatalf("publicar sem confirmar Pré-leitor = %v", err)
 	}
 	if err := at.ConfirmProfile(PreReader3, "prof", now); err != nil {
 		t.Fatal(err)
 	}
-	if err := at.Publish(now); err != nil || at.Status != ReadingPublished {
+	if err := at.Publish("prof", now); err != nil || at.Status != ReadingPublished {
 		t.Fatalf("publicar = %v", err)
 	}
 }

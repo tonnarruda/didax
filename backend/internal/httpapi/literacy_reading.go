@@ -122,6 +122,8 @@ type readingPartJSON struct {
 	Accuracy        *float64               `json:"accuracy,omitempty"`
 	Duration        *float64               `json:"duration_seconds,omitempty"`
 	Prosody         string                 `json:"prosody_label,omitempty"`
+	ProsodyAdjusted bool                   `json:"prosody_adjusted,omitempty"`
+	WordsReviewed   bool                   `json:"words_reviewed,omitempty"`
 	ProsodyScore    *float64               `json:"prosody_score,omitempty"`
 	ReviewReasons   []string               `json:"review_reasons,omitempty"`
 	Alignment       []alignedJSON          `json:"alignment,omitempty"`
@@ -151,6 +153,7 @@ type readingAttemptJSON struct {
 	ProfileScale        string              `json:"profile_scale,omitempty"`
 	Suggested           *recommendationJSON `json:"suggested_intervention,omitempty"`
 	NeedsReview         bool                `json:"needs_review,omitempty"`
+	Revision            int                 `json:"revision"`
 	Adjustments         []map[string]any    `json:"adjustments,omitempty"`
 	SubmittedAt         *time.Time          `json:"submitted_at"`
 	PublishedAt         *time.Time          `json:"published_at"`
@@ -171,7 +174,8 @@ func toReadingAttemptJSON(t *lit.ReadingAttempt, a *lit.ReadingActivity, teacher
 					c, o, s, i, u, w, acc, d, ps := m.Correct, m.Omissions, m.Substitutions, m.Insertions, m.Unrecognized, m.WCPM, m.Accuracy, m.DurationSeconds, m.Prosody.Score
 					pj.Correct, pj.Omissions, pj.Substitutions, pj.Insertions, pj.Unrecognized = &c, &o, &s, &i, &u
 					pj.WCPM, pj.Accuracy, pj.Duration, pj.Prosody, pj.ProsodyScore = &w, &acc, &d, m.Prosody.Label, &ps
-					words := lit.Align(lit.TokenizeReference(a.Reference(p)), r.Words)
+					pj.ProsodyAdjusted = m.Prosody.Adjusted
+					words := r.Alignment(a)
 					if teacher && p == lit.PartText {
 						lit.MarkHesitations(words)
 					}
@@ -186,6 +190,7 @@ func toReadingAttemptJSON(t *lit.ReadingAttempt, a *lit.ReadingActivity, teacher
 							}
 						}
 						pj.ReviewReasons = m.ReviewReasons
+						pj.WordsReviewed = len(r.Reviewed) > 0
 						ad := m.AccentDoubts
 						pj.AccentDoubts = &ad
 						if c := m.Confidence; c != nil {
@@ -222,8 +227,9 @@ func toReadingAttemptJSON(t *lit.ReadingAttempt, a *lit.ReadingActivity, teacher
 	}
 	if teacher {
 		out.ProfileSuggested, out.ProfileNeedsConfirm, out.NeedsReview = string(t.ProfileSuggested), t.ProfileNeedsConfirm, t.NeedsReview
+		out.Revision = t.Revision()
 		for _, ad := range t.Adjustments {
-			out.Adjustments = append(out.Adjustments, map[string]any{"at": ad.At, "field": ad.Field, "before": ad.Before, "after": ad.After, "reason": ad.Reason})
+			out.Adjustments = append(out.Adjustments, map[string]any{"at": ad.At, "by": ad.By, "field": ad.Field, "before": ad.Before, "after": ad.After, "reason": ad.Reason})
 		}
 	}
 	return out
@@ -455,6 +461,59 @@ func (s *Server) confirmReadingProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := s.literacy.ConfirmReadingProfile(r.Context(), actorFrom(r.Context()), r.PathValue("id"), lit.ReaderProfile(req.Profile))
+	s.writeReadingAttempt(w, r, t, err)
+}
+
+func (s *Server) reviewReadingWords(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Part     string `json:"part"`
+		Revision int    `json:"revision"`
+		Reason   string `json:"reason"`
+		Words    []struct {
+			Index int    `json:"index"`
+			Op    string `json:"op"`
+			Read  string `json:"read"`
+		} `json:"words"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	edits := make([]lit.WordEdit, 0, len(req.Words))
+	for _, e := range req.Words {
+		edits = append(edits, lit.WordEdit{Index: e.Index, Op: lit.AlignOp(e.Op), Read: e.Read})
+	}
+	t, err := s.literacy.ReviewReadingWords(r.Context(), actorFrom(r.Context()), r.PathValue("id"), lit.ReadingPart(req.Part), edits, req.Revision, req.Reason)
+	s.writeReadingAttempt(w, r, t, err)
+}
+
+func (s *Server) adjustReadingProsody(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Label  string `json:"prosody_label"`
+		Reason string `json:"reason"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	t, err := s.literacy.AdjustReadingProsody(r.Context(), actorFrom(r.Context()), r.PathValue("id"), req.Label, req.Reason)
+	s.writeReadingAttempt(w, r, t, err)
+}
+
+func (s *Server) rejectReading(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	t, err := s.literacy.RejectReading(r.Context(), actorFrom(r.Context()), r.PathValue("id"), req.Reason)
+	s.writeReadingAttempt(w, r, t, err)
+}
+
+func (s *Server) reopenReading(w http.ResponseWriter, r *http.Request) {
+	t, err := s.literacy.ReopenReading(r.Context(), actorFrom(r.Context()), r.PathValue("id"))
 	s.writeReadingAttempt(w, r, t, err)
 }
 

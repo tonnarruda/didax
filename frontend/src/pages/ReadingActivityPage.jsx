@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import * as api from '../api/literacy.js'
 import AudioRecorder from '../components/literacy/AudioRecorder.jsx'
 import '../components/literacy/Literacy.css'
+import WordReview from '../components/literacy/WordReview.jsx'
 import { AlignedWords, PartAnalysis, PartMetrics, PartReliability, partLabel } from '../components/literacy/ReadingParts.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Chip, Modal } from '../components/ui.jsx'
@@ -25,13 +26,15 @@ export default function ReadingActivityPage() {
   return isStudent ? <StudentReading activityId={id} /> : <TeacherReading activityId={id} />
 }
 
-const STATUS = { in_progress: 'Gravando', submitted: 'Enviada', completed: 'Medida, aguardando revisão', published: 'Publicada', failed: 'Falhou' }
+const PROSODY_OPTIONS = ['baixa', 'media', 'boa']
+const STATUS = { in_progress: 'Gravando', submitted: 'Enviada', completed: 'Medida, aguardando revisão', published: 'Publicada', rejected: 'Rejeitada', failed: 'Falhou' }
 // O que o aluno lê: sem termos internos da medição.
 const STUDENT_STATUS = {
   in_progress: 'Para gravar',
   submitted: 'Enviada · aguardando o professor',
   completed: 'Enviada · aguardando o professor',
   published: 'Resultado disponível',
+  rejected: 'Leitura não aproveitada',
   failed: 'Problema na medição',
 }
 
@@ -104,6 +107,7 @@ function StudentReading({ activityId }) {
       {(t.status === 'submitted' || t.status === 'completed') && !notice && (
         <Banner tone="info">Leitura enviada. O professor vai conferir e publicar o resultado. A gravação não pode mais ser trocada.</Banner>
       )}
+      {t.status === 'rejected' && <Banner tone="info">O professor não aproveitou esta leitura. Fale com ele para saber o próximo passo.</Banner>}
       {t.status === 'failed' && <Banner tone="error">Não conseguimos medir a sua leitura. A gravação está guardada; avise o professor.</Banner>}
       {a.parts.map((part) => {
         const p = t.parts.find((x) => x.part === part)
@@ -223,7 +227,7 @@ function TeacherReading({ activityId }) {
                   <td>{lowestConfidence(t.parts) ?? '—'}</td>
                   {a.kind === 'teste_fluencia' && <td>{t.profile_label || '—'}</td>}
                   <td>
-                    {(t.status === 'completed' || t.status === 'published') && (
+                    {(t.status === 'completed' || t.status === 'published' || t.status === 'rejected') && (
                       <button type="button" className="btn btn--subtle" onClick={() => setOpen(t)}>
                         {readOnly ? 'Ver' : 'Revisar'}
                       </button>
@@ -275,6 +279,13 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged }) {
   const [error, setError] = useState('')
   const [edit, setEdit] = useState(null)
   const [ivOpen, setIvOpen] = useState(false)
+  const [wordsOf, setWordsOf] = useState('')
+  const [prosody, setProsody] = useState(null)
+  const [rejecting, setRejecting] = useState(null)
+  const editable = !readOnly && (t.status === 'completed' || t.status === 'published')
+  // Aprovar com um formulário aberto perderia o que não foi salvo.
+  const unsaved = !!(wordsOf || prosody || edit)
+  const decision = t.adjustments?.findLast((x) => x.field === 'decisao')
   const run = async (fn) => {
     setBusy(true)
     setError('')
@@ -283,6 +294,9 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged }) {
       setT(res.attempt)
       onChanged(res.attempt)
       setEdit(null)
+      setWordsOf('')
+      setProsody(null)
+      setRejecting(null)
     } catch (err) {
       setError(err.userMessage || err.message)
     } finally {
@@ -308,15 +322,23 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged }) {
       onClose={onClose}
       wide
       footer={
-        !readOnly &&
-        (t.status === 'completed' || t.status === 'published') && (
+        !readOnly && t.status === 'rejected' ? (
+          <button type="button" className="btn btn--ghost" onClick={() => run(() => api.reopenReading(t.id))} disabled={busy}>
+            Reabrir revisão
+          </button>
+        ) : editable && (
           <>
+            {rejecting == null && (
+              <button type="button" className="btn btn--ghost" onClick={() => setRejecting('')} disabled={busy}>
+                Rejeitar leitura
+              </button>
+            )}
             <button type="button" className="btn btn--ghost" onClick={() => setIvOpen(true)}>
               Criar intervenção
             </button>
             {t.status === 'completed' && (
-              <button type="button" className="btn btn--primary" onClick={() => run(() => api.publishReading(t.id))} disabled={busy || t.profile_needs_confirm}>
-                Publicar para o aluno
+              <button type="button" className="btn btn--primary" onClick={() => run(() => api.publishReading(t.id))} disabled={busy || unsaved || t.profile_needs_confirm} title={unsaved ? 'Salve ou cancele a correção aberta' : undefined}>
+                Aprovar e publicar
               </button>
             )}
           </>
@@ -324,17 +346,49 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged }) {
       }
     >
       {error && <Banner tone="error">{error}</Banner>}
+      {t.status === 'rejected' && (
+        <Banner tone="info">Leitura rejeitada. Motivo: “{decision?.reason}”. O aluno não vê o resultado e ela não entra nos relatórios.</Banner>
+      )}
+      {editable && rejecting != null && (
+        <section className="lit-crit" aria-label="Rejeitar leitura">
+          <p className="lit-muted">O resultado sai do aluno e dos relatórios. A gravação fica guardada e você pode reabrir a revisão. O aluno não vê o motivo.</p>
+          <label className="field">
+            <span className="field__label">Motivo da rejeição</span>
+            <input className="input" value={rejecting} onChange={(e) => setRejecting(e.target.value)} />
+          </label>
+          <div className="lit-actions">
+            <button type="button" className="btn btn--primary" disabled={busy || !rejecting.trim()} onClick={() => run(() => api.rejectReading(t.id, rejecting))}>
+              Confirmar rejeição
+            </button>
+            <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setRejecting(null)}>
+              Cancelar
+            </button>
+          </div>
+        </section>
+      )}
       {t.parts.map((p) => (
         <section key={p.part} className="lit-crit">
           <h3 className="lit-h3">{partLabel(p.part)}</h3>
           <PartAudio attemptId={t.id} part={p.part} />
           {p.review_reasons?.length > 0 && <Banner tone="info">{p.review_reasons.join('; ')}</Banner>}
-          {p.alignment && <AlignedWords alignment={p.alignment} />}
+          {p.alignment &&
+            (editable && wordsOf === p.part ? (
+              <WordReview
+                alignment={p.alignment}
+                busy={busy}
+                onCancel={() => setWordsOf('')}
+                onSave={(words, reason) => run(() => api.reviewReadingWords(t.id, { part: p.part, revision: t.revision, words, reason }))}
+              />
+            ) : (
+              <AlignedWords alignment={p.alignment} />
+            ))}
           <PartMetrics part={p} />
           <PartReliability part={p} />
           <PartAnalysis analysis={p.analysis} />
           {p.adjusted && <Chip tone="amber">Contagem ajustada pelo professor</Chip>}
-          {!readOnly &&
+          {p.words_reviewed && <Chip tone="amber">Palavras corrigidas pelo professor</Chip>}
+          {editable &&
+            wordsOf !== p.part &&
             (edit?.part === p.part ? (
               <div className="lit-crit__row">
                 {['correct_words', 'omissions', 'substitutions', 'insertions'].map((k) => (
@@ -368,23 +422,56 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged }) {
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                className="btn btn--subtle"
-                onClick={() =>
-                  setEdit({
-                    part: p.part,
-                    correct_words: String(p.correct_words ?? 0),
-                    omissions: String(p.omissions ?? 0),
-                    substitutions: String(p.substitutions ?? 0),
-                    insertions: String(p.insertions ?? 0),
-                    reason: '',
-                  })
-                }
-              >
-                Ajustar contagem
-              </button>
+              <div className="lit-actions">
+                {p.alignment?.length > 0 && (
+                  <button type="button" className="btn btn--ghost" onClick={() => setWordsOf(p.part)}>
+                    Corrigir palavras
+                  </button>
+                )}
+                {p.part === 'texto' && !prosody && (
+                  <button type="button" className="btn btn--subtle" onClick={() => setProsody({ label: PROSODY_OPTIONS.includes(p.prosody_label) ? p.prosody_label : 'media', reason: '' })}>
+                    Avaliar expressividade
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn--subtle"
+                  onClick={() =>
+                    setEdit({
+                      part: p.part,
+                      correct_words: String(p.correct_words ?? 0),
+                      omissions: String(p.omissions ?? 0),
+                      substitutions: String(p.substitutions ?? 0),
+                      insertions: String(p.insertions ?? 0),
+                      reason: '',
+                    })
+                  }
+                >
+                  Ajustar contagem
+                </button>
+              </div>
             ))}
+          {editable && p.part === 'texto' && prosody && (
+            <div className="lit-crit__row">
+              <label className="field lit-crit__weight">
+                <span className="field__label">Expressividade</span>
+                <select className="select" value={prosody.label} onChange={(e) => setProsody({ ...prosody, label: e.target.value })}>
+                  {PROSODY_OPTIONS.map((v) => (
+                    <option key={v} value={v}>
+                      {PROSODY_LABEL[v]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field lit-crit__name">
+                <span className="field__label">Motivo</span>
+                <input className="input" value={prosody.reason} onChange={(e) => setProsody({ ...prosody, reason: e.target.value })} />
+              </label>
+              <button type="button" className="btn btn--ghost" disabled={busy || !prosody.reason.trim()} onClick={() => run(() => api.adjustReadingProsody(t.id, prosody.label, prosody.reason))}>
+                Salvar expressividade
+              </button>
+            </div>
+          )}
         </section>
       ))}
       {t.profile_scale && (
@@ -393,14 +480,14 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged }) {
           <p className="lit-muted">
             Sugestão do sistema: {PROFILE_OPTIONS.find(([v]) => v === t.profile_suggested)?.[1] ?? '—'}. Pré-leitor 1 a 3 dependem da sua observação. Cortes provisórios (CAEd, a confirmar).
           </p>
-          <select className="select" value={t.profile} disabled={readOnly || busy} onChange={(e) => run(() => api.confirmReadingProfile(t.id, e.target.value))}>
+          <select className="select" value={t.profile} disabled={!editable || busy} onChange={(e) => run(() => api.confirmReadingProfile(t.id, e.target.value))}>
             {PROFILE_OPTIONS.map(([v, l]) => (
               <option key={v} value={v}>
                 {l}
               </option>
             ))}
           </select>
-          {t.profile_needs_confirm && !readOnly && (
+          {t.profile_needs_confirm && editable && (
             <button type="button" className="btn btn--ghost" onClick={() => run(() => api.confirmReadingProfile(t.id, t.profile))} disabled={busy}>
               Confirmar perfil
             </button>
