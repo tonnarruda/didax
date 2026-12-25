@@ -47,8 +47,8 @@ func TestReadingAttemptFlow(t *testing.T) {
 	if err := at.Submit(a, now); err != nil {
 		t.Fatal(err)
 	}
-	_ = at.ApplyRecognition(a, PartWords, Recognition{Words: words(strings.Join(a.Words, " "), 0.9)}, now)
-	_ = at.ApplyRecognition(a, PartPseudowords, Recognition{Words: words(strings.Join(a.Pseudowords, " "), 0.9)}, now)
+	_ = at.ApplyRecognition(a, PartWords, Recognition{Words: words(strings.Join(a.Words, " "), 0.9)}, DefaultConfidencePolicy, now)
+	_ = at.ApplyRecognition(a, PartPseudowords, Recognition{Words: words(strings.Join(a.Pseudowords, " "), 0.9)}, DefaultConfidencePolicy, now)
 	if at.Status != ReadingSubmitted {
 		t.Fatal("completou antes da última parte")
 	}
@@ -57,7 +57,7 @@ func TestReadingAttemptFlow(t *testing.T) {
 	for i, w := range TokenizeReference(a.Text.Content)[:20] {
 		slow = append(slow, RecognizedWord{Text: w, Start: float64(i) * 3, End: float64(i)*3 + 0.4, Confidence: 0.9})
 	}
-	_ = at.ApplyRecognition(a, PartText, Recognition{Words: slow}, now)
+	_ = at.ApplyRecognition(a, PartText, Recognition{Words: slow}, DefaultConfidencePolicy, now)
 	if at.Status != ReadingCompleted || at.Profile != ReaderBeginner || at.ProfileNeedsConfirm {
 		t.Fatalf("perfil = %s confirmar=%v status=%s", at.Profile, at.ProfileNeedsConfirm, at.Status)
 	}
@@ -89,7 +89,7 @@ func TestReadingNoProfileOutsideSecondGrade(t *testing.T) {
 	}
 	_ = at.Submit(a, now)
 	for _, p := range a.Parts() {
-		_ = at.ApplyRecognition(a, p, Recognition{Words: words(a.Reference(p), 0.9)}, now)
+		_ = at.ApplyRecognition(a, p, Recognition{Words: words(a.Reference(p), 0.9)}, DefaultConfidencePolicy, now)
 	}
 	if at.Status != ReadingCompleted || at.Profile != "" || at.ProfileScale != "" {
 		t.Fatalf("3º ano com perfil: %+v", at.Profile)
@@ -109,7 +109,7 @@ func TestReadingAnalysisIsRecordedAndKept(t *testing.T) {
 	}
 	_ = at.Submit(a, now)
 	for _, p := range a.Parts() {
-		if err := at.ApplyRecognition(a, p, Recognition{Model: "m1", Transcript: "O menino.", Words: words("o menino", 0.9)}, now); err != nil {
+		if err := at.ApplyRecognition(a, p, Recognition{Model: "m1", Transcript: "O menino.", Words: words("o menino", 0.9)}, DefaultConfidencePolicy, now); err != nil {
 			t.Fatal(err)
 		}
 	}

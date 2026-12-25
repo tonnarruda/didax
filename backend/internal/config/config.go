@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/tonnarruda/didax/backend/internal/domain/literacy"
 )
 
 // Modos de autenticação.
@@ -93,6 +95,8 @@ type Config struct {
 	STTAPIKey  string
 	STTBaseURL string
 	STTModel   string
+	// Limites do índice de confiança da leitura (0 a 100), provisórios.
+	ReadingConfidence literacy.ConfidencePolicy
 
 	TrashTTL      time.Duration
 	PurgeInterval time.Duration
@@ -155,16 +159,20 @@ func Load() (Config, error) {
 		STTAPIKey:               env("STT_API_KEY", ""),
 		STTBaseURL:              env("STT_BASE_URL", ""),
 		STTModel:                env("STT_MODEL", ""),
-		TrashTTL:                envDuration("TRASH_TTL", 30*24*time.Hour),
-		PurgeInterval:           envDuration("PURGE_INTERVAL", time.Hour),
-		LogLevel:                envLogLevel("LOG_LEVEL", slog.LevelInfo),
-		R2AccountID:             env("R2_ACCOUNT_ID", ""),
-		R2Endpoint:              env("R2_ENDPOINT", ""),
-		R2AccessKeyID:           env("R2_ACCESS_KEY_ID", ""),
-		R2SecretAccessKey:       env("R2_SECRET_ACCESS_KEY", ""),
-		R2Bucket:                env("R2_BUCKET", ""),
-		BlobEncryptionKey:       env("BLOB_ENCRYPTION_KEY", ""),
-		SheetTokenKey:           env("SHEET_TOKEN_KEY", ""),
+		ReadingConfidence: literacy.ConfidencePolicy{
+			ReviewBelow: envInt("READING_CONFIDENCE_REVIEW_BELOW", literacy.DefaultConfidencePolicy.ReviewBelow),
+			HighFrom:    envInt("READING_CONFIDENCE_HIGH_FROM", literacy.DefaultConfidencePolicy.HighFrom),
+		},
+		TrashTTL:          envDuration("TRASH_TTL", 30*24*time.Hour),
+		PurgeInterval:     envDuration("PURGE_INTERVAL", time.Hour),
+		LogLevel:          envLogLevel("LOG_LEVEL", slog.LevelInfo),
+		R2AccountID:       env("R2_ACCOUNT_ID", ""),
+		R2Endpoint:        env("R2_ENDPOINT", ""),
+		R2AccessKeyID:     env("R2_ACCESS_KEY_ID", ""),
+		R2SecretAccessKey: env("R2_SECRET_ACCESS_KEY", ""),
+		R2Bucket:          env("R2_BUCKET", ""),
+		BlobEncryptionKey: env("BLOB_ENCRYPTION_KEY", ""),
+		SheetTokenKey:     env("SHEET_TOKEN_KEY", ""),
 	}
 
 	var problems []string
@@ -238,6 +246,9 @@ func Load() (Config, error) {
 	}
 	if c.AIDebugDir != "" && IsProduction() {
 		problems = append(problems, "AI_DEBUG_DIR grava texto de aluno em disco e não é aceito em produção")
+	}
+	if err := c.ReadingConfidence.Validate(); err != nil {
+		problems = append(problems, "READING_CONFIDENCE_REVIEW_BELOW e READING_CONFIDENCE_HIGH_FROM: "+err.Error())
 	}
 	if c.AISchoolQuota < 1 {
 		problems = append(problems, "AI_SCHOOL_QUOTA precisa ser pelo menos 1")

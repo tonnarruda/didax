@@ -170,12 +170,17 @@ func (t *ReadingAttempt) Submit(a *ReadingActivity, now time.Time) error {
 // ApplyRecognition grava as palavras reconhecidas de uma parte e mede. Com
 // todas as partes medidas, a tentativa fica completa (e com perfil, no teste
 // do 2º ano).
-func (t *ReadingAttempt) ApplyRecognition(a *ReadingActivity, p ReadingPart, rec Recognition, now time.Time) error {
+func (t *ReadingAttempt) ApplyRecognition(a *ReadingActivity, p ReadingPart, rec Recognition, pol ConfidencePolicy, now time.Time) error {
 	r, ok := t.PartResult(p)
 	if !ok {
 		return lessonplan.NotFound("parte não gravada")
 	}
 	m := Measure(TokenizeReference(a.Reference(p)), rec.Words, a.TimedPart(), r.AudioSeconds)
+	if rec.Model == "" {
+		m.Confidence = nil // sem análise automática não há o que medir
+	} else {
+		pol.apply(&m)
+	}
 	r.Words, r.Metrics = rec.Words, &m
 	r.Analysis = &ReadingAnalysis{Model: rec.Model, Version: ReadingAnalysisVersion, Transcript: rec.Transcript, At: now}
 	t.UpdatedAt = now

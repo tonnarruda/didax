@@ -447,3 +447,20 @@ func TestR2RequiresAllFieldsAndBlobKey(t *testing.T) {
 		t.Fatalf("SHEET_TOKEN_KEY inválida deveria recusar, err = %v", err)
 	}
 }
+
+func TestReadingConfidenceLimits(t *testing.T) {
+	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("ENV", "test")
+	t.Setenv("AI_PROVIDER", "claude")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
+	t.Setenv("READING_CONFIDENCE_REVIEW_BELOW", "60")
+	if cfg, err := config.Load(); err != nil || cfg.ReadingConfidence.ReviewBelow != 60 || cfg.ReadingConfidence.HighFrom != 90 {
+		t.Fatalf("limites = %+v %v", cfg.ReadingConfidence, err)
+	}
+	for _, bad := range []string{"95", "0", "abc"} {
+		t.Setenv("READING_CONFIDENCE_REVIEW_BELOW", bad)
+		if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "READING_CONFIDENCE") {
+			t.Errorf("%s aceito: %v", bad, err)
+		}
+	}
+}

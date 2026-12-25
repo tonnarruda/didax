@@ -4,14 +4,14 @@ import { Link, useParams } from 'react-router-dom'
 import * as api from '../api/literacy.js'
 import AudioRecorder from '../components/literacy/AudioRecorder.jsx'
 import '../components/literacy/Literacy.css'
-import { AlignedWords, PartAnalysis, PartMetrics, partLabel } from '../components/literacy/ReadingParts.jsx'
+import { AlignedWords, PartAnalysis, PartMetrics, PartReliability, partLabel } from '../components/literacy/ReadingParts.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Chip, Modal } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import { useRole } from '../hooks/useRole.jsx'
 import LiteracyInterventionDialog from '../components/literacy/LiteracyInterventionDialog.jsx'
-import { PROFILE_OPTIONS, PROSODY_LABEL, READING_KIND_LABEL, percent, recordingLimit } from '../lib/literacy.js'
+import { PROFILE_OPTIONS, PROSODY_LABEL, READING_KIND_LABEL, lowestConfidence, percent, recordingLimit } from '../lib/literacy.js'
 import './ModulePages.css'
 
 /**
@@ -202,6 +202,7 @@ function TeacherReading({ activityId }) {
                 <th scope="col">Palavras/min</th>
                 <th scope="col">Precisão</th>
                 <th scope="col">Expressividade</th>
+                <th scope="col">Confiança</th>
                 {a.kind === 'teste_fluencia' && <th scope="col">Perfil</th>}
                 <th scope="col">
                   <span className="sr-only">Ações</span>
@@ -219,6 +220,7 @@ function TeacherReading({ activityId }) {
                   <td>{textPart(t)?.words_per_minute ?? '—'}</td>
                   <td>{percent(textPart(t)?.accuracy)}</td>
                   <td>{PROSODY_LABEL[textPart(t)?.prosody_label] ?? '—'}</td>
+                  <td>{lowestConfidence(t.parts) ?? '—'}</td>
                   {a.kind === 'teste_fluencia' && <td>{t.profile_label || '—'}</td>}
                   <td>
                     {(t.status === 'completed' || t.status === 'published') && (
@@ -329,6 +331,7 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged }) {
           {p.review_reasons?.length > 0 && <Banner tone="info">{p.review_reasons.join('; ')}</Banner>}
           {p.alignment && <AlignedWords alignment={p.alignment} />}
           <PartMetrics part={p} />
+          <PartReliability part={p} />
           <PartAnalysis analysis={p.analysis} />
           {p.adjusted && <Chip tone="amber">Contagem ajustada pelo professor</Chip>}
           {!readOnly &&

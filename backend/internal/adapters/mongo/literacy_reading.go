@@ -220,20 +220,49 @@ type prosodyDoc struct {
 	LongMidPauses     int     `bson:"long_mid_pauses"`
 }
 
+type readingConfidenceDoc struct {
+	Score       int     `bson:"score"`
+	Level       string  `bson:"level"`
+	Recognition float64 `bson:"recognition"`
+	Match       float64 `bson:"match"`
+	Clarity     float64 `bson:"clarity"`
+	ReviewBelow int     `bson:"review_below"`
+	HighFrom    int     `bson:"high_from"`
+}
+
+func toReadingConfidenceDoc(c *literacy.ReadingConfidence) *readingConfidenceDoc {
+	if c == nil {
+		return nil
+	}
+	return &readingConfidenceDoc{Score: c.Score, Level: string(c.Level), Recognition: c.Recognition, Match: c.Match, Clarity: c.Clarity,
+		ReviewBelow: c.ReviewBelow, HighFrom: c.HighFrom}
+}
+
+func fromReadingConfidenceDoc(d *readingConfidenceDoc) *literacy.ReadingConfidence {
+	if d == nil {
+		return nil
+	}
+	return &literacy.ReadingConfidence{Score: d.Score, Level: literacy.ConfidenceLevel(d.Level), Recognition: d.Recognition, Match: d.Match,
+		Clarity: d.Clarity, ReviewBelow: d.ReviewBelow, HighFrom: d.HighFrom}
+}
+
 type readingMetricsDoc struct {
-	TotalWords      int        `bson:"total_words"`
-	Correct         int        `bson:"correct_words"`
-	Omissions       int        `bson:"omissions"`
-	Substitutions   int        `bson:"substitutions"`
-	Insertions      int        `bson:"insertions"`
-	Unrecognized    int        `bson:"unrecognized"`
-	AccentDoubts    int        `bson:"accent_doubts,omitempty"`
-	DurationSeconds float64    `bson:"duration_seconds"`
-	WCPM            float64    `bson:"words_per_minute"`
-	Accuracy        float64    `bson:"accuracy"`
-	Prosody         prosodyDoc `bson:"prosody_result"`
-	NeedsReview     bool       `bson:"needs_review"`
-	ReviewReasons   []string   `bson:"review_reasons"`
+	Repetitions     int                   `bson:"repetitions,omitempty"`
+	SelfCorrections int                   `bson:"self_corrections,omitempty"`
+	Confidence      *readingConfidenceDoc `bson:"confidence,omitempty"`
+	TotalWords      int                   `bson:"total_words"`
+	Correct         int                   `bson:"correct_words"`
+	Omissions       int                   `bson:"omissions"`
+	Substitutions   int                   `bson:"substitutions"`
+	Insertions      int                   `bson:"insertions"`
+	Unrecognized    int                   `bson:"unrecognized"`
+	AccentDoubts    int                   `bson:"accent_doubts,omitempty"`
+	DurationSeconds float64               `bson:"duration_seconds"`
+	WCPM            float64               `bson:"words_per_minute"`
+	Accuracy        float64               `bson:"accuracy"`
+	Prosody         prosodyDoc            `bson:"prosody_result"`
+	NeedsReview     bool                  `bson:"needs_review"`
+	ReviewReasons   []string              `bson:"review_reasons"`
 }
 
 type readingAnalysisDoc struct {
@@ -305,7 +334,8 @@ func toReadingAttemptDoc(t *literacy.ReadingAttempt) readingAttemptDoc {
 			pd.Words = append(pd.Words, recognizedWordDoc(w))
 		}
 		if m := p.Metrics; m != nil {
-			pd.Metrics = &readingMetricsDoc{TotalWords: m.TotalWords, Correct: m.Correct, Omissions: m.Omissions, Substitutions: m.Substitutions,
+			pd.Metrics = &readingMetricsDoc{Repetitions: m.Repetitions, SelfCorrections: m.SelfCorrections, Confidence: toReadingConfidenceDoc(m.Confidence),
+				TotalWords: m.TotalWords, Correct: m.Correct, Omissions: m.Omissions, Substitutions: m.Substitutions,
 				Insertions: m.Insertions, Unrecognized: m.Unrecognized, AccentDoubts: m.AccentDoubts, DurationSeconds: m.DurationSeconds, WCPM: m.WCPM, Accuracy: m.Accuracy,
 				Prosody: prosodyDoc(m.Prosody), NeedsReview: m.NeedsReview, ReviewReasons: nonNil(m.ReviewReasons)}
 		}
@@ -335,7 +365,8 @@ func fromReadingAttemptDoc(d readingAttemptDoc) *literacy.ReadingAttempt {
 			pr.Words = append(pr.Words, literacy.RecognizedWord(w))
 		}
 		if m := p.Metrics; m != nil {
-			pr.Metrics = &literacy.ReadingMetrics{TotalWords: m.TotalWords, Correct: m.Correct, Omissions: m.Omissions, Substitutions: m.Substitutions,
+			pr.Metrics = &literacy.ReadingMetrics{Repetitions: m.Repetitions, SelfCorrections: m.SelfCorrections, Confidence: fromReadingConfidenceDoc(m.Confidence),
+				TotalWords: m.TotalWords, Correct: m.Correct, Omissions: m.Omissions, Substitutions: m.Substitutions,
 				Insertions: m.Insertions, Unrecognized: m.Unrecognized, AccentDoubts: m.AccentDoubts, DurationSeconds: m.DurationSeconds, WCPM: m.WCPM, Accuracy: m.Accuracy,
 				Prosody: literacy.ProsodyEstimate(m.Prosody), NeedsReview: m.NeedsReview, ReviewReasons: m.ReviewReasons}
 		}

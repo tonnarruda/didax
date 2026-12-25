@@ -304,7 +304,7 @@ func seedStudent(ctx context.Context, repo *mongoadapter.Repo, raw *mongo.Databa
 			must(att.Answer(a, answers, at))
 		}
 		must(att.Submit(a, at))
-		must(att.ApplyRecognition(a, literacy.PartText, literacy.Recognition{Model: "simulado", Words: words}, at.Add(time.Minute)))
+		must(att.ApplyRecognition(a, literacy.PartText, literacy.Recognition{Model: "simulado", Words: words}, literacy.DefaultConfidencePolicy, at.Add(time.Minute)))
 		if publishIt {
 			must(att.Publish(at.Add(26 * time.Hour)))
 		}

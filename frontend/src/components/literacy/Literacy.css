@@ -591,6 +591,22 @@
   text-decoration: underline wavy var(--text-muted);
   text-underline-offset: 4px;
 }
+.lit-w--repeticao,
+.lit-w--autocorrecao {
+  color: var(--text-muted);
+  font-style: italic;
+}
+.lit-w__pause {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.lit-reliability {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
 .lit-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));

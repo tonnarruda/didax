@@ -19,7 +19,7 @@ func TestReadingAnalysisOnlyForTeacher(t *testing.T) {
 	for i, w := range []string{"a", "avô", "saiu"} {
 		rec.Words = append(rec.Words, lit.RecognizedWord{Text: w, Start: float64(i), End: float64(i) + 0.5, Confidence: 0.9})
 	}
-	if err := at.ApplyRecognition(a, lit.PartText, rec, now); err != nil {
+	if err := at.ApplyRecognition(a, lit.PartText, rec, lit.DefaultConfidencePolicy, now); err != nil {
 		t.Fatal(err)
 	}
 	at.Status = lit.ReadingPublished
@@ -28,7 +28,7 @@ func TestReadingAnalysisOnlyForTeacher(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, field := range []string{"modelo-x", "a avô saiu original", `"accent_doubt":true`, `"accent_doubts":1`} {
+		for _, field := range []string{"modelo-x", "a avô saiu original", `"accent_doubt":true`, `"accent_doubts":1`, `"confidence":{`, `"repetitions":0`, `"hesitations":0`} {
 			if strings.Contains(string(b), field) != teacher {
 				t.Errorf("professor=%v, campo %s: %s", teacher, field, b)
 			}

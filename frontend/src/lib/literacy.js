@@ -307,6 +307,12 @@ export const PROFILE_OPTIONS = [
 ]
 export const PROSODY_LABEL = { boa: 'Boa', media: 'Média', baixa: 'Baixa', indefinida: '—' }
 
+/** Menor confiança entre as partes da leitura; null sem análise automática. */
+export function lowestConfidence(parts) {
+  const scores = parts.map((p) => p.confidence?.score).filter((s) => s != null)
+  return scores.length ? Math.min(...scores) : null
+}
+
 /** Tempo máximo de gravação da parte: 60 s no teste de fluência, 90 s na leitura. */
 export const recordingLimit = (kind) => (kind === 'teste_fluencia' ? 60 : 90)
 

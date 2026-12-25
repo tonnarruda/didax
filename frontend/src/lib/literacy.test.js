@@ -12,6 +12,7 @@ import {
   interventionClass,
   interventionErrors,
   linkableInterventions,
+  lowestConfidence,
   monthLabel,
   nextStatuses,
   openRecommendations,
@@ -207,4 +208,10 @@ test('linkableInterventions: abertas, da turma e do mesmo tipo', () => {
   assert.deepEqual(linkableInterventions(items, ['c1'], 'redacao').map((i) => i.id), ['a'])
   assert.deepEqual(linkableInterventions(items, ['c1'], 'leitura').map((i) => i.id), ['d'])
   assert.deepEqual(linkableInterventions(items, ['c1', 'c2'], 'enem').map((i) => i.id), ['e'])
+})
+
+test('confiança da leitura: vale a menor entre as partes medidas', () => {
+  assert.equal(lowestConfidence([{ confidence: { score: 91 } }, { confidence: { score: 64 } }, {}]), 64)
+  assert.equal(lowestConfidence([{ confidence: { score: 0 } }]), 0)
+  assert.equal(lowestConfidence([{}]), null)
 })

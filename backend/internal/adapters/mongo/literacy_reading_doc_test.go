@@ -15,9 +15,10 @@ import (
 func TestReadingAttemptDocKeepsAnalysis(t *testing.T) {
 	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 	an := &literacy.ReadingAnalysis{Model: "whisper-1", Version: "2", Transcript: "O avô.", At: now}
+	conf := &literacy.ReadingConfidence{Score: 82, Level: literacy.ConfidenceMedium, Recognition: 0.8, Match: 1, Clarity: 0.9, ReviewBelow: 70, HighFrom: 90}
 	for name, analysis := range map[string]*literacy.ReadingAnalysis{"nova": an, "antiga": nil} {
 		in := &literacy.ReadingAttempt{ID: "rat", CreatedAt: now, UpdatedAt: now, Parts: []literacy.ReadingPartResult{{
-			Part: literacy.PartText, Metrics: &literacy.ReadingMetrics{Correct: 2, AccentDoubts: 1}, Analysis: analysis}}}
+			Part: literacy.PartText, Metrics: &literacy.ReadingMetrics{Correct: 2, AccentDoubts: 1, Repetitions: 3, SelfCorrections: 2, Confidence: conf}, Analysis: analysis}}}
 		raw, err := bson.Marshal(toReadingAttemptDoc(in))
 		if err != nil {
 			t.Fatal(err)
@@ -30,6 +31,9 @@ func TestReadingAttemptDocKeepsAnalysis(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := fromReadingAttemptDoc(d).Parts[0]
+		if m := got.Metrics; m.Repetitions != 3 || m.SelfCorrections != 2 || !reflect.DeepEqual(m.Confidence, conf) {
+			t.Fatalf("%s: métricas %+v", name, m)
+		}
 		if !reflect.DeepEqual(got.Analysis, analysis) || got.Metrics.AccentDoubts != 1 {
 			t.Fatalf("%s: %+v %+v", name, got.Analysis, got.Metrics)
 		}

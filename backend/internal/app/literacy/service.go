@@ -44,6 +44,8 @@ type Deps struct {
 	Reading      ports.LiteracyReadingRepository
 	Speech       ports.SpeechRecognitionProvider
 	ReadingAudio ports.BlobStorage
+	// ReadingConfidence são os limites do índice; vazio usa os provisórios.
+	ReadingConfidence lit.ConfidencePolicy
 	// Interventions são as intervenções pedagógicas (Fase 4); opcional.
 	Interventions ports.LiteracyInterventionRepository
 	Clock         sys.Clock
@@ -69,6 +71,7 @@ type Service struct {
 	reading    ports.LiteracyReadingRepository
 	speech     ports.SpeechRecognitionProvider
 	raudio     ports.BlobStorage
+	confidence lit.ConfidencePolicy
 	interv     ports.LiteracyInterventionRepository
 	wake       chan struct{}
 	log        *slog.Logger
@@ -84,9 +87,12 @@ func New(d Deps) *Service {
 	if d.IDs == nil {
 		d.IDs = sys.NewIDGen()
 	}
+	if d.ReadingConfidence == (lit.ConfidencePolicy{}) {
+		d.ReadingConfidence = lit.DefaultConfidencePolicy
+	}
 	return &Service{rubrics: d.Rubrics, prompts: d.Prompts, ai: d.AI, catalog: d.Catalog, classes: d.Classes,
 		activities: d.Activities, notify: d.Notifications, subs: d.Submissions, jobs: d.Jobs, results: d.Results,
-		packs: d.Packs, audit: d.Audit, blobs: d.Blobs, topics: d.Topics, reading: d.Reading, speech: d.Speech, raudio: d.ReadingAudio, interv: d.Interventions, wake: make(chan struct{}, 1), clock: d.Clock, ids: d.IDs}
+		packs: d.Packs, audit: d.Audit, blobs: d.Blobs, topics: d.Topics, reading: d.Reading, speech: d.Speech, raudio: d.ReadingAudio, confidence: d.ReadingConfidence, interv: d.Interventions, wake: make(chan struct{}, 1), clock: d.Clock, ids: d.IDs}
 }
 
 // CorrectionCharger consome e devolve correções do pacote do Letramento por

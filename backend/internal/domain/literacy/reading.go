@@ -225,17 +225,22 @@ const (
 	OpSubstitution AlignOp = "substituicao"
 	OpOmission     AlignOp = "omissao"
 	OpInsertion    AlignOp = "adicao"
+	// Ditas a mais, mas que não são erro de leitura:
+	OpRepetition     AlignOp = "repeticao"
+	OpSelfCorrection AlignOp = "autocorrecao" // tentativa seguida da palavra certa
 )
 
 // AlignedWord liga uma palavra de referência à palavra lida.
 type AlignedWord struct {
-	Op     AlignOp
-	Ref    string // vazio na adição
-	Read   string // vazio na omissão
-	Start  float64
-	End    float64
-	LowRec bool // reconhecimento duvidoso: pode ser falha do reconhecedor, não erro de leitura
-	Accent bool // igual à referência, menos no acento ou na cedilha: o professor confere
+	Op         AlignOp
+	Ref        string // vazio na adição
+	Read       string // vazio na omissão
+	Start      float64
+	End        float64
+	LowRec     bool // reconhecimento duvidoso: pode ser falha do reconhecedor, não erro de leitura
+	Confidence float64
+	Hesitation bool // lida depois de pausa longa no meio da frase (MarkHesitations)
+	Accent     bool // igual à referência, menos no acento ou na cedilha: o professor confere
 }
 
 // TokenizeReference separa o texto de referência em palavras, mantendo a
@@ -258,8 +263,9 @@ func foldWord(w string) string {
 
 // ReadingAnalysisVersion identifica a regra de medição. Sobe quando muda
 // qualquer cálculo que altere o resultado. A versão 1, sem registro na
-// leitura, ignorava os acentos.
-const ReadingAnalysisVersion = "2"
+// leitura, ignorava os acentos; a 2 contava repetição e autocorreção como
+// adição e não tinha índice de confiança.
+const ReadingAnalysisVersion = "3"
 
 // spokenWord é a palavra sem caixa e pontuação, com os acentos que mudam o
 // som. A crase e o circunflexo de plural (tem/têm, contém/contêm) não mudam a
@@ -331,7 +337,7 @@ func Align(reference []string, read []RecognizedWord) []AlignedWord {
 			if ref[i-1].plain == got[j-1].plain {
 				op = OpCorrect
 			}
-			out = append(out, AlignedWord{Op: op, Ref: reference[ri], Read: w.Text, Start: w.Start, End: w.End, LowRec: w.Confidence < LowRecognition,
+			out = append(out, AlignedWord{Op: op, Ref: reference[ri], Read: w.Text, Start: w.Start, End: w.End, Confidence: w.Confidence, LowRec: w.Confidence < LowRecognition,
 				Accent: op == OpCorrect && ref[i-1].spoken != got[j-1].spoken})
 			i, j = i-1, j-1
 		case i > 0 && math.Abs(dp[i][j]-(dp[i-1][j]+1)) < eps:
@@ -339,10 +345,11 @@ func Align(reference []string, read []RecognizedWord) []AlignedWord {
 			i--
 		default:
 			w := read[rj]
-			out = append(out, AlignedWord{Op: OpInsertion, Read: w.Text, Start: w.Start, End: w.End, LowRec: w.Confidence < LowRecognition})
+			out = append(out, AlignedWord{Op: OpInsertion, Read: w.Text, Start: w.Start, End: w.End, Confidence: w.Confidence, LowRec: w.Confidence < LowRecognition})
 			j--
 		}
 	}
+	classifyInsertions(out)
 	return out
 }
 
@@ -379,7 +386,10 @@ type ReadingMetrics struct {
 	Substitutions   int
 	Insertions      int
 	Unrecognized    int
-	AccentDoubts    int // contadas em Correct até o professor conferir
+	Repetitions     int
+	SelfCorrections int
+	Confidence      *ReadingConfidence // nil sem reconhecimento automático
+	AccentDoubts    int                // contadas em Correct até o professor conferir
 	DurationSeconds float64
 	WCPM            float64 // palavras corretas por minuto
 	Accuracy        float64 // 0..1
@@ -428,6 +438,10 @@ func Measure(reference []string, read []RecognizedWord, timed bool, audioSeconds
 			m.Omissions++
 		case OpInsertion:
 			m.Insertions++
+		case OpRepetition:
+			m.Repetitions++
+		case OpSelfCorrection:
+			m.SelfCorrections++
 		}
 		if a.LowRec {
 			m.Unrecognized++
@@ -435,7 +449,7 @@ func Measure(reference []string, read []RecognizedWord, timed bool, audioSeconds
 		if a.Accent {
 			m.AccentDoubts++
 		}
-		if a.Op != OpInsertion {
+		if a.Ref != "" {
 			m.TotalWords++
 		}
 	}
@@ -457,6 +471,8 @@ func Measure(reference []string, read []RecognizedWord, timed bool, audioSeconds
 		m.Accuracy = math.Round(float64(m.Correct)/float64(m.Correct+errors)*1000) / 1000
 	}
 	m.Prosody = estimateProsody(al)
+	conf := assessConfidence(al)
+	m.Confidence = &conf
 	switch {
 	case len(read) == 0:
 		m.NeedsReview, m.ReviewReasons = true, append(m.ReviewReasons, "nenhuma palavra reconhecida: confira a gravação")
@@ -488,7 +504,7 @@ func estimateProsody(al []AlignedWord) ProsodyEstimate {
 			if gap >= 0.25 {
 				respected++
 			}
-		} else if gap > 0.8 {
+		} else if midPhrasePause(a, b) {
 			mid++
 		}
 	}

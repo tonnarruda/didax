@@ -346,7 +346,7 @@ func (s *Service) runRecognize(ctx context.Context, j *lit.Job) error {
 		}
 		heard = lit.Recognition{Model: rec.Model, Transcript: rec.Transcript, Words: rec.Words}
 	}
-	if err := t.ApplyRecognition(a, part, heard, s.clock.Now()); err != nil {
+	if err := t.ApplyRecognition(a, part, heard, s.confidence, s.clock.Now()); err != nil {
 		return err
 	}
 	if s.speech == nil {
@@ -386,7 +386,7 @@ func (s *Service) readingFailed(ctx context.Context, j *lit.Job) {
 		return
 	}
 	part := lit.ReadingPart(j.VersionID)
-	if err := t.ApplyRecognition(a, part, lit.Recognition{}, s.clock.Now()); err == nil {
+	if err := t.ApplyRecognition(a, part, lit.Recognition{}, s.confidence, s.clock.Now()); err == nil {
 		if r, ok := t.PartResult(part); ok && r.Metrics != nil {
 			r.Metrics.ReviewReasons = []string{"o reconhecimento de fala falhou: ouça a gravação e informe as contagens"}
 		}

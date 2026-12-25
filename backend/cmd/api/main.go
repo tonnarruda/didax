@@ -428,7 +428,7 @@ func runWithContext(rootCtx context.Context) error {
 		}
 		literacySvc = appliteracy.New(appliteracy.Deps{Rubrics: litRepo, Prompts: litRepo, Activities: litRepo, Classes: classRepo,
 			Notifications: litNotify, Submissions: litRepo, Jobs: litRepo, Results: litRepo, Audit: litAudit, Blobs: handwritingStore, Topics: litRepo,
-			Reading: litRepo, Speech: speech, ReadingAudio: readingAudioStore, Interventions: litRepo,
+			Reading: litRepo, Speech: speech, ReadingAudio: readingAudioStore, ReadingConfidence: cfg.ReadingConfidence, Interventions: litRepo,
 			AI: literacyAI, Catalog: litCatalog, Clock: clock})
 		if err := literacySvc.SeedDefaults(rootCtx); err != nil {
 			log.Error("letramento: semear rubricas DIDAX", "erro", err)

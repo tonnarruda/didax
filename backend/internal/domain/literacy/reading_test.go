@@ -24,7 +24,7 @@ func TestAlign(t *testing.T) {
 	for _, a := range al {
 		ops = append(ops, a.Op)
 	}
-	want := []AlignOp{OpCorrect, OpCorrect, OpCorrect, OpSubstitution, OpCorrect, OpInsertion, OpCorrect}
+	want := []AlignOp{OpCorrect, OpCorrect, OpCorrect, OpSubstitution, OpCorrect, OpRepetition, OpCorrect}
 	if len(ops) != len(want) {
 		t.Fatalf("ops = %v", ops)
 	}
@@ -175,7 +175,7 @@ func TestAccentDoubt(t *testing.T) {
 	}
 	// Entre duas leituras, a de acento certo é a que casa com o texto.
 	al := Align([]string{"avó"}, words("avô avó", 0.9))
-	if len(al) != 2 || al[0].Op != OpInsertion || al[1].Op != OpCorrect || al[1].Accent {
+	if len(al) != 2 || al[0].Op != OpSelfCorrection || al[1].Op != OpCorrect || al[1].Accent {
 		t.Fatalf("desempate = %+v", al)
 	}
 	m := Measure(TokenizeReference("A avó saiu cedo"), words("a avô saiu cedo", 0.9), false, 5)
