@@ -1,0 +1,34 @@
+[project]
+name = "reading-ai-engine"
+version = "0.1.0"
+description = "Análise de áudio da Fluência Leitora do DIDAX"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "av>=12",
+  "fastapi>=0.115",
+  "faster-whisper>=1.1",
+  "librosa>=0.10.2",
+  "numpy>=1.26",
+  "python-multipart>=0.0.18",
+  "uvicorn>=0.32",
+]
+
+[project.scripts]
+reading-ai-engine = "reading_ai_engine.api:main"
+reading-ai-benchmark = "reading_ai_engine.benchmark:main"
+
+[dependency-groups]
+dev = ["httpx>=0.27", "pytest>=8", "ruff>=0.8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/reading_ai_engine"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110

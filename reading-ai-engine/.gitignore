@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+# Gravações, manifestos e relatórios do benchmark: voz de criança nunca é versionada.
+datasets/
+reports/
