@@ -4,7 +4,7 @@
 |---|---|
 | Origem | [PRD DIDAX-PRD-FL-001](DIDAX-AI-Reading-Assessment-Engine.md) |
 | Data | 25/12/2026 |
-| Status | T01 a T08 implementadas na branch `reading-ai-engine`; S01 feita, só para uso local; demais tasks não iniciadas |
+| Status | T01 a T09 implementadas na branch `reading-ai-engine`; S01 feita, só para uso local; demais tasks não iniciadas |
 
 ## Resumo
 
@@ -95,7 +95,7 @@ flowchart TD
 | **T06 Correção por palavra** (feita) | Permitir marcar cada palavra como correta, trocada, omitida ou acrescentada e editar a transcrição | Os indicadores são recalculados; ficam registrados autor, data, antes, depois e motivo | T02 | 6.2, 6.3 |
 | **T07 Aprovar ou rejeitar** (feita; aprovar é publicar) | Criar a decisão do revisor, com justificativa na rejeição, e o ajuste da prosódia | Leitura rejeitada não chega ao aluno nem aos indicadores | T06 | 6.2 |
 | **T08 Fila e amostra** (feita) | Listar pendências com motivo e tempo de espera; sortear 10% para revisão | Só aparece o que o perfil pode ver; o sorteio é registrado e reproduzível | T04, T07 | 6.1, 10.3 |
-| **T09 Telas de revisão** | Levar a fila, a confiança, o áudio por trecho e a correção por palavra às telas atuais | O professor revisa sem sair da página; layout conferido com as telas existentes, inclusive vazio e texto longo | T05, T08 | 6.2, 10 |
+| **T09 Telas de revisão** (feita) | Levar a fila, a confiança, o áudio por trecho e a correção por palavra às telas atuais | O professor revisa sem sair da página; layout conferido com as telas existentes, inclusive vazio e texto longo | T05, T08 | 6.2, 10 |
 | **T10 Relatórios e exportação** | Consolidar por turma e escola; exportar CSV e Excel; comparar início e fim do período | Só entram leituras aprovadas; textos não equivalentes não são comparados | T07 | FL-013 a FL-015 |
 
 O consolidado por **rede** (FL-014) não está em T10: depende de definir como as escolas de uma rede se agrupam e quem pode ver esses dados.

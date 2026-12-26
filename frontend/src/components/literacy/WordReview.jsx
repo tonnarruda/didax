@@ -6,7 +6,7 @@ import { bareWord, editsToSend, incomplete, preview, wordOptions } from '../../l
  * Correção por palavra (PRD FL-001 §6.2): o professor toca na palavra, diz o
  * que ouviu e salva tudo de uma vez, com um motivo.
  */
-export default function WordReview({ alignment, busy, onSave, onCancel }) {
+export default function WordReview({ alignment, busy, onListen, onSave, onCancel }) {
   const [edits, setEdits] = useState({})
   const [at, setAt] = useState(null)
   const [reason, setReason] = useState('')
@@ -43,6 +43,11 @@ export default function WordReview({ alignment, busy, onSave, onCancel }) {
             {current.ref ? `Texto: “${current.ref}”` : `Palavra a mais: “${current.read}”`}
             {current.ref && current.read ? ` · o sistema ouviu “${current.read}”` : ''}
           </legend>
+          {onListen && (
+            <button type="button" className="btn btn--ghost lit-listen__again" onClick={() => onListen(at)}>
+              Ouvir o trecho
+            </button>
+          )}
           {wordOptions(current).map(([value, label]) => (
             <label key={value} className="lit-check">
               <input type="radio" name="word-op" checked={edit.op === value} onChange={() => change({ op: value })} />

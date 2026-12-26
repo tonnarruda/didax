@@ -1,7 +1,7 @@
 import { PROSODY_LABEL, READING_PART_LABEL, percent } from '../../lib/literacy.js'
 import { Chip } from '../ui.jsx'
 
-/** Texto com cada palavra marcada pelo alinhamento (correta, troca, omissão, adição). */
+/** Texto com cada palavra marcada pelo alinhamento, só para ler (a escola usa PartReading). */
 export function AlignedWords({ alignment }) {
   return (
     <p className="lit-words">

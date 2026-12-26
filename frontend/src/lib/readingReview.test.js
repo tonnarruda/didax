@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { REMOVE, attemptStatus, bareWord, editsToSend, incomplete, preview, sampleSummary, waitingFor, wordOptions } from './readingReview.js'
+import { REMOVE, attemptStatus, bareWord, clipOf, editsToSend, incomplete, legendOf, nextInQueue, preview, sampleSummary, waitingFor, wordNotes, wordOptions } from './readingReview.js'
 
 const al = [
   { op: 'correta', ref: 'avô.', read: 'avó', accent_doubt: true },
@@ -59,4 +59,33 @@ test('tempo de espera e resumo da amostra', () => {
   assert.equal(waitingFor('2026-12-15T10:00:00Z', now), 'há 10 dias')
   assert.equal(sampleSummary({ undrawn: 0, done: 0 }), 'Nenhuma leitura aprovada nova para sortear.')
   assert.equal(sampleSummary({ undrawn: 1, done: 2, expired: 1, dropped: 0 }), '1 leitura aprovada ainda não passou por sorteio. 2 conferidas. 1 aprovada ficou sem sorteio e já não tem áudio para ouvir.')
+})
+
+test('trecho: folga em volta da palavra; pulada toca da vizinha anterior à seguinte', () => {
+  const w = (start, end) => ({ op: 'correta', ref: 'x', start, end })
+  const gone = { op: 'omissao', ref: 'y' }
+  const words = [w(0, 0.5), w(1, 1.5), gone, gone, w(2, 2.5)]
+  assert.deepEqual(clipOf(words, 0), { from: 0, to: 0.9 })
+  assert.deepEqual(clipOf(words, 1), { from: 0.6, to: 1.9 })
+  assert.deepEqual(clipOf(words, 2), { from: 0.6, to: 2.9 })
+  assert.deepEqual(clipOf(words, 3), { from: 0.6, to: 2.9 })
+  assert.deepEqual(clipOf([w(1, 2), gone], 1), { from: 0.6, to: 3.5 })
+  assert.deepEqual(clipOf([gone, w(1, 2)], 0), { from: 0, to: 2.4 })
+  assert.equal(clipOf([gone, { op: 'correta', ref: 'z' }], 1), null) // leitura antiga, sem tempo
+})
+
+test('marcação em texto e legenda só do que aparece', () => {
+  assert.equal(wordNotes(al[0]), 'confira o acento: o sistema ouviu “avó”')
+  assert.equal(wordNotes({ ...al[3], hesitation: true, low_recognition: true }), 'leu “pecava”; pausa longa antes desta palavra; o sistema não ouviu bem')
+  assert.deepEqual(legendOf([al[4]]), [])
+  assert.deepEqual(legendOf([al[2], { op: 'autocorrecao', read: 'pe' }, al[0]]).map(([op]) => op), ['omissao', 'repeticao', 'accent'])
+})
+
+test('próxima da fila: segue a ordem, dá a volta e nunca repete a atual', () => {
+  const q = ['a', 'b', 'c'].map((attempt_id) => ({ attempt_id }))
+  assert.equal(nextInQueue(q, 'a').attempt_id, 'b')
+  assert.equal(nextInQueue(q, 'c').attempt_id, 'a')
+  assert.equal(nextInQueue(q, 'decidida').attempt_id, 'a')
+  assert.equal(nextInQueue([q[0]], 'a'), null)
+  assert.equal(nextInQueue(undefined, 'a'), null)
 })

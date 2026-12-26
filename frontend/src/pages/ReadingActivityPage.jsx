@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import * as api from '../api/literacy.js'
 import AudioRecorder from '../components/literacy/AudioRecorder.jsx'
 import '../components/literacy/Literacy.css'
 import PartAudio from '../components/literacy/PartAudio.jsx'
+import PartReading from '../components/literacy/PartReading.jsx'
 import ReadingVersions from '../components/literacy/ReadingVersions.jsx'
-import WordReview from '../components/literacy/WordReview.jsx'
 import { AlignedWords, PartAnalysis, PartMetrics, PartReliability, partLabel } from '../components/literacy/ReadingParts.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Chip, Modal } from '../components/ui.jsx'
@@ -15,7 +15,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import { useRole } from '../hooks/useRole.jsx'
 import LiteracyInterventionDialog from '../components/literacy/LiteracyInterventionDialog.jsx'
 import { PROFILE_OPTIONS, PROSODY_LABEL, READING_KIND_LABEL, lowestConfidence, percent, recordingLimit } from '../lib/literacy.js'
-import { attemptStatus } from '../lib/readingReview.js'
+import { attemptStatus, nextInQueue } from '../lib/readingReview.js'
 import './ModulePages.css'
 
 /**
@@ -178,12 +178,14 @@ function StudentReading({ activityId }) {
 
 function TeacherReading({ activityId }) {
   const { href, readOnly, isCoordinator } = useRole()
+  const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const wanted = params.get('leitura')
   const activity = useAsync((signal) => api.getReadingActivity(activityId, signal), { deps: [activityId] })
   const attempts = useAsync((signal) => api.listReadingAttempts(activityId, signal), { deps: [activityId] })
   const [open, setOpen] = useState(null)
   const [notice, setNotice] = useState('')
+  const [done, setDone] = useState('') // a leitura do aviso, para não oferecer ela mesma
   const sample = useAsync((signal) => (isCoordinator ? api.readingSample(signal) : Promise.resolve(null)), { deps: [isCoordinator] })
   // A fila e o aviso abrem a leitura direto.
   const target = wanted && attempts.data?.items?.find((t) => t.id === wanted)
@@ -194,6 +196,16 @@ function TeacherReading({ activityId }) {
   }, [target, setParams])
   const waiting = attempts.data?.items?.some((t) => t.status === 'submitted') ?? false
   const { reload, loading } = attempts
+  // Quem revisa segue para a próxima da fila sem voltar à lista; a coordenação, para a próxima sorteada.
+  const queue = useAsync((signal) => (readOnly ? Promise.resolve(null) : api.readingQueue(signal)), { deps: [readOnly] })
+  const line = isCoordinator ? sample.data?.items.filter((it) => it.state === 'pendente') : queue.data?.items
+  const goTo = (it) => {
+    setOpen(null)
+    setNotice('')
+    if (it.activity_id === activityId) attempts.reload()
+    navigate(href(`/letramento/leitura/${it.activity_id}?leitura=${it.attempt_id}`))
+  }
+  const refreshLine = () => (isCoordinator ? sample.reload() : queue.reload())
   useEffect(() => {
     if (!waiting || loading) return undefined
     const timer = setTimeout(reload, REFRESH_MS)
@@ -219,6 +231,11 @@ function TeacherReading({ activityId }) {
       {notice && (
         <Banner tone="info" onClose={() => setNotice('')}>
           {notice}
+          {done && nextInQueue(line, done) && (
+            <button type="button" className="btn btn--subtle" onClick={() => goTo(nextInQueue(line, done))}>
+              Próxima leitura
+            </button>
+          )}
         </Banner>
       )}
       {!items.length ? (
@@ -268,7 +285,10 @@ function TeacherReading({ activityId }) {
       )}
       {open && (
         <ReadingReview
+          key={open.id}
           attempt={open}
+          line={line}
+          onNext={goTo}
           activity={a}
           readOnly={readOnly}
           toCheck={sample.data?.items.some((it) => it.attempt_id === open.id && it.state === 'pendente') ?? false}
@@ -276,12 +296,14 @@ function TeacherReading({ activityId }) {
           onChanged={(t) => {
             setOpen(t)
             attempts.reload()
+            refreshLine()
           }}
           onRestarted={(message) => {
+            setDone(open.id)
             setOpen(null)
             setNotice(message)
             attempts.reload()
-            sample.reload()
+            refreshLine()
           }}
         />
       )}
@@ -289,7 +311,7 @@ function TeacherReading({ activityId }) {
   )
 }
 
-function ReadingReview({ attempt, activity, readOnly, toCheck, onClose, onChanged, onRestarted }) {
+function ReadingReview({ attempt, activity, readOnly, toCheck, line, onNext, onClose, onChanged, onRestarted }) {
   const [t, setT] = useState(attempt)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -304,6 +326,9 @@ function ReadingReview({ attempt, activity, readOnly, toCheck, onClose, onChange
   const editable = !readOnly && (t.status === 'completed' || t.status === 'published')
   // Aprovar com um formulário aberto perderia o que não foi salvo.
   const unsaved = !!(wordsOf || prosody || edit || again != null)
+  const next = nextInQueue(line, t.id)
+  const others = line?.filter((it) => it.attempt_id !== t.id).length ?? 0
+  const writing = unsaved || rejecting != null || returning != null
   const decision = t.adjustments?.findLast((x) => x.field === 'decisao')
   const run = async (fn) => {
     setBusy(true)
@@ -393,11 +418,27 @@ function ReadingReview({ attempt, activity, readOnly, toCheck, onClose, onChange
                 Aprovar e publicar
               </button>
             )}
+            {t.status === 'published' && next && (
+              <button type="button" className="btn btn--primary" onClick={() => onNext(next)} disabled={busy || writing}>
+                Próxima leitura
+              </button>
+            )}
           </>
         )
       }
     >
       {error && <Banner tone="error">{error}</Banner>}
+      {t.status === 'published' && !toCheck && !readOnly && <Banner tone="info">Leitura publicada: o aluno já vê o resultado.</Banner>}
+      {next && (t.status !== 'published' || toCheck) && (
+        <div className="lit-next">
+          <span className="lit-muted">
+            {others === 1 ? 'Há mais 1 leitura' : `Há mais ${others} leituras`} {readOnly ? 'para conferir' : 'para revisar'}
+          </span>
+          <button type="button" className="btn btn--subtle" onClick={() => onNext(next)} disabled={busy || writing} title={writing ? 'Salve ou cancele o que está aberto' : undefined}>
+            Próxima leitura
+          </button>
+        </div>
+      )}
       {t.status === 'rejected' && (
         <Banner tone="info">Leitura rejeitada. Motivo: “{decision?.reason}”. O aluno não vê o resultado e ela não entra nos relatórios.</Banner>
       )}
@@ -461,19 +502,17 @@ function ReadingReview({ attempt, activity, readOnly, toCheck, onClose, onChange
       {measured && t.parts.map((p) => (
         <section key={p.part} className="lit-crit">
           <h3 className="lit-h3">{partLabel(p.part)}</h3>
-          <PartAudio attemptId={t.id} part={p.part} />
-          {p.review_reasons?.length > 0 && <Banner tone="info">{p.review_reasons.join('; ')}</Banner>}
-          {p.alignment &&
-            (editable && wordsOf === p.part ? (
-              <WordReview
-                alignment={p.alignment}
-                busy={busy}
-                onCancel={() => setWordsOf('')}
-                onSave={(words, reason) => run(() => api.reviewReadingWords(t.id, { part: p.part, revision: t.revision, words, reason }))}
-              />
-            ) : (
-              <AlignedWords alignment={p.alignment} />
-            ))}
+          <PartReading
+            attemptId={t.id}
+            part={p}
+            review={
+              editable && wordsOf === p.part
+                ? { busy, onCancel: () => setWordsOf(''), onSave: (words, reason) => run(() => api.reviewReadingWords(t.id, { part: p.part, revision: t.revision, words, reason })) }
+                : undefined
+            }
+          >
+            {p.review_reasons?.length > 0 && <Banner tone="info">{p.review_reasons.join('; ')}</Banner>}
+          </PartReading>
           <PartMetrics part={p} />
           <PartReliability part={p} />
           <PartAnalysis analysis={p.analysis} />

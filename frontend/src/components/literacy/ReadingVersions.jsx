@@ -6,8 +6,8 @@ import { percent } from '../../lib/literacy.js'
 import { VERSION_CAUSE, VERSION_STATUS } from '../../lib/readingReview.js'
 import { PanelError, PanelLoading } from '../PanelState.jsx'
 import { Chip } from '../ui.jsx'
-import PartAudio from './PartAudio.jsx'
-import { AlignedWords, PartAnalysis, PartMetrics, PartReliability, partLabel } from './ReadingParts.jsx'
+import PartReading from './PartReading.jsx'
+import { PartAnalysis, PartMetrics, PartReliability, partLabel } from './ReadingParts.jsx'
 
 const day = (iso) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
@@ -52,8 +52,7 @@ function VersionDetail({ attemptId, number }) {
   return data.attempt.parts.map((p) => (
     <div key={p.part} className="lit-versions__part">
       <h4 className="field__label">{partLabel(p.part)}</h4>
-      {p.recorded && <PartAudio attemptId={attemptId} part={p.part} version={number} />}
-      {p.alignment && <AlignedWords alignment={p.alignment} />}
+      {p.recorded && <PartReading attemptId={attemptId} part={p} version={number} />}
       <PartMetrics part={p} />
       <PartReliability part={p} />
       <PartAnalysis analysis={p.analysis} />

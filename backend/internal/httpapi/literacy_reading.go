@@ -92,6 +92,10 @@ type alignedJSON struct {
 	Low        bool   `json:"low_recognition,omitempty"`
 	Hesitation bool   `json:"hesitation,omitempty"`
 	Accent     bool   `json:"accent_doubt,omitempty"`
+	// Start e End (s) localizam a palavra na gravação. Só para a escola, e
+	// ausentes na palavra pulada.
+	Start *float64 `json:"start,omitempty"`
+	End   *float64 `json:"end,omitempty"`
 }
 
 type readingConfidenceJSON struct {
@@ -214,7 +218,12 @@ func toReadingAttemptJSON(t *lit.ReadingAttempt, a *lit.ReadingActivity, teacher
 						lit.MarkHesitations(words)
 					}
 					for _, al := range words {
-						pj.Alignment = append(pj.Alignment, alignedJSON{Op: string(al.Op), Ref: al.Ref, Read: al.Read, Low: al.LowRec, Accent: teacher && al.Accent, Hesitation: al.Hesitation})
+						aj := alignedJSON{Op: string(al.Op), Ref: al.Ref, Read: al.Read, Low: al.LowRec, Accent: teacher && al.Accent, Hesitation: al.Hesitation}
+						if teacher && al.End > al.Start {
+							start, end := al.Start, al.End
+							aj.Start, aj.End = &start, &end
+						}
+						pj.Alignment = append(pj.Alignment, aj)
 					}
 					if teacher {
 						if tx, ok := t.PartResult(lit.PartText); ok && tx.Metrics != nil {
