@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import * as api from '../api/literacy.js'
 import AudioRecorder from '../components/literacy/AudioRecorder.jsx'
@@ -177,11 +177,21 @@ function StudentReading({ activityId }) {
 }
 
 function TeacherReading({ activityId }) {
-  const { href, readOnly } = useRole()
+  const { href, readOnly, isCoordinator } = useRole()
+  const [params, setParams] = useSearchParams()
+  const wanted = params.get('leitura')
   const activity = useAsync((signal) => api.getReadingActivity(activityId, signal), { deps: [activityId] })
   const attempts = useAsync((signal) => api.listReadingAttempts(activityId, signal), { deps: [activityId] })
   const [open, setOpen] = useState(null)
   const [notice, setNotice] = useState('')
+  const sample = useAsync((signal) => (isCoordinator ? api.readingSample(signal) : Promise.resolve(null)), { deps: [isCoordinator] })
+  // A fila e o aviso abrem a leitura direto.
+  const target = wanted && attempts.data?.items?.find((t) => t.id === wanted)
+  useEffect(() => {
+    if (!target) return
+    setOpen(target)
+    setParams({}, { replace: true })
+  }, [target, setParams])
   const waiting = attempts.data?.items?.some((t) => t.status === 'submitted') ?? false
   const { reload, loading } = attempts
   useEffect(() => {
@@ -261,6 +271,7 @@ function TeacherReading({ activityId }) {
           attempt={open}
           activity={a}
           readOnly={readOnly}
+          toCheck={sample.data?.items.some((it) => it.attempt_id === open.id && it.state === 'pendente') ?? false}
           onClose={() => setOpen(null)}
           onChanged={(t) => {
             setOpen(t)
@@ -270,6 +281,7 @@ function TeacherReading({ activityId }) {
             setOpen(null)
             setNotice(message)
             attempts.reload()
+            sample.reload()
           }}
         />
       )}
@@ -277,7 +289,7 @@ function TeacherReading({ activityId }) {
   )
 }
 
-function ReadingReview({ attempt, activity, readOnly, onClose, onChanged, onRestarted }) {
+function ReadingReview({ attempt, activity, readOnly, toCheck, onClose, onChanged, onRestarted }) {
   const [t, setT] = useState(attempt)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -287,6 +299,7 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged, onRest
   const [prosody, setProsody] = useState(null)
   const [rejecting, setRejecting] = useState(null)
   const [again, setAgain] = useState(null)
+  const [returning, setReturning] = useState(null)
   const measured = t.status !== 'in_progress' && t.status !== 'submitted'
   const editable = !readOnly && (t.status === 'completed' || t.status === 'published')
   // Aprovar com um formulário aberto perderia o que não foi salvo.
@@ -340,7 +353,18 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged, onRest
       onClose={onClose}
       wide
       footer={
-        !readOnly && t.status === 'rejected' ? (
+        toCheck ? (
+          returning == null && (
+            <>
+              <button type="button" className="btn btn--ghost" onClick={() => setReturning('')} disabled={busy}>
+                Devolver ao professor
+              </button>
+              <button type="button" className="btn btn--primary" onClick={() => restart(() => api.checkReadingSample(t.id, true), 'Leitura conferida.')} disabled={busy}>
+                Confere
+              </button>
+            </>
+          )
+        ) : !readOnly && t.status === 'rejected' ? (
           <>
             <button type="button" className="btn btn--ghost" onClick={() => run(() => api.reopenReading(t.id))} disabled={busy}>
               Reabrir revisão
@@ -414,6 +438,25 @@ function ReadingReview({ attempt, activity, readOnly, onClose, onChanged, onRest
           </div>
         </section>
       )}
+      {toCheck && returning == null && <Banner tone="info">Leitura sorteada para conferência: ouça a gravação e compare com a marcação do professor.</Banner>}
+      {toCheck && returning != null && (
+        <section className="lit-crit" aria-label="Devolver ao professor">
+          <p className="lit-muted">O resultado sai do aluno até o professor rever e aprovar de novo. Depois disso, a leitura volta para a sua conferência.</p>
+          <label className="field">
+            <span className="field__label">O que o professor precisa rever</span>
+            <input className="input" value={returning} onChange={(e) => setReturning(e.target.value)} />
+          </label>
+          <div className="lit-actions">
+            <button type="button" className="btn btn--primary" disabled={busy || !returning.trim()} onClick={() => restart(() => api.checkReadingSample(t.id, false, returning), 'Leitura devolvida. O professor recebeu um aviso.')}>
+              Confirmar devolução
+            </button>
+            <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setReturning(null)}>
+              Cancelar
+            </button>
+          </div>
+        </section>
+      )}
+      {t.status === 'completed' && decision?.reason && <Banner tone="info">{decision.reason[0].toUpperCase() + decision.reason.slice(1)}</Banner>}
       {!measured && <Banner tone="info">{attemptStatus(t)}. Abaixo estão as versões anteriores.</Banner>}
       {measured && t.parts.map((p) => (
         <section key={p.part} className="lit-crit">

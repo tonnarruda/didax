@@ -137,7 +137,7 @@ func (t *ReadingAttempt) AtVersion(number int) (*ReadingAttempt, bool) {
 		if v.Number == number {
 			out := *t
 			out.restore(v)
-			out.Versions, out.Adjustments = nil, nil
+			out.Versions, out.Adjustments, out.Checks = nil, nil, nil
 			return &out, true
 		}
 	}

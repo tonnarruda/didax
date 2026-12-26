@@ -22,6 +22,8 @@ const (
 	// revisão de correção já publicada, com os critérios mudados em relação à IA.
 	LiteracyPublish    = "letramento.publicar"
 	LiteracyRevise     = "letramento.revisar"
+	ReadingSampleDraw  = "leitura.sorteio"     // sorteio da conferência por amostragem
+	ReadingSampleCheck = "leitura.conferencia" // leitura sorteada conferida ou devolvida
 	AssessmentPublic   = "avaliacao.publicar"
 	PeriodClose        = "periodo.fechar"
 	PeriodReopen       = "periodo.reabrir"

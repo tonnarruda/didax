@@ -140,12 +140,16 @@ func (r *Repo) anonymizeLiteracy(ctx context.Context, tenantID, studentID, name,
 
 	for _, a := range w.attempts {
 		rep.ReadingAudioFiles = append(rep.ReadingAudioFiles, readingAudioKeys(a)...)
-		notices = append(notices, "literacy_reading_reanalysis_failed:"+a.ID)
+		notices = append(notices, "literacy_reading_reanalysis_failed:"+a.ID, "literacy_reading_returned:"+a.ID)
+		targets = append(targets, "reading:"+a.ID)
+		for i := range a.Checks {
+			a.Checks[i].Note = ""
+		}
 		var err error
 		if a.Status == string(literacy.ReadingPublished) {
 			_, err = r.lit.rattempts.UpdateOne(ctx, byID(a.ID), bson.M{
 				"$set": bson.M{"student_name": alias, "parts": bareReadingParts(a.Parts), "comprehension_answers": bareReadingAnswers(a.Answers),
-					"adjustments": bareAdjustments(a.Adjustments)},
+					"adjustments": bareAdjustments(a.Adjustments), "sample_checks": nonNilSlice(a.Checks)},
 				"$unset": bson.M{"versions": ""}})
 		} else {
 			_, err = r.lit.rattempts.DeleteOne(ctx, byID(a.ID))

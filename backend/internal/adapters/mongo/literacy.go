@@ -28,6 +28,7 @@ const (
 	CollReadingActivities     = "reading_activities"
 	CollReadingAttempts       = "reading_attempts"
 	CollLiteracyInterventions = "pedagogical_interventions"
+	CollReadingDraws          = "reading_sample_draws"
 )
 
 // globalTenant é o tenant_id gravado nas rubricas DIDAX. No domínio elas têm
@@ -48,6 +49,7 @@ type literacyColls struct {
 	ractivities   *mongo.Collection
 	rattempts     *mongo.Collection
 	interventions *mongo.Collection
+	draws         *mongo.Collection
 }
 
 func newLiteracyColls(db *mongo.Database) literacyColls {
@@ -56,7 +58,7 @@ func newLiteracyColls(db *mongo.Database) literacyColls {
 		versions: db.Collection(CollWritingVersions), jobs: db.Collection(CollProcessingJobs),
 		results: db.Collection(CollAssessmentResults), topics: db.Collection(CollEnemTopics),
 		rtexts: db.Collection(CollReadingTexts), ractivities: db.Collection(CollReadingActivities), rattempts: db.Collection(CollReadingAttempts),
-		interventions: db.Collection(CollLiteracyInterventions)}
+		interventions: db.Collection(CollLiteracyInterventions), draws: db.Collection(CollReadingDraws)}
 }
 
 func (r *Repo) ensureLiteracyIndexes(ctx context.Context) error {
@@ -126,8 +128,13 @@ func (r *Repo) ensureLiteracyIndexes(ctx context.Context) error {
 	if _, err := r.lit.rattempts.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "activity_id", Value: 1}, {Key: "student_id", Value: 1}}, Options: options.Index().SetUnique(true)},
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "student_id", Value: 1}, {Key: "created_at", Value: -1}}},
+		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "processing_status", Value: 1}, {Key: "submitted_at", Value: 1}}},
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollReadingAttempts, err)
+	}
+	if _, err := r.lit.draws.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "number", Value: 1}}, Options: options.Index().SetUnique(true)}); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollReadingDraws, err)
 	}
 	if _, err := r.lit.interventions.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "student_id", Value: 1}, {Key: "created_at", Value: -1}}},

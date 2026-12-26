@@ -1,7 +1,9 @@
 import ReadingPanel from '../components/literacy/ReadingPanel.jsx'
+import { ReadingQueue, ReadingSample } from '../components/literacy/ReadingQueue.jsx'
 import { StudentReadingList } from '../components/literacy/StudentLists.jsx'
 import '../components/literacy/Literacy.css'
 import { Banner } from '../components/ui.jsx'
+import { useAuth } from '../hooks/useAuth.jsx'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import { useLiteracyManage } from '../hooks/useLiteracyManage.js'
 import { useRole } from '../hooks/useRole.jsx'
@@ -10,6 +12,8 @@ import './ModulePages.css'
 /** Fluência Leitora do Letramento (SPEC-023 Fase 3): avaliações de leitura em voz alta. */
 export default function ReadingHomePage() {
   const { isStudent } = useRole()
+  const { user } = useAuth()
+  const manages = ['coordenador', 'diretor', 'administrador'].includes(user?.role)
   const { canManage, blocked } = useLiteracyManage()
   useDocumentTitle(isStudent ? 'Minhas leituras' : 'Fluência Leitora')
   return (
@@ -25,7 +29,15 @@ export default function ReadingHomePage() {
         </div>
       </header>
       {blocked && <Banner tone="info">O Letramento não foi liberado para você. Para criar avaliações, peça à coordenação ou à direção.</Banner>}
-      {isStudent ? <StudentReadingList /> : <ReadingPanel canManage={canManage} />}
+      {isStudent ? (
+        <StudentReadingList />
+      ) : (
+        <>
+          {manages && <ReadingSample />}
+          <ReadingQueue />
+          <ReadingPanel canManage={canManage} />
+        </>
+      )}
     </div>
   )
 }

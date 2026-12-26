@@ -4,7 +4,7 @@
 |---|---|
 | Origem | [PRD DIDAX-PRD-FL-001](DIDAX-AI-Reading-Assessment-Engine.md) |
 | Data | 25/12/2026 |
-| Status | T01 a T07 implementadas na branch `reading-ai-engine`; S01 feita, só para uso local; demais tasks não iniciadas |
+| Status | T01 a T08 implementadas na branch `reading-ai-engine`; S01 feita, só para uso local; demais tasks não iniciadas |
 
 ## Resumo
 
@@ -94,7 +94,7 @@ flowchart TD
 | **T05 Reprocessamento** (feita, com nova gravação depois da rejeição) | Permitir nova análise da mesma gravação, criando outra versão | A versão anterior continua consultável; ajustes humanos não são apagados; áudio já descartado gera aviso claro | T02 | 9, FL-016 |
 | **T06 Correção por palavra** (feita) | Permitir marcar cada palavra como correta, trocada, omitida ou acrescentada e editar a transcrição | Os indicadores são recalculados; ficam registrados autor, data, antes, depois e motivo | T02 | 6.2, 6.3 |
 | **T07 Aprovar ou rejeitar** (feita; aprovar é publicar) | Criar a decisão do revisor, com justificativa na rejeição, e o ajuste da prosódia | Leitura rejeitada não chega ao aluno nem aos indicadores | T06 | 6.2 |
-| **T08 Fila e amostra** | Listar pendências com motivo e tempo de espera; sortear 10% para revisão | Só aparece o que o perfil pode ver; o sorteio é registrado e reproduzível | T04, T07 | 6.1, 10.3 |
+| **T08 Fila e amostra** (feita) | Listar pendências com motivo e tempo de espera; sortear 10% para revisão | Só aparece o que o perfil pode ver; o sorteio é registrado e reproduzível | T04, T07 | 6.1, 10.3 |
 | **T09 Telas de revisão** | Levar a fila, a confiança, o áudio por trecho e a correção por palavra às telas atuais | O professor revisa sem sair da página; layout conferido com as telas existentes, inclusive vazio e texto longo | T05, T08 | 6.2, 10 |
 | **T10 Relatórios e exportação** | Consolidar por turma e escola; exportar CSV e Excel; comparar início e fim do período | Só entram leituras aprovadas; textos não equivalentes não são comparados | T07 | FL-013 a FL-015 |
 
@@ -134,14 +134,21 @@ Esta etapa depende de pessoas e autorizações, não só de código.
 | **S07 Piloto** | Rodar com um grupo pequeno de turmas | Critérios da seção 17 do PRD conferidos | S05, S06, T09 |
 | **S08 Ligar ao backend** | Escolher a hospedagem e chamar o serviço pela fila atual, no lugar da transcrição de hoje | Se o serviço cair, a leitura segue para revisão manual; dá para voltar à transcrição anterior por configuração | V05, S01, T02 |
 
+## Decisões tomadas
+
+| Decisão | Regra |
+|---|---|
+| Amostra (T08) | 10% das leituras aprovadas de cada turma desde o último sorteio, arredondado para cima e no mínimo uma. A coordenação inicia o sorteio; semente, universo e sorteadas ficam gravados |
+| Quem confere (T08) | A coordenação, no recorte dela. Ela confirma ou devolve ao professor, sem mudar a medida. Direção e administração só acompanham |
+| Leitura sem áudio (T08) | Com mais de 80 dias do envio, ou de aluno anonimizado, não entra no sorteio e aparece contada à parte |
+
 ## Decisões pendentes
 
 | Decisão | Bloqueia |
 |---|---|
 | Hospedagem do serviço: custo e necessidade de GPU | S08 |
 | Prazo e exigências do edital citado no PRD | prioridade da etapa 3 |
-| Regra da amostra de 10%: por turma, escola ou rede, e sobre qual total | T08 |
-| Quem revisa: professor, coordenação ou um perfil novo | T08 |
+| Regra da amostra no Termo de Referência do edital: confirmar se é compatível com a adotada na T08 | contratação |
 | Retenção do áudio: hoje são 90 dias, o que limita auditoria e reprocessamento | T05, V01 |
 | Especialistas e origem das gravações | V02, V03 |
 | Volume máximo por janela de aplicação | S06 |

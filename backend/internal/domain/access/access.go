@@ -22,6 +22,10 @@ const (
 	// Literacy é o conteúdo do módulo Letramento (SPEC-023 LF-03): propostas,
 	// rubricas e atividades de produção textual. Mesma regra dos conteúdos.
 	Literacy Resource = "literacy"
+	// ReadingSample é a conferência por amostragem das leituras aprovadas
+	// (PRD FL-001 §6.1): a coordenação sorteia e confere o que o professor
+	// aprovou, sem mudar a medida. Direção e administração acompanham.
+	ReadingSample Resource = "reading_sample"
 	// Quiz é o quiz ao vivo (SPEC-020): conteúdo do professor como os outros.
 	Quiz Resource = "quiz"
 	// Plan é o plano de aula. Aqui fica quem cria; o que cada um faz com um
@@ -174,6 +178,11 @@ var matrix = map[Resource]map[lessonplan.Role]map[Action]Scope{
 	},
 	SchoolOverview: {
 		lessonplan.RoleCoordinator: {View: Tenant},
+		lessonplan.RoleAdmin:       {View: Tenant},
+		lessonplan.RoleDirector:    {View: Tenant},
+	},
+	ReadingSample: {
+		lessonplan.RoleCoordinator: {View: Tenant, Manage: Tenant},
 		lessonplan.RoleAdmin:       {View: Tenant},
 		lessonplan.RoleDirector:    {View: Tenant},
 	},

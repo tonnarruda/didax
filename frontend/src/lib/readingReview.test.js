@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { REMOVE, attemptStatus, bareWord, editsToSend, incomplete, preview, wordOptions } from './readingReview.js'
+import { REMOVE, attemptStatus, bareWord, editsToSend, incomplete, preview, sampleSummary, waitingFor, wordOptions } from './readingReview.js'
 
 const al = [
   { op: 'correta', ref: 'avô.', read: 'avó', accent_doubt: true },
@@ -50,4 +50,13 @@ test('situação na lista do professor', () => {
   assert.equal(attemptStatus({ status: 'submitted' }), 'Enviada')
   assert.equal(attemptStatus({ status: 'submitted', reanalyzing: true }), 'Analisando de novo')
   assert.equal(attemptStatus({ status: 'in_progress', rerecording: true }), 'Aguardando nova gravação')
+})
+
+test('tempo de espera e resumo da amostra', () => {
+  const now = Date.parse('2026-12-25T12:00:00Z')
+  assert.equal(waitingFor('2026-12-25T10:00:00Z', now), 'há menos de 1 dia')
+  assert.equal(waitingFor('2026-12-24T10:00:00Z', now), 'há 1 dia')
+  assert.equal(waitingFor('2026-12-15T10:00:00Z', now), 'há 10 dias')
+  assert.equal(sampleSummary({ undrawn: 0, done: 0 }), 'Nenhuma leitura aprovada nova para sortear.')
+  assert.equal(sampleSummary({ undrawn: 1, done: 2, expired: 1, dropped: 0 }), '1 leitura aprovada ainda não passou por sorteio. 2 conferidas. 1 aprovada ficou sem sorteio e já não tem áudio para ouvir.')
 })

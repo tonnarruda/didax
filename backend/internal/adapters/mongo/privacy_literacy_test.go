@@ -67,6 +67,7 @@ func seedLiteracy(t *testing.T, repo *mongoadapter.Repo, id, name string) {
 			Adjustments: []literacy.Adjustment{{At: t0, By: "usr_prof", Field: "palavra:texto:1", Before: text, After: text, Reason: text}},
 			// A versão 1 é da mesma gravação; a 2, de outra.
 			Versions:  []literacy.ReadingVersion{{Number: 1, Reason: text, Parts: []literacy.ReadingPartResult{part("audio/" + rid)}}, {Number: 2, Reason: text, Parts: []literacy.ReadingPartResult{part("audio/" + rid + "/v2")}}},
+			Checks:    []literacy.SampleCheck{{DrawID: "d1", At: t0, By: "usr_coord", Note: text}},
 			CreatedAt: t0, UpdatedAt: t0}))
 	}
 	must(repo.InsertLiteracyIntervention(ctx, &literacy.Intervention{ID: "liv_" + id, TenantID: tenant, StudentIDs: []string{id}, ClassID: "cls_7a", Status: literacy.InterventionPlanned,

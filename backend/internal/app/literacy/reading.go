@@ -511,6 +511,9 @@ func (s *Service) readingForTeacher(ctx context.Context, actor lessonplan.Actor,
 		}
 		return t, a, nil
 	}
+	if !actor.SeesClass(t.ClassID) { // recorte da coordenação
+		return nil, nil, lessonplan.NotFound("leitura não encontrada")
+	}
 	act := access.View
 	if manage {
 		act = access.Manage
@@ -541,7 +544,11 @@ func (s *Service) ListReadingAttempts(ctx context.Context, actor lessonplan.Acto
 	if _, err := s.GetReadingActivity(ctx, actor, activityID); err != nil {
 		return nil, err
 	}
-	return s.reading.ListReadingAttempts(ctx, actor.TenantID, ports.ReadingAttemptFilter{ActivityID: activityID})
+	list, err := s.reading.ListReadingAttempts(ctx, actor.TenantID, ports.ReadingAttemptFilter{ActivityID: activityID})
+	if err != nil {
+		return nil, err
+	}
+	return visibleReadings(actor, list), nil
 }
 
 // MyReadingAttempts são as tentativas do próprio aluno, para a lista dele mostrar

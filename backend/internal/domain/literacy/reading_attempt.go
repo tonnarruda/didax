@@ -90,6 +90,7 @@ type ReadingAttempt struct {
 	NeedsReview         bool
 	Adjustments         []Adjustment
 	Versions            []ReadingVersion // estados anteriores, do mais antigo ao mais novo
+	Checks              []SampleCheck    // conferências por amostragem
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
 	SubmittedAt         *time.Time

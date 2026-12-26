@@ -333,6 +333,7 @@ type readingVersionDoc struct {
 }
 
 type readingAttemptDoc struct {
+	Checks              []sampleCheckDoc    `bson:"sample_checks,omitempty"`
 	Versions            []readingVersionDoc `bson:"versions,omitempty"`
 	ID                  string              `bson:"_id"`
 	TenantID            string              `bson:"tenant_id"`
@@ -397,6 +398,9 @@ func toReadingAttemptDoc(t *literacy.ReadingAttempt) readingAttemptDoc {
 		UpdatedAt: t.UpdatedAt, SubmittedAt: t.SubmittedAt, PublishedAt: t.PublishedAt,
 		Adjustments: []adjustmentDoc{}}
 	d.Parts, d.Answers = toReadingPartDocs(t.Parts), toReadingAnswerDocs(t.Answers)
+	for _, c := range t.Checks {
+		d.Checks = append(d.Checks, sampleCheckDoc(c))
+	}
 	for _, v := range t.Versions {
 		d.Versions = append(d.Versions, readingVersionDoc{Number: v.Number, At: v.At, By: v.By, Cause: string(v.Cause), Reason: v.Reason,
 			Parts: toReadingPartDocs(v.Parts), Answers: toReadingAnswerDocs(v.Answers), Status: string(v.Status), ProfileSuggested: string(v.ProfileSuggested),
@@ -450,6 +454,10 @@ func fromReadingAttemptDoc(d readingAttemptDoc) *literacy.ReadingAttempt {
 		Profile: literacy.ReaderProfile(d.Profile), ProfileNeedsConfirm: d.ProfileNeedsConfirm, ProfileScale: d.ProfileScale, NeedsReview: d.NeedsReview,
 		CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(), SubmittedAt: utcPtr(d.SubmittedAt), PublishedAt: utcPtr(d.PublishedAt)}
 	t.Parts, t.Answers = fromReadingPartDocs(d.Parts), fromReadingAnswerDocs(d.Answers)
+	for _, c := range d.Checks {
+		c.At = c.At.UTC()
+		t.Checks = append(t.Checks, literacy.SampleCheck(c))
+	}
 	for _, v := range d.Versions {
 		t.Versions = append(t.Versions, literacy.ReadingVersion{Number: v.Number, At: v.At.UTC(), By: v.By, Cause: literacy.VersionCause(v.Cause), Reason: v.Reason,
 			Parts: fromReadingPartDocs(v.Parts), Answers: fromReadingAnswerDocs(v.Answers), Status: literacy.ReadingAttemptStatus(v.Status),
@@ -511,7 +519,18 @@ func (r *Repo) ListReadingAttempts(ctx context.Context, tenantID string, f ports
 	if f.StudentID != "" {
 		filter["student_id"] = f.StudentID
 	}
-	cur, err := r.lit.rattempts.Find(ctx, filter, options.Find().SetSort(bson.D{{Key: "student_name", Value: 1}, {Key: "created_at", Value: 1}}).SetLimit(2000))
+	if f.ActivityIDs != nil {
+		filter["activity_id"] = bson.M{"$in": f.ActivityIDs}
+	}
+	if f.IDs != nil {
+		filter["_id"] = bson.M{"$in": f.IDs}
+	}
+	sort := bson.D{{Key: "student_name", Value: 1}, {Key: "created_at", Value: 1}}
+	if f.Status != "" { // fila: se passar do limite, ficam as mais antigas
+		filter["processing_status"] = string(f.Status)
+		sort = bson.D{{Key: "submitted_at", Value: 1}, {Key: "_id", Value: 1}}
+	}
+	cur, err := r.lit.rattempts.Find(ctx, filter, options.Find().SetSort(sort).SetLimit(2000))
 	if err != nil {
 		return nil, lessonplan.Internal("falha ao listar leituras", err)
 	}

@@ -6,6 +6,8 @@ export const HISTORY_ACTION = {
   'nota.sugerir': 'IA sugeriu nota',
   'letramento.publicar': 'Correção de produção publicada',
   'letramento.revisar': 'Correção de produção revisada',
+  'leitura.sorteio': 'Sorteou leituras para conferência',
+  'leitura.conferencia': 'Conferiu uma leitura sorteada',
   'avaliacao.publicar': 'Publicou avaliação',
   'periodo.fechar': 'Fechou período',
   'periodo.reabrir': 'Reabriu período',

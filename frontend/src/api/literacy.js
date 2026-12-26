@@ -156,6 +156,12 @@ export const reanalyzeReading = (id, reason) => request(`${reading}/attempts/${e
 /** Libera outra gravação para o aluno de uma leitura rejeitada. */
 export const rerecordReading = (id) => request(`${reading}/attempts/${enc(id)}/rerecord`, { method: 'POST' })
 export const getReadingVersion = (id, number, signal) => request(`${reading}/attempts/${enc(id)}/versions/${number}`, { signal })
+/** Leituras medidas à espera da decisão do professor. */
+export const readingQueue = (signal) => request(`${reading}/queue`, { signal })
+/** Conferência por amostragem das leituras aprovadas (coordenação). */
+export const readingSample = (signal) => request(`${reading}/sample`, { signal })
+export const drawReadingSample = () => request(`${reading}/sample/draws`, { method: 'POST' })
+export const checkReadingSample = (id, ok, note = '') => request(`${reading}/attempts/${enc(id)}/check`, { method: 'POST', body: { ok, note } })
 export const publishReading = (id) => request(`${reading}/attempts/${enc(id)}/publish`, { method: 'POST' })
 export const readingHistory = (studentId = 'me', signal) => request(`${reading}/students/${enc(studentId)}/history`, { signal })
 

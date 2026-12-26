@@ -321,6 +321,9 @@ type ReadingTextFilter struct {
 type ReadingAttemptFilter struct {
 	ActivityID string
 	StudentID  string
+	Status     literacy.ReadingAttemptStatus
+	// ActivityIDs e IDs, quando não nulos, limitam a lista (vazio: nada).
+	ActivityIDs, IDs []string
 }
 
 // LiteracyReadingRepository guarda a Fluência Leitora (Fase 3).
@@ -340,6 +343,14 @@ type LiteracyReadingRepository interface {
 	FindReadingAttempt(ctx context.Context, tenantID, id string) (*literacy.ReadingAttempt, error)
 	FindStudentReadingAttempt(ctx context.Context, tenantID, activityID, studentID string) (*literacy.ReadingAttempt, error)
 	ListReadingAttempts(ctx context.Context, tenantID string, f ReadingAttemptFilter) ([]*literacy.ReadingAttempt, error)
+	// ListPublishedReadings são todas as leituras aprovadas da escola, sem
+	// limite e só com o que o sorteio usa.
+	ListPublishedReadings(ctx context.Context, tenantID string) ([]literacy.PublishedReading, error)
+
+	// InsertReadingDraw grava um sorteio; número repetido é conflito.
+	InsertReadingDraw(context.Context, *literacy.ReadingDraw) error
+	// ListReadingDraws lista os sorteios da escola, do mais antigo ao mais novo.
+	ListReadingDraws(ctx context.Context, tenantID string) ([]*literacy.ReadingDraw, error)
 }
 
 // SpeechRecognition é o resultado do reconhecimento: palavras com tempo (s).

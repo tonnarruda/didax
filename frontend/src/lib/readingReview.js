@@ -57,3 +57,23 @@ export function attemptStatus(t) {
   if (t.rerecording) return 'Aguardando nova gravação'
   return { in_progress: 'Gravando', submitted: 'Enviada', completed: 'Medida, aguardando revisão', published: 'Publicada', rejected: 'Rejeitada', failed: 'Falhou' }[t.status]
 }
+
+const DAY = 24 * 60 * 60 * 1000
+
+/** Tempo de espera na fila: "hoje", "há 1 dia", "há 12 dias". */
+export function waitingFor(iso, now = Date.now()) {
+  const days = Math.floor((now - new Date(iso).getTime()) / DAY)
+  if (days < 1) return 'há menos de 1 dia'
+  return days === 1 ? 'há 1 dia' : `há ${days} dias`
+}
+
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`
+
+/** Resumo da conferência por amostragem, em frases. */
+export function sampleSummary(s) {
+  const out = [s.undrawn ? `${count(s.undrawn, 'leitura aprovada ainda não passou', 'leituras aprovadas ainda não passaram')} por sorteio.` : 'Nenhuma leitura aprovada nova para sortear.']
+  if (s.done) out.push(`${count(s.done, 'conferida', 'conferidas')}.`)
+  if (s.dropped) out.push(`${count(s.dropped, 'sorteada foi rejeitada', 'sorteadas foram rejeitadas')} pelo professor.`)
+  if (s.expired) out.push(`${count(s.expired, 'aprovada ficou', 'aprovadas ficaram')} sem sorteio e já não ${s.expired === 1 ? 'tem' : 'têm'} áudio para ouvir.`)
+  return out.join(' ')
+}

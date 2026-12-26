@@ -59,6 +59,7 @@ func cloneReadingAttempt(t *literacy.ReadingAttempt) *literacy.ReadingAttempt {
 	}
 	out.Answers = append([]literacy.ReadingAnswer(nil), t.Answers...)
 	out.Adjustments = append([]literacy.Adjustment(nil), t.Adjustments...)
+	out.Checks = append([]literacy.SampleCheck(nil), t.Checks...)
 	return &out
 }
 
@@ -225,7 +226,8 @@ func (r *Repo) ListReadingAttempts(_ context.Context, tenantID string, f ports.R
 	defer s.mu.RUnlock()
 	out := []*literacy.ReadingAttempt{}
 	for _, t := range s.readingAttempts {
-		if t.TenantID != tenantID || (f.ActivityID != "" && t.ActivityID != f.ActivityID) || (f.StudentID != "" && t.StudentID != f.StudentID) {
+		if t.TenantID != tenantID || (f.ActivityID != "" && t.ActivityID != f.ActivityID) || (f.StudentID != "" && t.StudentID != f.StudentID) ||
+			(f.Status != "" && t.Status != f.Status) || (f.IDs != nil && !slices.Contains(f.IDs, t.ID)) || (f.ActivityIDs != nil && !slices.Contains(f.ActivityIDs, t.ActivityID)) {
 			continue
 		}
 		out = append(out, cloneReadingAttempt(t))
@@ -233,5 +235,49 @@ func (r *Repo) ListReadingAttempts(_ context.Context, tenantID string, f ports.R
 	sort.Slice(out, func(i, j int) bool {
 		return out[i].StudentName < out[j].StudentName || (out[i].StudentName == out[j].StudentName && out[i].CreatedAt.Before(out[j].CreatedAt))
 	})
+	return out, nil
+}
+
+// ListPublishedReadings lista as leituras aprovadas para o sorteio.
+func (r *Repo) ListPublishedReadings(_ context.Context, tenantID string) ([]literacy.PublishedReading, error) {
+	s := r.lit()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := []literacy.PublishedReading{}
+	for _, t := range s.readingAttempts {
+		if t.TenantID == tenantID && t.Status == literacy.ReadingPublished && t.PublishedAt != nil {
+			out = append(out, t.Published())
+		}
+	}
+	return out, nil
+}
+
+// InsertReadingDraw grava um sorteio.
+func (r *Repo) InsertReadingDraw(_ context.Context, d *literacy.ReadingDraw) error {
+	s := r.lit()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, o := range s.readingDraws {
+		if o.TenantID == d.TenantID && o.Number == d.Number {
+			return lessonplan.Conflict("outro sorteio acabou de ser feito; atualize a página")
+		}
+	}
+	c := *d
+	s.readingDraws = append(s.readingDraws, &c)
+	return nil
+}
+
+// ListReadingDraws lista os sorteios da escola.
+func (r *Repo) ListReadingDraws(_ context.Context, tenantID string) ([]*literacy.ReadingDraw, error) {
+	s := r.lit()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := []*literacy.ReadingDraw{}
+	for _, d := range s.readingDraws {
+		if d.TenantID == tenantID {
+			c := *d
+			out = append(out, &c)
+		}
+	}
 	return out, nil
 }

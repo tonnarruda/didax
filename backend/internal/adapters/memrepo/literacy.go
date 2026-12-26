@@ -26,6 +26,7 @@ type literacyStore struct {
 	readingActivities map[string]*literacy.ReadingActivity
 	readingAttempts   map[string]*literacy.ReadingAttempt
 	interventions     map[string]*literacy.Intervention
+	readingDraws      []*literacy.ReadingDraw
 }
 
 func (r *Repo) lit() *literacyStore {
