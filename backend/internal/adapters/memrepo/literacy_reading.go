@@ -52,6 +52,10 @@ func cloneReadingParts(parts []literacy.ReadingPartResult) []literacy.ReadingPar
 func cloneReadingAttempt(t *literacy.ReadingAttempt) *literacy.ReadingAttempt {
 	out := *t
 	out.Parts = cloneReadingParts(t.Parts)
+	if t.Diagnosis != nil {
+		d := *t.Diagnosis
+		out.Diagnosis = &d
+	}
 	out.Versions = append([]literacy.ReadingVersion(nil), t.Versions...)
 	for i := range out.Versions {
 		out.Versions[i].Parts = cloneReadingParts(out.Versions[i].Parts)

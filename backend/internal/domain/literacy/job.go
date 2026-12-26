@@ -14,7 +14,12 @@ const (
 	JobEvaluate   JobKind = "evaluate"
 	// JobRecognize é o reconhecimento de fala de uma parte da leitura (Fase 3).
 	JobRecognize JobKind = "recognize"
+	// JobDiagnose é o diagnóstico da leitura medida; VersionID é o ID dele.
+	JobDiagnose JobKind = "diagnose"
 )
+
+// UsesPack diz se a tarefa consome o pacote de correções. A Fluência Leitora não.
+func (k JobKind) UsesPack() bool { return k != JobRecognize && k != JobDiagnose }
 
 // JobStatus é o estado da tarefa.
 type JobStatus string

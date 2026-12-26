@@ -221,6 +221,34 @@ type LiteracyAI interface {
 	TextGenerationProvider
 	OCRProvider
 	TextEvaluationProvider
+	ReadingDiagnosisProvider
+}
+
+// ReadingDiagnosisInput é a leitura medida, sem nada que identifique o aluno.
+type ReadingDiagnosisInput struct {
+	Grade         string
+	TextTitle     string
+	TextGrade     string
+	Text          string
+	TextWords     int
+	Profile       literacy.ReaderProfile // só no teste do 2º ano
+	Metrics       literacy.ReadingMetrics
+	Mark          *literacy.ReadingMark  // nil: série sem referência
+	Deviations    []literacy.AlignedWord // só o que diferiu do texto
+	Comprehension *float64
+}
+
+// ReadingDiagnosisOutput é a análise, ainda sem a conferência do domínio.
+type ReadingDiagnosisOutput struct {
+	literacy.DiagnosisText
+	Model      string
+	PromptName string
+	PromptHash string
+}
+
+// ReadingDiagnosisProvider classifica e explica uma leitura medida.
+type ReadingDiagnosisProvider interface {
+	DiagnoseReading(ctx context.Context, in ReadingDiagnosisInput) (ReadingDiagnosisOutput, error)
 }
 
 // ActivityFilter filtra atividades.

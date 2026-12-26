@@ -244,6 +244,8 @@ var moduleRoutes = map[string]string{
 	"POST /v1/literacy/reading/attempts/{id}/answers":          "fluencia_leitora",
 	"POST /v1/literacy/reading/attempts/{id}/audio":            "fluencia_leitora",
 	"POST /v1/literacy/reading/attempts/{id}/profile":          "fluencia_leitora",
+	"POST /v1/literacy/reading/attempts/{id}/diagnosis":        "fluencia_leitora",
+	"PUT /v1/literacy/reading/attempts/{id}/diagnosis":         "fluencia_leitora",
 	"POST /v1/literacy/reading/attempts/{id}/publish":          "fluencia_leitora",
 	"POST /v1/literacy/reading/attempts/{id}/words":            "fluencia_leitora",
 	"POST /v1/literacy/reading/attempts/{id}/prosody":          "fluencia_leitora",

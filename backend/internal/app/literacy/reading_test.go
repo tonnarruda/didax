@@ -91,6 +91,10 @@ func TestReadingFluencyFlow(t *testing.T) {
 	if _, err := f.s.ConfirmReadingProfile(ctx, prof, at.ID, lit.PreReader4); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := f.s.PublishReading(ctx, prof, at.ID); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+		t.Fatalf("publicar com a análise em andamento = %v", err)
+	}
+	f.drain(t)
 	if _, err := f.s.PublishReading(ctx, prof, at.ID); err != nil {
 		t.Fatal(err)
 	}

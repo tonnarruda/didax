@@ -7,6 +7,7 @@ import { VERSION_CAUSE, VERSION_STATUS } from '../../lib/readingReview.js'
 import { PanelError, PanelLoading } from '../PanelState.jsx'
 import { Chip } from '../ui.jsx'
 import PartReading from './PartReading.jsx'
+import ReadingDiagnosis from './ReadingDiagnosis.jsx'
 import { PartAnalysis, PartMetrics, PartReliability, partLabel } from './ReadingParts.jsx'
 
 const day = (iso) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
@@ -49,7 +50,7 @@ function VersionDetail({ attemptId, number }) {
   const { data, error, reload } = useAsync((signal) => api.getReadingVersion(attemptId, number, signal), { deps: [attemptId, number] })
   if (error) return <PanelError error={error} onRetry={reload} />
   if (!data) return <PanelLoading rows={2} label="Abrindo a versão…" />
-  return data.attempt.parts.map((p) => (
+  const parts = data.attempt.parts.map((p) => (
     <div key={p.part} className="lit-versions__part">
       <h4 className="field__label">{partLabel(p.part)}</h4>
       {p.recorded && <PartReading attemptId={attemptId} part={p} version={number} />}
@@ -60,4 +61,10 @@ function VersionDetail({ attemptId, number }) {
       {p.words_reviewed && <Chip tone="amber">Palavras corrigidas pelo professor</Chip>}
     </div>
   ))
+  return (
+    <>
+      <ReadingDiagnosis attempt={data.attempt} />
+      {parts}
+    </>
+  )
 }

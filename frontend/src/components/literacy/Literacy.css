@@ -619,6 +619,36 @@
 .lit-crit > .chip {
   align-self: flex-start;
 }
+/* Diagnóstico da leitura */
+.lit-diag__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lit-diag__text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.lit-diag__marks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lit-diag__marks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+}
+.lit-diag__edit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 .lit-versions {
   list-style: none;
   margin: 0;

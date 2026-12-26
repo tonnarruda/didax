@@ -179,6 +179,8 @@ export async function downloadReadingReport(filters, format) {
   link.remove()
   URL.revokeObjectURL(url)
 }
+export const diagnoseReading = (id) => request(`${reading}/attempts/${enc(id)}/diagnosis`, { method: 'POST' })
+export const setReadingLevel = (id, level, reason) => request(`${reading}/attempts/${enc(id)}/diagnosis`, { method: 'PUT', body: { level, reason } })
 export const publishReading = (id) => request(`${reading}/attempts/${enc(id)}/publish`, { method: 'POST' })
 export const readingHistory = (studentId = 'me', signal) => request(`${reading}/students/${enc(studentId)}/history`, { signal })
 

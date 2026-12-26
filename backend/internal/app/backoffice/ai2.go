@@ -264,7 +264,7 @@ var featureLabels = map[usage.Feature]string{
 	usage.FeatureOpenGradeBatch: "Correção discursiva em lote", usage.FeatureTranscription: "Transcrição de respostas",
 	usage.FeatureFeedback: "Análise de desempenho", usage.FeatureChat: "Assistente", usage.FeatureQuiz: "Quiz", usage.FeatureQuizEdit: "Edição de quiz",
 	usage.FeatureLiteracyPrompt: "Letramento: proposta", usage.FeatureLiteracyTranscribe: "Letramento: transcrição",
-	usage.FeatureLiteracyEvaluate: "Correção de redações", usage.FeatureLiteracyEnem: "Redação ENEM", usage.FeatureUnknown: "Não identificada",
+	usage.FeatureLiteracyEvaluate: "Correção de redações", usage.FeatureLiteracyEnem: "Redação ENEM", usage.FeatureLiteracyReading: "Fluência Leitora: diagnóstico", usage.FeatureUnknown: "Não identificada",
 }
 
 // FeatureLabel é o nome da funcionalidade para a tela.
@@ -278,7 +278,7 @@ func FeatureLabel(f usage.Feature) string {
 // MonitoredFeatures lista as funcionalidades com nome, para filtros e políticas.
 func MonitoredFeatures() []usage.Feature {
 	out := append([]usage.Feature(nil), usage.Features()...)
-	return append(out, usage.FeatureLiteracyPrompt, usage.FeatureLiteracyTranscribe, usage.FeatureLiteracyEvaluate, usage.FeatureLiteracyEnem)
+	return append(out, usage.FeatureLiteracyPrompt, usage.FeatureLiteracyTranscribe, usage.FeatureLiteracyEvaluate, usage.FeatureLiteracyEnem, usage.FeatureLiteracyReading)
 }
 
 // ---------------------------------------------------------------- política --

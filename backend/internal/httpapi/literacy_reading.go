@@ -170,30 +170,32 @@ func toReadingVersionsJSON(vs []lit.ReadingVersion) []readingVersionJSON {
 }
 
 type readingAttemptJSON struct {
-	ID                  string               `json:"id"`
-	ActivityID          string               `json:"activity_id"`
-	StudentID           string               `json:"student_id"`
-	StudentName         string               `json:"student_name"`
-	ClassID             string               `json:"class_id"`
-	Grade               string               `json:"grade"`
-	Status              string               `json:"status"`
-	Parts               []readingPartJSON    `json:"parts"`
-	Answers             []map[string]any     `json:"answers"`
-	Comprehension       *float64             `json:"comprehension_score,omitempty"`
-	Profile             string               `json:"profile,omitempty"`
-	ProfileLabel        string               `json:"profile_label,omitempty"`
-	ProfileSuggested    string               `json:"profile_suggested,omitempty"`
-	ProfileNeedsConfirm bool                 `json:"profile_needs_confirm,omitempty"`
-	ProfileScale        string               `json:"profile_scale,omitempty"`
-	Suggested           *recommendationJSON  `json:"suggested_intervention,omitempty"`
-	NeedsReview         bool                 `json:"needs_review,omitempty"`
-	Revision            int                  `json:"revision"`
-	Adjustments         []map[string]any     `json:"adjustments,omitempty"`
-	Versions            []readingVersionJSON `json:"versions,omitempty"`
-	Reanalyzing         bool                 `json:"reanalyzing,omitempty"`
-	Rerecording         bool                 `json:"rerecording,omitempty"` // também para o aluno
-	SubmittedAt         *time.Time           `json:"submitted_at"`
-	PublishedAt         *time.Time           `json:"published_at"`
+	ID                  string                `json:"id"`
+	ActivityID          string                `json:"activity_id"`
+	StudentID           string                `json:"student_id"`
+	StudentName         string                `json:"student_name"`
+	ClassID             string                `json:"class_id"`
+	Grade               string                `json:"grade"`
+	Status              string                `json:"status"`
+	Parts               []readingPartJSON     `json:"parts"`
+	Answers             []map[string]any      `json:"answers"`
+	Comprehension       *float64              `json:"comprehension_score,omitempty"`
+	Profile             string                `json:"profile,omitempty"`
+	ProfileLabel        string                `json:"profile_label,omitempty"`
+	ProfileSuggested    string                `json:"profile_suggested,omitempty"`
+	ProfileNeedsConfirm bool                  `json:"profile_needs_confirm,omitempty"`
+	ProfileScale        string                `json:"profile_scale,omitempty"`
+	Diagnosis           *readingDiagnosisJSON `json:"diagnosis,omitempty"`
+	StudentMessage      string                `json:"student_message,omitempty"`
+	Suggested           *recommendationJSON   `json:"suggested_intervention,omitempty"`
+	NeedsReview         bool                  `json:"needs_review,omitempty"`
+	Revision            int                   `json:"revision"`
+	Adjustments         []map[string]any      `json:"adjustments,omitempty"`
+	Versions            []readingVersionJSON  `json:"versions,omitempty"`
+	Reanalyzing         bool                  `json:"reanalyzing,omitempty"`
+	Rerecording         bool                  `json:"rerecording,omitempty"` // também para o aluno
+	SubmittedAt         *time.Time            `json:"submitted_at"`
+	PublishedAt         *time.Time            `json:"published_at"`
 }
 
 // toReadingAttemptJSON: o aluno só vê indicadores e perfil depois da publicação.
@@ -266,8 +268,12 @@ func toReadingAttemptJSON(t *lit.ReadingAttempt, a *lit.ReadingActivity, teacher
 	if show {
 		out.Comprehension = t.ComprehensionScore()
 		out.Profile, out.ProfileLabel, out.ProfileScale = string(t.Profile), lit.ProfileLabels[t.Profile], t.ProfileScale
+		if d := t.Diagnosis; d != nil && d.Verdict() { // o aluno recebe a mensagem, nunca a categoria
+			out.StudentMessage = d.StudentMessage
+		}
 	}
 	if teacher {
+		out.Diagnosis = toReadingDiagnosisJSON(t.Diagnosis)
 		out.ProfileSuggested, out.ProfileNeedsConfirm, out.NeedsReview = string(t.ProfileSuggested), t.ProfileNeedsConfirm, t.NeedsReview
 		out.Revision = t.Revision()
 		out.Versions, out.Reanalyzing = toReadingVersionsJSON(t.Versions), t.Reanalyzing()

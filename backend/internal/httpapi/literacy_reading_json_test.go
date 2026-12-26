@@ -63,3 +63,22 @@ func TestReadingVersionsOnlyForTeacher(t *testing.T) {
 		}
 	}
 }
+
+// O aluno recebe a mensagem, nunca a categoria nem o apto.
+func TestReadingDiagnosisOnlyForTeacher(t *testing.T) {
+	now := time.Now()
+	a := &lit.ReadingActivity{ID: "rac", Text: lit.ReadingText{Content: "A avó saiu"}}
+	at := lit.NewReadingAttempt("rat", "sch", "rac", "al", "Ana", "c", "EF3", now)
+	at.Diagnosis = &lit.ReadingDiagnosis{Status: lit.DiagnosisDone, DiagnosisText: lit.DiagnosisText{Level: lit.LevelBeginner, Summary: "resumo-prof", StudentMessage: "mensagem-aluno"}}
+	for _, st := range []lit.ReadingAttemptStatus{lit.ReadingCompleted, lit.ReadingPublished} {
+		at.Status = st
+		b, _ := json.Marshal(toReadingAttemptJSON(at, a, false))
+		if s := string(b); strings.Contains(s, "resumo-prof") || strings.Contains(s, "leitor_iniciante") || strings.Contains(s, `"apt"`) ||
+			strings.Contains(s, "mensagem-aluno") != (st == lit.ReadingPublished) {
+			t.Errorf("aluno, %s: %s", st, s)
+		}
+	}
+	if b, _ := json.Marshal(toReadingAttemptJSON(at, a, true)); !strings.Contains(string(b), `"level_label":"Leitor iniciante"`) {
+		t.Errorf("professor: %s", b)
+	}
+}

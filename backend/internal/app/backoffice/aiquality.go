@@ -81,7 +81,7 @@ var qualityFeatures = []usage.Feature{
 var callFeatures = []usage.Feature{
 	usage.FeaturePlanTransform, usage.FeaturePlanClarify, usage.FeatureQuestions, usage.FeatureScanGrade,
 	usage.FeatureOpenGrade, usage.FeatureOpenGradeBatch, usage.FeatureTranscription, usage.FeatureFeedback, usage.FeatureChat, usage.FeatureQuizEdit,
-	usage.FeatureLiteracyPrompt, usage.FeatureLiteracyTranscribe, usage.FeatureLiteracyEvaluate, usage.FeatureLiteracyEnem,
+	usage.FeatureLiteracyPrompt, usage.FeatureLiteracyTranscribe, usage.FeatureLiteracyEvaluate, usage.FeatureLiteracyEnem, usage.FeatureLiteracyReading,
 }
 
 // AIQuality calcula os indicadores dos últimos days dias.

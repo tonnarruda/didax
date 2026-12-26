@@ -115,6 +115,8 @@ func (s *Server) registerLiteracyRoutes(mux *http.ServeMux) {
 	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/submit", ownFluenciaLeitora, s.literacyHandler(s.submitReading))
 	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/adjust", ownFluenciaLeitora, s.literacyHandler(s.adjustReading))
 	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/profile", ownFluenciaLeitora, s.literacyHandler(s.confirmReadingProfile))
+	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/diagnosis", ownFluenciaLeitora, s.literacyHandler(s.diagnoseReading))
+	s.route(mux, "PUT /v1/literacy/reading/attempts/{id}/diagnosis", ownFluenciaLeitora, s.literacyHandler(s.setReadingLevel))
 	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/publish", ownFluenciaLeitora, s.literacyHandler(s.publishReading))
 	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/words", ownFluenciaLeitora, s.literacyHandler(s.reviewReadingWords))
 	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/prosody", ownFluenciaLeitora, s.literacyHandler(s.adjustReadingProsody))

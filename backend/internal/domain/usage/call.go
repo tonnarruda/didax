@@ -43,6 +43,8 @@ const (
 	// FeatureLiteracyEnem é a correção pela matriz ENEM, separada da produção
 	// textual: modelos e custos diferentes (calibração de dez/2026).
 	FeatureLiteracyEnem Feature = "letramento_enem"
+	// FeatureLiteracyReading é o diagnóstico da Fluência Leitora.
+	FeatureLiteracyReading Feature = "letramento_fluencia"
 	// FeatureUnknown marca chamada feita fora de uma rota marcada (não deveria
 	// acontecer; aparece no painel para ser investigada).
 	FeatureUnknown Feature = "desconhecida"

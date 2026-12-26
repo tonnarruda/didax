@@ -26,6 +26,10 @@ type FakeLiteracy struct {
 	TranscribeCalls int
 	GenerateCalls   int
 	TopicCalls      int
+	// ReadingLevel troca a categoria que o diagnóstico da leitura devolve.
+	ReadingLevel  literacy.ReadingLevel
+	DiagnoseCalls int
+	LastReading   ports.ReadingDiagnosisInput
 }
 
 var _ ports.LiteracyAI = (*Fake)(nil)
@@ -118,6 +122,30 @@ func (f *Fake) EvaluateWriting(ctx context.Context, in ports.EvaluationInput) (p
 			Feedback: "Feedback simulado para o critério " + c.Name + ".", Confidence: conf})
 	}
 	return out, nil
+}
+
+// DiagnoseReading classifica pelos cortes recebidos, como o prompt manda.
+func (f *Fake) DiagnoseReading(ctx context.Context, in ports.ReadingDiagnosisInput) (ports.ReadingDiagnosisOutput, error) {
+	f.seen(ctx)
+	if err := f.wait(ctx); err != nil {
+		return ports.ReadingDiagnosisOutput{}, err
+	}
+	f.Literacy.DiagnoseCalls++
+	f.Literacy.LastReading = in
+	m := in.Metrics
+	level := f.Literacy.ReadingLevel
+	switch {
+	case level != "":
+	case in.Mark == nil:
+		level = literacy.LevelNoReference
+	case strings.HasPrefix(string(in.Profile), "pre_leitor"):
+		level = literacy.LevelPreReader
+	default:
+		level = in.Mark.Classify(m.Correct, m.WCPM, m.Accuracy, in.TextWords)
+	}
+	return ports.ReadingDiagnosisOutput{Model: "fake", PromptName: "letramento-fluencia", PromptHash: "fake", DiagnosisText: literacy.DiagnosisText{
+		Level: level, Summary: "Resumo simulado.", Strengths: []string{"Lê palavras frequentes."}, NextSteps: []string{"Releitura em dupla."},
+		StudentMessage: "Você leu com atenção. Leia o texto de novo em voz alta."}}, nil
 }
 
 func firstWords(s string, n int) string {

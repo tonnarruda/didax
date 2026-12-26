@@ -26,6 +26,7 @@ export const FEATURE_LABELS: Record<string, string> = {
   letramento_transcricao: 'Letramento: transcrição',
   letramento_correcao: 'Correção de redações',
   letramento_enem: 'Redação ENEM',
+  letramento_fluencia: 'Fluência Leitora: diagnóstico',
   desconhecida: 'Não identificada',
 }
 
@@ -55,6 +56,7 @@ export const TASK_LABELS: Record<string, string> = {
   'letramento-correcao': 'Correção de redações',
   'letramento-enem': 'Redação ENEM',
   'letramento-enem-tema': 'Redação ENEM: tema',
+  'letramento-fluencia': 'Fluência Leitora: diagnóstico',
 }
 
 export const taskLabel = (key: string) => TASK_LABELS[key] ?? key

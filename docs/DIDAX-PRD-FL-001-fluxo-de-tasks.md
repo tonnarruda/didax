@@ -4,7 +4,7 @@
 |---|---|
 | Origem | [PRD DIDAX-PRD-FL-001](DIDAX-AI-Reading-Assessment-Engine.md) |
 | Data | 25/12/2026 |
-| Status | T01 a T10 implementadas na branch `reading-ai-engine`; S01 feita, só para uso local. Etapa 2: ferramentas e minutas prontas (V01 a V04); faltam pessoas, autorizações e gravações |
+| Status | T01 a T11 implementadas na branch `reading-ai-engine`; S01 feita, só para uso local. Etapa 2: ferramentas e minutas prontas (V01 a V04); faltam pessoas, autorizações e gravações |
 
 ## Resumo
 
@@ -97,6 +97,32 @@ flowchart TD
 | **T08 Fila e amostra** (feita) | Listar pendências com motivo e tempo de espera; sortear 10% para revisão | Só aparece o que o perfil pode ver; o sorteio é registrado e reproduzível | T04, T07 | 6.1, 10.3 |
 | **T09 Telas de revisão** (feita) | Levar a fila, a confiança, o áudio por trecho e a correção por palavra às telas atuais | O professor revisa sem sair da página; layout conferido com as telas existentes, inclusive vazio e texto longo | T05, T08 | 6.2, 10 |
 | **T10 Relatórios e exportação** (feita) | Consolidar por turma e escola; exportar CSV e Excel; comparar início e fim do período | Só entram leituras aprovadas; textos não equivalentes não são comparados | T07 | FL-013 a FL-015 |
+| **T11 Diagnóstico** (feita) | A IA (Sonnet) classifica o leitor pelas referências oficiais e explica dificuldades e próximos passos | A categoria que contraria os cortes é recusada; gravação pouco confiável fica inconclusiva; o professor pode mudar a categoria; o aluno não vê a categoria | T04, T06, T07 | 5.4, 6 |
+
+### Categorias e referências da T11
+
+| Categoria | Critério | Apto |
+|---|---|---|
+| Pré-leitor | Até 10 palavras corretas por minuto, ou parou até a décima palavra | Não |
+| Leitor iniciante | Menos da metade da velocidade da série | Não |
+| Leitor em desenvolvimento | Metade da velocidade ou mais, sem cumprir velocidade e precisão | Não |
+| Leitor fluente | Cumpre a velocidade da série e acerta mais de 90% das palavras | Sim |
+
+| Série | Palavras corretas por minuto | Fonte da velocidade |
+|---|---|---|
+| 1º ano | 60 | MEC, Caderno da PNA (2019, p. 34) |
+| 2º ano | mais de 65 | CAEd/UFJF |
+| 3º ano | 90 | MEC, Caderno da PNA |
+| 4º ano | 100 | MEC, Caderno da PNA |
+| 5º ano | 130 | MEC, Caderno da PNA |
+| 6º ano em diante | sem referência; não há categoria | |
+
+Limites conhecidos, para conferir com os especialistas:
+
+- **A tabela da PNA foi lida em artigo que a cita**, porque o site do MEC não abriu para leitura automática. Conferir no documento original.
+- **A PNA fala em número médio de palavras lidas por minuto**, sem precisão. A precisão de 90% é do CAEd, definida para o 2º ano, e foi estendida às outras séries.
+- **O corte de iniciante para em desenvolvimento não é oficial.** O CAEd tem uma faixa só entre pré-leitor e fluente. A divisão é do Didax e não muda quem está apto.
+- **São metas de fim de ano.** No começo do ano, "ainda não apto" é esperado para boa parte da turma.
 
 Além das tasks, a tela **Textos de leitura** permite cadastrar, editar, arquivar e reativar textos da escola, com série e dificuldade. Sem dois textos de mesma série e dificuldade, a comparação de início e fim só acontece com releitura.
 

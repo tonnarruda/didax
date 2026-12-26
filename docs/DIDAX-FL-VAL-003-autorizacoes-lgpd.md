@@ -23,11 +23,13 @@ Fatos conferidos no código em 25/12/2026:
 
 | Tema | Como é |
 |---|---|
-| Quem ouve a gravação | Os professores da turma, a coordenação, nas turmas que acompanha, a direção e a administração da escola. O aluno não ouve de novo depois de enviar |
+| Quem ouve a gravação | Os professores da turma, a coordenação, nas turmas que acompanha, a direção e a administração da escola. O aluno ouve a própria gravação, também depois de enviar |
 | Guarda do áudio | Apagado depois de 90 dias |
 | Transcrição e resultado | Ficam no banco, sem prazo automático de descarte |
 | Pedido de anonimização | Alcança áudio, transcrição e nome do aluno nas leituras |
 | Quem transcreve | Um serviço externo compatível com a API da OpenAI, quando configurado. Ele recebe o áudio, sem o nome do aluno |
+| Quem analisa | A Anthropic (modelo Claude Sonnet) recebe as medidas, o texto e as palavras lidas com erro, para escrever o diagnóstico. Não recebe o áudio nem o nome do aluno |
+| O que a análise produz | Categoria do leitor (pré-leitor a fluente) e se está apto para a série. O aluno não vê a categoria; vê uma mensagem depois que o professor publica |
 | Autorização do responsável | **O sistema não registra nem confere** se ela existe antes de gravar |
 
 O último item vale também para a finalidade A, que já está em uso. Precisa de decisão mesmo que a validação não aconteça.
@@ -38,7 +40,8 @@ O último item vale também para a finalidade A, que já está em uso. Precisa d
 - **Base legal:** a ANPD entende que outras bases dos arts. 7º e 11 também podem ser usadas, se o melhor interesse prevalecer no caso concreto ([Enunciado CD/ANPD nº 1/2023](https://www.gov.br/anpd/pt-br/assuntos/deliberacoes-do-conselho-diretor-1/cds-ano-2023/cd-11-2023-votos.pdf)). A escolha precisa ser justificada por escrito.
 - **ECA Digital (Lei 15.211/2025):** [em vigor desde 17/03/2026](https://www12.senado.leg.br/noticias/materias/2026/03/17/eca-digital-para-protecao-on-line-de-criancas-e-adolescentes-entra-em-vigor), com fiscalização da ANPD. Falta avaliar quais obrigações alcançam o Didax.
 - **Voz como dado sensível:** o Didax não usa a voz para identificar a criança. O parecer deve dizer se, ainda assim, ela será tratada como dado sensível.
-- **Transferência internacional:** se o transcritor estiver fora do Brasil, é preciso definir o mecanismo legal e conferir no contrato o prazo de guarda do áudio e a proibição de treinar com ele.
+- **Decisão automatizada (LGPD, art. 20):** a categoria nasce de tratamento automatizado. O parecer deve dizer se a revisão pelo professor basta e como a família pede a revisão.
+- **Transferência internacional:** vale também para a análise feita pela Anthropic. Se o transcritor estiver fora do Brasil, é preciso definir o mecanismo legal e conferir no contrato o prazo de guarda do áudio e a proibição de treinar com ele.
 
 ## Proposta para a finalidade B
 

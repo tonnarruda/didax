@@ -87,6 +87,7 @@ type ReadingAttempt struct {
 	Profile             ReaderProfile
 	ProfileNeedsConfirm bool
 	ProfileScale        string
+	Diagnosis           *ReadingDiagnosis // nil até medir e nas leituras anteriores ao diagnóstico
 	NeedsReview         bool
 	Adjustments         []Adjustment
 	Versions            []ReadingVersion // estados anteriores, do mais antigo ao mais novo

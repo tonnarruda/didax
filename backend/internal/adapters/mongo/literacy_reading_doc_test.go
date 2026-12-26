@@ -20,9 +20,13 @@ func TestReadingAttemptDocKeepsAnalysis(t *testing.T) {
 	for name, analysis := range map[string]*literacy.ReadingAnalysis{"nova": an, "antiga": nil} {
 		in := &literacy.ReadingAttempt{ID: "rat", CreatedAt: now, UpdatedAt: now, Parts: []literacy.ReadingPartResult{{
 			Part: literacy.PartText, Metrics: &literacy.ReadingMetrics{Correct: 2, AccentDoubts: 1, Repetitions: 3, SelfCorrections: 2, Confidence: conf}, Analysis: analysis, Reviewed: rev}}}
+		mark := literacy.ReadingMark{WCPM: 65, Above: true, Accuracy: 0.9, Source: "f"}
+		in.Diagnosis = &literacy.ReadingDiagnosis{ID: "d", Status: literacy.DiagnosisDone, SetBy: "p", Mark: &mark, SpeedMet: true, AccuracyMet: true, Cautions: []string{"c"},
+			Model: "m", PromptName: "n", PromptHash: "h", At: now, DiagnosisText: literacy.DiagnosisText{Level: literacy.LevelFluent, Summary: "s", Strengths: []string{"a"},
+				Difficulties: []literacy.DiagnosisPoint{{Text: "t", Words: []string{"avó"}}}, NextSteps: []string{"b"}, StudentMessage: "msg"}}
 		choice := 1
 		in.Versions = []literacy.ReadingVersion{{Number: 1, At: now, By: "p", Cause: literacy.CauseReanalysis, Reason: "r", Parts: in.Parts,
-			Answers: []literacy.ReadingAnswer{{QuestionID: "q1", Choice: &choice}}, Status: literacy.ReadingPublished, Profile: literacy.ReaderFluent, SubmittedAt: &now, PublishedAt: &now}}
+			Answers: []literacy.ReadingAnswer{{QuestionID: "q1", Choice: &choice}}, Status: literacy.ReadingPublished, Profile: literacy.ReaderFluent, SubmittedAt: &now, PublishedAt: &now, Diagnosis: in.Diagnosis}}
 		raw, err := bson.Marshal(toReadingAttemptDoc(in))
 		if err != nil {
 			t.Fatal(err)
@@ -38,6 +42,12 @@ func TestReadingAttemptDocKeepsAnalysis(t *testing.T) {
 		if v := out.Versions; len(v) != 1 || !reflect.DeepEqual(v[0].Parts, out.Parts) || !reflect.DeepEqual(v[0].Answers, in.Versions[0].Answers) ||
 			v[0].Status != literacy.ReadingPublished || v[0].Profile != literacy.ReaderFluent || !v[0].PublishedAt.Equal(now) || v[0].Cause != literacy.CauseReanalysis {
 			t.Fatalf("%s: versões %+v", name, v)
+		}
+		if !reflect.DeepEqual(out.Diagnosis, in.Diagnosis) || !reflect.DeepEqual(out.Versions[0].Diagnosis, in.Diagnosis) {
+			t.Fatalf("%s: diagnóstico %+v", name, out.Diagnosis)
+		}
+		if b := bareDiagnosis(d.Diagnosis); b.Level != "leitor_fluente" || b.Summary != "" || b.Difficulties != nil || b.StudentMessage != "" {
+			t.Fatalf("anonimização guardou a análise: %+v", b)
 		}
 		got := out.Parts[0]
 		if !reflect.DeepEqual(got.Reviewed, rev) {

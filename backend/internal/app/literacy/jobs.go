@@ -59,7 +59,7 @@ func noPack(err error) bool { return lessonplan.CodeOf(err) == lessonplan.CodeLi
 
 // reserve consome a correção do pacote. Só a correção (JobEvaluate) consome,
 // uma vez por versão do texto; a transcrição da foto só confere se há
-// correção disponível; o reconhecimento de fala não é cobrado. ok=false: sem
+// correção disponível; a Fluência Leitora não é cobrada. ok=false: sem
 // pacote, a tarefa espera.
 func (s *Service) reserve(ctx context.Context, j *lit.Job, key string) (ok bool, err error) {
 	if s.packs == nil {
@@ -107,7 +107,7 @@ func (s *Service) enqueue(ctx context.Context, a *lit.Activity, sub *lit.Submiss
 		*j = *existing
 		return nil
 	}
-	if s.packs != nil && kind != lit.JobRecognize { // fala não é cobrada
+	if s.packs != nil && kind.UsesPack() {
 		ok, err := s.reserve(ctx, j, j.ChargeKey)
 		if err != nil {
 			return err
@@ -177,7 +177,7 @@ func (s *Service) ProcessNext(ctx context.Context) (worked bool, err error) {
 		}
 	}()
 	// Tarefa sem consumo ainda: confere o pacote antes de gastar IA.
-	if !j.Charged && s.packs != nil && j.Kind != lit.JobRecognize {
+	if !j.Charged && s.packs != nil && j.Kind.UsesPack() {
 		ok, err := s.reserve(ctx, j, j.ChargeKey)
 		if err != nil {
 			return true, s.failJob(ctx, j, "pacote de correções: "+err.Error())
@@ -194,6 +194,8 @@ func (s *Service) ProcessNext(ctx context.Context) (worked bool, err error) {
 		err = s.runTranscribe(ctx, j)
 	case lit.JobRecognize:
 		err = s.runRecognize(ctx, j)
+	case lit.JobDiagnose:
+		err = s.runDiagnose(ctx, j)
 	default:
 		err = errors.New("tipo de tarefa desconhecido: " + string(j.Kind))
 	}
@@ -226,6 +228,10 @@ func (s *Service) failJob(ctx context.Context, j *lit.Job, reason string) error 
 	}
 	if j.Kind == lit.JobRecognize {
 		s.readingFailed(ctx, j)
+		return nil
+	}
+	if j.Kind == lit.JobDiagnose {
+		s.diagnosisFailed(ctx, j)
 		return nil
 	}
 	if sub, err := s.subs.FindWritingSubmission(ctx, j.TenantID, j.SubmissionID); err == nil {

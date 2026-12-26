@@ -6,6 +6,7 @@ import AudioRecorder from '../components/literacy/AudioRecorder.jsx'
 import '../components/literacy/Literacy.css'
 import PartAudio from '../components/literacy/PartAudio.jsx'
 import PartReading from '../components/literacy/PartReading.jsx'
+import ReadingDiagnosis from '../components/literacy/ReadingDiagnosis.jsx'
 import ReadingVersions from '../components/literacy/ReadingVersions.jsx'
 import { AlignedWords, PartAnalysis, PartMetrics, PartReliability, partLabel } from '../components/literacy/ReadingParts.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
@@ -15,6 +16,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import { useRole } from '../hooks/useRole.jsx'
 import LiteracyInterventionDialog from '../components/literacy/LiteracyInterventionDialog.jsx'
 import { PROFILE_OPTIONS, PROSODY_LABEL, READING_KIND_LABEL, lowestConfidence, percent, recordingLimit } from '../lib/literacy.js'
+import { diagnosisCell, isPending } from '../lib/readingDiagnosis.js'
 import { attemptStatus, nextInQueue } from '../lib/readingReview.js'
 import './ModulePages.css'
 
@@ -31,6 +33,7 @@ export default function ReadingActivityPage() {
 
 const PROSODY_OPTIONS = ['baixa', 'media', 'boa']
 const REFRESH_MS = 5000 // enquanto houver leitura em análise
+const DIAGNOSIS_MS = 2000
 // O que o aluno lê: sem termos internos da medição.
 const STUDENT_STATUS = {
   in_progress: 'Para gravar',
@@ -163,6 +166,7 @@ function StudentReading({ activityId }) {
       )}
       {t.status === 'published' && (
         <section className="lit-feedback">
+          {t.student_message && <Banner tone="info">{t.student_message}</Banner>}
           {t.profile_label && (
             <p>
               Perfil de leitor: <span className="lit-mastery">{t.profile_label}</span>
@@ -194,7 +198,7 @@ function TeacherReading({ activityId }) {
     setOpen(target)
     setParams({}, { replace: true })
   }, [target, setParams])
-  const waiting = attempts.data?.items?.some((t) => t.status === 'submitted') ?? false
+  const waiting = attempts.data?.items?.some((t) => t.status === 'submitted' || isPending(t)) ?? false
   const { reload, loading } = attempts
   // Quem revisa segue para a próxima da fila sem voltar à lista; a coordenação, para a próxima sorteada.
   const queue = useAsync((signal) => (readOnly ? Promise.resolve(null) : api.readingQueue(signal)), { deps: [readOnly] })
@@ -247,6 +251,7 @@ function TeacherReading({ activityId }) {
               <tr>
                 <th scope="col">Aluno</th>
                 <th scope="col">Situação</th>
+                <th scope="col">Diagnóstico</th>
                 <th scope="col">Palavras/min</th>
                 <th scope="col">Precisão</th>
                 <th scope="col">Expressividade</th>
@@ -265,6 +270,7 @@ function TeacherReading({ activityId }) {
                     {attemptStatus(t)}
                     {t.needs_review && t.status !== 'published' && ' · revisar'}
                   </td>
+                  <td>{diagnosisCell(t)}</td>
                   <td>{textPart(t)?.words_per_minute ?? '—'}</td>
                   <td>{percent(textPart(t)?.accuracy)}</td>
                   <td>{PROSODY_LABEL[textPart(t)?.prosody_label] ?? '—'}</td>
@@ -322,10 +328,33 @@ function ReadingReview({ attempt, activity, readOnly, toCheck, line, onNext, onC
   const [rejecting, setRejecting] = useState(null)
   const [again, setAgain] = useState(null)
   const [returning, setReturning] = useState(null)
+  const [level, setLevel] = useState(null)
+  const pending = isPending(t)
+  const attemptId = t.id
+  useEffect(() => {
+    if (!pending) return undefined
+    const ctrl = new AbortController()
+    let timer
+    const check = async () => {
+      try {
+        const res = await api.getReadingAttempt(attemptId, ctrl.signal)
+        if (ctrl.signal.aborted) return
+        if (!isPending(res.attempt)) return setT(res.attempt)
+      } catch {
+        if (ctrl.signal.aborted) return // falha de rede: tenta de novo
+      }
+      timer = setTimeout(check, DIAGNOSIS_MS)
+    }
+    timer = setTimeout(check, DIAGNOSIS_MS)
+    return () => {
+      ctrl.abort()
+      clearTimeout(timer)
+    }
+  }, [pending, attemptId])
   const measured = t.status !== 'in_progress' && t.status !== 'submitted'
   const editable = !readOnly && (t.status === 'completed' || t.status === 'published')
   // Aprovar com um formulário aberto perderia o que não foi salvo.
-  const unsaved = !!(wordsOf || prosody || edit || again != null)
+  const unsaved = !!(wordsOf || prosody || edit || level || again != null)
   const next = nextInQueue(line, t.id)
   const others = line?.filter((it) => it.attempt_id !== t.id).length ?? 0
   const writing = unsaved || rejecting != null || returning != null
@@ -340,6 +369,7 @@ function ReadingReview({ attempt, activity, readOnly, toCheck, line, onNext, onC
       setEdit(null)
       setWordsOf('')
       setProsody(null)
+      setLevel(null)
       setRejecting(null)
     } catch (err) {
       setError(err.userMessage || err.message)
@@ -414,7 +444,7 @@ function ReadingReview({ attempt, activity, readOnly, toCheck, line, onNext, onC
               Criar intervenção
             </button>
             {t.status === 'completed' && (
-              <button type="button" className="btn btn--primary" onClick={() => run(() => api.publishReading(t.id))} disabled={busy || unsaved || t.profile_needs_confirm} title={unsaved ? 'Salve ou cancele a correção aberta' : undefined}>
+              <button type="button" className="btn btn--primary" onClick={() => run(() => api.publishReading(t.id))} disabled={busy || unsaved || pending || t.profile_needs_confirm} title={unsaved ? 'Salve ou cancele a correção aberta' : pending ? 'Aguarde a análise da IA' : undefined}>
                 Aprovar e publicar
               </button>
             )}
@@ -499,6 +529,16 @@ function ReadingReview({ attempt, activity, readOnly, toCheck, line, onNext, onC
       )}
       {t.status === 'completed' && decision?.reason && <Banner tone="info">{decision.reason[0].toUpperCase() + decision.reason.slice(1)}</Banner>}
       {!measured && <Banner tone="info">{attemptStatus(t)}. Abaixo estão as versões anteriores.</Banner>}
+      {measured && (
+        <ReadingDiagnosis
+          attempt={t}
+          busy={busy}
+          edit={level}
+          onEdit={editable ? setLevel : undefined}
+          onSave={(e) => run(() => api.setReadingLevel(t.id, e.level, e.reason))}
+          onRetry={editable ? () => run(() => api.diagnoseReading(t.id)) : undefined}
+        />
+      )}
       {measured && t.parts.map((p) => (
         <section key={p.part} className="lit-crit">
           <h3 className="lit-h3">{partLabel(p.part)}</h3>

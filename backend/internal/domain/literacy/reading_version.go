@@ -36,6 +36,7 @@ type ReadingVersion struct {
 	Profile             ReaderProfile
 	ProfileNeedsConfirm bool
 	ProfileScale        string
+	Diagnosis           *ReadingDiagnosis
 	NeedsReview         bool
 	SubmittedAt         *time.Time
 	PublishedAt         *time.Time
@@ -47,9 +48,10 @@ func (t *ReadingAttempt) archive(cause VersionCause, by, reason string, now time
 	}
 	t.Versions = append(t.Versions, ReadingVersion{Number: len(t.Versions) + 1, At: now, By: by, Cause: cause, Reason: reason,
 		Parts: slices.Clone(t.Parts), Answers: slices.Clone(t.Answers), Status: t.Status, ProfileSuggested: t.ProfileSuggested, Profile: t.Profile,
-		ProfileNeedsConfirm: t.ProfileNeedsConfirm, ProfileScale: t.ProfileScale, NeedsReview: t.NeedsReview,
+		ProfileNeedsConfirm: t.ProfileNeedsConfirm, ProfileScale: t.ProfileScale, Diagnosis: t.Diagnosis, NeedsReview: t.NeedsReview,
 		SubmittedAt: t.SubmittedAt, PublishedAt: t.PublishedAt})
 	t.ProfileSuggested, t.Profile, t.ProfileNeedsConfirm, t.ProfileScale = "", "", false, ""
+	t.Diagnosis = nil
 	t.NeedsReview, t.PublishedAt, t.UpdatedAt = false, nil, now
 	return nil
 }
@@ -57,6 +59,7 @@ func (t *ReadingAttempt) archive(cause VersionCause, by, reason string, now time
 func (t *ReadingAttempt) restore(v ReadingVersion) {
 	t.Parts, t.Answers, t.Status, t.NeedsReview = slices.Clone(v.Parts), slices.Clone(v.Answers), v.Status, v.NeedsReview
 	t.ProfileSuggested, t.Profile, t.ProfileNeedsConfirm, t.ProfileScale = v.ProfileSuggested, v.Profile, v.ProfileNeedsConfirm, v.ProfileScale
+	t.Diagnosis = v.Diagnosis
 	t.SubmittedAt, t.PublishedAt = v.SubmittedAt, v.PublishedAt
 }
 

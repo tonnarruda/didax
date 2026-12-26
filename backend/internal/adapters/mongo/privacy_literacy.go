@@ -148,7 +148,7 @@ func (r *Repo) anonymizeLiteracy(ctx context.Context, tenantID, studentID, name,
 		var err error
 		if a.Status == string(literacy.ReadingPublished) {
 			_, err = r.lit.rattempts.UpdateOne(ctx, byID(a.ID), bson.M{
-				"$set": bson.M{"student_name": alias, "parts": bareReadingParts(a.Parts), "comprehension_answers": bareReadingAnswers(a.Answers),
+				"$set": bson.M{"diagnosis": bareDiagnosis(a.Diagnosis), "student_name": alias, "parts": bareReadingParts(a.Parts), "comprehension_answers": bareReadingAnswers(a.Answers),
 					"adjustments": bareAdjustments(a.Adjustments), "sample_checks": nonNilSlice(a.Checks)},
 				"$unset": bson.M{"versions": ""}})
 		} else {

@@ -182,6 +182,9 @@ func (t *ReadingAttempt) Publish(by string, now time.Time) error {
 	if t.ProfileNeedsConfirm {
 		return lessonplan.Conflict("confirme o perfil de leitor antes de publicar")
 	}
+	if t.Diagnosis != nil && t.Diagnosis.Status == DiagnosisPending {
+		return lessonplan.Conflict("a IA ainda está analisando esta leitura; aguarde alguns segundos")
+	}
 	t.decide(ReadingPublished, by, "", now)
 	t.PublishedAt, t.NeedsReview = &now, false
 	return nil

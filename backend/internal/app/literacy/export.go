@@ -21,17 +21,32 @@ func (s *Service) StudentReadings(ctx context.Context, tenantID, studentID strin
 		return nil, err
 	}
 	for _, t := range list {
-		e := privacy.ExportLiteracyReading{ActivityID: t.ActivityID, Status: string(t.Status), Profile: string(t.Profile), Score: t.ComprehensionScore(),
+		e := privacy.ExportLiteracyReading{ActivityID: t.ActivityID, Status: string(t.Status), Profile: string(t.Profile), Diagnosis: exportDiagnosis(t.Diagnosis), Score: t.ComprehensionScore(),
 			Parts: exportParts(t.Parts), Versions: []privacy.ExportLiteracyReadingState{}, CreatedAt: t.CreatedAt, PublishedAt: t.PublishedAt}
 		if a, err := s.reading.FindReadingActivity(ctx, tenantID, t.ActivityID); err == nil {
 			e.Title = a.Text.Title
 		}
 		for _, v := range t.Versions {
-			e.Versions = append(e.Versions, privacy.ExportLiteracyReadingState{Number: v.Number, Status: string(v.Status), Parts: exportParts(v.Parts), ReplacedAt: v.At})
+			e.Versions = append(e.Versions, privacy.ExportLiteracyReadingState{Number: v.Number, Status: string(v.Status), Diagnosis: exportDiagnosis(v.Diagnosis), Parts: exportParts(v.Parts), ReplacedAt: v.At})
 		}
 		out = append(out, e)
 	}
 	return out, nil
+}
+
+func exportDiagnosis(d *lit.ReadingDiagnosis) *privacy.ExportReadingDiagnosis {
+	if d == nil || d.Status != lit.DiagnosisDone {
+		return nil
+	}
+	out := &privacy.ExportReadingDiagnosis{Level: lit.ReadingLevelLabels[d.Level], Summary: d.Summary, Strengths: d.Strengths, NextSteps: d.NextSteps, StudentMessage: d.StudentMessage}
+	for _, p := range d.Difficulties {
+		text := p.Text
+		if len(p.Words) > 0 {
+			text += " (" + strings.Join(p.Words, ", ") + ")"
+		}
+		out.Difficulties = append(out.Difficulties, text)
+	}
+	return out
 }
 
 func exportParts(parts []lit.ReadingPartResult) []privacy.ExportReadingPart {

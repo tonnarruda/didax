@@ -270,6 +270,7 @@ type ExportLiteracyReading struct {
 	Title       string                       `json:"title"`
 	Status      string                       `json:"status"`
 	Profile     string                       `json:"reader_profile,omitempty"`
+	Diagnosis   *ExportReadingDiagnosis      `json:"diagnosis,omitempty"`
 	Score       *float64                     `json:"comprehension_score,omitempty"`
 	Parts       []ExportReadingPart          `json:"parts"`
 	Versions    []ExportLiteracyReadingState `json:"versions"`
@@ -279,10 +280,21 @@ type ExportLiteracyReading struct {
 
 // ExportLiteracyReadingState é uma versão anterior da leitura.
 type ExportLiteracyReadingState struct {
-	Number     int                 `json:"number"`
-	Status     string              `json:"status"`
-	Parts      []ExportReadingPart `json:"parts"`
-	ReplacedAt time.Time           `json:"replaced_at"`
+	Number     int                     `json:"number"`
+	Status     string                  `json:"status"`
+	Diagnosis  *ExportReadingDiagnosis `json:"diagnosis,omitempty"`
+	Parts      []ExportReadingPart     `json:"parts"`
+	ReplacedAt time.Time               `json:"replaced_at"`
+}
+
+// ExportReadingDiagnosis é o diagnóstico da leitura, com o que a IA escreveu.
+type ExportReadingDiagnosis struct {
+	Level          string   `json:"level"`
+	Summary        string   `json:"summary,omitempty"`
+	Strengths      []string `json:"strengths,omitempty"`
+	Difficulties   []string `json:"difficulties,omitempty"`
+	NextSteps      []string `json:"next_steps,omitempty"`
+	StudentMessage string   `json:"student_message,omitempty"`
 }
 
 // ExportReadingPart é uma parte gravada, com a transcrição e as medidas.

@@ -344,46 +344,48 @@ type adjustmentDoc struct {
 
 // readingVersionDoc é um estado anterior da leitura.
 type readingVersionDoc struct {
-	Number              int                `bson:"number"`
-	At                  time.Time          `bson:"at"`
-	By                  string             `bson:"by"`
-	Cause               string             `bson:"cause"`
-	Reason              string             `bson:"reason,omitempty"`
-	Parts               []readingPartDoc   `bson:"parts"`
-	Answers             []readingAnswerDoc `bson:"comprehension_answers"`
-	Status              string             `bson:"processing_status"`
-	ProfileSuggested    string             `bson:"profile_suggested,omitempty"`
-	Profile             string             `bson:"profile,omitempty"`
-	ProfileNeedsConfirm bool               `bson:"profile_needs_confirm,omitempty"`
-	ProfileScale        string             `bson:"profile_scale,omitempty"`
-	NeedsReview         bool               `bson:"needs_review"`
-	SubmittedAt         *time.Time         `bson:"submitted_at,omitempty"`
-	PublishedAt         *time.Time         `bson:"published_at,omitempty"`
+	Number              int                  `bson:"number"`
+	At                  time.Time            `bson:"at"`
+	By                  string               `bson:"by"`
+	Cause               string               `bson:"cause"`
+	Reason              string               `bson:"reason,omitempty"`
+	Parts               []readingPartDoc     `bson:"parts"`
+	Answers             []readingAnswerDoc   `bson:"comprehension_answers"`
+	Status              string               `bson:"processing_status"`
+	ProfileSuggested    string               `bson:"profile_suggested,omitempty"`
+	Profile             string               `bson:"profile,omitempty"`
+	ProfileNeedsConfirm bool                 `bson:"profile_needs_confirm,omitempty"`
+	ProfileScale        string               `bson:"profile_scale,omitempty"`
+	Diagnosis           *readingDiagnosisDoc `bson:"diagnosis,omitempty"`
+	NeedsReview         bool                 `bson:"needs_review"`
+	SubmittedAt         *time.Time           `bson:"submitted_at,omitempty"`
+	PublishedAt         *time.Time           `bson:"published_at,omitempty"`
 }
 
 type readingAttemptDoc struct {
-	Checks              []sampleCheckDoc    `bson:"sample_checks,omitempty"`
-	Versions            []readingVersionDoc `bson:"versions,omitempty"`
-	ID                  string              `bson:"_id"`
-	TenantID            string              `bson:"tenant_id"`
-	ActivityID          string              `bson:"activity_id"`
-	StudentID           string              `bson:"student_id"`
-	StudentName         string              `bson:"student_name"`
-	ClassID             string              `bson:"class_id"`
-	Grade               string              `bson:"grade"`
-	Parts               []readingPartDoc    `bson:"parts"`
-	Answers             []readingAnswerDoc  `bson:"comprehension_answers"`
-	Status              string              `bson:"processing_status"`
-	ProfileSuggested    string              `bson:"profile_suggested,omitempty"`
-	Profile             string              `bson:"profile,omitempty"`
-	ProfileNeedsConfirm bool                `bson:"profile_needs_confirm,omitempty"`
-	ProfileScale        string              `bson:"profile_scale,omitempty"`
-	NeedsReview         bool                `bson:"needs_review"`
-	Adjustments         []adjustmentDoc     `bson:"adjustments"`
-	CreatedAt           time.Time           `bson:"created_at"`
-	UpdatedAt           time.Time           `bson:"updated_at"`
-	SubmittedAt         *time.Time          `bson:"submitted_at,omitempty"`
-	PublishedAt         *time.Time          `bson:"published_at,omitempty"`
+	Checks              []sampleCheckDoc     `bson:"sample_checks,omitempty"`
+	Versions            []readingVersionDoc  `bson:"versions,omitempty"`
+	ID                  string               `bson:"_id"`
+	TenantID            string               `bson:"tenant_id"`
+	ActivityID          string               `bson:"activity_id"`
+	StudentID           string               `bson:"student_id"`
+	StudentName         string               `bson:"student_name"`
+	ClassID             string               `bson:"class_id"`
+	Grade               string               `bson:"grade"`
+	Parts               []readingPartDoc     `bson:"parts"`
+	Answers             []readingAnswerDoc   `bson:"comprehension_answers"`
+	Status              string               `bson:"processing_status"`
+	ProfileSuggested    string               `bson:"profile_suggested,omitempty"`
+	Profile             string               `bson:"profile,omitempty"`
+	ProfileNeedsConfirm bool                 `bson:"profile_needs_confirm,omitempty"`
+	ProfileScale        string               `bson:"profile_scale,omitempty"`
+	Diagnosis           *readingDiagnosisDoc `bson:"diagnosis,omitempty"`
+	NeedsReview         bool                 `bson:"needs_review"`
+	Adjustments         []adjustmentDoc      `bson:"adjustments"`
+	CreatedAt           time.Time            `bson:"created_at"`
+	UpdatedAt           time.Time            `bson:"updated_at"`
+	SubmittedAt         *time.Time           `bson:"submitted_at,omitempty"`
+	PublishedAt         *time.Time           `bson:"published_at,omitempty"`
 }
 
 func toReadingPartDocs(parts []literacy.ReadingPartResult) []readingPartDoc {
@@ -423,7 +425,7 @@ func toReadingAnswerDocs(answers []literacy.ReadingAnswer) []readingAnswerDoc {
 func toReadingAttemptDoc(t *literacy.ReadingAttempt) readingAttemptDoc {
 	d := readingAttemptDoc{ID: t.ID, TenantID: t.TenantID, ActivityID: t.ActivityID, StudentID: t.StudentID, StudentName: t.StudentName,
 		ClassID: t.ClassID, Grade: string(t.Grade), Status: string(t.Status), ProfileSuggested: string(t.ProfileSuggested), Profile: string(t.Profile),
-		ProfileNeedsConfirm: t.ProfileNeedsConfirm, ProfileScale: t.ProfileScale, NeedsReview: t.NeedsReview, CreatedAt: t.CreatedAt,
+		ProfileNeedsConfirm: t.ProfileNeedsConfirm, ProfileScale: t.ProfileScale, Diagnosis: toReadingDiagnosisDoc(t.Diagnosis), NeedsReview: t.NeedsReview, CreatedAt: t.CreatedAt,
 		UpdatedAt: t.UpdatedAt, SubmittedAt: t.SubmittedAt, PublishedAt: t.PublishedAt,
 		Adjustments: []adjustmentDoc{}}
 	d.Parts, d.Answers = toReadingPartDocs(t.Parts), toReadingAnswerDocs(t.Answers)
@@ -433,7 +435,7 @@ func toReadingAttemptDoc(t *literacy.ReadingAttempt) readingAttemptDoc {
 	for _, v := range t.Versions {
 		d.Versions = append(d.Versions, readingVersionDoc{Number: v.Number, At: v.At, By: v.By, Cause: string(v.Cause), Reason: v.Reason,
 			Parts: toReadingPartDocs(v.Parts), Answers: toReadingAnswerDocs(v.Answers), Status: string(v.Status), ProfileSuggested: string(v.ProfileSuggested),
-			Profile: string(v.Profile), ProfileNeedsConfirm: v.ProfileNeedsConfirm, ProfileScale: v.ProfileScale, NeedsReview: v.NeedsReview,
+			Profile: string(v.Profile), ProfileNeedsConfirm: v.ProfileNeedsConfirm, ProfileScale: v.ProfileScale, Diagnosis: toReadingDiagnosisDoc(v.Diagnosis), NeedsReview: v.NeedsReview,
 			SubmittedAt: v.SubmittedAt, PublishedAt: v.PublishedAt})
 	}
 	for _, a := range t.Adjustments {
@@ -480,7 +482,7 @@ func fromReadingAnswerDocs(docs []readingAnswerDoc) []literacy.ReadingAnswer {
 func fromReadingAttemptDoc(d readingAttemptDoc) *literacy.ReadingAttempt {
 	t := &literacy.ReadingAttempt{ID: d.ID, TenantID: d.TenantID, ActivityID: d.ActivityID, StudentID: d.StudentID, StudentName: d.StudentName,
 		ClassID: d.ClassID, Grade: literacy.Grade(d.Grade), Status: literacy.ReadingAttemptStatus(d.Status), ProfileSuggested: literacy.ReaderProfile(d.ProfileSuggested),
-		Profile: literacy.ReaderProfile(d.Profile), ProfileNeedsConfirm: d.ProfileNeedsConfirm, ProfileScale: d.ProfileScale, NeedsReview: d.NeedsReview,
+		Profile: literacy.ReaderProfile(d.Profile), ProfileNeedsConfirm: d.ProfileNeedsConfirm, ProfileScale: d.ProfileScale, Diagnosis: fromReadingDiagnosisDoc(d.Diagnosis), NeedsReview: d.NeedsReview,
 		CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(), SubmittedAt: utcPtr(d.SubmittedAt), PublishedAt: utcPtr(d.PublishedAt)}
 	t.Parts, t.Answers = fromReadingPartDocs(d.Parts), fromReadingAnswerDocs(d.Answers)
 	for _, c := range d.Checks {
@@ -491,7 +493,7 @@ func fromReadingAttemptDoc(d readingAttemptDoc) *literacy.ReadingAttempt {
 		t.Versions = append(t.Versions, literacy.ReadingVersion{Number: v.Number, At: v.At.UTC(), By: v.By, Cause: literacy.VersionCause(v.Cause), Reason: v.Reason,
 			Parts: fromReadingPartDocs(v.Parts), Answers: fromReadingAnswerDocs(v.Answers), Status: literacy.ReadingAttemptStatus(v.Status),
 			ProfileSuggested: literacy.ReaderProfile(v.ProfileSuggested), Profile: literacy.ReaderProfile(v.Profile), ProfileNeedsConfirm: v.ProfileNeedsConfirm,
-			ProfileScale: v.ProfileScale, NeedsReview: v.NeedsReview, SubmittedAt: utcPtr(v.SubmittedAt), PublishedAt: utcPtr(v.PublishedAt)})
+			ProfileScale: v.ProfileScale, Diagnosis: fromReadingDiagnosisDoc(v.Diagnosis), NeedsReview: v.NeedsReview, SubmittedAt: utcPtr(v.SubmittedAt), PublishedAt: utcPtr(v.PublishedAt)})
 	}
 	for _, a := range d.Adjustments {
 		t.Adjustments = append(t.Adjustments, literacy.Adjustment{At: a.At.UTC(), By: a.By, Field: a.Field, Before: a.Before, After: a.After, Reason: a.Reason})
