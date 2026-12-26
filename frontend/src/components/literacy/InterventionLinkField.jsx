@@ -26,9 +26,7 @@ export default function InterventionLinkField({ classIds, kind, value, onChange 
       </select>
       {chosen && (
         <span className="field__hint">
-          {kind === 'leitura'
-            ? `O resultado de ${studentsLabel(chosen.student_names)} entra na intervenção.`
-            : `Vai só para ${studentsLabel(chosen.student_names)}, e a intervenção passa a em andamento.`}
+          Vai só para {studentsLabel(chosen.student_names)}, e a intervenção passa a em andamento.
         </span>
       )}
     </label>

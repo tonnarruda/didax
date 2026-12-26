@@ -33,7 +33,7 @@ func TestProposalPDFText(t *testing.T) {
 		}
 	}
 	// Conta interna do Didax não vai para a escola.
-	for _, no := range []string{"RASCUNHO", "custo", "margem", "câmbio", "15%", "crédito", "Avaliação de fluência leitora"} {
+	for _, no := range []string{"RASCUNHO", "custo", "margem", "câmbio", "15%", "crédito"} {
 		if strings.Contains(text, no) {
 			t.Errorf("PDF traz %q", no)
 		}

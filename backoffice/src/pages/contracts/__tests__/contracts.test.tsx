@@ -110,11 +110,11 @@ describe('Planos e contratos (RF-005)', () => {
     const panel = screen.getByRole('dialog', { name: 'Escola Básica' })
     const save = within(panel).getByRole('button', { name: 'Salvar recursos' })
     expect(save).toBeDisabled()
-    await userEvent.click(await within(panel).findByRole('checkbox', { name: 'Fluência leitora' }))
+    await userEvent.click(await within(panel).findByRole('checkbox', { name: 'Redação ENEM' }))
     await userEvent.click(within(panel).getByRole('checkbox', { name: 'Planos de aula' }))
     await userEvent.click(save)
     const put = api.calls.find((c) => c.method === 'PUT' && c.path === '/plans/pln_core')
-    expect(put?.body).toMatchObject({ name: 'Escola Básica', pricing: 'por_aluno', price_per_student_cents: 1200, modules: ['avaliacoes', 'correcao', 'paineis', 'fluencia_leitora'], package: '' })
+    expect(put?.body).toMatchObject({ name: 'Escola Básica', pricing: 'por_aluno', price_per_student_cents: 1200, modules: ['avaliacoes', 'correcao', 'paineis', 'redacao_enem'], package: '' })
     expect(await screen.findByText(/Recursos do plano salvos/)).toBeInTheDocument()
   })
 

@@ -23,7 +23,6 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/localstore"
 	mongoadapter "github.com/tonnarruda/didax/backend/internal/adapters/mongo"
 	"github.com/tonnarruda/didax/backend/internal/adapters/objectstore"
-	"github.com/tonnarruda/didax/backend/internal/adapters/stt"
 	"github.com/tonnarruda/didax/backend/internal/app/aibudget"
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
 	appanalytics "github.com/tonnarruda/didax/backend/internal/app/analytics"
@@ -345,13 +344,6 @@ func runWithContext(rootCtx context.Context) error {
 		}
 	}
 
-	// Áudios da Fluência antiga (removida): o store fica só para a exclusão LGPD
-	// apagar os arquivos de um aluno e para a purga de 90 dias, que o esvazia.
-	legacyAudioStore, err := newBlobStore(cfg, "fluency-audio", "data/fluency-audio")
-	if err != nil {
-		return fmt.Errorf("storage de áudio antigo: %w", err)
-	}
-
 	userDir, ok := repo.(ports.UserDirectory)
 	if !ok {
 		return fmt.Errorf("repositório sem suporte a diretório de usuários")
@@ -391,17 +383,6 @@ func runWithContext(rootCtx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("storage de manuscritos do Letramento: %w", err)
 	}
-	// Áudio da Fluência Leitora nova (SPEC-023 Fase 3), apagado em 90 dias.
-	readingAudioStore, err := newBlobStore(cfg, "literacy-reading-audio", "data/literacy-reading-audio")
-	if err != nil {
-		return fmt.Errorf("storage de áudio de leitura do Letramento: %w", err)
-	}
-	// Reconhecimento de fala (D-12): só com STT_API_KEY. Sem ele, o professor
-	// conta a leitura ouvindo a gravação.
-	var speech ports.SpeechRecognitionProvider
-	if cfg.STTAPIKey != "" {
-		speech = stt.NewOpenAICompatible(cfg.STTBaseURL, cfg.STTAPIKey, cfg.STTModel)
-	}
 	literacyAI, ok := contentAI.(ports.LiteracyAI)
 	if !ok {
 		return fmt.Errorf("provedor de IA sem suporte ao Letramento")
@@ -418,7 +399,6 @@ func runWithContext(rootCtx context.Context) error {
 		ports.LiteracyJobRepository
 		ports.LiteracyResultRepository
 		ports.LiteracyTopicRepository
-		ports.LiteracyReadingRepository
 		ports.LiteracyInterventionRepository
 	}); ok {
 		litNotify, _ := repo.(ports.NotificationStore)
@@ -428,8 +408,8 @@ func runWithContext(rootCtx context.Context) error {
 		}
 		literacySvc = appliteracy.New(appliteracy.Deps{Rubrics: litRepo, Prompts: litRepo, Activities: litRepo, Classes: classRepo,
 			Notifications: litNotify, Submissions: litRepo, Jobs: litRepo, Results: litRepo, Audit: litAudit, Blobs: handwritingStore, Topics: litRepo,
-			Reading: litRepo, Speech: speech, ReadingAudio: readingAudioStore, Interventions: litRepo,
-			AI: literacyAI, Catalog: litCatalog, Clock: clock})
+			Interventions: litRepo,
+			AI:            literacyAI, Catalog: litCatalog, Clock: clock})
 		if err := literacySvc.SeedDefaults(rootCtx); err != nil {
 			log.Error("letramento: semear rubricas DIDAX", "erro", err)
 		}
@@ -647,7 +627,7 @@ func runWithContext(rootCtx context.Context) error {
 	// Direitos do titular sobre dados de alunos (F4-03).
 	var privacySvc *appprivacy.Service
 	if ps, ok := repo.(ports.PrivacyStore); ok {
-		privacySvc = appprivacy.New(ps, assessmentRepo, scanStore, legacyAudioStore, clock)
+		privacySvc = appprivacy.New(ps, assessmentRepo, scanStore, clock)
 		if historySvc != nil {
 			privacySvc.WithAudit(historySvc)
 		}
@@ -741,7 +721,7 @@ func runWithContext(rootCtx context.Context) error {
 	if backofficeSvc != nil {
 		go runBillableCountJob(rootCtx, backofficeSvc, log) // foto mensal dos alunos faturáveis (DIDAX-COM-005 §3.1)
 	}
-	go runBlobPurgeJob(rootCtx, legacyAudioStore, scanStore, correctionsSvc, cfg.PurgeInterval, log)
+	go runBlobPurgeJob(rootCtx, scanStore, correctionsSvc, cfg.PurgeInterval, log)
 	go runLivePurgeJob(rootCtx, liveSvc, cfg.PurgeInterval, log)
 	go scansSvc.Run(rootCtx)
 	go runOpenGradeWorker(rootCtx, correctionsSvc, cfg.OpenBatchPoll, log) // fila da correção por questão (P3)
@@ -750,7 +730,6 @@ func runWithContext(rootCtx context.Context) error {
 		go literacySvc.RunIdleDrafts(rootCtx, log) // entrega a redação digitada parada há 10 min (D-17)
 	}
 	go runHandwritingPurgeJob(rootCtx, handwritingStore, cfg.PurgeInterval, log)
-	go runBlobPurgeJob(rootCtx, readingAudioStore, nil, nil, cfg.PurgeInterval, log) // áudio da leitura: 90 dias
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -1124,8 +1103,6 @@ func runOpenGradeWorker(ctx context.Context, svc *corrections.Service, interval 
 	}
 }
 
-const audioRetention = 90 * 24 * time.Hour
-
 func buildScans(ctx context.Context, cfg config.Config, repo ports.Repository, assessments ports.AssessmentRepository, classes ports.ClassRepository,
 	store ports.BlobStorage, committer appscans.Committer, clock sys.Clock, ids sys.IDGen, log *slog.Logger) (*appscans.Service, error) {
 	sheets, ok := repo.(ports.AnswerSheetRepository)
@@ -1198,9 +1175,9 @@ func newBlobStore(cfg config.Config, prefix, localDir string) (purgeableStore, e
 	})
 }
 
-// runBlobPurgeJob aplica retenção de áudio (90 dias) e de scans (anos letivos anteriores).
-func runBlobPurgeJob(ctx context.Context, audio, scans purgeableStore, correctionsSvc *corrections.Service, interval time.Duration, log *slog.Logger) {
-	if audio == nil && scans == nil {
+// runBlobPurgeJob aplica a retenção de scans (anos letivos anteriores).
+func runBlobPurgeJob(ctx context.Context, scans purgeableStore, correctionsSvc *corrections.Service, interval time.Duration, log *slog.Logger) {
+	if scans == nil {
 		return
 	}
 	ticker := time.NewTicker(interval)
@@ -1212,25 +1189,15 @@ func runBlobPurgeJob(ctx context.Context, audio, scans purgeableStore, correctio
 			return
 		case <-ticker.C:
 			runCtx, cancel := context.WithTimeout(ctx, interval)
-			if audio != nil {
-				keys, err := audio.PurgeOlderThan(runCtx, audioRetention)
-				if err != nil {
-					log.Error("purga de áudio falhou", slog.String("error", err.Error()))
-				} else if len(keys) > 0 {
-					log.Info("áudios purgados", slog.Int("count", len(keys)))
-				}
-			}
-			if scans != nil {
-				cutoff := time.Date(time.Now().UTC().Year(), 1, 1, 0, 0, 0, 0, time.UTC)
-				keys, err := scans.PurgeBefore(runCtx, cutoff)
-				if err != nil {
-					log.Error("purga de scans de correção falhou", slog.String("error", err.Error()))
-				} else if len(keys) > 0 {
-					log.Info("scans de correção purgados", slog.Int("count", len(keys)))
-					if correctionsSvc != nil {
-						if _, err := correctionsSvc.ClearAttachmentsByKeys(runCtx, keys); err != nil {
-							log.Error("limpeza de metadado de scan falhou", slog.String("error", err.Error()))
-						}
+			cutoff := time.Date(time.Now().UTC().Year(), 1, 1, 0, 0, 0, 0, time.UTC)
+			keys, err := scans.PurgeBefore(runCtx, cutoff)
+			if err != nil {
+				log.Error("purga de scans de correção falhou", slog.String("error", err.Error()))
+			} else if len(keys) > 0 {
+				log.Info("scans de correção purgados", slog.Int("count", len(keys)))
+				if correctionsSvc != nil {
+					if _, err := correctionsSvc.ClearAttachmentsByKeys(runCtx, keys); err != nil {
+						log.Error("limpeza de metadado de scan falhou", slog.String("error", err.Error()))
 					}
 				}
 			}

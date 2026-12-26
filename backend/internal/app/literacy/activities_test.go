@@ -7,7 +7,6 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/adapters/ai"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
-	"github.com/tonnarruda/didax/backend/internal/adapters/stt"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	lit "github.com/tonnarruda/didax/backend/internal/domain/literacy"
@@ -23,7 +22,7 @@ func fullSvc(t *testing.T) (*Service, *memrepo.Repo, *sys.FixedClock) {
 	repo := memrepo.New()
 	clock := &sys.FixedClock{T: t0}
 	s := New(Deps{Rubrics: repo, Prompts: repo, Activities: repo, Classes: repo, Notifications: repo, AI: &ai.Fake{},
-		Submissions: repo, Jobs: repo, Results: repo, Topics: repo, Reading: repo, ReadingAudio: &memBlobs{}, Speech: &stt.Fake{}, Packs: &fakePacks{}, Catalog: catalogo{}, Clock: clock, IDs: &sys.SeqIDGen{}, Interventions: repo})
+		Submissions: repo, Jobs: repo, Results: repo, Topics: repo, Packs: &fakePacks{}, Catalog: catalogo{}, Clock: clock, IDs: &sys.SeqIDGen{}, Interventions: repo})
 	if err := s.SeedDefaults(ctx); err != nil {
 		t.Fatal(err)
 	}

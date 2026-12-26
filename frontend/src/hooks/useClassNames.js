@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { classListLabel, loadClassesCache } from '../lib/format.js'
 
 /**
- * Nomes das turmas para as listas (planos, avaliações, materiais, fluência).
+ * Nomes das turmas para as listas (planos, avaliações, materiais).
  *
  * O AppShell já carrega o cache de turmas, mas em paralelo com a lista da tela:
  * se a lista chega antes, nada redesenha e o ID cru fica visível. Aqui a tela

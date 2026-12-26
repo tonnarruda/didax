@@ -38,7 +38,7 @@ type Config struct {
 	Bucket    string
 	AccessKey string
 	SecretKey string
-	// Prefix separa os usos no mesmo bucket (correction-scans, fluency-audio).
+	// Prefix separa os usos no mesmo bucket (correction-scans, literacy-handwriting).
 	Prefix string
 	// Key é a chave AES-256 dos blobs (BLOB_ENCRYPTION_KEY).
 	Key    []byte

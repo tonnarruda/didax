@@ -41,10 +41,8 @@ import LiteracyManagementPage from './pages/LiteracyManagementPage.jsx'
 import CorrectionWaitPage from './pages/CorrectionWaitPage.jsx'
 import ManualCorrectionPage from './pages/ManualCorrectionPage.jsx'
 import EnemPage from './pages/EnemPage.jsx'
-import ReadingActivityPage from './pages/ReadingActivityPage.jsx'
 import LiteracyProgressPage from './pages/LiteracyProgressPage.jsx'
 import MyLiteracyProgressPage from './pages/MyLiteracyProgressPage.jsx'
-import ReadingHomePage from './pages/ReadingHomePage.jsx'
 import LetramentoLayout, { LetramentoIndex, LetramentoRedirect } from './components/literacy/LetramentoLayout.jsx'
 import ReportsPage from './pages/ReportsPage.jsx'
 import DiagnosisPage from './pages/DiagnosisPage.jsx'
@@ -86,9 +84,8 @@ const gateLetramento = (el) => (
     <RequireFeature feature="literacy_writing">{el}</RequireFeature>
   </RequireModule>
 )
-// Endereços de antes do módulo único continuam valendo (notificações antigas);
-// a Fluência antiga (/fluencia) vai para a Fluência Leitora do Letramento.
-const letramentoLegacy = ['producao-textual/*', 'redacao-enem/*', 'evolucao/*', 'fluencia/*'].map((path) => ({ path, element: <LetramentoRedirect /> }))
+// Endereços de antes do módulo único continuam valendo (notificações antigas).
+const letramentoLegacy = ['producao-textual/*', 'redacao-enem/*', 'evolucao/*'].map((path) => ({ path, element: <LetramentoRedirect /> }))
 const letramentoStaff = {
   path: 'letramento',
   element: gateLetramento(<LetramentoLayout />),
@@ -101,9 +98,6 @@ const letramentoStaff = {
     { path: 'producao-textual/correcoes/aluno/:submissionId', element: <CorrectionWaitPage /> },
     { path: 'producao-textual/correcoes/manual/:submissionId', element: <ManualCorrectionPage /> },
     { path: 'producao-textual/correcoes/:id', element: <LiteracyReviewPage /> },
-    { path: 'leitura', element: <ReadingHomePage /> },
-    { path: 'leitura/:id', element: <ReadingActivityPage /> },
-    { path: 'producao-textual/leituras/:id', element: <ReadingActivityPage /> },
     { path: 'redacao-enem', element: <EnemPage /> },
     { path: 'redacao-enem/alunos/:studentId', element: <EnemPage /> },
     // Tudo do ENEM fica na seção Redação ENEM: as mesmas telas, com links da seção.
@@ -123,9 +117,6 @@ const letramentoStudent = {
     { index: true, element: <LetramentoIndex /> },
     { path: 'producao-textual', element: <WritingHomePage /> },
     { path: 'producao-textual/atividades/:id', element: <WritingActivityPage /> },
-    { path: 'leitura', element: <ReadingHomePage /> },
-    { path: 'leitura/:id', element: <ReadingActivityPage /> },
-    { path: 'producao-textual/leituras/:id', element: <ReadingActivityPage /> },
     { path: 'redacao-enem', element: <EnemPage /> },
     { path: 'redacao-enem/atividades/:id', element: <WritingActivityPage /> },
     { path: 'evolucao', element: <MyLiteracyProgressPage /> },

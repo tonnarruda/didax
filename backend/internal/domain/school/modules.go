@@ -41,7 +41,6 @@ const (
 const (
 	ModuleProducaoTextual Module = "producao_textual"
 	ModuleRedacaoEnem     Module = "redacao_enem"
-	ModuleFluenciaLeitora Module = "fluencia_leitora"
 )
 
 // CatalogItem descreve um recurso para o backoffice.
@@ -65,7 +64,6 @@ var catalog = []CatalogItem{
 	{ModuleFamiliaBoletim, GroupGestao, "Família e boletim", "Portal dos responsáveis, frequência e boletim.", nil},
 	{ModuleProducaoTextual, GroupLetramento, "Produção textual", "Produção textual corrigida pela IA com rubrica da escola.", nil},
 	{ModuleRedacaoEnem, GroupLetramento, "Redação ENEM", "Redação corrigida pela IA na matriz ENEM, com banco de temas.", nil},
-	{ModuleFluenciaLeitora, GroupLetramento, "Fluência leitora", "Leitura em voz alta com reconhecimento de fala.", nil},
 }
 
 // Catalog devolve o catálogo na ordem fixa. A lista é nova a cada chamada.
@@ -133,9 +131,14 @@ const (
 	legacyFluencia = "fluencia"
 )
 
+// retiredModules são recursos que saíram do catálogo. Plano, proposta,
+// contrato e escola gravados com eles continuam valendo para o resto: a
+// chave é ignorada, não recusada.
+var retiredModules = map[Module]bool{"fluencia_leitora": true}
+
 // LegacyModule traduz um nome antigo para os recursos de hoje: gestao (e
 // engajamento, familia, vida_escolar, da divisão anterior) viram o Gestão;
-// fluencia vira as três partes do Letramento. ok falso: não é nome antigo.
+// fluencia vira as partes do Letramento. ok falso: não é nome antigo.
 func LegacyModule(name string) ([]Module, bool) {
 	switch name {
 	case legacyGestao, "engajamento", "familia", "vida_escolar":
@@ -250,7 +253,7 @@ func ModulesOf(list []Module, pkg string, addons []string) []Module {
 }
 
 // NormalizeModules confere e ordena a lista na ordem do catálogo, sem
-// repetição. Nome antigo vira os recursos dele: aba do backoffice aberta
+// repetição. Recurso retirado do catálogo é ignorado. Nome antigo vira os recursos dele: aba do backoffice aberta
 // antes da troca ainda salva. nil continua nil (escola anterior à
 // SPEC-022); qualquer outra lista, inclusive vazia, volta não nil.
 func NormalizeModules(mods []Module) ([]Module, error) {
@@ -271,6 +274,9 @@ func NormalizeModules(mods []Module) ([]Module, error) {
 		return nil
 	}
 	for _, m := range mods {
+		if retiredModules[m] {
+			continue
+		}
 		if legacy, ok := LegacyModule(string(m)); ok {
 			for _, x := range legacy {
 				_ = push(x)

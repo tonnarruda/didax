@@ -40,7 +40,6 @@ export function erasureSummary(result) {
   }
   const parts = [
     plural(r.submissions ?? 0, 'correção', 'correções'),
-    plural(r.fluency ?? 0, 'leitura', 'leituras'),
     plural(r.results ?? 0, 'boletim', 'boletins'),
     plural(r.files_deleted ?? 0, 'arquivo apagado', 'arquivos apagados'),
   ]

@@ -1,4 +1,4 @@
-// O que o aluno vê em "Minhas redações" e "Minhas leituras" (SPEC-023): a
+// O que o aluno vê em "Minhas redações" (SPEC-023): a
 // situação DELE em cada atividade, não a da atividade, agrupada pelo que pede
 // ação. Funções puras, testadas em studentWork.test.js.
 import { isEnemActivity } from './enem.js'
@@ -38,17 +38,6 @@ export function writingState(activity, sub) {
       if (sub.no_text) return { group: 'waiting', label: 'Entregue sem texto', tone: 'pink', note: 'Você saiu da página sem escrever.' }
       return { group: 'waiting', label: 'Entregue · aguardando o professor', tone: 'neutral', note: sub.left_page ? 'Entregue ao sair da página.' : '' }
   }
-}
-
-/** Situação de uma leitura para o aluno, a partir de `my_attempt`. */
-export function readingState(activity) {
-  const t = activity.my_attempt
-  const closed = activity.status !== 'published'
-  if (!t) return closed ? { group: 'closed', label: 'Encerrada sem leitura', tone: 'neutral' } : { group: 'todo', label: 'Para gravar', tone: 'violet' }
-  if (t.status === 'in_progress') return closed ? { group: 'closed', label: 'Encerrada · não enviada', tone: 'neutral' } : { group: 'todo', label: 'Gravação começada', tone: 'amber' }
-  if (t.status === 'published') return { group: 'done', label: 'Resultado disponível', tone: 'teal' }
-  if (t.status === 'failed') return { group: 'waiting', label: 'Problema na medição', tone: 'pink' }
-  return { group: 'waiting', label: 'Enviada · aguardando o professor', tone: 'neutral' }
 }
 
 /**

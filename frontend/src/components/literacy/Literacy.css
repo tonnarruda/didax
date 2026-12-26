@@ -555,38 +555,6 @@
   font-weight: var(--w-semibold);
 }
 
-.lit-recorder {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-.lit-audio {
-  width: 100%;
-  max-width: 420px;
-}
-.lit-words {
-  line-height: 2;
-  font-size: 16px;
-}
-.lit-w {
-  padding: 2px 4px;
-  border-radius: 4px;
-}
-.lit-w--substituicao {
-  background: var(--tile-amber-bg);
-}
-.lit-w--omissao {
-  background: var(--border-soft);
-  color: var(--text-muted);
-  text-decoration: line-through;
-}
-.lit-w--adicao {
-  background: var(--tile-pink-bg);
-}
-.lit-w--low {
-  outline: 1px dashed var(--text-muted);
-}
 .lit-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
@@ -850,7 +818,7 @@
   }
 }
 
-/* Listas do aluno agrupadas pela situação dele (Minhas redações, Minhas leituras) */
+/* Listas do aluno agrupadas pela situação dele (Minhas redações) */
 .lit-groups {
   display: flex;
   flex-direction: column;
@@ -1473,50 +1441,6 @@ a.lm-card__item:hover .lm-card__main {
   width: 12px;
   height: 12px;
   border-radius: var(--r-pill);
-}
-.lm-dumbbell {
-  position: relative;
-  height: 20px;
-}
-.lm-dumbbell__track {
-  position: absolute;
-  inset: 8px 0;
-  border-radius: 4px;
-  background: var(--chart-track);
-}
-.lm-dumbbell__bar {
-  position: absolute;
-  top: 8px;
-  height: 4px;
-  background: var(--chart-level-2);
-}
-.lm-dot--plot {
-  position: absolute;
-  top: 4px;
-  transform: translateX(-50%);
-  box-shadow: 0 0 0 2px var(--surface);
-}
-.lm-dot--plot:hover {
-  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text-strong);
-  z-index: 1;
-}
-.lm-dot--plot:hover::after {
-  content: attr(data-tip);
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 4px 8px;
-  border-radius: var(--r-sm);
-  background: var(--text-strong);
-  color: var(--surface);
-  font-size: 12px;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.lm-delta {
-  font-weight: var(--w-regular);
-  color: var(--text-muted);
 }
 .lm-chart__foot {
   display: flex;

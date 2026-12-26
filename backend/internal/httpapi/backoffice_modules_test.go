@@ -25,7 +25,7 @@ func strs(v ...string) []any {
 var (
 	coreJSON       = strs("planejamento", "avaliacoes", "correcao", "paineis")
 	gestaoJSON     = strs("diagnostico", "intervencoes", "materiais", "quiz_ao_vivo", "familia_boletim")
-	letramentoJSON = strs("producao_textual", "redacao_enem", "fluencia_leitora")
+	letramentoJSON = strs("producao_textual", "redacao_enem")
 )
 
 func concatJSON(parts ...[]any) []any {
@@ -89,11 +89,11 @@ func TestBackofficeSchoolModules(t *testing.T) {
 	if pk, _ := view["packages"].(map[string]any); len(pk) != 2 || len(listOf(pk["gestao"])) != 9 || len(listOf(pk["core"])) != 4 {
 		t.Fatalf("pacotes = %v", view["packages"])
 	}
-	if len(listOf(view["catalog"])) != 12 {
+	if len(listOf(view["catalog"])) != 11 {
 		t.Fatalf("catálogo = %v", view["catalog"])
 	}
 	cat := decodeMap(t, doJSON(h.handler, http.MethodGet, "/v1/backoffice/module-catalog", nil, nil, op))
-	if len(listOf(cat["catalog"])) != 12 || len(listOf(cat["groups"])) != 3 {
+	if len(listOf(cat["catalog"])) != 11 || len(listOf(cat["groups"])) != 3 {
 		t.Fatalf("catálogo avulso = %v", cat)
 	}
 
@@ -104,11 +104,11 @@ func TestBackofficeSchoolModules(t *testing.T) {
 	}
 
 	// Fica só com o Letramento: vale na requisição seguinte (Invalidate).
-	rec = doJSON(h.handler, http.MethodPatch, "/v1/backoffice/schools/sch_a/modules", map[string]any{"modules": []string{"fluencia_leitora", "producao_textual"}, "version": 0}, nil, op)
+	rec = doJSON(h.handler, http.MethodPatch, "/v1/backoffice/schools/sch_a/modules", map[string]any{"modules": []string{"redacao_enem", "producao_textual"}, "version": 0}, nil, op)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PATCH = %d %s", rec.Code, rec.Body)
 	}
-	if got := decodeMap(t, rec); got["version"] != float64(1) || !reflect.DeepEqual(listOf(got["modules"]), strs("producao_textual", "fluencia_leitora")) {
+	if got := decodeMap(t, rec); got["version"] != float64(1) || !reflect.DeepEqual(listOf(got["modules"]), strs("producao_textual", "redacao_enem")) {
 		t.Fatalf("depois do PATCH = %v", got)
 	}
 	if code, module := errCode(t, decodeLoose(doJSON(h.handler, http.MethodGet, "/v1/materials", nil, nil, teacher).Body.Bytes())); code != "module_disabled" || module != "materiais" {
@@ -158,7 +158,7 @@ func TestBackofficeSchoolModules(t *testing.T) {
 		}
 	}
 	// A auditoria vem da mais recente para a mais antiga.
-	if len(details) != 3 || details[2] != "módulos: Planos de aula, Questões e avaliações, Correção de provas, Painéis e relatórios, Diagnóstico BNCC, Intervenções e recuperação, Materiais, Quiz ao vivo, Família e boletim → Produção textual, Fluência leitora" {
+	if len(details) != 3 || details[2] != "módulos: Planos de aula, Questões e avaliações, Correção de provas, Painéis e relatórios, Diagnóstico BNCC, Intervenções e recuperação, Materiais, Quiz ao vivo, Família e boletim → Produção textual, Redação ENEM" {
 		t.Fatalf("auditoria = %v", details)
 	}
 

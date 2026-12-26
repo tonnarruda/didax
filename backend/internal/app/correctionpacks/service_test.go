@@ -59,7 +59,7 @@ func TestChargeFollowsPackScope(t *testing.T) {
 // O escopo só aceita as partes que consomem correção.
 func TestOfferScopeValidation(t *testing.T) {
 	o := correctionpack.Offer{Name: "x", Corrections: 10, ValidityMonths: 12}
-	for _, bad := range [][]school.Module{{school.ModuleFluenciaLeitora}, {school.ModulePlanejamento}, {"quiz"}} {
+	for _, bad := range [][]school.Module{{school.ModulePlanejamento}, {"quiz"}} {
 		o.Scope = bad
 		if err := o.Validate(); err == nil {
 			t.Fatalf("escopo %v aceito", bad)

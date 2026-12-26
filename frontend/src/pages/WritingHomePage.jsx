@@ -23,7 +23,7 @@ const TABS = [
 
 /**
  * Produção Textual do Letramento (SPEC-023): propostas, atividades, correções
- * pendentes e rubricas. Fluência Leitora, Redação ENEM e Evolução são seções
+ * pendentes e rubricas. Redação ENEM e Evolução são seções
  * irmãs dentro do módulo (LetramentoLayout). O aluno vê as próprias produções.
  */
 export default function WritingHomePage() {

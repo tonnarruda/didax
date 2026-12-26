@@ -13,7 +13,6 @@ export const CATALOG: CatalogItem[] = [
   { key: 'familia_boletim', group: 'gestao', label: 'Família e boletim', description: 'Portal, frequência e boletim.', requires: null },
   { key: 'producao_textual', group: 'letramento', label: 'Produção textual', description: 'Produção textual.', requires: null },
   { key: 'redacao_enem', group: 'letramento', label: 'Redação ENEM', description: 'Redação na matriz ENEM.', requires: null },
-  { key: 'fluencia_leitora', group: 'letramento', label: 'Fluência leitora', description: 'Leitura em voz alta.', requires: null },
 ]
 
 export const CATALOG_RESPONSE: ModuleCatalog = {
@@ -27,4 +26,4 @@ export const CATALOG_RESPONSE: ModuleCatalog = {
 
 export const CORE = ['planejamento', 'avaliacoes', 'correcao', 'paineis']
 export const GESTAO = ['diagnostico', 'intervencoes', 'materiais', 'quiz_ao_vivo', 'familia_boletim']
-export const LETRAMENTO = ['producao_textual', 'redacao_enem', 'fluencia_leitora']
+export const LETRAMENTO = ['producao_textual', 'redacao_enem']

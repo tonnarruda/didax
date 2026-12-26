@@ -40,10 +40,6 @@ type Deps struct {
 	Blobs ports.BlobStorage
 	// Topics é o banco de temas ENEM (Fase 2); opcional.
 	Topics ports.LiteracyTopicRepository
-	// Reading, Speech e ReadingAudio são a Fluência Leitora (Fase 3).
-	Reading      ports.LiteracyReadingRepository
-	Speech       ports.SpeechRecognitionProvider
-	ReadingAudio ports.BlobStorage
 	// Interventions são as intervenções pedagógicas (Fase 4); opcional.
 	Interventions ports.LiteracyInterventionRepository
 	Clock         sys.Clock
@@ -66,9 +62,6 @@ type Service struct {
 	audit      ports.AuditRecorder
 	blobs      ports.BlobStorage
 	topics     ports.LiteracyTopicRepository
-	reading    ports.LiteracyReadingRepository
-	speech     ports.SpeechRecognitionProvider
-	raudio     ports.BlobStorage
 	interv     ports.LiteracyInterventionRepository
 	wake       chan struct{}
 	log        *slog.Logger
@@ -86,7 +79,7 @@ func New(d Deps) *Service {
 	}
 	return &Service{rubrics: d.Rubrics, prompts: d.Prompts, ai: d.AI, catalog: d.Catalog, classes: d.Classes,
 		activities: d.Activities, notify: d.Notifications, subs: d.Submissions, jobs: d.Jobs, results: d.Results,
-		packs: d.Packs, audit: d.Audit, blobs: d.Blobs, topics: d.Topics, reading: d.Reading, speech: d.Speech, raudio: d.ReadingAudio, interv: d.Interventions, wake: make(chan struct{}, 1), clock: d.Clock, ids: d.IDs}
+		packs: d.Packs, audit: d.Audit, blobs: d.Blobs, topics: d.Topics, interv: d.Interventions, wake: make(chan struct{}, 1), clock: d.Clock, ids: d.IDs}
 }
 
 // CorrectionCharger consome e devolve correções do pacote do Letramento por
@@ -112,9 +105,6 @@ func (s *Service) SeedDefaults(ctx context.Context) error {
 		if err := s.topics.SeedTopics(ctx, lit.DefaultTopics(s.clock.Now())); err != nil {
 			return err
 		}
-	}
-	if s.reading != nil {
-		return s.reading.SeedReadingTexts(ctx, lit.DefaultReadingTexts(s.clock.Now()))
 	}
 	return nil
 }

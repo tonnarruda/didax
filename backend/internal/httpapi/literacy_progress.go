@@ -29,16 +29,6 @@ type writingPointJSON struct {
 	PublishedAt time.Time `json:"published_at"`
 }
 
-type readingPointJSON struct {
-	AttemptID   string    `json:"attempt_id"`
-	Title       string    `json:"title"`
-	WCPM        float64   `json:"wcpm"`
-	Accuracy    float64   `json:"accuracy"`
-	Prosody     string    `json:"prosody"`
-	Profile     string    `json:"profile,omitempty"`
-	PublishedAt time.Time `json:"published_at"`
-}
-
 type litInterventionEventJSON struct {
 	At     time.Time `json:"at"`
 	By     string    `json:"by"`
@@ -120,11 +110,6 @@ func studentProgressJSON(p *lit.StudentProfile, actor lessonplan.Actor) map[stri
 	for _, w := range p.Writing {
 		writing = append(writing, writingPointJSON(w))
 	}
-	reading := make([]readingPointJSON, 0, len(p.Reading))
-	for _, r := range p.Reading {
-		reading = append(reading, readingPointJSON{AttemptID: r.AttemptID, Title: r.Title, WCPM: r.WCPM, Accuracy: r.Accuracy,
-			Prosody: r.Prosody, Profile: string(r.Profile), PublishedAt: r.PublishedAt})
-	}
 	show := teacher || lit.ShowsEnemScore(p.Grade)
 	enem := make([]enemPointJSON, 0, len(p.Enem))
 	for _, e := range p.Enem {
@@ -136,7 +121,7 @@ func studentProgressJSON(p *lit.StudentProfile, actor lessonplan.Actor) map[stri
 		enem = append(enem, pj)
 	}
 	out := map[string]any{"student_id": p.StudentID, "name": p.Name, "grade": string(p.Grade), "writing": writing,
-		"criteria": criteriaJSON(p.Criteria), "writing_level": p.WritingLevel, "reading": reading, "enem": enem}
+		"criteria": criteriaJSON(p.Criteria), "writing_level": p.WritingLevel, "enem": enem}
 	if show && len(p.Enem) > 0 {
 		out["enem_disclaimer"] = enemDisclaimer
 	}
@@ -179,23 +164,18 @@ func (s *Server) classLiteracyProgress(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
-	profiles := map[string]int{}
-	for k, v := range ind.ProfileDistribution {
-		profiles[string(k)] = v
-	}
 	monthly := make([]map[string]any, 0, len(ind.Monthly))
 	for _, m := range ind.Monthly {
-		monthly = append(monthly, map[string]any{"month": m.Month, "avg_score": m.AvgScore, "avg_wcpm": m.AvgWCPM,
-			"productions": m.Productions, "readings": m.Readings})
+		monthly = append(monthly, map[string]any{"month": m.Month, "avg_score": m.AvgScore, "productions": m.Productions})
 	}
 	attention := make([]map[string]any, 0, len(ind.NeedsAttention))
 	for _, a := range ind.NeedsAttention {
 		attention = append(attention, map[string]any{"student_id": a.StudentID, "name": a.Name, "reasons": nonNilStrings(a.Reasons)})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"class_id": ind.ClassID, "students": ind.Students, "participating": ind.Participating,
-		"level_distribution": ind.LevelDistribution, "criteria": criteriaJSON(ind.Criteria), "reading_avg_wcpm": ind.ReadingAvgWCPM,
-		"reading_avg_accuracy": ind.ReadingAvgAccuracy, "profile_distribution": profiles, "enem_avg": ind.EnemAvg,
-		"monthly": monthly, "needs_attention": attention})
+		"level_distribution": ind.LevelDistribution, "criteria": criteriaJSON(ind.Criteria),
+		"enem_avg": ind.EnemAvg,
+		"monthly":  monthly, "needs_attention": attention})
 }
 
 func (s *Server) literacyOverview(w http.ResponseWriter, r *http.Request) {
@@ -208,7 +188,7 @@ func (s *Server) literacyOverview(w http.ResponseWriter, r *http.Request) {
 	for _, c := range list {
 		g, _ := lit.ParseGrade(c.Grade)
 		items = append(items, map[string]any{"class_id": c.ClassID, "name": c.Name, "grade": c.Grade, "enem_mode": string(lit.EnemModeFor(g)), "students": c.Students,
-			"participating": c.Participating, "needs_attention": c.NeedsAttention, "avg_wcpm": c.AvgWCPM, "weakest": c.Weakest})
+			"participating": c.Participating, "needs_attention": c.NeedsAttention, "weakest": c.Weakest})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
@@ -348,7 +328,7 @@ func (s *Server) literacyManagement(w http.ResponseWriter, r *http.Request) {
 	classes := make([]map[string]any, 0, len(m.Classes))
 	for _, c := range m.Classes {
 		classes = append(classes, map[string]any{"class_id": c.ClassID, "name": c.Name, "grade": c.Grade, "stage": string(c.Stage), "students": c.Students,
-			"participating": c.Participating, "needs_attention": c.NeedsAttention, "writing_level": c.WritingLevel, "levels": c.Levels, "enem_students": c.EnemCount, "readers": c.Readers, "reading": readingMonthsJSON(c.Reading), "avg_wcpm": c.AvgWCPM,
+			"participating": c.Participating, "needs_attention": c.NeedsAttention, "writing_level": c.WritingLevel, "levels": c.Levels, "enem_students": c.EnemCount,
 			"enem_avg": c.EnemAvg, "weakest": c.Weakest})
 	}
 	diffs := make([]map[string]any, 0, len(m.Difficulties))
@@ -359,12 +339,4 @@ func (s *Server) literacyManagement(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"flagged": flagged, "stalled": stalled, "interventions": interv, "idle_classes": idle,
 		"classes": classes, "difficulties": diffs, "thresholds": map[string]int{"stalled_days": int(appliteracy.StalledAfter.Hours() / 24),
 			"intervention_days": int(appliteracy.StaleInterventionAfter.Hours() / 24), "idle_days": int(appliteracy.IdleClassAfter.Hours() / 24)}})
-}
-
-func readingMonthsJSON(ms []lit.MonthPoint) []map[string]any {
-	out := make([]map[string]any, 0, len(ms))
-	for _, m := range ms {
-		out = append(out, map[string]any{"month": m.Month, "avg_wcpm": m.AvgWCPM, "readings": m.Readings})
-	}
-	return out
 }

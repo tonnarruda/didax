@@ -55,7 +55,7 @@ func TestCatalogComplete(t *testing.T) {
 		}
 		seen[c.ID] = true
 	}
-	for _, id := range []string{"identification", "account", "answers", "scans", "fluency", "school_record"} {
+	for _, id := range []string{"identification", "account", "answers", "scans", "school_record"} {
 		if !seen[id] {
 			t.Errorf("falta a categoria %s", id)
 		}

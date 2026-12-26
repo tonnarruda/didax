@@ -1,6 +1,6 @@
 // Command seed-letramento popula dados de demonstração do Letramento para um
 // professor: uma turma de 5º ano com 5 alunos, produções corrigidas e
-// publicadas (out, nov, dez) e leituras em voz alta publicadas (nov, dez).
+// publicadas (out, nov, dez).
 //
 // Lê MONGO_URI e MONGO_DB do backend/.env (como a API). Uso, em backend/:
 //
@@ -38,8 +38,6 @@ type student struct {
 	id, name string
 	// levels por produção (out, nov, dez): critério → nível; "" = não entregou.
 	levels []map[string]string
-	// leituras (nov, dez): palavras corretas por minuto e precisão.
-	reading [][2]float64
 }
 
 func all(level string) map[string]string { return map[string]string{"*": level} }
@@ -49,7 +47,7 @@ func main() {
 	remove := flag.Bool("remove", false, "apaga os dados desta semente")
 	studentEmail := flag.String("student", "", "e-mail de um aluno real para pôr em todas as situações (rode em backend/)")
 	enemPending := flag.Bool("enem-pending", false, "entrega o simulado aberto em nome de dois alunos de demonstração (para corrigir na Redação ENEM)")
-	assets := flag.String("assets", "", "pasta com garrafa-1.png, garrafa-2.png, carta.pdf, enem-1.png, enem-2.png, leitura-nov.m4a, leitura-dez.m4a")
+	assets := flag.String("assets", "", "pasta com garrafa-1.png, garrafa-2.png, carta.pdf, enem-1.png, enem-2.png")
 	flag.Parse()
 	_ = config.LoadDotEnv(".env", "../.env")
 	uri, db := os.Getenv("MONGO_URI"), os.Getenv("MONGO_DB")
@@ -62,7 +60,7 @@ func main() {
 	must(err)
 	if *remove {
 		for _, coll := range []string{"classes", "students", "enrollments", "writing_prompts", "literacy_activities", "writing_submissions", "writing_versions",
-			"assessment_results", "reading_activities", "reading_attempts", "pedagogical_interventions"} {
+			"assessment_results", "pedagogical_interventions"} {
 			res, err := raw.Collection(coll).DeleteMany(ctx, bson.M{"_id": bson.M{"$regex": "^" + prefix}})
 			must(err)
 			if res.DeletedCount > 0 {
@@ -122,24 +120,19 @@ func seedFifth(ctx context.Context, repo *mongoadapter.Repo, tenant string, prof
 	clsID := prefix + "cls_5a"
 	students := []student{
 		{prefix + "al_alice", "Alice Martins",
-			[]map[string]string{all(literacy.LevelEmDesenvolvimento), all(literacy.LevelAdequado), all(literacy.LevelAvancado)},
-			[][2]float64{{92, 0.95}, {104, 0.97}}},
+			[]map[string]string{all(literacy.LevelEmDesenvolvimento), all(literacy.LevelAdequado), all(literacy.LevelAvancado)}},
 		{prefix + "al_bruno", "Bruno Costa",
-			[]map[string]string{all(literacy.LevelInicial), all(literacy.LevelInicial), all(literacy.LevelInicial)},
-			[][2]float64{{48, 0.82}, {55, 0.85}}},
+			[]map[string]string{all(literacy.LevelInicial), all(literacy.LevelInicial), all(literacy.LevelInicial)}},
 		{prefix + "al_carla", "Carla Mendes",
-			[]map[string]string{all(literacy.LevelAdequado), all(literacy.LevelAdequado), all(literacy.LevelEmDesenvolvimento)},
-			[][2]float64{{88, 0.93}, {86, 0.92}}},
+			[]map[string]string{all(literacy.LevelAdequado), all(literacy.LevelAdequado), all(literacy.LevelEmDesenvolvimento)}},
 		{prefix + "al_davi", "Davi Rocha",
 			[]map[string]string{
 				{"*": literacy.LevelAdequado, "coesao": literacy.LevelInicial, "ortografia_gramatica": literacy.LevelInicial},
 				{"*": literacy.LevelAdequado, "coesao": literacy.LevelInicial, "ortografia_gramatica": literacy.LevelEmDesenvolvimento},
 				{"*": literacy.LevelAdequado, "coesao": literacy.LevelEmDesenvolvimento, "ortografia_gramatica": literacy.LevelEmDesenvolvimento},
-			},
-			[][2]float64{{79, 0.91}, {84, 0.93}}},
+			}},
 		{prefix + "al_elisa", "Elisa Prado",
-			[]map[string]string{nil, all(literacy.LevelEmDesenvolvimento), nil},
-			[][2]float64{{61, 0.78}, {66, 0.81}}},
+			[]map[string]string{nil, all(literacy.LevelEmDesenvolvimento), nil}},
 	}
 
 	cls := &classroom.Class{ID: clsID, TenantID: tenant, Name: "5º A · Letramento (demonstração)", Grade: "5º ano",
@@ -202,43 +195,7 @@ func seedFifth(ctx context.Context, repo *mongoadapter.Repo, tenant string, prof
 		}
 	}
 
-	// Leituras em voz alta publicadas (nov e dez), com um texto DIDAX do 5º ano.
-	var txt *literacy.ReadingText
-	for _, t := range literacy.DefaultReadingTexts(now) {
-		if t.Grade == "EF5" {
-			txt = t
-			break
-		}
-	}
-	readings := 0
-	if txt != nil {
-		for i, at := range months[1:] {
-			ra, err := literacy.NewReadingActivity(id("rac"), tenant, prof.ID, txt, literacy.ReadingActivityInput{TextID: txt.ID, Kind: literacy.ReadingSimple, ClassIDs: []string{cls.ID}}, at)
-			must(err)
-			must(ra.Publish(at))
-			must(repo.InsertReadingActivity(ctx, ra))
-			for _, s := range students {
-				m := s.reading[i]
-				pub := at.Add(3 * time.Hour)
-				words := 120
-				correct := int(float64(words) * m[1])
-				att := literacy.NewReadingAttempt(id("rat"), tenant, ra.ID, s.id, s.name, cls.ID, "EF5", at)
-				label := "media"
-				if m[1] >= 0.93 {
-					label = "boa"
-				} else if m[1] < 0.85 {
-					label = "baixa"
-				}
-				att.Parts = []literacy.ReadingPartResult{{Part: literacy.PartText, AudioSeconds: 90, Metrics: &literacy.ReadingMetrics{
-					TotalWords: words, Correct: correct, Substitutions: words - correct, DurationSeconds: 90, WCPM: m[0], Accuracy: m[1],
-					Prosody: literacy.ProsodyEstimate{Score: m[1] - 0.1, Label: label}}}}
-				att.Status, att.PublishedAt, att.UpdatedAt = literacy.ReadingPublished, &pub, pub
-				must(repo.InsertReadingAttempt(ctx, att))
-				readings++
-			}
-		}
-	}
-	fmt.Printf("pronto: turma %q (%d alunos) para %s · %d correções e %d leituras publicadas\n", cls.Name, len(students), prof.Email, results, readings)
+	fmt.Printf("pronto: turma %q (%d alunos) para %s · %d correções publicadas\n", cls.Name, len(students), prof.Email, results)
 }
 
 // seedEnem: turma de 3ª série com três simulados ENEM corrigidos e publicados

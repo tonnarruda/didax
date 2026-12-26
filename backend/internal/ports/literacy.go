@@ -311,50 +311,6 @@ type LiteracyTopicRepository interface {
 	SeedTopics(context.Context, []*literacy.Topic) error
 }
 
-// ReadingTextFilter filtra a biblioteca de leitura.
-type ReadingTextFilter struct {
-	Grade literacy.Grade
-	Query string
-}
-
-// ReadingAttemptFilter filtra tentativas de leitura.
-type ReadingAttemptFilter struct {
-	ActivityID string
-	StudentID  string
-}
-
-// LiteracyReadingRepository guarda a Fluência Leitora (Fase 3).
-type LiteracyReadingRepository interface {
-	InsertReadingText(context.Context, *literacy.ReadingText) error
-	FindReadingText(ctx context.Context, tenantID, id string) (*literacy.ReadingText, error)
-	ListReadingTexts(ctx context.Context, tenantID string, f ReadingTextFilter) ([]*literacy.ReadingText, error)
-	SeedReadingTexts(context.Context, []*literacy.ReadingText) error
-
-	InsertReadingActivity(context.Context, *literacy.ReadingActivity) error
-	UpdateReadingActivity(context.Context, *literacy.ReadingActivity) error
-	FindReadingActivity(ctx context.Context, tenantID, id string) (*literacy.ReadingActivity, error)
-	ListReadingActivities(ctx context.Context, tenantID string, f ActivityFilter) ([]*literacy.ReadingActivity, error)
-
-	InsertReadingAttempt(context.Context, *literacy.ReadingAttempt) error
-	UpdateReadingAttempt(context.Context, *literacy.ReadingAttempt) error
-	FindReadingAttempt(ctx context.Context, tenantID, id string) (*literacy.ReadingAttempt, error)
-	FindStudentReadingAttempt(ctx context.Context, tenantID, activityID, studentID string) (*literacy.ReadingAttempt, error)
-	ListReadingAttempts(ctx context.Context, tenantID string, f ReadingAttemptFilter) ([]*literacy.ReadingAttempt, error)
-}
-
-// SpeechRecognition é o resultado do reconhecimento: palavras com tempo (s).
-type SpeechRecognition struct {
-	Words    []literacy.RecognizedWord
-	Duration float64
-	Model    string
-}
-
-// SpeechRecognitionProvider transcreve a leitura com o tempo de cada palavra
-// (PRD §13.3, D-03, D-12).
-type SpeechRecognitionProvider interface {
-	RecognizeSpeech(ctx context.Context, audio []byte, contentType, language string) (SpeechRecognition, error)
-}
-
 // LiteracyInterventionFilter filtra intervenções do Letramento.
 type LiteracyInterventionFilter struct {
 	StudentID  string

@@ -21,16 +21,15 @@ type Service struct {
 	store       ports.PrivacyStore
 	assessments ports.AssessmentRepository
 	scans       ports.BlobStorage
-	audio       ports.BlobStorage
 	clock       sys.Clock
 	audit       ports.AuditRecorder
 	literacy    LiteracyExporter
 }
 
-// New monta o serviço. scans e audio podem ser nil (arquivo sem armazenamento
+// New monta o serviço. scans pode ser nil (arquivo sem armazenamento
 // configurado não é apagado, e o relatório conta só os apagados).
-func New(store ports.PrivacyStore, assessments ports.AssessmentRepository, scans, audio ports.BlobStorage, clock sys.Clock) *Service {
-	return &Service{store: store, assessments: assessments, scans: scans, audio: audio, clock: clock}
+func New(store ports.PrivacyStore, assessments ports.AssessmentRepository, scans ports.BlobStorage, clock sys.Clock) *Service {
+	return &Service{store: store, assessments: assessments, scans: scans, clock: clock}
 }
 
 // WithLiteracy inclui as produções do Letramento na exportação (SPEC-023).
@@ -171,8 +170,8 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, studentID,
 	}
 	if f.HasHistory() {
 		return nil, lessonplan.Conflict(fmt.Sprintf(
-			"o aluno tem registro da vida escolar (%d correção(ões), %d presença(s), %d leitura(s), %d boletim(ns)): use a anonimização, que mantém as notas sob um código",
-			len(f.Submissions), len(f.Attendance), len(f.LegacyReadings), len(f.Results)))
+			"o aluno tem registro da vida escolar (%d correção(ões), %d presença(s), %d boletim(ns)): use a anonimização, que mantém as notas sob um código",
+			len(f.Submissions), len(f.Attendance), len(f.Results)))
 	}
 	rep, err := s.store.DeleteStudent(ctx, actor.TenantID, f.StudentID)
 	if err != nil {
@@ -183,21 +182,16 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, studentID,
 	return &Result{Mode: "deleted", Report: rep, Erased: []string{"Identificação", "Conta de acesso", "Observações pedagógicas"}}, nil
 }
 
-// deleteFiles apaga digitalizações e áudios. Uma falha não desfaz a
+// deleteFiles apaga digitalizações. Uma falha não desfaz a
 // anonimização: o arquivo fica sem referência e a purga periódica o apaga.
 func (s *Service) deleteFiles(ctx context.Context, rep ports.ErasureReport) int {
 	n := 0
-	for _, set := range []struct {
-		store ports.BlobStorage
-		keys  []string
-	}{{s.scans, rep.ScanFiles}, {s.audio, rep.AudioFiles}} {
-		if set.store == nil {
-			continue
-		}
-		for _, k := range set.keys {
-			if err := set.store.Delete(ctx, k); err == nil {
-				n++
-			}
+	if s.scans == nil {
+		return n
+	}
+	for _, k := range rep.ScanFiles {
+		if err := s.scans.Delete(ctx, k); err == nil {
+			n++
 		}
 	}
 	return n
@@ -207,7 +201,6 @@ func changes(rep ports.ErasureReport) []audit.Change {
 	return []audit.Change{
 		{Field: "Turmas", After: fmt.Sprint(rep.Classes)},
 		{Field: "Correções", After: fmt.Sprint(rep.Submissions)},
-		{Field: "Leituras", After: fmt.Sprint(rep.LegacyReadings)},
 		{Field: "Boletins", After: fmt.Sprint(rep.Results)},
 		{Field: "Observações", After: fmt.Sprint(rep.Observations)},
 		{Field: "Vínculos com responsáveis", After: fmt.Sprint(rep.GuardianLinks)},

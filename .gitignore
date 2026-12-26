@@ -30,12 +30,10 @@ coverage.txt
 data/jwt-ed25519.pem
 data/*.pem
 
-# Blobs cifrados de alunos (scans de prova, áudio de leitura) e a chave .key
+# Blobs cifrados de alunos (scans de prova, fotos de redação) e a chave .key
 # que o backend cria ao subir localmente. Dado de menor e segredo: nunca versionar.
 backend/data/correction-scans/
-backend/data/fluency-audio/
 backend/data/literacy-handwriting/
-backend/data/literacy-reading-audio/
 npm-debug.log*
 yarn-error.log*
 

@@ -33,7 +33,7 @@ func (s *Server) literacyReady(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // registerLiteracyRoutes registra as rotas da Produção Textual, todas com o
-// dono do Letramento (ownLetramento, ownRedacao, ownRedacaoEnem, ownFluenciaLeitora) e entrando por literacyReady.
+// dono do Letramento (ownLetramento, ownRedacao, ownRedacaoEnem) e entrando por literacyReady.
 func (s *Server) registerLiteracyRoutes(mux *http.ServeMux) {
 	s.route(mux, "GET /v1/literacy/rubrics", ownLetramento, s.literacyHandler(s.listLiteracyRubrics))
 	s.route(mux, "POST /v1/literacy/rubrics", ownLetramento, s.literacyHandler(s.createLiteracyRubric))
@@ -91,23 +91,6 @@ func (s *Server) registerLiteracyRoutes(mux *http.ServeMux) {
 	s.route(mux, "GET /v1/literacy/enem/students/{id}/progress", ownRedacaoEnem, s.literacyHandler(s.studentEnemProgress))
 	s.route(mux, "GET /v1/literacy/enem/track", ownRedacaoEnem, s.literacyHandler(s.enemTrack))
 	s.route(mux, "GET /v1/literacy/enem/classes/{id}/progress", ownRedacaoEnem, s.literacyHandler(s.classEnemProgress))
-	// Fluência Leitora (Fase 3).
-	s.route(mux, "GET /v1/literacy/reading/texts", ownFluenciaLeitora, s.literacyHandler(s.listReadingTexts))
-	s.route(mux, "POST /v1/literacy/reading/texts", ownFluenciaLeitora, s.literacyHandler(s.createReadingText))
-	s.route(mux, "POST /v1/literacy/reading/activities", ownFluenciaLeitora, s.literacyHandler(s.createReadingActivity))
-	s.route(mux, "GET /v1/literacy/reading/activities", ownFluenciaLeitora, s.literacyHandler(s.listReadingActivities))
-	s.route(mux, "GET /v1/literacy/reading/activities/{id}", ownFluenciaLeitora, s.literacyHandler(s.getReadingActivity))
-	s.route(mux, "GET /v1/literacy/reading/activities/{id}/attempts", ownFluenciaLeitora, s.literacyHandler(s.listReadingAttempts))
-	s.route(mux, "POST /v1/literacy/reading/attempts", ownFluenciaLeitora, s.literacyHandler(s.openReadingAttempt))
-	s.route(mux, "GET /v1/literacy/reading/attempts/{id}", ownFluenciaLeitora, s.literacyHandler(s.getReadingAttempt))
-	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/audio", ownFluenciaLeitora, s.literacyHandler(s.uploadReadingAudio))
-	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/answers", ownFluenciaLeitora, s.literacyHandler(s.answerReading))
-	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/submit", ownFluenciaLeitora, s.literacyHandler(s.submitReading))
-	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/adjust", ownFluenciaLeitora, s.literacyHandler(s.adjustReading))
-	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/profile", ownFluenciaLeitora, s.literacyHandler(s.confirmReadingProfile))
-	s.route(mux, "POST /v1/literacy/reading/attempts/{id}/publish", ownFluenciaLeitora, s.literacyHandler(s.publishReading))
-	s.route(mux, "GET /v1/literacy/reading/attempts/{id}/audio/{part}", ownFluenciaLeitora, s.literacyHandler(s.readingAudio))
-	s.route(mux, "GET /v1/literacy/reading/students/{id}/history", ownFluenciaLeitora, s.literacyHandler(s.studentReadingHistory))
 	// Correções (Entregas H e I).
 	s.route(mux, "GET /v1/literacy/students/{id}/progress", ownLetramento, s.literacyHandler(s.studentLiteracyProgress))
 	s.route(mux, "GET /v1/literacy/classes/{id}/progress", ownLetramento, s.literacyHandler(s.classLiteracyProgress))

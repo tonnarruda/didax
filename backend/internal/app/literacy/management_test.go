@@ -81,9 +81,6 @@ func TestManagementOverview(t *testing.T) {
 		for _, v := range c.Levels {
 			n += v
 		}
-		if c.Reading == nil || c.Readers != 0 {
-			t.Fatalf("leitura do 5º A sem leituras = %v, %d", c.Reading, c.Readers)
-		}
 		if n != len(pending) || n == 0 || c.EnemCount != 0 {
 			t.Fatalf("níveis do 5º A = %v (publicadas %d), enem = %d", c.Levels, len(pending), c.EnemCount)
 		}

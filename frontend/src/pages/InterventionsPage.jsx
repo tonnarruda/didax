@@ -26,8 +26,8 @@ import './InterventionsPage.css'
  * com os alunos em dificuldade. O professor vê as das turmas dele; a
  * coordenação acompanha as do recorte; a direção, a escola. Junta as duas
  * origens: as do Diagnóstico (habilidade BNCC, registradas pelo diagnóstico da
- * turma) e as do Letramento (critério de escrita ou leitura, registradas no
- * perfil do aluno, na correção ou na leitura). Cada cartão diz a origem e em
+ * turma) e as do Letramento (critério de escrita, registradas no
+ * perfil do aluno ou na correção). Cada cartão diz a origem e em
  * que ponto a intervenção está.
  */
 
@@ -143,9 +143,9 @@ export default function InterventionsPage() {
             <p className="pl-empty__desc">
               {status === 'active'
                 ? withLit && !withDiag
-                  ? 'Registre uma intervenção no perfil do aluno, no resultado da correção ou na leitura.'
+                  ? 'Registre uma intervenção no perfil do aluno ou no resultado da correção.'
                   : withLit
-                    ? 'Registre pelo Diagnóstico da turma ou, no Letramento, no perfil do aluno, na correção ou na leitura.'
+                    ? 'Registre pelo Diagnóstico da turma ou, no Letramento, no perfil do aluno ou na correção.'
                     : 'Quando uma habilidade estiver em dificuldade, registre o que vai ser feito com os alunos pelo Diagnóstico da turma.'
                 : 'Troque a situação ou a turma.'}
             </p>

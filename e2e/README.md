@@ -6,7 +6,7 @@ Suíte Playwright + Serenity/JS do epic **Ciclo pedagógico (DDX-16)**.
 
 Esta pasta cobre jornadas UI do ciclo pedagógico (fila, aprovação, hoje do aluno, handoff, BNCC, notificações, authZ de rota).
 
-**Verde aqui não significa o produto Didax inteiro aprovado.** Módulos como fluência, correções, turmas, IA e avaliações completas ficam fora até um epic próprio justificar smoke E2E.
+**Verde aqui não significa o produto Didax inteiro aprovado.** Módulos como correções, turmas, IA e avaliações completas ficam fora até um epic próprio justificar smoke E2E.
 
 Contrato HTTP do ciclo: `backend/internal/httpapi/cycle_http_test.go`.  
 Canário de path/shape do mock: `e2e/spec/ciclo_contrato.spec.ts`.

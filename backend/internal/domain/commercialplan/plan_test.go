@@ -57,7 +57,7 @@ func TestValidateRejects(t *testing.T) {
 		t.Fatal("recurso desconhecido aceito")
 	}
 	legacy := Plan{Package: school.PackageCore, Addons: []string{"fluencia"}}
-	if got := legacy.ModuleList(); len(got) != 7 {
+	if got := legacy.ModuleList(); len(got) != 6 {
 		t.Fatalf("plano antigo Core + Letramento = %v", got)
 	}
 	if d := TermsDiff(Terms{PricePerStudentCents: 490}, Terms{PricePerStudentCents: 550}); !strings.Contains(d, "490 → 550") {

@@ -16,7 +16,7 @@ describe('Módulos por escola (SPEC-022)', () => {
       Authenticate.asProfessorSeeded(),
       Modules.seesMenuItem('Planos de Aula'),
       Modules.doesNotSeeMenuItem('Materiais'),
-      Modules.opensOutOfPlan('/fluencia'),
+      Modules.opensOutOfPlan('/letramento'),
     )
   })
 

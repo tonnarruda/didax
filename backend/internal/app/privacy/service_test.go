@@ -38,7 +38,7 @@ func (f *fakeStore) StudentFootprint(_ context.Context, tenantID, id string) (*p
 
 func (f *fakeStore) AnonymizeStudent(_ context.Context, tenantID, id, name, alias string) (ports.ErasureReport, error) {
 	f.anonymized = append(f.anonymized, id+"|"+name+"|"+alias)
-	return ports.ErasureReport{Submissions: 1, ScanFiles: []string{"scan/1"}, AudioFiles: []string{"audio/1", "audio/2"}}, nil
+	return ports.ErasureReport{Submissions: 1, ScanFiles: []string{"scan/1", "scan/2", "scan/3"}}, nil
 }
 
 func (f *fakeStore) DeleteStudent(_ context.Context, tenantID, id string) (ports.ErasureReport, error) {
@@ -67,7 +67,7 @@ func (a *fakeAudit) Record(_ context.Context, _ lessonplan.Actor, e audit.Entry)
 	a.entries = append(a.entries, e)
 }
 
-func fixture() (*Service, *fakeStore, *fakeBlobs, *fakeBlobs, *fakeAudit) {
+func fixture() (*Service, *fakeStore, *fakeBlobs, *fakeAudit) {
 	score := 7.0
 	class := &classroom.Class{ID: "cls_7a", Name: "7º A", Grade: "7º ano"}
 	store := &fakeStore{footprints: map[string]*ports.StudentFootprint{
@@ -89,13 +89,13 @@ func fixture() (*Service, *fakeStore, *fakeBlobs, *fakeBlobs, *fakeAudit) {
 		tenant + "/stu_itv": {StudentID: "stu_itv", Name: "Iara Torres", Classes: []*classroom.Class{class},
 			Interventions: []*intervention.Intervention{{ID: "itv_9", ClassID: "cls_7a", StudentIDs: []string{"stu_itv"}}}},
 	}}
-	scans, audio, rec := &fakeBlobs{}, &fakeBlobs{fail: "audio/2"}, &fakeAudit{}
-	svc := New(store, nil, scans, audio, &sys.FixedClock{T: time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)}).WithAudit(rec)
-	return svc, store, scans, audio, rec
+	scans, rec := &fakeBlobs{fail: "scan/2"}, &fakeAudit{}
+	svc := New(store, nil, scans, &sys.FixedClock{T: time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)}).WithAudit(rec)
+	return svc, store, scans, rec
 }
 
 func TestOnlySchoolAdmin(t *testing.T) {
-	svc, store, _, _, _ := fixture()
+	svc, store, _, _ := fixture()
 	ctx := context.Background()
 	for _, role := range []lessonplan.Role{lessonplan.RoleProfessor, lessonplan.RoleCoordinator, lessonplan.RoleDirector, lessonplan.RoleStudent} {
 		actor := lessonplan.Actor{UserID: "u", Name: "U", Role: role, TenantID: tenant}
@@ -115,7 +115,7 @@ func TestOnlySchoolAdmin(t *testing.T) {
 }
 
 func TestExport(t *testing.T) {
-	svc, _, _, _, rec := fixture()
+	svc, _, _, rec := fixture()
 	got, err := svc.Export(context.Background(), admin, "stu_ana")
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +148,7 @@ func TestExport(t *testing.T) {
 }
 
 func TestAnonymize(t *testing.T) {
-	svc, store, scans, audio, rec := fixture()
+	svc, store, scans, rec := fixture()
 	ctx := context.Background()
 	if _, err := svc.Anonymize(ctx, admin, "stu_ana", "Ana"); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("confirmação errada: %v", err)
@@ -165,8 +165,8 @@ func TestAnonymize(t *testing.T) {
 		t.Fatalf("anonimização = %+v, loja %v", got, store.anonymized)
 	}
 	// Um arquivo falhou: os outros dois foram apagados e o relatório diz 2.
-	if got.Report.FilesDeleted != 2 || strings.Join(scans.deleted, ",") != "scan/1" || strings.Join(audio.deleted, ",") != "audio/1" {
-		t.Fatalf("arquivos: relatório %d, scans %v, áudio %v", got.Report.FilesDeleted, scans.deleted, audio.deleted)
+	if got.Report.FilesDeleted != 2 || strings.Join(scans.deleted, ",") != "scan/1,scan/3" {
+		t.Fatalf("arquivos: relatório %d, scans %v", got.Report.FilesDeleted, scans.deleted)
 	}
 	if strings.Join(got.Kept, ",") != "Identificação,Intervenções pedagógicas,Notas, frequência e boletim,Desempenho por habilidade,Histórico de alterações" {
 		t.Fatalf("mantidos = %v", got.Kept)
@@ -179,7 +179,7 @@ func TestAnonymize(t *testing.T) {
 }
 
 func TestDeleteOnlyWithoutHistory(t *testing.T) {
-	svc, store, _, _, rec := fixture()
+	svc, store, _, rec := fixture()
 	ctx := context.Background()
 	_, err := svc.Delete(ctx, admin, "stu_ana", "Ana Souza")
 	if lessonplan.CodeOf(err) != lessonplan.CodeConflict || !strings.Contains(err.Error(), "anonimização") {
@@ -200,7 +200,7 @@ func TestDeleteOnlyWithoutHistory(t *testing.T) {
 // F2-08: aluno cuja única pegada é uma intervenção não é excluído por
 // inteiro (a intervenção ficaria com um aluno solto); é anonimizado.
 func TestInterventionCountsAsSchoolRecord(t *testing.T) {
-	svc, store, _, _, _ := fixture()
+	svc, store, _, _ := fixture()
 	_, err := svc.Delete(context.Background(), admin, "stu_itv", "Iara Torres")
 	if lessonplan.CodeOf(err) != lessonplan.CodeConflict || len(store.deleted) != 0 {
 		t.Fatalf("exclusão de aluno com intervenção: %v, apagados %v", err, store.deleted)

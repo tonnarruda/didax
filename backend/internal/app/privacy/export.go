@@ -19,7 +19,6 @@ type Export struct {
 	Account      *ExportAccount      `json:"account"`
 	Answers      []ExportAnswer      `json:"submissions"`
 	Attendance   []ExportPresence    `json:"attendance"`
-	Fluency      []ExportReading     `json:"fluency"`
 	ReportCards  []ExportResult      `json:"report_cards"`
 	Observations []ExportObservation `json:"observations"`
 	// Interventions: intervenções pedagógicas de que o aluno participa (F2-08).
@@ -92,18 +91,6 @@ type ExportPresence struct {
 	Present bool   `json:"present"`
 }
 
-// ExportReading é uma leitura de fluência.
-type ExportReading struct {
-	TaskID     string    `json:"task_id"`
-	ClassID    string    `json:"class_id"`
-	Transcript string    `json:"transcript,omitempty"`
-	Level      string    `json:"level,omitempty"`
-	Score      *float64  `json:"score"`
-	Feedback   string    `json:"feedback,omitempty"`
-	HasAudio   bool      `json:"has_audio"`
-	CreatedAt  time.Time `json:"created_at"`
-}
-
 // ExportObservation é uma observação pedagógica (F2-05).
 type ExportObservation struct {
 	ClassID   string    `json:"class_id"`
@@ -150,9 +137,9 @@ type ExportResult struct {
 func buildExport(f *ports.StudentFootprint, titles map[string]string, tenantID string, now time.Time) *Export {
 	out := &Export{GeneratedAt: now.UTC(), SchoolID: tenantID, Catalog: catalog(),
 		Student: ExportStudent{ID: f.StudentID, Name: f.Name, Email: f.Email, Classes: []ExportClass{}},
-		Answers: []ExportAnswer{}, Attendance: []ExportPresence{}, Fluency: []ExportReading{}, ReportCards: []ExportResult{}, Observations: []ExportObservation{}, Interventions: []ExportIntervention{}, Writings: []ExportWriting{},
+		Answers: []ExportAnswer{}, Attendance: []ExportPresence{}, ReportCards: []ExportResult{}, Observations: []ExportObservation{}, Interventions: []ExportIntervention{}, Writings: []ExportWriting{},
 		Notes: []string{
-			"Arquivos de digitalização e de áudio não vão no arquivo: a lista indica quais existem, e a escola os entrega à parte se o titular pedir.",
+			"Arquivos de digitalização não vão no arquivo: a lista indica quais existem, e a escola os entrega à parte se o titular pedir.",
 			"O desempenho por habilidade é calculado das notas por questão (item_scores) e não é guardado à parte.",
 			"Das intervenções pedagógicas vai só a parte do aluno; as anotações do professor são do grupo e não vão no arquivo.",
 		}}
@@ -183,11 +170,6 @@ func buildExport(f *ports.StudentFootprint, titles map[string]string, tenantID s
 	for _, m := range f.Attendance {
 		out.Attendance = append(out.Attendance, ExportPresence{Date: m.Date, ClassID: m.ClassID, Subject: m.Subject, Present: m.Present})
 	}
-	for _, a := range f.LegacyReadings {
-		out.Fluency = append(out.Fluency, ExportReading{TaskID: a.TaskID, ClassID: a.ClassID, Transcript: a.Transcript, Level: a.LevelLabel,
-			Score: a.Score, Feedback: a.Feedback, HasAudio: a.AudioKey != "", CreatedAt: a.CreatedAt})
-	}
-	sort.Slice(out.Fluency, func(i, j int) bool { return out.Fluency[i].CreatedAt.Before(out.Fluency[j].CreatedAt) })
 	for _, r := range f.Results {
 		out.ReportCards = append(out.ReportCards, ExportResult{ClassID: r.ClassID, Subject: r.Subject, PeriodID: r.PeriodID,
 			Average: r.Average, Attendance: r.Attendance, Version: r.Version})

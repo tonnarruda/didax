@@ -11,7 +11,7 @@ import (
 )
 
 // Inteligência pedagógica e evolução (SPEC-023 Fase 4, PRD §8). O perfil e os
-// indicadores são calculados a partir das correções e leituras publicadas,
+// indicadores são calculados a partir das correções publicadas,
 // nunca guardados à parte (PRD §14.6: reconstruíveis). Só as intervenções são
 // gravadas (D-13).
 
@@ -35,17 +35,6 @@ type WritingPoint struct {
 	PublishedAt time.Time
 }
 
-// ReadingPoint é uma leitura publicada, resumida (parte do texto).
-type ReadingPoint struct {
-	AttemptID   string
-	Title       string
-	WCPM        float64
-	Accuracy    float64
-	Prosody     string
-	Profile     ReaderProfile
-	PublishedAt time.Time
-}
-
 // StudentProfile é o perfil de aprendizagem consolidado (PRD §8.1, RF-031).
 type StudentProfile struct {
 	StudentID       string
@@ -54,7 +43,6 @@ type StudentProfile struct {
 	Writing         []WritingPoint
 	Criteria        []CriterionStat
 	WritingLevel    string
-	Reading         []ReadingPoint
 	Enem            []EnemPoint
 	Difficulties    []string
 	Recommendations []Recommendation
@@ -160,24 +148,6 @@ func WritingRecommendations(stats []CriterionStat) []Recommendation {
 	return out
 }
 
-// ReadingRecommendations propõe atividade de leitura quando a precisão ou a
-// velocidade da última leitura ficaram baixas. A velocidade sozinha nunca
-// decide (PRD §5.5): só entra junto com a precisão.
-func ReadingRecommendations(points []ReadingPoint) []Recommendation {
-	if len(points) == 0 {
-		return []Recommendation{}
-	}
-	last := points[len(points)-1]
-	if last.Accuracy >= 0.9 {
-		return []Recommendation{}
-	}
-	return []Recommendation{{Competency: "leitura", Skill: "Precisão na leitura em voz alta",
-		Evidence:      "Precisão de " + itoa(int(last.Accuracy*100+0.5)) + "% na última leitura (" + last.Title + ").",
-		Justification: "Muitas palavras trocadas ou puladas atrapalham a compreensão do texto.",
-		Activity:      "Leitura repetida: o aluno lê o mesmo trecho curto três vezes em dias seguidos, com o professor apontando as palavras trocadas.",
-		Goal:          "Ler com mais precisão antes de buscar mais velocidade."}}
-}
-
 // ------------------------------------------------------- intervenção ----
 
 // InterventionStatus é o estado da intervenção (RF-036).
@@ -211,7 +181,7 @@ type Intervention struct {
 	Origin  string // "recomendacao" ou "manual"
 	Status  InterventionStatus
 	History []InterventionEvent
-	// ActivityIDs são as atividades (redação ou leitura) aplicadas para a
+	// ActivityIDs são as atividades aplicadas para a
 	// intervenção; o "depois" de cada aluno sai delas.
 	ActivityIDs []string
 	// Baseline é o nível de cada aluno no critério da intervenção quando ela
@@ -249,8 +219,7 @@ func NewIntervention(id, tenantID string, studentIDs []string, classID, by, orig
 }
 
 // Snapshot é o nível de um aluno no critério da intervenção num momento:
-// Rank de 0 a 1 (posição do nível na escala, ou a precisão da leitura) e o
-// rótulo para a tela.
+// Rank de 0 a 1 (posição do nível na escala) e o rótulo para a tela.
 type Snapshot struct {
 	Rank       float64
 	Label      string
@@ -340,12 +309,8 @@ func (i *Intervention) ConcludeFor(studentIDs []string, by string, now time.Time
 }
 
 // Improved diz se o aluno avançou no critério da intervenção: subiu de nível
-// em relação ao "antes" (na leitura, 5 pontos de precisão ou chegou a 90%).
-// Sem "antes", vale chegar ao adequado (ou 90% de precisão).
-func Improved(competency string, before *Snapshot, after Snapshot) bool {
-	if competency == "leitura" {
-		return after.Rank >= 0.9 || (before != nil && after.Rank >= before.Rank+0.05)
-	}
+// em relação ao "antes". Sem "antes", vale chegar ao adequado.
+func Improved(before *Snapshot, after Snapshot) bool {
 	if before == nil {
 		return after.Rank >= 0.6
 	}
@@ -374,28 +339,22 @@ func (i *Intervention) SetStatus(st InterventionStatus, note, by string, now tim
 
 // ClassIndicators são os indicadores coletivos (PRD §8.5, RF-035).
 type ClassIndicators struct {
-	ClassID             string
-	Students            int
-	Participating       int            // com ao menos uma correção ou leitura publicada
-	LevelDistribution   map[string]int // nível da última produção de cada aluno
-	Criteria            []CriterionStat
-	ReadingAvgWCPM      float64
-	ReadingStudents     int // alunos com leitura publicada (base de ReadingAvgWCPM)
-	ReadingAvgAccuracy  float64
-	ProfileDistribution map[ReaderProfile]int
-	EnemAvg             map[string]float64 // c1..c5 e "total"
-	EnemCount           int                // alunos com redação ENEM corrigida (base de EnemAvg)
-	Monthly             []MonthPoint
-	NeedsAttention      []AttentionItem
+	ClassID           string
+	Students          int
+	Participating     int            // com ao menos uma correção publicada
+	LevelDistribution map[string]int // nível da última produção de cada aluno
+	Criteria          []CriterionStat
+	EnemAvg           map[string]float64 // c1..c5 e "total"
+	EnemCount         int                // alunos com redação ENEM corrigida (base de EnemAvg)
+	Monthly           []MonthPoint
+	NeedsAttention    []AttentionItem
 }
 
 // MonthPoint é a média do mês (evolução temporal).
 type MonthPoint struct {
 	Month       string // AAAA-MM
 	AvgScore    float64
-	AvgWCPM     float64
 	Productions int
-	Readings    int
 }
 
 // AttentionItem é um aluno que precisa de acompanhamento, com o motivo.
@@ -406,8 +365,7 @@ type AttentionItem struct {
 }
 
 // NeedsAttention diz se o perfil pede acompanhamento: última produção no nível
-// inicial, dois critérios fracos ou precisão de leitura baixa. Ausência de
-// avaliação não é baixo desempenho (RN-014).
+// inicial ou dois critérios fracos. Ausência de avaliação não é baixo desempenho (RN-014).
 func (p *StudentProfile) NeedsAttention() []string {
 	var out []string
 	if n := len(p.Writing); n > 0 && p.Writing[n-1].Mastery == LevelInicial {
@@ -421,9 +379,6 @@ func (p *StudentProfile) NeedsAttention() []string {
 	}
 	if weak >= 2 {
 		out = append(out, itoa(weak)+" critérios de escrita no nível inicial")
-	}
-	if n := len(p.Reading); n > 0 && p.Reading[n-1].Accuracy < 0.8 {
-		out = append(out, "precisão de leitura abaixo de 80%")
 	}
 	return out
 }
@@ -466,25 +421,4 @@ func SuggestFromResult(r *Rubric, ev Evaluation) (Recommendation, bool) {
 	}
 	return Recommendation{Competency: c.Key, Skill: t.skill, Evidence: evidence,
 		Justification: c.Name + " foi o critério de menor nível nesta correção.", Activity: t.activity, Goal: t.goal}, true
-}
-
-// SuggestFromReading propõe a intervenção a partir de uma leitura: precisão
-// baixa primeiro (é o que atrapalha a compreensão; a velocidade sozinha nunca
-// decide, PRD §5.5), depois a expressividade. ok=false se a leitura está boa.
-func SuggestFromReading(m ReadingMetrics, title string) (Recommendation, bool) {
-	ev := "Na leitura de “" + title + "”: " + itoa(int(m.WCPM+0.5)) + " palavras corretas por minuto, " + itoa(int(m.Accuracy*100+0.5)) +
-		"% de precisão, expressividade " + m.Prosody.Label + "."
-	switch {
-	case m.Accuracy < 0.9:
-		return Recommendation{Competency: "leitura", Skill: "Precisão na leitura em voz alta", Evidence: ev,
-			Justification: "Muitas palavras trocadas ou puladas atrapalham a compreensão do texto.",
-			Activity:      "Leitura repetida: o aluno lê o mesmo trecho curto três vezes em dias seguidos, com o professor apontando as palavras trocadas.",
-			Goal:          "Ler com mais precisão antes de buscar mais velocidade."}, true
-	case m.Prosody.Label == "baixa" || m.Prosody.Label == "media":
-		return Recommendation{Competency: "leitura_expressividade", Skill: "Expressividade na leitura", Evidence: ev,
-			Justification: "A leitura sem pausas na pontuação ou com pausas no meio da frase dificulta entender o texto.",
-			Activity:      "Leitura em eco: o professor lê uma frase respeitando a pontuação e o aluno repete; depois, leitura dramatizada de um diálogo.",
-			Goal:          "Fazer as pausas da pontuação e ler as frases de uma vez."}, true
-	}
-	return Recommendation{}, false
 }

@@ -22,7 +22,7 @@ export default function LetramentoShortcut() {
         </Link>
       </header>
       <p className="coord-panel__empty">
-        {isStudent ? 'Suas redações, leituras e a preparação para o ENEM ficam aqui.' : 'Redações, leituras e a evolução das turmas ficam no Letramento.'}
+        {isStudent ? 'Suas redações e a preparação para o ENEM ficam aqui.' : 'As redações e a evolução das turmas ficam no Letramento.'}
       </p>
     </section>
   )

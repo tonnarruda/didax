@@ -6,12 +6,9 @@ import { useAsync } from '../../hooks/useAsync.js'
 import {
   INTERVENTION_STATUS_LABEL,
   MASTERY_LABELS,
-  PROFILE_OPTIONS,
-  PROSODY_LABEL,
   gradeLabel,
   nextStatuses,
   openRecommendations,
-  percent,
   rankWidth,
   recommendationKey,
   studentsLabel,
@@ -23,12 +20,11 @@ import { EnemProgressBody } from './EnemProgressView.jsx'
 import LiteracyInterventionDialog from './LiteracyInterventionDialog.jsx'
 import { Banner } from '../ui.jsx'
 
-const PROFILE_LABEL = Object.fromEntries(PROFILE_OPTIONS)
 const fmtDate = (iso) => new Date(iso).toLocaleDateString('pt-BR')
 
 /**
  * Perfil de aprendizagem (SPEC-023 Fase 4, PRD §8.1–8.4): escrita por critério,
- * leitura, ENEM e, para o professor, dificuldades, recomendações (aceitar,
+ * ENEM e, para o professor, dificuldades, recomendações (aceitar,
  * editar ou recusar) e intervenções. O aluno vê só a própria evolução: o
  * servidor não manda recomendações nem intervenções para ele.
  */
@@ -52,7 +48,6 @@ export default function StudentProgressView({ studentId = 'me', canManage = fals
       <TabPanel idPrefix="evo" id={tab}>
         <div className="lit-rubrics">
           {tab === 'producao' && <WritingTab data={data} teacher={teacher} />}
-          {tab === 'leitura' && <ReadingTab points={data.reading} teacher={teacher} />}
           {tab === 'enem' && <EnemTab studentId={studentId} teacher={teacher} />}
         </div>
       </TabPanel>
@@ -86,39 +81,6 @@ function WritingTab({ data, teacher }) {
         </div>
       </div>
       <WritingSection data={data} />
-    </>
-  )
-}
-
-function ReadingTab({ points, teacher }) {
-  if (points.length === 0)
-    return (
-      <PanelEmpty
-        message={
-          teacher
-            ? 'Nenhuma leitura publicada para este aluno. Sem avaliação não quer dizer baixo desempenho.'
-            : 'Quando o professor publicar o resultado de uma leitura em voz alta, a sua evolução aparece aqui.'
-        }
-      />
-    )
-  const last = points.at(-1)
-  return (
-    <>
-      <div className="lit-metrics" aria-label="Resumo da leitura">
-        <div className="lit-metric">
-          <span className="lit-metric__value">{Math.round(last.wcpm)}</span>
-          <span className="lit-metric__label">Palavras corretas por minuto (última)</span>
-        </div>
-        <div className="lit-metric">
-          <span className="lit-metric__value">{percent(last.accuracy)}</span>
-          <span className="lit-metric__label">Precisão (última)</span>
-        </div>
-        <div className="lit-metric">
-          <span className="lit-metric__value">{points.length}</span>
-          <span className="lit-metric__label">Leituras publicadas</span>
-        </div>
-      </div>
-      <ReadingSection points={points} />
     </>
   )
 }
@@ -181,40 +143,6 @@ function WritingSection({ data }) {
 function TrendMark({ trend }) {
   if (Math.abs(trend) < 0.1) return <span className="lit-trend"> · estável</span>
   return trend > 0 ? <span className="lit-trend lit-trend--up"> · subindo</span> : <span className="lit-trend lit-trend--down"> · caindo</span>
-}
-
-function ReadingSection({ points }) {
-  return (
-    <section aria-label="Leitura">
-      <h2 className="lit-h3">Leitura em voz alta</h2>
-      <div className="lit-table-wrap">
-        <table className="lit-table">
-          <thead>
-            <tr>
-              <th scope="col">Texto</th>
-              <th scope="col">Publicada em</th>
-              <th scope="col">Palavras corretas/min</th>
-              <th scope="col">Precisão</th>
-              <th scope="col">Expressividade</th>
-              <th scope="col">Perfil</th>
-            </tr>
-          </thead>
-          <tbody>
-            {points.map((r) => (
-              <tr key={r.attempt_id}>
-                <th scope="row">{r.title || '—'}</th>
-                <td>{fmtDate(r.published_at)}</td>
-                <td>{Math.round(r.wcpm)}</td>
-                <td>{percent(r.accuracy)}</td>
-                <td>{PROSODY_LABEL[r.prosody] ?? r.prosody ?? '—'}</td>
-                <td>{r.profile ? PROFILE_LABEL[r.profile] ?? r.profile : '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  )
 }
 
 function TeacherSection({ data, canManage, onChange }) {

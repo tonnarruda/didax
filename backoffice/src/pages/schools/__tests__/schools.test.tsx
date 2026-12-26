@@ -178,7 +178,7 @@ describe('Escolas e unidades (RF-003)', () => {
 
   it('Letramento: saldo, pacotes e aviso de saldo baixo; sem a aba antiga', async () => {
     signIn('operacional')
-    mockApi({ 'GET /auth/me': null, 'GET /schools/sch_um': school({ modules: ['planejamento', 'avaliacoes', 'correcao', 'paineis', 'producao_textual', 'redacao_enem', 'fluencia_leitora'] }), 'GET /schools/sch_um/literacy-packs': packsView() })
+    mockApi({ 'GET /auth/me': null, 'GET /schools/sch_um': school({ modules: ['planejamento', 'avaliacoes', 'correcao', 'paineis', 'producao_textual', 'redacao_enem'] }), 'GET /schools/sch_um/literacy-packs': packsView() })
     renderRoutes(routes, '/escolas/sch_um?aba=letramento')
     expect(await screen.findByText('Correções disponíveis')).toBeInTheDocument()
     expect(screen.getByText('120')).toBeInTheDocument()
@@ -196,7 +196,7 @@ describe('Escolas e unidades (RF-003)', () => {
   it('Letramento: sem saldo avisa que a correção fica na fila', async () => {
     signIn('operacional')
     mockApi({
-      'GET /auth/me': null, 'GET /schools/sch_um': school({ modules: ['producao_textual', 'redacao_enem', 'fluencia_leitora'] }),
+      'GET /auth/me': null, 'GET /schools/sch_um': school({ modules: ['producao_textual', 'redacao_enem'] }),
       'GET /schools/sch_um/literacy-packs': packsView({ remaining: 0, next_expiry: null, next_expiry_remaining: 0, packs: [] }),
     })
     renderRoutes(routes, '/escolas/sch_um?aba=letramento')
@@ -207,7 +207,7 @@ describe('Escolas e unidades (RF-003)', () => {
   it('Letramento: lançar pacote escolhe oferta ativa, confirma e envia oferta e observação', async () => {
     signIn('financeiro')
     const api = mockApi({
-      'GET /auth/me': null, 'GET /schools/sch_um': school({ modules: ['producao_textual', 'redacao_enem', 'fluencia_leitora'] }),
+      'GET /auth/me': null, 'GET /schools/sch_um': school({ modules: ['producao_textual', 'redacao_enem'] }),
       'GET /schools/sch_um/literacy-packs': packsView(),
       'GET /literacy/pack-offers': offers,
       'POST /schools/sch_um/literacy-packs': pack({ id: 'pk_2', used: 0, remaining: 5000 }),

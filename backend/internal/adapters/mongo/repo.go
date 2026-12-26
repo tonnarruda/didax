@@ -42,7 +42,6 @@ type Repo struct {
 	submissions       *mongo.Collection
 	observations      *mongo.Collection
 	interventions     *mongo.Collection
-	legacyReadings    *mongo.Collection // Fluência antiga: só LGPD
 	quizzes           *mongo.Collection
 	quizImages        *mongo.Collection
 	answerSheets      *mongo.Collection
@@ -100,7 +99,6 @@ func NewRepo(db *mongo.Database) *Repo {
 		observations:      db.Collection(CollObservations),
 		interventions:     db.Collection(CollInterventions),
 		lit:               newLiteracyColls(db),
-		legacyReadings:    db.Collection(CollLegacyReadings),
 		quizzes:           db.Collection(CollQuizzes),
 		quizImages:        db.Collection(CollQuizImages),
 		answerSheets:      db.Collection(CollAnswerSheets),

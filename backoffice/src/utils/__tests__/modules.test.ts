@@ -15,7 +15,7 @@ describe('recursos (DIDAX-COM-004)', () => {
     const solto = toggleModule(CATALOG, sel, 'correcao', false)
     expect(solto).toEqual(['avaliacoes'])
     expect(toggleModule(CATALOG, solto, 'avaliacoes', false)).toEqual([])
-    expect(toggleModule(CATALOG, LETRAMENTO, 'producao_textual', false)).toEqual(['redacao_enem', 'fluencia_leitora'])
+    expect(toggleModule(CATALOG, LETRAMENTO, 'producao_textual', false)).toEqual(['redacao_enem'])
   })
 
   it('aponta o que falta na lista (o backend aceita, a tela evita ao marcar)', () => {
@@ -26,11 +26,11 @@ describe('recursos (DIDAX-COM-004)', () => {
   it('resume pelos recursos, sem nome de grupo', () => {
     expect(modulesSummary(CATALOG, ['redacao_enem', 'planejamento'])).toBe('Planos de aula, Redação ENEM')
     expect(modulesSummary(CATALOG, ['redacao_enem'])).toBe('Redação ENEM')
-    expect(modulesSummary(CATALOG, [...CORE, ...GESTAO, ...LETRAMENTO]).split(', ')).toHaveLength(12)
+    expect(modulesSummary(CATALOG, [...CORE, ...GESTAO, ...LETRAMENTO]).split(', ')).toHaveLength(11)
     expect(modulesSummary(CATALOG, [])).toBe('Nenhum recurso')
   })
 
   it('normaliza na ordem do catálogo, sem chave desconhecida', () => {
-    expect(normalize(CATALOG, ['fluencia_leitora', 'x', 'planejamento', 'planejamento'])).toEqual(['planejamento', 'fluencia_leitora'])
+    expect(normalize(CATALOG, ['redacao_enem', 'x', 'planejamento', 'planejamento'])).toEqual(['planejamento', 'redacao_enem'])
   })
 })

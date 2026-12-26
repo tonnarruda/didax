@@ -161,22 +161,11 @@ func TestRunPurgeJobStopsOnCancel(t *testing.T) {
 
 func TestRunBlobPurgeJobDeletesExpiredBlobs(t *testing.T) {
 	t.Setenv("BLOB_ENCRYPTION_KEY", "")
-	audio, err := localstore.NewLocalStorage(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
 	scans, err := localstore.NewLocalStorage(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if err := audio.Put(ctx, "old-audio", []byte("voz"), ""); err != nil {
-		t.Fatal(err)
-	}
-	old := time.Now().Add(-100 * 24 * time.Hour)
-	if err := os.Chtimes(filepath.Join(audio.Root, "old-audio"), old, old); err != nil {
-		t.Fatal(err)
-	}
 	if err := scans.Put(ctx, "old-scan", []byte("scan"), ""); err != nil {
 		t.Fatal(err)
 	}
@@ -188,14 +177,13 @@ func TestRunBlobPurgeJobDeletesExpiredBlobs(t *testing.T) {
 	runCtx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		runBlobPurgeJob(runCtx, audio, scans, nil, 15*time.Millisecond, testLog())
+		runBlobPurgeJob(runCtx, scans, nil, 15*time.Millisecond, testLog())
 		close(done)
 	}()
 	deadline := time.After(2 * time.Second)
 	for {
-		_, _, audioErr := audio.Get(ctx, "old-audio")
 		_, _, scanErr := scans.Get(ctx, "old-scan")
-		if audioErr != nil && scanErr != nil {
+		if scanErr != nil {
 			break
 		}
 		select {
@@ -245,7 +233,7 @@ func TestBuildRepositoryConnectsMongo(t *testing.T) {
 
 // chdirToBNCCData muda para um diretório temporário com uma cópia de
 // data/bncc.json. Não usa o backend/ real: a API cria data/correction-scans e
-// data/fluency-audio (com a chave de cifra .key) relativos ao diretório atual,
+// data/literacy-handwriting (com a chave de cifra .key) relativos ao diretório atual,
 // e o teste deixava essas chaves dentro do repositório.
 func chdirToBNCCData(t *testing.T) {
 	t.Helper()

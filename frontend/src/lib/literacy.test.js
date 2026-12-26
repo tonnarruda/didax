@@ -115,15 +115,6 @@ test('cronômetro do simulado', async () => {
   assert.equal(simuladoDeadline({ time_limit_minutes: 0 }, { started_at: '2026-12-10T12:00:00Z' }), null)
 })
 
-test('helpers da fluência', async () => {
-  const { recordingLimit, percent, splitList } = await import('./literacy.js')
-  assert.equal(recordingLimit('teste_fluencia'), 60)
-  assert.equal(recordingLimit('leitura'), 90)
-  assert.equal(percent(0.934), '93%')
-  assert.equal(percent(null), '—')
-  assert.deepEqual(splitList('casa, bola\nsapo  mala'), ['casa', 'bola', 'sapo', 'mala'])
-})
-
 test('intervenção encerrada não muda mais', () => {
   assert.deepEqual(nextStatuses('concluida'), [])
   assert.deepEqual(nextStatuses('cancelada'), [])
@@ -181,8 +172,6 @@ test('interventionActions: a principal primeiro; encerrada não muda', () => {
 })
 
 test('interventionApplyKind, toConclude e progressLabel (D-23)', () => {
-  assert.equal(interventionApplyKind('leitura'), 'leitura')
-  assert.equal(interventionApplyKind('leitura_expressividade'), 'leitura')
   assert.equal(interventionApplyKind('c3'), 'enem')
   assert.equal(interventionApplyKind('coesao'), 'redacao')
   const prog = [
@@ -201,10 +190,8 @@ test('linkableInterventions: abertas, da turma e do mesmo tipo', () => {
     { id: 'a', status: 'planejada', class_id: 'c1', recommendation: { competency: 'coesao' } },
     { id: 'b', status: 'concluida', class_id: 'c1', recommendation: { competency: 'coesao' } },
     { id: 'c', status: 'em_andamento', class_id: 'c2', recommendation: { competency: 'coesao' } },
-    { id: 'd', status: 'planejada', class_id: 'c1', recommendation: { competency: 'leitura' } },
     { id: 'e', status: 'planejada', class_id: 'c1', recommendation: { competency: 'c3' } },
   ]
   assert.deepEqual(linkableInterventions(items, ['c1'], 'redacao').map((i) => i.id), ['a'])
-  assert.deepEqual(linkableInterventions(items, ['c1'], 'leitura').map((i) => i.id), ['d'])
   assert.deepEqual(linkableInterventions(items, ['c1', 'c2'], 'enem').map((i) => i.id), ['e'])
 })

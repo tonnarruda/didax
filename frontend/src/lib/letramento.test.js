@@ -58,7 +58,4 @@ test('endereços antigos do Letramento vão para o módulo, com o prefixo do pap
   assert.equal(legacyLetramentoPath('/coordenador/redacao-enem/alunos/al1'), '/coordenador/letramento/redacao-enem/alunos/al1')
   assert.equal(legacyLetramentoPath('/aluno/evolucao'), '/aluno/letramento/evolucao')
   assert.equal(legacyLetramentoPath('/relatorios/evolucao-x'), '/relatorios/evolucao-x')
-  assert.equal(legacyLetramentoPath('/fluencia'), '/letramento/leitura')
-  assert.equal(legacyLetramentoPath('/aluno/fluencia/tsk_1'), '/aluno/letramento/leitura')
-  assert.equal(legacyLetramentoPath('/fluencia/tsk_1/envios/att_2'), '/letramento/leitura')
 })

@@ -329,7 +329,7 @@ async function toApiError(response) {
  * fetch autenticado para o que não passa por request(): uploads (FormData),
  * downloads e impressão. Renova a sessão e repete uma vez no 401, como
  * request() já fazia. Antes estas chamadas falhavam para sempre depois de 15
- * minutos parado, e o aluno perdia a gravação de leitura (M6).
+ * minutos parado, e o aluno perdia o que estava enviando (M6).
  *
  * @param {string | URL} url
  * @param {RequestInit} [init]
