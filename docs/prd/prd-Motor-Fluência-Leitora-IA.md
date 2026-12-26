@@ -1,11 +1,11 @@
 # PRD-02 — Motor de Fluência Leitora com Inteligência Artificial
 
-**Produto:** Plataforma SaaS de Avaliação de Fluência Leitora  
+**Produto:** Módulo Fluência Leitora do Didax  
 **Documento:** PRD-02  
-**Versão:** 1.0  
+**Versão:** 1.1  
 **Data:** 25/12/2026  
 **Status:** Especificação funcional para validação e implementação da POC  
-**Dependência:** PRD-01 — Plataforma SaaS de Avaliação de Fluência Leitora com Inteligência Artificial
+**Dependência:** PRD-01 — Módulo Fluência Leitora do Didax
 
 ---
 
@@ -102,31 +102,25 @@ O motor deverá possuir os seguintes componentes:
 
 # 4. Entradas do motor
 
-Cada avaliação deverá receber os seguintes dados:
+O motor é um serviço sem estado: recebe tudo em uma chamada, devolve o resultado e não guarda nada.
 
 | Campo | Obrigatório | Descrição |
 |---|---|---|
-| student_id | Sim | Identificador do estudante |
-| assessment_id | Sim | Identificador da avaliação |
-| expected_text | Sim | Texto que deverá ser lido |
-| audio_file | Sim | Arquivo de áudio |
-| grade | Sim | Ano escolar |
-| assessment_type | Sim | Palavras ou texto |
-| language | Sim | Idioma da avaliação |
-| expected_duration | Não | Duração estimada |
-| reading_session_id | Não | Identificador da sessão |
+| request_id | Sim | Identificador da chamada, criado pela API. Não identifica o aluno |
+| audio | Sim | Bytes da gravação |
+| expected_text | Sim, para texto | Texto que deverá ser lido |
+| expected_words | Sim, para palavras | Lista de palavras, na ordem apresentada |
+| assessment_type | Sim | `text` ou `words` |
+| grade | Sim | Série, do 1º ao 5º ano |
+| language | Não | Padrão `pt-BR` |
 
-O motor deverá suportar dois tipos principais de avaliação:
+O motor não recebe nome, escola, turma nem ID do aluno.
 
-**A. Leitura de palavras isoladas**
+São dois tipos de avaliação, cada um com métricas e critérios próprios:
 
-O estudante lê uma lista de palavras apresentadas individualmente.
+**A. Leitura de palavras isoladas:** o estudante lê uma lista de palavras.
 
-**B. Leitura de texto**
-
-O estudante realiza a leitura contínua de um texto apresentado na plataforma.
-
-Os dois tipos deverão possuir métricas e critérios de interpretação próprios.
+**B. Leitura de texto:** o estudante lê um texto contínuo.
 
 # 5. Pipeline de processamento
 
@@ -142,7 +136,6 @@ Validações:
 - Tamanho máximo.
 - Presença de áudio.
 - Qualidade mínima para processamento.
-- Identificação da sessão de avaliação.
 
 Se o arquivo estiver inválido, o motor deverá interromper o processamento e retornar um erro estruturado.
 
@@ -600,6 +593,8 @@ Os limites numéricos deverão ser definidos após a POC, usando dados reais e v
 
 # 13. Pedagogical Interpreter
 
+Este componente roda na API do Didax, pelo provedor de IA que ela já usa, e não dentro do motor.
+
 Componente responsável por transformar indicadores técnicos em informações compreensíveis para professores e coordenadores.
 
 Poderá utilizar um LLM, mas deverá receber apenas dados estruturados produzidos pelo motor.
@@ -628,7 +623,7 @@ Toda recomendação deverá possuir relação identificável com uma ou mais evi
 
 O motor deverá retornar um objeto estruturado contendo:
 
-- Identificação da avaliação.
+- Identificação da chamada.
 - Transcrição.
 - Texto esperado.
 - Alinhamento por palavra.
@@ -637,14 +632,13 @@ O motor deverá retornar um objeto estruturado contendo:
 - Classificação.
 - Confiança.
 - Alertas.
-- Interpretação pedagógica.
 - Versões dos componentes utilizados.
 
 Exemplo conceitual:
 
 ```json
 {
-  "assessment_id": "assessment-001",
+  "request_id": "req-001",
   "status": "completed",
   "reading_type": "continuous_text",
   "transcription": "O menino foi escola.",
@@ -677,65 +671,22 @@ Os valores são ilustrativos. A implementação deverá utilizar evidências rea
 
 # 15. Histórico e evolução
 
-O motor deverá permitir comparar avaliações realizadas pelo mesmo estudante.
+O histórico fica no módulo, no Didax, e não no motor. O motor contribui devolvendo em cada resultado as versões que permitem saber se duas avaliações são comparáveis.
 
-Deverá armazenar:
+As comparações deverão considerar diferenças entre instrumentos, textos e níveis de dificuldade. O sistema não deverá interpretar resultados de instrumentos diferentes como uma evolução diretamente comparável.
 
-- Resultados anteriores.
-- Indicadores históricos.
-- Evolução da PCPM.
-- Evolução da precisão.
-- Redução ou aumento de erros.
-- Mudanças no perfil de leitura.
-- Evolução da confiança das avaliações.
+# 16. API do motor
 
-As comparações deverão considerar diferenças entre instrumentos, textos e níveis de dificuldade.
+API interna, chamada só pela API do Didax, com chave de serviço.
 
-O sistema não deverá interpretar automaticamente resultados de instrumentos diferentes como uma evolução diretamente comparável.
+| Método | Endpoint | Descrição |
+|---|---|---|
+| POST | /v1/analyze | Recebe áudio e texto esperado, devolve o resultado |
+| GET | /v1/health | Saúde do serviço e versões carregadas |
 
-# 16. API e contratos
+Fila, retentativas, estados e gravação do resultado são da API do Didax (PRD-01, seção 17.5). A mesma entrada com as mesmas versões deve produzir as mesmas métricas.
 
-A arquitetura deverá permitir execução assíncrona.
-
-Endpoints conceituais:
-
-**POST /api/v1/fluency/assessments**
-
-Cria uma avaliação.
-
-**POST /api/v1/fluency/assessments/{id}/audio**
-
-Envia a gravação.
-
-**POST /api/v1/fluency/assessments/{id}/process**
-
-Solicita o processamento.
-
-**GET /api/v1/fluency/assessments/{id}/status**
-
-Consulta o status.
-
-**GET /api/v1/fluency/assessments/{id}/result**
-
-Consulta o resultado.
-
-**GET /api/v1/fluency/assessments/{id}/events**
-
-Consulta os eventos identificados.
-
-**GET /api/v1/fluency/students/{id}/history**
-
-Consulta a evolução do estudante.
-
-O processamento deverá suportar os estados:
-
-- pending
-- validating
-- processing
-- completed
-- completed_with_warnings
-- review_required
-- failed
+Erros são estruturados e dizem se vale tentar de novo: áudio inválido não vale; falha temporária vale.
 
 # 17. Requisitos de qualidade e validação
 
@@ -785,9 +736,8 @@ Os critérios numéricos de aprovação deverão ser definidos no POC-01, antes 
 - Rastreabilidade de cada execução.
 - Versionamento dos modelos.
 - Versionamento das regras pedagógicas.
-- Armazenamento seguro dos áudios.
-- Controle de acesso por instituição.
-- Isolamento dos dados entre instituições.
+- Nenhum áudio gravado em disco depois da resposta.
+- Acesso só com a chave de serviço da API do Didax.
 - Logs técnicos sem exposição desnecessária de dados pessoais.
 - Capacidade de substituir fornecedores de ASR.
 - Capacidade de reprocessar avaliações quando houver atualização do motor.
@@ -822,7 +772,7 @@ O motor será considerado funcionalmente implementado quando:
 8. Produzir classificação apenas quando houver regras e evidências suficientes.
 9. Retornar nível de confiança.
 10. Sinalizar avaliações inconclusivas.
-11. Armazenar evidências e versões do processamento.
+11. Devolver evidências e versões do processamento.
 12. Permitir auditoria dos resultados.
 
 # 21. Fora do escopo inicial
@@ -835,7 +785,7 @@ Não fazem parte da primeira versão do motor:
 - Identificação automática de emoções.
 - Avaliação de inteligência ou capacidade cognitiva.
 - Classificação baseada exclusivamente em velocidade.
-- Comparação de estudantes entre instituições.
+- Comparação de estudantes entre escolas.
 - Treinamento automático de modelos com gravações dos usuários.
 
 # 22. Estratégia de implementação
@@ -902,10 +852,10 @@ Essas decisões deverão ser documentadas e versionadas, sem introduzir parâmet
 
 Ao final da implementação, o Motor de Fluência Leitora deverá ser capaz de receber uma gravação, analisar a leitura, identificar eventos, calcular indicadores, avaliar a confiabilidade e fornecer uma representação estruturada do desempenho do estudante.
 
-O motor será o núcleo tecnológico e pedagógico da plataforma SaaS.
+O motor será o núcleo tecnológico do módulo Fluência Leitora.
 
 Sua qualidade deverá ser medida não apenas pela capacidade de transcrever corretamente, mas principalmente pela capacidade de interpretar corretamente o comportamento de leitura da criança.
 
 ---
 
-**Próximo artefato:** ADR-01 — Arquitetura de IA, após a validação funcional deste documento e a definição dos critérios de sucesso do POC-01.
+**Próximo artefato:** POC-01, conforme o ADR-01.

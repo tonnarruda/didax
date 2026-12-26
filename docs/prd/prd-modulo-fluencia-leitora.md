@@ -1,12 +1,35 @@
-# PRD — Plataforma SaaS de Avaliação de Fluência Leitora com Inteligência Artificial
+# PRD-01 — Módulo Fluência Leitora do Didax
 
-**Versão:** 1.0  
+**Versão:** 1.1  
 **Data:** 25/12/2026  
 **Status:** Especificação inicial  
 **Categoria:** EdTech / Inteligência Artificial aplicada à alfabetização  
-**Modelo de negócio:** SaaS multi-tenant  
-**Plataforma:** Web responsiva  
+**Modelo de negócio:** recurso do catálogo do Didax, contratado à parte  
+**Plataforma:** Didax web  
+**Nome no código:** `leitura`  
 **Idioma:** Português brasileiro (pt-BR)
+
+---
+
+# 0. O QUE É DO DIDAX E O QUE É DO MÓDULO
+
+A Fluência Leitora é um módulo separado dentro do Didax. Não é um segundo SaaS.
+
+| Parte | Dono |
+|---|---|
+| Escola, turma, matrícula, aluno, professor, login, papéis | Didax, já existe |
+| Contrato, planos, bloqueio por recurso, backoffice, auditoria | Didax, já existe |
+| Textos, listas de palavras, avaliações, gravações, resultados, evolução, telas | Módulo `leitura` |
+| Análise do áudio | Motor de leitura, serviço em Python (PRD-02 e ADR-01) |
+
+Regras de separação:
+
+1. O módulo não importa código do Letramento, e o Letramento não importa código do módulo.
+2. O módulo usa os alunos e as turmas do Didax. Não guarda cópia do cadastro.
+3. Só o módulo conversa com o motor. O navegador nunca chama o motor.
+4. O módulo é um recurso próprio no catálogo, em grupo próprio, vendido sem exigir o Letramento.
+
+Nome no código: `leitura`. Os nomes `fluencia`, `Fluency*` e `/v1/fluency/*` já existem no Didax e controlam o acesso ao Letramento. A chave `fluencia_leitora` era do módulo antigo e é ignorada em contratos antigos. Nenhum dos três deve ser reaproveitado. A escola continua vendo "Fluência Leitora".
 
 ---
 
@@ -14,9 +37,9 @@
 
 ## 1.1. Objetivo
 
-Desenvolver uma plataforma SaaS que utilize inteligência artificial e processamento de áudio para avaliar, acompanhar e analisar a fluência leitora de estudantes do 1º ao 5º ano do Ensino Fundamental.
+Desenvolver um módulo do Didax que utilize inteligência artificial e processamento de áudio para avaliar, acompanhar e analisar a fluência leitora de estudantes do 1º ao 5º ano do Ensino Fundamental.
 
-A plataforma permitirá que os alunos realizem atividades de leitura de palavras isoladas e textos de diferentes extensões, gravando sua leitura para posterior processamento e avaliação automatizada.
+O módulo permitirá que os alunos realizem atividades de leitura de palavras isoladas e textos de diferentes extensões, gravando sua leitura para posterior processamento e avaliação automatizada.
 
 A partir do áudio, o sistema deverá identificar como o estudante realizou a leitura, reconhecer padrões de dificuldade, calcular indicadores de desempenho e produzir uma classificação pedagógica.
 
@@ -44,7 +67,7 @@ Esse processo apresenta desafios:
 - Dificuldade para identificar alunos que necessitam de intervenção.
 - Pouco tempo disponível para avaliações individuais recorrentes.
 
-A plataforma pretende automatizar a parte operacional dessa avaliação, mantendo o professor como responsável pela interpretação pedagógica e pelas decisões de intervenção.
+O módulo pretende automatizar a parte operacional dessa avaliação, mantendo o professor como responsável pela interpretação pedagógica e pelas decisões de intervenção.
 
 ## 1.3. Proposta de valor
 
@@ -58,110 +81,63 @@ Transformar a leitura oral de cada estudante em dados pedagógicos estruturados,
 
 Estudantes do 1º ao 5º ano do Ensino Fundamental.
 
-## 2.2. Usuários da plataforma
+## 2.2. Usuários do módulo
 
-- Professores.
-- Coordenadores pedagógicos.
-- Administradores escolares.
-- Superadministradores da plataforma.
-- Alunos.
+São os papéis que já existem no Didax:
+
+- Professor.
+- Coordenador.
+- Diretor e administrador da escola.
+- Aluno.
+- Equipe Didax, pelo backoffice.
+
+O responsável (família) não vê a Fluência Leitora na primeira versão.
 
 ## 2.3. Modelo organizacional
 
-O sistema deverá suportar múltiplas instituições de ensino dentro de uma única aplicação.
-
-Hierarquia:
-
-Plataforma SaaS → Instituição → Turmas → Professores e alunos.
+Vale o do Didax: escola → turmas → professores e alunos. Todo dado do módulo carrega a escola, e nenhuma consulta cruza escolas.
 
 ## 2.4. Perfis de acesso
 
-| Perfil | Permissões |
+| Papel | Permissões no módulo |
 |---|---|
-| Superadministrador | Gerenciar clientes, planos, configurações globais e custos |
-| Administrador escolar | Gerenciar escola, usuários, turmas e relatórios |
-| Coordenador pedagógico | Acompanhar indicadores, alunos, turmas e intervenções |
-| Professor | Criar atividades, atribuir avaliações e acompanhar alunos |
-| Aluno | Realizar atividades e consultar instruções de leitura |
+| Professor | Criar textos, listas e avaliações; acompanhar, ouvir e revisar os alunos das suas turmas |
+| Coordenador | Acompanhar indicadores, alunos e turmas |
+| Diretor e administrador | Acompanhar indicadores da escola |
+| Aluno | Realizar as próprias atividades de leitura |
+| Equipe Didax | Ligar o recurso no contrato e ver consumo e falhas, sem ouvir áudio de aluno |
 
-O aluno não terá acesso aos relatórios administrativos ou aos resultados de outros estudantes.
+O aluno não vê relatórios nem resultados de outros estudantes.
 
----
+Em aberto: se a coordenação e a direção podem ouvir as gravações ou só ver os indicadores.
 
 # 3. ESCOPO FUNCIONAL
 
-O produto será dividido em oito módulos:
+O módulo será dividido em sete partes:
 
-1. Gestão escolar.
-2. Biblioteca de leitura.
-3. Atividades e avaliações.
-4. Experiência do aluno.
-5. Engine de processamento de áudio.
-6. Avaliação pedagógica.
-7. Acompanhamento da evolução.
-8. Relatórios e recomendações.
+1. Biblioteca de leitura.
+2. Atividades e avaliações.
+3. Experiência do aluno.
+4. Motor de processamento de áudio.
+5. Avaliação pedagógica.
+6. Acompanhamento da evolução.
+7. Relatórios e recomendações.
+
+A gestão escolar não faz parte do módulo: é a do Didax (seção 4).
 
 ---
 
-# 4. MÓDULO DE GESTÃO ESCOLAR
+# 4. GESTÃO ESCOLAR (JÁ EXISTE NO DIDAX)
 
-## 4.1. Cadastro de instituições
+Nada a construir. O módulo usa o cadastro do Didax:
 
-Campos:
+- Escola, professores, turmas, matrículas e ano letivo.
+- Aluno único por escola, com histórico entre turmas e anos.
+- Acesso do aluno, já criado pela turma.
 
-- Nome da instituição.
-- CNPJ (opcional).
-- Código da instituição.
-- Endereço.
-- Responsável.
-- E-mail.
-- Telefone.
-- Status: ativa ou inativa.
-- Plano contratado.
+O módulo aparece apenas para turmas do 1º ao 5º ano, pela série já gravada na turma.
 
-## 4.2. Cadastro de professores
-
-Campos:
-
-- Nome.
-- E-mail.
-- Senha ou autenticação.
-- Instituição.
-- Turmas vinculadas.
-- Status.
-
-## 4.3. Cadastro de turmas
-
-Campos:
-
-- Nome da turma.
-- Ano escolar.
-- Turno.
-- Ano letivo.
-- Professor responsável.
-- Status.
-
-Anos escolares disponíveis:
-
-- 1º ano.
-- 2º ano.
-- 3º ano.
-- 4º ano.
-- 5º ano.
-
-## 4.4. Cadastro de alunos
-
-Campos:
-
-- Nome completo.
-- Identificador interno.
-- Data de nascimento.
-- Ano escolar.
-- Turma.
-- Status.
-- Histórico de avaliações.
-
-O sistema deverá permitir importação de alunos por CSV.
+A avaliação guarda a turma e a série do aluno na data da leitura, para o histórico não mudar na virada do ano.
 
 ---
 
@@ -897,231 +873,148 @@ A exportação deverá respeitar as permissões de acesso e o isolamento dos dad
 
 ## 15.1. Frontend
 
-Tecnologias recomendadas:
-
-- React.
-- TypeScript.
-- Vite ou framework equivalente.
-- Interface responsiva.
-- Web APIs para captura de áudio.
-- Componentes acessíveis.
+Telas novas no `frontend/` do Didax, em React com Vite, com o design system e os componentes que já existem.
 
 Requisitos:
 
 - Funcionar em computadores, tablets e smartphones.
 - Compatibilidade com navegadores modernos.
 - Interface adequada para telas sensíveis ao toque.
-- Gravação de áudio sem instalação de aplicativos.
+- Gravação de áudio pelo navegador, sem instalar aplicativo.
 - Suporte a conexão instável.
 - Feedback visual claro para o aluno.
 
 ## 15.2. Backend
 
-Recomendação:
+No `backend/` do Didax, em Go, na mesma arquitetura dos outros módulos:
 
-- API REST.
-- Serviços organizados por domínio.
-- Autenticação e autorização centralizadas.
-- Processamento assíncrono.
-- Versionamento de APIs.
-- Logs estruturados.
-- Observabilidade.
+- Pacotes próprios: `domain/leitura`, `app/leitura`, portas e adaptadores.
+- Rotas em `/v1/leitura/*`, bloqueadas pelo recurso `leitura`.
+- Login, papéis, auditoria e limite de requisições do Didax.
+- Fila de processamento no MongoDB, própria do módulo.
 
 ## 15.3. Processamento de IA
 
+Serviço separado em Python (o motor), descrito no PRD-02 e no ADR-01.
+
 Tecnologias candidatas:
 
-- Python.
 - FastAPI.
-- Workers independentes.
-- Fila de tarefas.
-- Whisper/faster-whisper para ASR.
+- faster-whisper para ASR.
 - WhisperX ou alternativa para alinhamento.
-- Librosa para análise acústica.
+- Silero VAD.
 - Algoritmos próprios de comparação textual e identificação de eventos.
 
 Modelos locais deverão ser priorizados durante a validação econômica, desde que a qualidade seja suficiente.
 
 ## 15.4. Banco de dados
 
-Recomendação inicial: PostgreSQL.
+MongoDB do Didax, em coleções próprias com o prefixo `leitura_`. O prefixo `reading_` não deve ser usado: era do módulo antigo e pode haver dados dele em produção.
 
-Responsabilidades:
-
-- Instituições.
-- Usuários.
-- Turmas.
-- Alunos.
-- Textos.
-- Listas de palavras.
-- Atividades.
-- Avaliações.
-- Eventos de leitura.
-- Indicadores.
-- Classificações.
-- Recomendações.
-- Auditoria.
+Escola, usuário, turma, aluno e auditoria ficam nas coleções que já existem.
 
 ## 15.5. Armazenamento de áudio
 
-Utilizar object storage compatível com S3.
+Cloudflare R2, pelo armazenamento que o Didax já usa, em prefixo próprio.
 
 Requisitos:
 
-- Áudios privados.
-- URLs temporárias.
-- Criptografia.
-- Controle de retenção.
-- Exclusão programada.
-- Separação lógica por instituição.
-- Metadados no banco relacional.
-
-Não armazenar áudios diretamente como arquivos binários no PostgreSQL.
+- O áudio é cifrado pela API antes de ir para o R2. Por isso não há URL temporária direta: quem tem permissão ouve pela API.
+- Exclusão automática por prazo.
+- Separação por escola na chave do arquivo.
+- Metadados no MongoDB. O áudio nunca fica no banco.
 
 ## 15.6. Arquitetura de alto nível
 
-Frontend → Backend/API → Banco de dados.
+Navegador → API do Didax → MongoDB e R2.
 
-Backend → Fila de processamento → Workers de áudio → ASR → Forced Alignment → Análise de eventos → Motor pedagógico → Resultados.
+Fila do módulo (na API) → motor de leitura → resultado gravado pela API.
 
-O LLM deverá ser utilizado principalmente para interpretação pedagógica e recomendações.
+A API envia ao motor os bytes do áudio, o texto esperado, a série e o tipo de avaliação. Não envia nome, escola nem ID do aluno.
+
+O LLM é usado só para interpretação pedagógica e recomendações, pelo provedor de IA que o Didax já tem.
 
 ---
 
 # 16. MODELO DE DADOS
 
-Entidades principais:
+Coleções do módulo:
 
-- institutions
-- users
-- classrooms
-- students
-- enrollments
-- reading_contents
-- content_versions
-- word_lists
-- word_list_items
-- activities
-- assessment_assignments
-- assessments
-- assessment_attempts
-- audio_recordings
-- audio_processing_jobs
-- asr_transcriptions
-- alignment_results
-- reading_events
-- reading_event_evidence
-- metric_results
-- reading_profiles
-- pedagogical_rubrics
-- classification_rules
-- classification_versions
-- intervention_recommendations
-- interventions
-- teacher_reviews
-- consent_records
-- retention_policies
-- audit_logs
+| Coleção | Conteúdo |
+|---|---|
+| `leitura_conteudos` | Textos e listas de palavras, com versões imutáveis |
+| `leitura_avaliacoes` | Avaliação criada pelo professor: turma, conteúdo e versão, prazo, tentativas |
+| `leitura_tentativas` | Leitura do aluno: referência do áudio, estado, resultado do motor, revisão do professor |
+| `leitura_jobs` | Fila de processamento |
+| `leitura_criterios` | Critérios de classificação por série e instrumento, com versão |
+
+Eventos, métricas, confiança e revisão ficam dentro da tentativa, porque são sempre lidos junto com ela.
 
 ## 16.1. Regras de persistência
 
-- Identificadores UUID.
-- Datas armazenadas em UTC.
-- Registro da instituição nas entidades aplicáveis.
-- Integridade referencial.
-- Histórico de alterações.
-- Versionamento dos critérios de classificação.
-- Preservação dos resultados históricos.
-- Exclusão lógica quando necessária.
-- Políticas de exclusão definitiva para dados pessoais e áudios.
+- Datas em UTC.
+- Escola em todo documento.
+- Histórico de alterações pela auditoria do Didax.
+- Critérios de classificação versionados.
+- Resultados históricos preservados.
+- Exclusão definitiva de dados pessoais e áudios.
 
-Uma avaliação deverá guardar a referência à versão exata do conteúdo e à versão da metodologia utilizada.
+Uma avaliação guarda a versão exata do conteúdo, dos critérios e do motor.
 
 ---
 
 # 17. CONTRATOS DE API
 
-Base: /api/v1
+Base: `/v1/leitura`. Cadastro de escola, usuário, turma e aluno usa as rotas que o Didax já tem.
 
-## 17.1. Instituições e usuários
-
-| Método | Endpoint | Descrição |
-|---|---|---|
-| POST | /institutions | Criar instituição |
-| GET | /institutions/me | Consultar instituição |
-| POST | /users | Criar usuário |
-| GET | /users | Listar usuários |
-| PATCH | /users/{id} | Atualizar usuário |
-| POST | /classrooms | Criar turma |
-| GET | /classrooms | Listar turmas |
-
-## 17.2. Alunos
+## 17.1. Biblioteca
 
 | Método | Endpoint | Descrição |
 |---|---|---|
-| POST | /students | Cadastrar aluno |
-| GET | /students | Listar alunos |
-| GET | /students/{id} | Consultar aluno |
-| PATCH | /students/{id} | Atualizar aluno |
-| GET | /students/{id}/profile | Perfil de leitura |
-| GET | /students/{id}/history | Histórico de avaliações |
+| POST | /conteudos | Criar texto ou lista de palavras |
+| GET | /conteudos | Listar |
+| GET | /conteudos/{id} | Consultar |
+| PUT | /conteudos/{id} | Editar, criando nova versão |
+| POST | /conteudos/{id}/arquivar | Arquivar |
 
-## 17.3. Biblioteca
-
-| Método | Endpoint | Descrição |
-|---|---|---|
-| POST | /reading-contents | Criar conteúdo |
-| GET | /reading-contents | Listar conteúdos |
-| GET | /reading-contents/{id} | Consultar conteúdo |
-| POST | /word-lists | Criar lista |
-| POST | /word-lists/{id}/items | Adicionar palavras |
-
-## 17.4. Atividades e avaliações
+## 17.2. Avaliações
 
 | Método | Endpoint | Descrição |
 |---|---|---|
-| POST | /activities | Criar atividade |
-| GET | /activities | Listar atividades |
-| POST | /activities/{id}/assign | Atribuir aos alunos |
-| POST | /assessments | Iniciar avaliação |
-| GET | /assessments/{id} | Consultar avaliação |
-| POST | /assessments/{id}/audio | Solicitar upload |
-| POST | /assessments/{id}/submit | Finalizar avaliação |
-| GET | /assessments/{id}/result | Consultar resultado |
+| POST | /avaliacoes | Criar e atribuir à turma ou a alunos |
+| GET | /avaliacoes | Listar |
+| GET | /avaliacoes/{id} | Consultar, com o andamento por aluno |
 
-## 17.5. Resultados
+## 17.3. Aluno
 
 | Método | Endpoint | Descrição |
 |---|---|---|
-| GET | /students/{id}/metrics | Indicadores individuais |
-| GET | /students/{id}/evolution | Evolução |
-| GET | /classrooms/{id}/dashboard | Dashboard da turma |
-| GET | /assessments/{id}/events | Eventos identificados |
-| PATCH | /reading-events/{id}/review | Revisar ocorrência |
-| POST | /assessments/{id}/teacher-review | Revisar avaliação |
+| GET | /minhas | Atividades do aluno logado |
+| POST | /avaliacoes/{id}/tentativas | Enviar a gravação |
 
-## 17.6. Processamento assíncrono
+## 17.4. Resultados
 
-Exemplo de retorno:
+| Método | Endpoint | Descrição |
+|---|---|---|
+| GET | /tentativas/{id} | Resultado e estado |
+| GET | /tentativas/{id}/audio | Ouvir a gravação |
+| POST | /tentativas/{id}/reprocessar | Tentar de novo após falha |
+| PATCH | /tentativas/{id}/eventos/{eventId} | Revisar uma ocorrência |
+| POST | /tentativas/{id}/revisao | Revisar a avaliação, com justificativa |
+| GET | /turmas/{id}/painel | Painel da turma |
+| GET | /alunos/{id}/evolucao | Evolução do aluno |
 
-{
-  "assessment_id": "uuid",
-  "processing_status": "queued",
-  "message": "Áudio recebido e aguardando processamento."
-}
+## 17.5. Estados do processamento
 
-Status possíveis:
+| Estado | Significado |
+|---|---|
+| queued | Áudio recebido, na fila |
+| processing | No motor |
+| completed | Resultado disponível |
+| review_required | Baixa confiança ou inconclusivo: pede revisão ou nova gravação |
+| failed | O motor falhou depois das retentativas |
 
-- uploaded
-- queued
-- processing
-- analyzing
-- completed
-- completed_with_warnings
-- review_required
-- failed
-
-O frontend poderá acompanhar o status por polling ou notificações em tempo real.
+A tela acompanha o estado consultando a API de tempos em tempos.
 
 ---
 
@@ -1246,8 +1139,8 @@ Privacidade e segurança deverão fazer parte da arquitetura desde o início.
 - HTTPS obrigatório.
 - Criptografia em repouso.
 - Controle de acesso por função.
-- Isolamento entre instituições.
-- URLs temporárias para áudios.
+- Isolamento entre escolas.
+- Áudio entregue só pela API, a quem tem permissão.
 - Auditoria de acessos.
 - Proteção contra acesso indevido.
 - Rate limiting.
@@ -1279,17 +1172,13 @@ O áudio deverá ser utilizado exclusivamente para avaliação de leitura, sem t
 
 ## 19.3. Retenção de áudio
 
-A retenção deverá ser configurável pela instituição, respeitando as obrigações legais e a finalidade do tratamento.
+- Prazo padrão proposto: 90 dias. Depois disso o áudio é apagado sozinho, e os indicadores ficam.
+- A exclusão automática entra junto com a primeira gravação, não depois.
+- A exclusão e a exportação de dados do aluno, que já existem no Didax, passam a incluir as gravações e os resultados de leitura.
+- O catálogo de dados pessoais do Didax ganha a categoria de voz.
+- A exclusão fica registrada na auditoria.
 
-O sistema deverá permitir:
-
-- Manter áudio durante período determinado.
-- Excluir áudio após processamento.
-- Preservar indicadores e relatórios quando permitido.
-- Solicitar exclusão.
-- Registrar evidência da exclusão.
-
----
+Em aberto: o prazo definitivo e a forma de autorização dos responsáveis, com revisão jurídica.
 
 # 20. REQUISITOS NÃO FUNCIONAIS
 
@@ -1326,7 +1215,7 @@ A arquitetura deverá permitir:
 - Processar vários áudios simultaneamente.
 - Priorizar filas.
 - Controlar consumo de CPU e GPU.
-- Aplicar limites por instituição.
+- Aplicar limites por escola.
 - Monitorar custo por avaliação.
 
 ---
@@ -1410,17 +1299,18 @@ Entregas:
 
 ## Fase 2 — MVP funcional
 
+Só começa se a fase 1 atingir os critérios definidos para o motor.
+
 Entregas:
 
-- Cadastro de escolas.
-- Professores, turmas e alunos.
-- Biblioteca de textos.
-- Biblioteca de palavras.
+- Recurso `leitura` no catálogo e no backoffice.
+- Biblioteca de textos e de palavras.
 - Criação de atividades.
-- Gravação.
+- Gravação pelo aluno.
 - Processamento.
-- Resultado individual.
-- Classificação inicial.
+- Resultado individual, com o professor podendo ouvir e revisar.
+- Exclusão automática do áudio e cobertura de LGPD.
+- Classificação inicial, se houver critérios pedagógicos definidos.
 
 ## Fase 3 — Acompanhamento pedagógico
 
@@ -1431,7 +1321,6 @@ Entregas:
 - Dashboard.
 - Relatórios.
 - Alertas.
-- Revisão humana.
 
 ## Fase 4 — Inteligência pedagógica
 
@@ -1467,7 +1356,7 @@ Entregas:
 | Leitura de textos | P0 |
 | Classificação inicial | P0 |
 | Histórico | P1 |
-| Revisão humana | P1 |
+| Revisão humana | P0 |
 | Dashboard | P1 |
 | Prosódia avançada | P2 |
 | Recomendações personalizadas | P2 |
@@ -1479,13 +1368,13 @@ P0 significa indispensável para o primeiro MVP funcional.
 
 # 23. CRITÉRIOS DE ACEITE DO MVP
 
-## 23.1. Gestão
+## 23.1. Integração com o Didax
 
-- [ ] Administrador consegue cadastrar uma instituição.
-- [ ] Professor consegue criar turmas.
-- [ ] Professor consegue cadastrar alunos.
-- [ ] Professor consegue importar alunos.
-- [ ] Dados ficam isolados por instituição.
+- [ ] Escola sem o recurso não vê o módulo nem acessa as rotas.
+- [ ] Escola só com Fluência Leitora usa o módulo sem ter o Letramento.
+- [ ] Ligar ou desligar o módulo não muda o acesso ao Letramento.
+- [ ] Professor vê apenas as suas turmas do 1º ao 5º ano.
+- [ ] Uma escola não acessa dados de outra.
 
 ## 23.2. Biblioteca
 
@@ -1530,7 +1419,7 @@ P0 significa indispensável para o primeiro MVP funcional.
 ## 23.6. Segurança
 
 - [ ] Acesso por perfil.
-- [ ] Isolamento entre instituições.
+- [ ] Isolamento entre escolas.
 - [ ] Áudios protegidos.
 - [ ] Exclusão conforme política de retenção.
 - [ ] Auditoria das alterações.
@@ -1585,51 +1474,18 @@ O objetivo é conhecer o custo real de cada avaliação antes de definir os plan
 
 ---
 
-# 25. BACKOFFICE ADMINISTRATIVO
+# 25. BACKOFFICE
 
-O superadministrador deverá possuir um ambiente próprio.
+Usa o backoffice do Didax. O módulo acrescenta:
 
-## Instituições
+- O recurso Fluência Leitora no catálogo, nos planos e nas propostas.
+- Minutos de áudio processados e avaliações, por escola e período.
+- Falhas, fila e tempo de processamento do motor.
+- Custo do motor por escola.
 
-- Cadastro.
-- Ativação e suspensão.
-- Consulta de consumo.
-- Quantidade de alunos.
-- Quantidade de avaliações.
+As recomendações por LLM aparecem no consumo de IA que já existe.
 
-## Usuários
-
-- Gestão de acessos.
-- Bloqueio.
-- Redefinição de credenciais.
-- Auditoria.
-
-## IA
-
-- Provedores disponíveis.
-- Modelos configurados.
-- Custos.
-- Taxa de sucesso.
-- Tempo de processamento.
-- Filas.
-- Falhas.
-
-## Operação
-
-- Status dos serviços.
-- Avaliações em processamento.
-- Erros.
-- Logs.
-- Retentativas.
-- Retenção e exclusão de arquivos.
-
-## Financeiro
-
-- Custo operacional.
-- Custo por instituição.
-- Consumo por período.
-- Projeção de capacidade.
-- Margem por plano, quando houver monetização.
+Em aberto: se as recomendações entram na franquia de IA da escola e como o módulo é cobrado (por aluno, por avaliação ou por pacote).
 
 ---
 
@@ -1667,8 +1523,10 @@ O produto deverá buscar diferenciação em cinco frentes:
 | Item | Definição |
 |---|---|
 | Público | 1º ao 5º ano |
-| Plataforma | Web responsiva |
-| Modelo | SaaS multi-tenant |
+| Plataforma | Módulo do Didax, web responsiva |
+| Modelo | Recurso do catálogo, contratado à parte |
+| Cadastro | O do Didax |
+| Nome no código | `leitura` |
 | Avaliação | Diagnóstica + acompanhamento |
 | Instrumentos | Palavras + textos |
 | Idioma | Português brasileiro |
@@ -1681,7 +1539,7 @@ O produto deverá buscar diferenciação em cinco frentes:
 
 # 29. RECOMENDAÇÃO ESTRATÉGICA
 
-Antes de investir na construção completa do SaaS, deverá ser desenvolvida uma prova de conceito independente do motor de fluência leitora.
+Antes de construir as telas do módulo, deverá ser desenvolvida uma prova de conceito independente do motor de fluência leitora.
 
 O protótipo deverá receber:
 
@@ -1711,9 +1569,7 @@ O critério de sucesso não será apenas conseguir transcrever a voz. Será cons
 
 ---
 
-# 30. PRÓXIMOS ENTREGÁVEIS TÉCNICOS
-
-Após aprovação deste PRD, deverão ser desenvolvidos:
+# 30. ENTREGÁVEIS TÉCNICOS
 
 | Entregável | Objetivo |
 |---|---|
@@ -1721,9 +1577,9 @@ Após aprovação deste PRD, deverão ser desenvolvidos:
 | ADR-01 — Arquitetura de IA | Definir ASR, Forced Alignment, processamento e infraestrutura |
 | POC-01 — Prova de conceito | Construir e testar o pipeline com áudios infantis reais |
 
-**Prioridade de execução: PRD-02 — Motor de fluência leitora.**
+**Próximo passo: POC-01.** Precisa de gravações autorizadas de crianças, com anotação humana. Sem elas dá para construir o motor, mas não para saber se ele acerta. A origem dessas gravações está em aberto.
 
-O motor de avaliação é o principal diferencial tecnológico do produto e representa o maior risco de execução. Sua validação deverá anteceder a expansão completa da plataforma.
+O motor de avaliação é o principal diferencial tecnológico do produto e representa o maior risco de execução. Sua validação deverá anteceder a construção das telas do módulo.
 
 ---
 

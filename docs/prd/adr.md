@@ -1,8 +1,8 @@
 # ADR-01 — Arquitetura de Inteligência Artificial e Reading Intelligence Engine
 
-**Produto:** Plataforma SaaS de Avaliação de Fluência Leitora  
+**Produto:** Módulo Fluência Leitora do Didax  
 **Documento:** ADR-01  
-**Versão:** 2.0  
+**Versão:** 2.1  
 **Data:** 25/12/2026  
 **Status:** Proposta arquitetural para validação na POC  
 **Decisão principal:** Arquitetura híbrida modular, orientada por um Reading Intelligence Engine (RIE).
@@ -11,7 +11,7 @@
 
 # 1. Contexto
 
-A plataforma precisa avaliar a leitura de crianças do 1º ao 5º ano do Ensino Fundamental, utilizando gravações de áudio para identificar características do comportamento de leitura.
+O módulo precisa avaliar a leitura de crianças do 1º ao 5º ano do Ensino Fundamental, utilizando gravações de áudio para identificar características do comportamento de leitura.
 
 A avaliação não pode se limitar à transcrição do áudio. É necessário compreender como a criança está lendo, identificar ocorrências, calcular indicadores, avaliar a confiabilidade das evidências e produzir informações pedagogicamente relevantes.
 
@@ -50,11 +50,24 @@ A arquitetura deverá permitir:
 6. Explicar os resultados com base em evidências rastreáveis.
 7. Manter as métricas e classificações independentes de respostas generativas de LLMs.
 
+## 2.1. Onde cada parte roda
+
+| Parte | Onde |
+|---|---|
+| Cadastro, login, contrato, telas, fila, áudio, histórico, LLM | Didax: `frontend/` e `backend/` |
+| Preparação do áudio, VAD, ASR, alinhamento e RIE | Motor de leitura: serviço em Python, sem estado |
+
+O motor não tem banco, fila nem armazenamento, e não sabe quem é o aluno. Motivos:
+
+1. A API cifra o áudio antes de gravar no R2. Para o motor ler de lá, seria preciso dar a ele a chave que protege também as provas e redações.
+2. Sem dado de criança guardado no motor, há um lugar só para reter, exportar e apagar.
+3. O motor pode ser trocado ou desligado sem migração de dados.
+
 # 3. Visão geral da arquitetura
 
 A arquitetura será organizada em cinco camadas principais:
 
-1. Application Layer — experiência e regras de negócio do SaaS.
+1. Application Layer — telas e regras do módulo `leitura`, no frontend e na API do Didax.
 2. Audio Processing Layer — processamento e extração de informações do áudio.
 3. Reading Intelligence Engine — núcleo de inteligência e interpretação da leitura.
 4. Pedagogical Intelligence Layer — interpretação pedagógica e geração de recomendações.
@@ -64,38 +77,29 @@ A arquitetura será organizada em cinco camadas principais:
 
 ```mermaid
 flowchart TD
-    A[Professor / Plataforma Web] --> B[Backend SaaS]
-    B --> C[Audio Storage]
-    B --> D[Processing Queue]
+    A[Aluno / navegador] --> B[API do Didax: módulo leitura]
+    B --> C[R2: áudio cifrado]
+    B --> D[Fila no MongoDB]
+    D -->|bytes do áudio + texto esperado| E1
 
-    D --> E[Audio Processing Layer]
+    subgraph M[Motor de leitura, Python, sem estado]
+      E1[Preparação do áudio] --> E2[VAD]
+      E2 --> E3[ASR]
+      E3 --> E4[Forced Alignment]
+      E4 --> F1[Comparação com o texto]
+      F1 --> F2[Eventos]
+      F2 --> F3[Métricas]
+      F3 --> F4[Confiança]
+      F4 --> F5[Classificação]
+      F5 --> F6[Resultado com evidências]
+    end
 
-    E --> E1[Audio Preprocessing]
-    E1 --> E2[VAD]
-    E2 --> E3[ASR]
-    E3 --> E4[Forced Alignment]
-    E4 --> F[Reading Intelligence Engine]
-
-    F --> F1[Text Comparison]
-    F --> F2[Reading Event Detection]
-    F --> F3[Metrics Engine]
-    F --> F4[Confidence Engine]
-    F --> F5[Fluency Classifier]
-    F --> F6[Evidence Aggregator]
-
-    F --> G[Pedagogical Intelligence Layer]
-    G --> G1[LLM Provider]
-    G1 --> G2[Pedagogical Interpretation]
-
-    G2 --> H[Assessment Results]
-    H --> I[Teacher Dashboard]
-
-    H --> J[Human Review]
-    J --> K[Human-Labeled Dataset]
-    K --> L[Data and Learning Layer]
-    L --> M[Model Evaluation and Training]
-    M --> E
-    M --> F
+    F6 --> H[Tentativa no MongoDB]
+    H --> G[LLM: interpretação pedagógica]
+    G --> H
+    H --> I[Telas do professor]
+    I --> J[Revisão humana]
+    J --> H
 ```
 
 O fluxo de treinamento e evolução dos modelos deverá ser controlado e separado do processamento operacional das avaliações.
@@ -244,7 +248,7 @@ O classificador não deverá depender de respostas livres de um LLM.
 
 Consolida as evidências dos componentes anteriores.
 
-Produz o resultado estruturado que será utilizado pela camada pedagógica e pelo SaaS.
+Produz o resultado estruturado que será utilizado pela camada pedagógica e pelo módulo `leitura`.
 
 Deverá manter rastreabilidade entre:
 
@@ -263,15 +267,9 @@ Essa camada será responsável por transformar a gravação original em evidênc
 
 ## 5.1. Audio Intake
 
-Responsabilidades:
+Na API do Didax: receber a gravação, limitar tamanho e duração, cifrar, gravar no R2, criar a tentativa e colocar na fila.
 
-- Receber gravações.
-- Validar formato e tamanho.
-- Validar duração.
-- Identificar problemas de qualidade.
-- Armazenar o arquivo original.
-- Criar identificador único da avaliação.
-- Encaminhar o processamento para a fila.
+No motor: validar formato, integridade, duração e qualidade.
 
 ## 5.2. Audio Preprocessing
 
@@ -290,7 +288,7 @@ Responsabilidades:
 - Remoção de ruídos quando tecnicamente justificada.
 - Preparação para os modelos seguintes.
 
-O áudio original deverá ser preservado para auditoria e reprocessamento, conforme a política de retenção.
+O áudio original é preservado pela API para reprocessamento, até o fim do prazo de retenção. O motor descarta a cópia ao responder.
 
 ## 5.3. Voice Activity Detection (VAD)
 
@@ -362,7 +360,7 @@ Sua função será interpretar os resultados já produzidos.
 
 ## 6.2. LLM Provider
 
-**Tecnologia inicial:** Claude API, com possibilidade de substituição ou inclusão de outros provedores.
+**Tecnologia inicial:** o provedor de IA do Didax, que já permite trocar de fornecedor. A chamada sai da API, não do motor.
 
 Responsabilidades:
 
@@ -477,24 +475,28 @@ O desenvolvimento de modelos próprios não deverá ser uma obrigação do MVP. 
 
 | Componente | Tecnologia inicial | Estratégia |
 |---|---|---|
-| Backend SaaS | Tecnologia do backend principal | Preservar arquitetura existente, se aplicável |
-| Serviço de IA | Python + FastAPI | Serviço independente |
+| Módulo `leitura` | Go e React | No backend e no frontend do Didax |
+| Motor de leitura (`reading-engine/`) | Python + FastAPI | Serviço independente e sem estado |
 | Processamento de áudio | FFmpeg, Librosa, NumPy | Open source |
 | VAD | Silero VAD | Modelo local |
 | ASR | Whisper / faster-whisper | Modelo local |
-| Forced Alignment | WhisperX | Modelo local |
+| Conferência pelo som | wav2vec2 em português (CTC) | Modelo local. No lugar do WhisperX: mede se o áudio sustenta cada erro, em vez de só dar tempos |
 | Reading Intelligence Engine | Python | Desenvolvimento próprio |
 | Metrics Engine | Python | Determinístico |
 | Fluency Classifier | Python | Regras versionadas |
-| LLM | Claude API inicialmente | Substituível |
-| Fila | Redis + Celery | Validar na POC |
-| Banco de dados | PostgreSQL | Dados estruturados |
-| Armazenamento de áudio | S3-compatible storage | Arquivos de áudio |
-| Observabilidade | OpenTelemetry + logs estruturados | Monitoramento |
+| LLM | Provedor de IA do Didax | Substituível |
+| Fila | MongoDB | Mesmo modelo de fila que o Didax já usa |
+| Banco de dados | MongoDB do Didax | Coleções `leitura_*` |
+| Armazenamento de áudio | Cloudflare R2 do Didax | Cifrado pela API |
+| Observabilidade | Logs estruturados | Sem dado pessoal |
+
+PostgreSQL, Redis e Celery saíram da proposta: seriam mais um banco e uma fila para manter e proteger, sem ganho nesta etapa. Redis volta à mesa se a fila no MongoDB virar gargalo medido.
 
 As tecnologias são candidatas iniciais, não decisões irreversíveis.
 
 A infraestrutura deverá começar em CPU na POC. GPU será considerada somente se os benchmarks justificarem o investimento.
+
+Hospedagem em aberto. A API roda hoje no plano gratuito do Render, que dorme após 15 minutos sem acesso, e a fila para junto. O motor precisa de um serviço próprio, com memória para os modelos. O POC-01 deve medir memória, tempo por minuto de áudio e custo mensal antes da escolha.
 
 # 9. Fluxo operacional completo
 
@@ -526,13 +528,11 @@ Exemplo conceitual:
 
 ```json
 {
-  "assessment_id": "assessment-123",
-  "student_id": "student-456",
+  "request_id": "req-123",
   "grade": "2",
-  "assessment_type": "continuous_reading",
+  "assessment_type": "text",
   "expected_text": "Texto esperado da avaliação",
   "audio": {
-    "storage_reference": "audio-reference",
     "duration_ms": 45000
   },
   "asr": {
@@ -556,7 +556,7 @@ Saída conceitual:
 
 ```json
 {
-  "assessment_id": "assessment-123",
+  "request_id": "req-123",
   "status": "completed",
   "reading_events": [],
   "metrics": {},
@@ -578,28 +578,9 @@ O formato definitivo deverá ser estabelecido durante a implementação e versio
 
 # 11. APIs e comunicação
 
-Endpoints conceituais:
+O motor expõe só `POST /v1/analyze` e `GET /v1/health` (PRD-02, seção 16). A chamada é síncrona. Quem torna o processo assíncrono é a fila do módulo, na API.
 
-| Método | Endpoint | Responsabilidade |
-|---|---|---|
-| POST | /audio/upload | Receber áudio |
-| POST | /assessments | Criar avaliação |
-| POST | /assessments/{id}/process | Iniciar processamento |
-| GET | /assessments/{id}/status | Consultar processamento |
-| GET | /assessments/{id}/result | Consultar resultado |
-| GET | /assessments/{id}/evidence | Consultar evidências |
-| POST | /assessments/{id}/review | Registrar revisão humana |
-
-O processamento deverá ser assíncrono, com estados rastreáveis:
-
-- received
-- queued
-- processing
-- analyzing
-- interpreting
-- completed
-- review_required
-- failed
+As rotas usadas pelas telas ficam em `/v1/leitura/*` e os estados do processamento estão no PRD-01, seção 17.
 
 # 12. Segurança, privacidade e LGPD
 
@@ -710,9 +691,9 @@ Os limites quantitativos de aprovação serão definidos após a construção da
 | POC-02 | Primeira versão do Reading Intelligence Engine |
 | POC-03 | Eventos, métricas e Confidence Engine |
 | POC-04 | Fluency Classifier e validação pedagógica |
-| MVP-01 | Integração com o SaaS e experiência do professor |
-| MVP-02 | Claude para interpretação pedagógica |
-| MVP-03 | Revisão humana e conjunto de dados de referência |
+| MVP-01 | Módulo `leitura` no Didax: biblioteca, gravação, resultado e revisão humana |
+| MVP-02 | Interpretação pedagógica por LLM |
+| MVP-03 | Conjunto de dados de referência a partir das revisões autorizadas |
 | Evolução 01 | Calibração e especialização dos modelos |
 | Evolução 02 | Modelos especializados em leitura infantil brasileira |
 | Evolução 03 | Inteligência proprietária e monitoramento contínuo |
@@ -733,6 +714,9 @@ As decisões abaixo deverão ser tomadas durante a POC:
 10. Qual o custo real de processamento por avaliação?
 11. Qual modelo de LLM apresenta melhor relação entre qualidade e custo?
 12. Quando haverá dados suficientes para especializar modelos próprios?
+13. De onde virão as gravações autorizadas e quem fará a anotação humana?
+14. O Whisper corrige sozinho as palavras lidas errado, escondendo o erro? Com que frequência?
+15. Onde o motor será hospedado e quanto custa por mês?
 
 # 17. Consequências da decisão
 
@@ -772,7 +756,7 @@ As decisões abaixo deverão ser tomadas durante a POC:
 
 # 19. Decisão final proposta
 
-Adotar o Reading Intelligence Engine como núcleo central da arquitetura de inteligência da plataforma.
+Adotar o Reading Intelligence Engine como núcleo central da arquitetura de inteligência do módulo.
 
 Os modelos de reconhecimento de fala, alinhamento e processamento de áudio serão componentes de entrada. Os algoritmos e regras pedagógicas serão responsáveis pela avaliação estruturada. O LLM será utilizado para interpretação pedagógica e geração de recomendações.
 
