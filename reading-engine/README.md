@@ -19,6 +19,15 @@ uv sync --extra audio
 uv run --extra audio reading-engine --expected "O menino foi à escola." --audio leitura.m4a
 ```
 
+API interna (`POST /v1/analyze`, `GET /v1/health`). Sem `READING_ENGINE_KEY` o processo não sobe:
+
+```sh
+export READING_ENGINE_KEY=...
+uv run --extra audio reading-engine-api
+```
+
+A chamada leva a chave em `Authorization: Bearer …` e o áudio em `multipart/form-data`, com os campos do PRD-02.
+
 ## O que já faz
 
 - Omissão, substituição, inserção, repetição, autocorreção, hesitação por fragmentos e silabação.
