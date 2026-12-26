@@ -1,5 +1,4 @@
 import io
-import json
 import threading
 import wave
 
@@ -7,7 +6,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from reading_ai_engine import benchmark
+from reading_ai_engine import transcribe
 from reading_ai_engine.api import MAX_AUDIO_BYTES, create_app
 from reading_ai_engine.audio import SAMPLE_RATE, InvalidAudio, assess_quality, decode, measure_acoustics
 from reading_ai_engine.recognizers import build
@@ -138,23 +137,15 @@ def test_weak_token_and_unknown_model_fail_at_startup():
         build("outro:modelo")
 
 
-def test_compare_finds_hidden_and_false_errors():
-    # A criança leu "pecava"; o modelo consertou para "pescava" e errou "lago".
-    c = benchmark.compare("O avô pescava no lago.", "o avô pecava no lago", "O avô pescava no largo")
-    assert (c["real_errors"], c["hidden_errors"], c["false_errors"]) == (1, 1, 1)
-    assert c["word_edits"] == 2
-    assert benchmark.compare("avó", "avô", "avô")["real_errors"] == 1
-
-
-def test_benchmark_groups_and_counts_unusable(tmp_path):
+def test_transcribe_folder(tmp_path):
     (tmp_path / "a.wav").write_bytes(wav(tone(2)))
     (tmp_path / "b.wav").write_bytes(wav(silence(2)))
     (tmp_path / "c.wav").write_bytes(b"lixo")
-    lines = [{"audio": f"{n}.wav", "reference": "O menino", "spoken": "o menino", "groups": {"nivel": g}}
-             for n, g in (("a", "1"), ("b", "2"), ("c", "2"))]
-    m = tmp_path / "m.jsonl"
-    m.write_text("\n".join(map(json.dumps, lines)))
-    r = benchmark.run(m, FakeRecognizer())
-    assert r["overall"]["recordings"] == 3 and r["overall"]["not_analyzed"] == 2
-    assert r["overall"]["wer"] == 0
-    assert r["by_group"]["nivel=2"]["wer"] is None
+    sheet = "id;audio;texto;aluno;nivel\r\na;a.wav;t.txt;al1;médio\r\nb;b.wav;t.txt;al1;\r\nc;c.wav;t.txt;al2;\r\n;;;;\r\n"
+    (tmp_path / "gravacoes.csv").write_bytes(sheet.encode("cp1252"))
+    r = transcribe.run(tmp_path, FakeRecognizer())
+    assert [(x["id"], x["status"]) for x in r["recordings"]] == [("a", "completed"), ("b", "rejected"), ("c", "failed")]
+    assert r["recordings"][0]["words"][1]["text"] == "menino"
+    (tmp_path / "gravacoes.csv").write_text("id,audio\na,../fora.wav\n")
+    with pytest.raises(SystemExit):
+        transcribe.run(tmp_path, FakeRecognizer())

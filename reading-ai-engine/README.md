@@ -50,27 +50,15 @@ Os campos da resposta estão em [schemas.py](src/reading_ai_engine/schemas.py). 
 
 ## Benchmark
 
-O manifesto tem um JSON por linha. O caminho do áudio é relativo ao manifesto:
-
-```json
-{"audio": "001.webm", "reference": "O menino pescava.", "spoken": "o menino pecava", "groups": {"nivel": "iniciante", "ruido": "baixo"}}
-```
-
-`spoken` é o que a criança leu de fato, transcrito por um especialista.
+Este serviço só transcreve o lote. A comparação com os especialistas é do comando `leitura-benchmark`, no backend, para usar a mesma medição da produção. A pasta do lote segue o [protocolo](../docs/DIDAX-FL-VAL-001-protocolo-gravacoes.md).
 
 ```sh
-uv run reading-ai-benchmark datasets/manifesto.jsonl --model faster-whisper:small --output reports/small.json
+uv run reading-ai-transcribe datasets/lote-01 --model faster-whisper:small --output reports/small.json
+cd ../backend
+go run ./cmd/leitura-benchmark avaliar -modelos ../reading-ai-engine/reports/small.json ../reading-ai-engine/datasets/lote-01
 ```
 
-| Medida | Significado |
-|---|---|
-| `wer` | erro da transcrição em relação ao que foi falado |
-| `word_agreement` | concordância com o especialista sobre cada palavra: certa ou errada |
-| `hidden_error_rate` | erros da criança que o modelo "consertou" |
-| `false_error_rate` | palavras lidas certo que virariam erro |
-| `processing_per_audio_second` | segundos de processamento por segundo de áudio |
-
-O benchmark ainda não compara palavras por minuto, tipo de erro nem prosódia. `datasets/` e `reports/` ficam fora do git porque contêm dados de crianças.
+`datasets/` e `reports/` ficam fora do git porque contêm dados de crianças.
 
 ## Testes
 

@@ -286,6 +286,9 @@ func spokenWord(w string) string {
 	return f
 }
 
+// SpokenWord é a forma usada para dizer se duas palavras soam igual.
+func SpokenWord(w string) string { return spokenWord(w) }
+
 // accentReason some quando o professor resolve as dúvidas.
 const accentReason = "há palavras com diferença só de acento ou cedilha, contadas como corretas: ouça e corrija a palavra se o aluno errou"
 

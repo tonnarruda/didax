@@ -15,7 +15,7 @@ dependencies = [
 
 [project.scripts]
 reading-ai-engine = "reading_ai_engine.api:main"
-reading-ai-benchmark = "reading_ai_engine.benchmark:main"
+reading-ai-transcribe = "reading_ai_engine.transcribe:main"
 
 [dependency-groups]
 dev = ["httpx>=0.27", "pytest>=8", "ruff>=0.8"]

@@ -4,7 +4,7 @@
 |---|---|
 | Origem | [PRD DIDAX-PRD-FL-001](DIDAX-AI-Reading-Assessment-Engine.md) |
 | Data | 25/12/2026 |
-| Status | T01 a T10 implementadas na branch `reading-ai-engine`; S01 feita, só para uso local; demais tasks não iniciadas |
+| Status | T01 a T10 implementadas na branch `reading-ai-engine`; S01 feita, só para uso local. Etapa 2: ferramentas e minutas prontas (V01 a V04); faltam pessoas, autorizações e gravações |
 
 ## Resumo
 
@@ -102,7 +102,15 @@ O consolidado por **rede** (FL-014) não está em T10: depende de definir como a
 
 ## Etapa 2: validação com especialistas
 
-Esta etapa depende de pessoas e autorizações, não só de código.
+Esta etapa depende de pessoas e autorizações, não só de código. O que não depende delas está pronto:
+
+| Task | Pronto | Falta |
+|---|---|---|
+| V01 | [Minuta das autorizações](DIDAX-FL-VAL-003-autorizacoes-lgpd.md), com o termo para o responsável | Parecer e aprovação |
+| V02 | [Protocolo de gravação e marcação](DIDAX-FL-VAL-001-protocolo-gravacoes.md) e planilhas com conferência automática | Gravações e dois especialistas |
+| V03 | [Rascunho da rubrica](DIDAX-FL-VAL-002-rubrica-prosodia.md) e cálculo da concordância | Revisão e teste com especialistas |
+| V04 | Comando `leitura-benchmark`, que mede com a mesma regra da produção | Rodar com as gravações da V02 |
+| V05 | O relatório diz se cada meta foi atingida, não foi ou ainda é inconclusiva | A decisão |
 
 | Task | O que fazer | Pronto quando | Depende de |
 |---|---|---|---|
@@ -145,6 +153,9 @@ Esta etapa depende de pessoas e autorizações, não só de código.
 | Início e fim do período (T10) | Compara a primeira e a última leitura aprovada do aluno só quando o tipo de avaliação, a série e a dificuldade do texto são os mesmos. Texto sem dificuldade informada só se compara com ele mesmo. Texto relido e medida feita por versão diferente do sistema aparecem como aviso, sem bloquear |
 | Médias do relatório (T10) | Usam a última leitura de cada aluno no período, contada pelo dia em que ele leu. A escola aparece por série e por turma, sem uma média única. Aluno que trocou de turma é comparado dentro de cada turma |
 | Exportação (T10) | CSV com uma linha por leitura; Excel com leituras, início e fim, turmas e séries. Segue o recorte de quem baixa e fica no histórico da escola |
+| Benchmark (V04) | A comparação com os especialistas é feita no backend, com a regra da produção; o serviço em Python só transcreve. Modelos são comparados só nas gravações que todos transcreveram |
+| Meta atingida (V05) | Só quando o intervalo de 95% inteiro cumpre a meta, com pelo menos 20 alunos. O mínimo é provisório |
+| Tipo de erro (V04) | O PRD não define a conta. Entre as palavras que a pessoa ou o sistema marcou como erro, é a parte em que os dois deram o mesmo tipo |
 
 ## Decisões pendentes
 
@@ -155,6 +166,7 @@ Esta etapa depende de pessoas e autorizações, não só de código.
 | Regra da amostra no Termo de Referência do edital: confirmar se é compatível com a adotada na T08 | contratação |
 | Retenção do áudio: hoje são 90 dias, o que limita auditoria e reprocessamento | T05, V01 |
 | Especialistas e origem das gravações | V02, V03 |
+| Autorização do responsável: o sistema não registra nem confere antes de gravar | V01 e o uso atual |
 | Volume máximo por janela de aplicação | S06 |
 
 ## Adaptações do PRD ao Didax
