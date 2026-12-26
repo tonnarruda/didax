@@ -104,13 +104,13 @@ func TestApplyPricesSumsPlans(t *testing.T) {
 	p.ApplyPrices(DefaultTable(), []PlanPrice{
 		{PlanID: "plan_enem", PlanVersion: 1, PlanName: "Redação ENEM", PerStudent: false, FixedCents: 50_000, Modules: []school.Module{school.ModuleRedacaoEnem}},
 		{PlanID: "plan_core", PlanVersion: 3, PlanName: "Core", PerStudent: true, Principal: true, StudentPriceCents: 490, MinimumCents: 99_000, Modules: school.CoreModules()},
-		{PlanID: "plan_flu", PlanVersion: 1, PlanName: "Fluência", PerStudent: true, StudentPriceCents: 150, MinimumCents: 10_000, Modules: []school.Module{school.ModuleFluenciaLeitora}},
+		{PlanID: "plan_txt", PlanVersion: 1, PlanName: "Produção textual", PerStudent: true, StudentPriceCents: 150, MinimumCents: 10_000, Modules: []school.Module{school.ModuleProducaoTextual}},
 	})
 	tr := p.Terms
 	if tr.PlanID != "plan_core" || tr.PlanVersion != 3 || tr.StudentPriceCents != 640 || tr.MinimumCents != 109_000 || tr.AddonFixedCents != 50_000 {
 		t.Fatalf("soma: %+v", tr)
 	}
-	if tr.PlanName != "Redação ENEM + Core + Fluência" || len(tr.Plans) != 3 || len(tr.Modules) != 6 {
+	if tr.PlanName != "Redação ENEM + Core + Produção textual" || len(tr.Plans) != 3 || len(tr.Modules) != 6 {
 		t.Fatalf("nome/planos/recursos: %q %v %v", tr.PlanName, tr.Plans, tr.Modules)
 	}
 	// 100 × 6,40 = 640 < mínimo 1.090 → 1.090 + 500 fixo = R$ 1.590.
@@ -186,7 +186,7 @@ func TestFeaturesListModules(t *testing.T) {
 	if len(enem) != base+1 || !strings.HasPrefix(enem[len(enem)-1], "Redação ENEM:") {
 		t.Fatalf("só ENEM: %v", enem)
 	}
-	if got := Features(school.AllModules()); len(got) != base+12 {
+	if got := Features(school.AllModules()); len(got) != base+11 {
 		t.Fatalf("tudo: %v", got)
 	}
 }

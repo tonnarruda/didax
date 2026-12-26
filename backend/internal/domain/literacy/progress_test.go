@@ -46,15 +46,6 @@ func TestCriteriaStatsAndRecommendations(t *testing.T) {
 	}
 }
 
-func TestReadingRecommendationNeedsAccuracy(t *testing.T) {
-	if got := ReadingRecommendations([]ReadingPoint{{WCPM: 20, Accuracy: 0.95}}); len(got) != 0 {
-		t.Fatal("velocidade baixa com boa precisão não gera recomendação (PRD §5.5)")
-	}
-	if got := ReadingRecommendations([]ReadingPoint{{WCPM: 90, Accuracy: 0.7, Title: "x"}}); len(got) != 1 {
-		t.Fatal("precisão baixa gera recomendação")
-	}
-}
-
 func TestInterventionLifecycle(t *testing.T) {
 	now := time.Now()
 	if _, err := NewIntervention("i", "s", []string{"al"}, "c", "p", "", Recommendation{}, now); err == nil {
@@ -81,9 +72,9 @@ func TestInterventionLifecycle(t *testing.T) {
 }
 
 func TestNeedsAttention(t *testing.T) {
-	p := &StudentProfile{Writing: []WritingPoint{{Mastery: LevelInicial}}, Reading: []ReadingPoint{{Accuracy: 0.7}},
+	p := &StudentProfile{Writing: []WritingPoint{{Mastery: LevelInicial}},
 		Criteria: []CriterionStat{{AvgRank: 0.1}, {AvgRank: 0.2}}}
-	if got := p.NeedsAttention(); len(got) != 3 {
+	if got := p.NeedsAttention(); len(got) != 2 {
 		t.Fatalf("motivos = %v", got)
 	}
 	if got := (&StudentProfile{}).NeedsAttention(); len(got) != 0 {
@@ -129,19 +120,6 @@ func TestSuggestFromResult(t *testing.T) {
 	}
 }
 
-func TestSuggestFromReading(t *testing.T) {
-	low := ReadingMetrics{WCPM: 40, Accuracy: 0.8, Prosody: ProsodyEstimate{Label: "boa"}}
-	if rec, ok := SuggestFromReading(low, "Dia de chuva"); !ok || rec.Competency != "leitura" || !strings.Contains(rec.Evidence, "80% de precisão") {
-		t.Fatalf("precisão = %+v %v", rec, ok)
-	}
-	if rec, ok := SuggestFromReading(ReadingMetrics{WCPM: 90, Accuracy: 0.95, Prosody: ProsodyEstimate{Label: "baixa"}}, "x"); !ok || rec.Competency != "leitura_expressividade" {
-		t.Fatalf("expressividade = %+v %v", rec, ok)
-	}
-	if _, ok := SuggestFromReading(ReadingMetrics{WCPM: 130, Accuracy: 0.98, Prosody: ProsodyEstimate{Label: "boa"}}, "x"); ok {
-		t.Fatal("sugeriu intervenção para leitura boa")
-	}
-}
-
 // D-23: atividade vinculada põe a intervenção em andamento; conclusão por aluno.
 func TestInterventionLinkAndConcludeFor(t *testing.T) {
 	now := time.Now()
@@ -171,13 +149,10 @@ func TestInterventionLinkAndConcludeFor(t *testing.T) {
 
 func TestImproved(t *testing.T) {
 	ini := &Snapshot{Rank: 0}
-	if !Improved("coesao", ini, Snapshot{Rank: 1.0 / 3}) || Improved("coesao", ini, Snapshot{Rank: 0}) {
+	if !Improved(ini, Snapshot{Rank: 1.0 / 3}) || Improved(ini, Snapshot{Rank: 0}) {
 		t.Fatal("escrita: subir um nível é avançar; ficar no mesmo, não")
 	}
-	if !Improved("coesao", nil, Snapshot{Rank: 2.0 / 3}) || Improved("coesao", nil, Snapshot{Rank: 1.0 / 3}) {
+	if !Improved(nil, Snapshot{Rank: 2.0 / 3}) || Improved(nil, Snapshot{Rank: 1.0 / 3}) {
 		t.Fatal("sem antes: vale chegar ao adequado")
-	}
-	if !Improved("leitura", &Snapshot{Rank: 0.7}, Snapshot{Rank: 0.76}) || Improved("leitura", &Snapshot{Rank: 0.7}, Snapshot{Rank: 0.72}) || !Improved("leitura", nil, Snapshot{Rank: 0.92}) {
-		t.Fatal("leitura: 5 pontos de precisão ou 90%")
 	}
 }

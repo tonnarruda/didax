@@ -10,7 +10,7 @@ import { ModulePicker } from '@/components/ModulePicker'
 import { labelOf, modulesSummary, sameModules } from '@/utils/modules'
 import { parseLimit } from '../profile'
 
-const LETRAMENTO_PARTS = ['producao_textual', 'redacao_enem', 'fluencia_leitora']
+const LETRAMENTO_PARTS = ['producao_textual', 'redacao_enem']
 
 /** Aba Módulos: recursos ligados (DIDAX-COM-004), limite de professores e Letramento. */
 export function ModulesTab({ school, onChanged }: { school: School; onChanged: () => void }) {

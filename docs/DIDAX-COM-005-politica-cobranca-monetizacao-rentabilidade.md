@@ -364,7 +364,6 @@ O preço definitivo deverá ser cadastrado no catálogo do backoffice.
 - Cada texto corrigido consome uma correção.
 - Falha definitiva devolve a unidade.
 - Transcrição sem correção não consome.
-- Fluência leitora não consome.
 - Sem pacote, novas correções aguardam disponibilidade.
 - Coordenação e direção acompanham o saldo.
 - Professor não visualiza quantidade de correções disponíveis.

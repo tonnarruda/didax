@@ -4,7 +4,7 @@
 //
 // Decisão de produto (2026-12-04): a escola é a controladora e a Didax, a
 // operadora. Quem executa é a administração da escola. Aluno com histórico
-// (correção, chamada, fluência ou boletim) é anonimizado, porque a escola
+// (correção, chamada ou boletim) é anonimizado, porque a escola
 // provavelmente precisa guardar o registro da vida escolar (art. 16, I);
 // aluno sem histórico (cadastro por engano) pode ser excluído por inteiro.
 //
@@ -73,11 +73,6 @@ func Catalog() []Category {
 			Purpose:   "Corrigir provas em papel por digitalização.",
 			LegalBase: "Execução do contrato (art. 7º, V)." + minors,
 			Retention: "Até o fim do ano letivo; depois são apagadas automaticamente.",
-			OnErasure: FateErased},
-		{ID: "fluency", Name: "Gravações e transcrições de leitura", Data: "Áudio da leitura em voz alta, transcrição e devolutiva.",
-			Purpose:   "Avaliar a fluência leitora.",
-			LegalBase: "Execução do contrato (art. 7º, V)." + minors,
-			Retention: "Áudio por 90 dias, depois apagado automaticamente; transcrição e nota enquanto a escola mantiver a atividade.",
 			OnErasure: FateErased},
 		{ID: "observations", Name: "Observações pedagógicas", Data: "Texto livre do professor ou da coordenação sobre a aprendizagem do aluno.",
 			Purpose:   "Acompanhar o aluno e planejar intervenções. Só os professores da turma e a coordenação acessam, e todo acesso fica no histórico.",

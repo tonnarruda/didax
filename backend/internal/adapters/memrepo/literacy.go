@@ -13,26 +13,22 @@ import (
 // literacyStore guarda o Letramento em memória (testes e modo dev). Fica num
 // struct próprio, com trava própria, para não inchar o Repo.
 type literacyStore struct {
-	mu                sync.RWMutex
-	rubrics           map[string]*literacy.Rubric // id da versão → versão
-	prompts           map[string]*literacy.WritingPrompt
-	activities        map[string]*literacy.Activity
-	submissions       map[string]*literacy.Submission
-	versions          map[string]*literacy.Version
-	jobs              map[string]*literacy.Job
-	results           map[string]*literacy.AssessmentResult
-	topics            map[string]*literacy.Topic
-	readingTexts      map[string]*literacy.ReadingText
-	readingActivities map[string]*literacy.ReadingActivity
-	readingAttempts   map[string]*literacy.ReadingAttempt
-	interventions     map[string]*literacy.Intervention
+	mu            sync.RWMutex
+	rubrics       map[string]*literacy.Rubric // id da versão → versão
+	prompts       map[string]*literacy.WritingPrompt
+	activities    map[string]*literacy.Activity
+	submissions   map[string]*literacy.Submission
+	versions      map[string]*literacy.Version
+	jobs          map[string]*literacy.Job
+	results       map[string]*literacy.AssessmentResult
+	topics        map[string]*literacy.Topic
+	interventions map[string]*literacy.Intervention
 }
 
 func (r *Repo) lit() *literacyStore {
 	r.litOnce.Do(func() {
 		r.litStore = &literacyStore{rubrics: map[string]*literacy.Rubric{}, prompts: map[string]*literacy.WritingPrompt{}, activities: map[string]*literacy.Activity{},
-			submissions: map[string]*literacy.Submission{}, versions: map[string]*literacy.Version{}, jobs: map[string]*literacy.Job{}, results: map[string]*literacy.AssessmentResult{}, topics: map[string]*literacy.Topic{},
-			readingTexts: map[string]*literacy.ReadingText{}, readingActivities: map[string]*literacy.ReadingActivity{}, readingAttempts: map[string]*literacy.ReadingAttempt{}, interventions: map[string]*literacy.Intervention{}}
+			submissions: map[string]*literacy.Submission{}, versions: map[string]*literacy.Version{}, jobs: map[string]*literacy.Job{}, results: map[string]*literacy.AssessmentResult{}, topics: map[string]*literacy.Topic{}, interventions: map[string]*literacy.Intervention{}}
 	})
 	return r.litStore
 }

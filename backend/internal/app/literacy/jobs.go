@@ -107,7 +107,7 @@ func (s *Service) enqueue(ctx context.Context, a *lit.Activity, sub *lit.Submiss
 		*j = *existing
 		return nil
 	}
-	if s.packs != nil && kind != lit.JobRecognize { // fala não é cobrada
+	if s.packs != nil {
 		ok, err := s.reserve(ctx, j, j.ChargeKey)
 		if err != nil {
 			return err
@@ -177,7 +177,7 @@ func (s *Service) ProcessNext(ctx context.Context) (worked bool, err error) {
 		}
 	}()
 	// Tarefa sem consumo ainda: confere o pacote antes de gastar IA.
-	if !j.Charged && s.packs != nil && j.Kind != lit.JobRecognize {
+	if !j.Charged && s.packs != nil {
 		ok, err := s.reserve(ctx, j, j.ChargeKey)
 		if err != nil {
 			return true, s.failJob(ctx, j, "pacote de correções: "+err.Error())
@@ -192,8 +192,6 @@ func (s *Service) ProcessNext(ctx context.Context) (worked bool, err error) {
 		err = s.runEvaluate(ctx, j)
 	case lit.JobTranscribe:
 		err = s.runTranscribe(ctx, j)
-	case lit.JobRecognize:
-		err = s.runRecognize(ctx, j)
 	default:
 		err = errors.New("tipo de tarefa desconhecido: " + string(j.Kind))
 	}
@@ -223,10 +221,6 @@ func (s *Service) failJob(ctx context.Context, j *lit.Job, reason string) error 
 		_ = s.packs.Refund(ctx, j.TenantID, j.ChargeKey)
 		j.Charged = false
 		_ = s.jobs.UpdateLiteracyJob(ctx, j)
-	}
-	if j.Kind == lit.JobRecognize {
-		s.readingFailed(ctx, j)
-		return nil
 	}
 	if sub, err := s.subs.FindWritingSubmission(ctx, j.TenantID, j.SubmissionID); err == nil {
 		sub.MarkStatus(lit.SubmissionFailed, "A IA não conseguiu corrigir esta redação.", now)

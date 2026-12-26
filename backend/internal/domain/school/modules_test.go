@@ -11,11 +11,11 @@ import (
 var (
 	core       = []school.Module{school.ModulePlanejamento, school.ModuleAvaliacoes, school.ModuleCorrecao, school.ModulePaineis}
 	gestao     = []school.Module{school.ModuleDiagnostico, school.ModuleIntervencoes, school.ModuleMateriais, school.ModuleQuizAoVivo, school.ModuleFamiliaBoletim}
-	letramento = []school.Module{school.ModuleProducaoTextual, school.ModuleRedacaoEnem, school.ModuleFluenciaLeitora}
+	letramento = []school.Module{school.ModuleProducaoTextual, school.ModuleRedacaoEnem}
 	all        = slices.Concat(core, gestao, letramento)
 )
 
-// DIDAX-COM-004: catálogo fixo de 12 recursos, em ordem, por grupo.
+// DIDAX-COM-004: catálogo fixo de 11 recursos, em ordem, por grupo.
 func TestCatalogFixedOrderAndCopy(t *testing.T) {
 	if got := school.AllModules(); !reflect.DeepEqual(got, all) {
 		t.Fatalf("AllModules = %v", got)
@@ -42,7 +42,7 @@ func TestCatalogFixedOrderAndCopy(t *testing.T) {
 			}
 		}
 	}
-	for _, m := range []school.Module{"", "gestao", "fluencia", "engajamento", "familia", "vida_escolar", "Planejamento", "quiz"} {
+	for _, m := range []school.Module{"", "gestao", "fluencia", "fluencia_leitora", "engajamento", "familia", "vida_escolar", "Planejamento", "quiz"} {
 		if m.Valid() {
 			t.Fatalf("%q aceito como recurso", m)
 		}
@@ -119,10 +119,10 @@ func TestNewSchoolStartsCore(t *testing.T) {
 
 func TestSetModulesNormalizesAndValidates(t *testing.T) {
 	s, _ := school.New("sch_x", "X", now)
-	if err := s.SetModules([]school.Module{school.ModuleFluenciaLeitora, school.ModulePlanejamento, school.ModuleFluenciaLeitora}); err != nil {
+	if err := s.SetModules([]school.Module{school.ModuleProducaoTextual, school.ModulePlanejamento, school.ModuleProducaoTextual}); err != nil {
 		t.Fatal(err)
 	}
-	if want := []school.Module{school.ModulePlanejamento, school.ModuleFluenciaLeitora}; !reflect.DeepEqual(s.Modules, want) {
+	if want := []school.Module{school.ModulePlanejamento, school.ModuleProducaoTextual}; !reflect.DeepEqual(s.Modules, want) {
 		t.Fatalf("Modules = %v", s.Modules)
 	}
 	// Lista vazia seria lida como o "só o Core" antigo: recusada.
@@ -146,7 +146,7 @@ func TestSetModulesNormalizesAndValidates(t *testing.T) {
 func TestValidateSelection(t *testing.T) {
 	ok := [][]school.Module{
 		{school.ModuleRedacaoEnem},
-		{school.ModuleFluenciaLeitora},
+		{school.ModuleProducaoTextual},
 		core,
 		all,
 		{school.ModuleAvaliacoes, school.ModuleCorrecao},
@@ -191,7 +191,7 @@ func TestLegacyStoredLists(t *testing.T) {
 		{[]string{"engajamento", "familia", "vida_escolar", "fluencia"}, all},
 		// Formato novo: a lista vale como está, sem o Core.
 		{[]string{"redacao_enem"}, []school.Module{school.ModuleRedacaoEnem}},
-		{[]string{"fluencia_leitora", "planejamento"}, []school.Module{school.ModulePlanejamento, school.ModuleFluenciaLeitora}},
+		{[]string{"fluencia_leitora", "planejamento"}, []school.Module{school.ModulePlanejamento}},
 		// Nome desconhecido não liga nada.
 		{[]string{"quiz"}, []school.Module{}},
 	}
@@ -209,5 +209,21 @@ func TestLegacyStoredLists(t *testing.T) {
 	}
 	if want := slices.Concat(gestao, []school.Module{school.ModuleRedacaoEnem}); !reflect.DeepEqual(s.Modules, want) {
 		t.Fatalf("SetModules(antigo) = %v", s.Modules)
+	}
+}
+
+// Recurso retirado do catálogo: o registro gravado com ele mantém os outros
+// recursos, e ele sozinho não liga nada (nem o Core do formato antigo).
+func TestRetiredModuleIsIgnored(t *testing.T) {
+	const retired = school.Module("fluencia_leitora")
+	want := []school.Module{school.ModulePlanejamento, school.ModuleRedacaoEnem}
+	if got := school.ModulesOf([]school.Module{school.ModuleRedacaoEnem, retired, school.ModulePlanejamento}, "", nil); !reflect.DeepEqual(got, want) {
+		t.Fatalf("ModulesOf = %v", got)
+	}
+	if got := school.ModulesFromStored([]string{string(retired)}); len(got) != 0 {
+		t.Fatalf("só o retirado = %v", got)
+	}
+	if err := school.ValidateSelection([]school.Module{retired}, "modules"); err == nil {
+		t.Fatal("seleção só com o recurso retirado aceita")
 	}
 }

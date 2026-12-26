@@ -54,11 +54,8 @@ export function filterLetramentoItems(items, { enabled, visible, manager = false
 
 /**
  * Endereço novo de um endereço de antes do módulo único: /producao-textual,
- * /redacao-enem e /evolucao passam para /letramento/…, e /fluencia (a Fluência
- * antiga, removida) para /letramento/leitura, com o prefixo do papel.
+ * /redacao-enem e /evolucao passam para /letramento/…, com o prefixo do papel.
  */
 export function legacyLetramentoPath(pathname) {
-  // A Fluência antiga não tem equivalente por id: vai para a lista de leituras.
-  if (/\/fluencia(?=\/|$)/.test(pathname)) return pathname.replace(/\/fluencia(\/.*)?$/, '/letramento/leitura')
   return pathname.replace(/\/(producao-textual|redacao-enem|evolucao)(?=\/|$)/, '/letramento/$1')
 }

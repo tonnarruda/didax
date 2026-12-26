@@ -61,7 +61,7 @@ func TestSessionCarriesModules(t *testing.T) {
 		{"escola anterior", nil, allJSON(), false, []any{}},
 		{"materiais", []school.Module{school.ModuleMateriais}, []any{"materiais"}, false, []any{}},
 		{"core", school.CoreModules(), []any{"planejamento", "avaliacoes", "correcao", "paineis"}, false, []any{}},
-		{"só fluência leitora", []school.Module{school.ModuleFluenciaLeitora}, []any{"fluencia_leitora"}, false, []any{}},
+		{"só produção textual", []school.Module{school.ModuleProducaoTextual}, []any{"producao_textual"}, false, []any{}},
 		// SPEC-023 D-07: a flag do Letramento vai na sessão só com alguma
 		// parte contratada.
 		{"ENEM com o Letramento liberado", []school.Module{school.ModuleRedacaoEnem}, []any{"redacao_enem"}, true, []any{"literacy_writing"}},
@@ -125,7 +125,7 @@ func TestSessionCarriesModules(t *testing.T) {
 func TestMeWithoutGateListsAllModules(t *testing.T) {
 	a := newAPI(t)
 	got := sessionModules(t, decode(t, a.do(http.MethodGet, "/v1/auth/me", nil)))
-	if len(got) != 12 {
+	if len(got) != 11 {
 		t.Fatalf("modules = %v", got)
 	}
 }

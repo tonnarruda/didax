@@ -16,33 +16,12 @@ import (
 // O sistema propõe concluir para quem avançou; quem conclui é o professor.
 
 // measures são as avaliações publicadas do aluno no critério, em ordem:
-// critério da rubrica (escrita ou ENEM) ou leitura ("leitura": precisão;
-// "leitura_expressividade": prosódia).
+// critério da rubrica (escrita ou ENEM).
 func (s *Service) measures(ctx context.Context, tenantID, studentID, competency string, cache rubricCache) ([]lit.Snapshot, error) {
 	var out []lit.Snapshot
 	switch competency {
 	case "":
 		return nil, nil
-	case "leitura", "leitura_expressividade":
-		if s.reading == nil {
-			return nil, nil
-		}
-		attempts, err := s.reading.ListReadingAttempts(ctx, tenantID, ports.ReadingAttemptFilter{StudentID: studentID})
-		if err != nil {
-			return nil, err
-		}
-		for _, t := range attempts {
-			tx, ok := t.PartResult(lit.PartText)
-			if t.Status != lit.ReadingPublished || t.PublishedAt == nil || !ok || tx.Metrics == nil {
-				continue
-			}
-			m := tx.Metrics
-			snap := lit.Snapshot{Rank: m.Accuracy, Label: fmt.Sprintf("%d%% de precisão", int(m.Accuracy*100+0.5)), ActivityID: t.ActivityID, At: *t.PublishedAt}
-			if competency == "leitura_expressividade" {
-				snap.Rank, snap.Label = m.Prosody.Score, "expressividade "+m.Prosody.Label
-			}
-			out = append(out, snap)
-		}
 	default:
 		if s.results == nil {
 			return nil, nil
@@ -113,7 +92,7 @@ type StudentProgress struct {
 
 // LinkedActivity é uma atividade aplicada para a intervenção.
 type LinkedActivity struct {
-	ID, Title, Kind string // kind: redacao ou leitura
+	ID, Title, Kind string // kind: redacao
 	Published       bool
 }
 
@@ -141,7 +120,7 @@ func (s *Service) progress(ctx context.Context, tenantID string, i *lit.Interven
 		}
 		if p.After != nil {
 			p.Outcome = "nao_avancou"
-			if lit.Improved(i.Competency, p.Before, *p.After) {
+			if lit.Improved(p.Before, *p.After) {
 				p.Outcome = "avancou"
 			}
 		}
@@ -154,16 +133,11 @@ func (s *Service) progress(ctx context.Context, tenantID string, i *lit.Interven
 func (s *Service) linkedActivities(ctx context.Context, tenantID string, i *lit.Intervention) []LinkedActivity {
 	out := []LinkedActivity{}
 	for _, id := range i.ActivityIDs {
-		if s.activities != nil {
-			if a, err := s.activities.FindActivity(ctx, tenantID, id); err == nil {
-				out = append(out, LinkedActivity{ID: id, Title: a.Prompt.Title, Kind: "redacao", Published: a.Status != lit.ActivityDraft})
-				continue
-			}
+		if s.activities == nil {
+			continue
 		}
-		if s.reading != nil {
-			if a, err := s.reading.FindReadingActivity(ctx, tenantID, id); err == nil {
-				out = append(out, LinkedActivity{ID: id, Title: a.Text.Title, Kind: "leitura", Published: a.Status != lit.ActivityDraft})
-			}
+		if a, err := s.activities.FindActivity(ctx, tenantID, id); err == nil {
+			out = append(out, LinkedActivity{ID: id, Title: a.Prompt.Title, Kind: "redacao", Published: a.Status != lit.ActivityDraft})
 		}
 	}
 	return out

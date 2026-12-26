@@ -155,7 +155,6 @@ Funcionalidades futuras devem ser identificadas como propostas, não como existe
 Domínio especializado em desenvolvimento de competências de leitura e escrita.
 
 Deve contemplar:
-- Avaliação de fluência leitora.
 - Compreensão textual.
 - Interpretação.
 - Produção textual.

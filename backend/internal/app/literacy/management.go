@@ -22,7 +22,7 @@ const (
 	StalledAfter = 7 * 24 * time.Hour
 	// StaleInterventionAfter: intervenção aberta sem nenhuma atualização há este tempo.
 	StaleInterventionAfter = 21 * 24 * time.Hour
-	// IdleClassAfter: turma sem atividade (redação ou leitura) publicada neste período.
+	// IdleClassAfter: turma sem atividade publicada neste período.
 	IdleClassAfter = 30 * 24 * time.Hour
 )
 
@@ -62,12 +62,9 @@ type ManagementClass struct {
 	Students             int
 	Participating        int
 	NeedsAttention       int
-	WritingLevel         string           // nível mais comum na última produção
-	Levels               map[string]int   // alunos por nível da última produção
-	EnemCount            int              // alunos com redação ENEM corrigida
-	Readers              int              // alunos com leitura publicada
-	Reading              []lit.MonthPoint // média de palavras corretas por minuto por mês (só meses com leitura)
-	AvgWCPM              float64
+	WritingLevel         string         // nível mais comum na última produção
+	Levels               map[string]int // alunos por nível da última produção
+	EnemCount            int            // alunos com redação ENEM corrigida
 	EnemAvg              *float64
 	Weakest              string // critério de escrita mais fraco
 }
@@ -134,8 +131,8 @@ func (s *Service) ManagementOverview(ctx context.Context, actor lessonplan.Actor
 			return nil, err
 		}
 		row := ManagementClass{ClassID: c.ID, Name: c.Name, Grade: c.Grade, Stage: g.Stage(), Students: ind.Students, Participating: ind.Participating,
-			NeedsAttention: len(ind.NeedsAttention), AvgWCPM: ind.ReadingAvgWCPM, WritingLevel: mostCommon(ind.LevelDistribution),
-			Levels: ind.LevelDistribution, EnemCount: ind.EnemCount, Readers: ind.ReadingStudents, Reading: readingMonths(ind.Monthly)}
+			NeedsAttention: len(ind.NeedsAttention), WritingLevel: mostCommon(ind.LevelDistribution),
+			Levels: ind.LevelDistribution, EnemCount: ind.EnemCount}
 		if len(ind.Criteria) > 0 {
 			row.Weakest = ind.Criteria[0].Name
 		}
@@ -330,15 +327,6 @@ func (s *Service) stalledAndIdle(ctx context.Context, tenantID string, classes [
 			out.Stalled = append(out.Stalled, st)
 		}
 	}
-	if s.reading != nil {
-		ras, err := s.reading.ListReadingActivities(ctx, tenantID, ports.ActivityFilter{AnyClassIDs: ids})
-		if err != nil {
-			return err
-		}
-		for _, ra := range ras {
-			touch(ra.ClassIDs, ra.PublishedAt)
-		}
-	}
 	for _, c := range classes {
 		at, ok := last[c.ID]
 		if ok && now.Sub(at) < IdleClassAfter {
@@ -365,16 +353,4 @@ func mostCommon(dist map[string]int) string {
 		}
 	}
 	return best
-}
-
-// readingMonths são os meses com leitura, em ordem.
-func readingMonths(ms []lit.MonthPoint) []lit.MonthPoint {
-	out := []lit.MonthPoint{}
-	for _, m := range ms {
-		if m.Readings > 0 {
-			out = append(out, m)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Month < out[j].Month })
-	return out
 }

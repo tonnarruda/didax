@@ -133,48 +133,6 @@ export const enemProgress = (studentId = 'me', signal) => request(`${enem}/stude
 export const enemTrack = (signal) => request(`${enem}/track`, { signal })
 export const classEnemProgress = (classId, signal) => request(`${enem}/classes/${enc(classId)}/progress`, { signal })
 
-// Fluência Leitora (Fase 3).
-const reading = `${base}/reading`
-export const listReadingTexts = (filters = {}, signal) => request(`${reading}/texts`, { query: filters, signal })
-export const createReadingText = (body) => request(`${reading}/texts`, { method: 'POST', body })
-export const createReadingActivity = (body) => request(`${reading}/activities`, { method: 'POST', body })
-export const listReadingActivities = (signal) => request(`${reading}/activities`, { signal })
-export const getReadingActivity = (id, signal) => request(`${reading}/activities/${enc(id)}`, { signal })
-export const listReadingAttempts = (id, signal) => request(`${reading}/activities/${enc(id)}/attempts`, { signal })
-export const openReadingAttempt = (activityId) => request(`${reading}/attempts`, { method: 'POST', body: { activity_id: activityId } })
-export const getReadingAttempt = (id, signal) => request(`${reading}/attempts/${enc(id)}`, { signal })
-export const answerReading = (id, answers) => request(`${reading}/attempts/${enc(id)}/answers`, { method: 'POST', body: { answers } })
-export const submitReading = (id) => request(`${reading}/attempts/${enc(id)}/submit`, { method: 'POST' })
-export const adjustReading = (id, body) => request(`${reading}/attempts/${enc(id)}/adjust`, { method: 'POST', body })
-export const confirmReadingProfile = (id, profile) => request(`${reading}/attempts/${enc(id)}/profile`, { method: 'POST', body: { profile } })
-export const publishReading = (id) => request(`${reading}/attempts/${enc(id)}/publish`, { method: 'POST' })
-export const readingHistory = (studentId = 'me', signal) => request(`${reading}/students/${enc(studentId)}/history`, { signal })
-
-/** Envia a gravação de uma parte da leitura. */
-export async function uploadReadingAudio(id, part, blob, seconds) {
-  const form = new FormData()
-  form.append('audio', blob, `leitura-${part}.webm`)
-  form.append('part', part)
-  form.append('duration', String(seconds))
-  const url = new URL(apiURL(`${reading}/attempts/${enc(id)}/audio`), window.location.origin)
-  let response
-  try {
-    response = await authFetch(url, { method: 'POST', headers: { ...identityHeaders() }, credentials: 'include', body: form })
-  } catch {
-    throw new ApiError({ code: ErrorCode.offline, message: 'falha de rede', retryable: true, status: 0 })
-  }
-  if (!response.ok) throw await errorFrom(response)
-  return response.json()
-}
-
-/** URL local (blob:) da gravação de uma parte. */
-export async function readingAudioURL(id, part) {
-  const url = new URL(apiURL(`${reading}/attempts/${enc(id)}/audio/${enc(part)}`), window.location.origin)
-  const response = await authFetch(url, { headers: { ...identityHeaders() }, credentials: 'include' })
-  if (!response.ok) throw await errorFrom(response)
-  return URL.createObjectURL(await response.blob())
-}
-
 // Evolução e intervenções (SPEC-023 Fase 4, PRD §15.6).
 export const studentProgress = (studentId = 'me', signal) => request(`${base}/students/${enc(studentId)}/progress`, { signal })
 export const classProgress = (classId, signal) => request(`${base}/classes/${enc(classId)}/progress`, { signal })

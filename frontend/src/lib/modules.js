@@ -19,14 +19,13 @@ export const Module = {
   // Letramento, em partes vendáveis à parte
   producaoTextual: 'producao_textual',
   redacaoEnem: 'redacao_enem',
-  fluenciaLeitora: 'fluencia_leitora',
 }
 
 const CORE = [Module.planejamento, Module.avaliacoes, Module.correcao, Module.paineis]
 const GESTAO = [Module.diagnostico, Module.intervencoes, Module.materiais, Module.quizAoVivo, Module.familiaBoletim]
 
-/** As três partes do Letramento: qualquer uma liga o item do menu. */
-export const LETRAMENTO = [Module.producaoTextual, Module.redacaoEnem, Module.fluenciaLeitora]
+/** As partes do Letramento: qualquer uma liga o item do menu. */
+export const LETRAMENTO = [Module.producaoTextual, Module.redacaoEnem]
 
 /** Nomes de antes dos recursos (sessão gravada antes da troca). */
 const LEGACY = { gestao: GESTAO, engajamento: GESTAO, familia: GESTAO, vida_escolar: GESTAO, fluencia: LETRAMENTO }

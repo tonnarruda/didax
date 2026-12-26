@@ -81,32 +81,6 @@ func (s *Service) buildProfile(ctx context.Context, tenantID, studentID, name st
 			}
 		}
 	}
-	if s.reading != nil {
-		attempts, err := s.reading.ListReadingAttempts(ctx, tenantID, ports.ReadingAttemptFilter{StudentID: studentID})
-		if err != nil {
-			return nil, err
-		}
-		for _, t := range attempts {
-			if t.Status != lit.ReadingPublished || t.PublishedAt == nil {
-				continue
-			}
-			tx, ok := t.PartResult(lit.PartText)
-			if !ok || tx.Metrics == nil {
-				continue
-			}
-			rt := ""
-			if a, err := s.reading.FindReadingActivity(ctx, tenantID, t.ActivityID); err == nil {
-				rt = a.Text.Title
-			}
-			p.Reading = append(p.Reading, lit.ReadingPoint{AttemptID: t.ID, Title: rt, WCPM: tx.Metrics.WCPM, Accuracy: tx.Metrics.Accuracy,
-				Prosody: tx.Metrics.Prosody.Label, Profile: t.Profile, PublishedAt: *t.PublishedAt})
-		}
-		sort.Slice(p.Reading, func(i, j int) bool { return p.Reading[i].PublishedAt.Before(p.Reading[j].PublishedAt) })
-		p.Recommendations = append(p.Recommendations, lit.ReadingRecommendations(p.Reading)...)
-		if n := len(p.Reading); n > 0 && p.Reading[n-1].Accuracy < 0.9 {
-			p.Difficulties = append(p.Difficulties, "Precisão na leitura em voz alta")
-		}
-	}
 	if s.interv != nil {
 		list, err := s.interv.ListLiteracyInterventions(ctx, tenantID, ports.LiteracyInterventionFilter{StudentID: studentID})
 		if err != nil {
@@ -169,8 +143,7 @@ func (s *Service) ClassIndicators(ctx context.Context, actor lessonplan.Actor, c
 
 func (s *Service) classIndicators(ctx context.Context, tenantID string, c *classroom.Class, cache rubricCache, titles map[string]string) (*lit.ClassIndicators, error) {
 	grade, _ := lit.ParseGrade(c.Grade)
-	ind := &lit.ClassIndicators{ClassID: c.ID, Students: len(c.Students), LevelDistribution: map[string]int{},
-		ProfileDistribution: map[lit.ReaderProfile]int{}, EnemAvg: map[string]float64{}}
+	ind := &lit.ClassIndicators{ClassID: c.ID, Students: len(c.Students), LevelDistribution: map[string]int{}, EnemAvg: map[string]float64{}}
 	type crit struct {
 		name  string
 		sum   float64
@@ -178,15 +151,14 @@ func (s *Service) classIndicators(ctx context.Context, tenantID string, c *class
 	}
 	crits := map[string]*crit{}
 	months := map[string]*lit.MonthPoint{}
-	var wcpmSum, accSum float64
-	var readers, enemCount int
+	var enemCount int
 	enemSum := map[string]float64{}
 	for _, st := range c.Students {
 		p, err := s.buildProfile(ctx, tenantID, st.ID, st.Name, grade, cache, titles)
 		if err != nil {
 			return nil, err
 		}
-		if len(p.Writing) > 0 || len(p.Reading) > 0 || len(p.Enem) > 0 {
+		if len(p.Writing) > 0 || len(p.Enem) > 0 {
 			ind.Participating++
 		}
 		if p.WritingLevel != "" {
@@ -201,14 +173,6 @@ func (s *Service) classIndicators(ctx context.Context, tenantID string, c *class
 			x.sum += cs.AvgRank
 			x.count++
 		}
-		if n := len(p.Reading); n > 0 {
-			last := p.Reading[n-1]
-			wcpmSum, accSum = wcpmSum+last.WCPM, accSum+last.Accuracy
-			readers++
-			if last.Profile != "" {
-				ind.ProfileDistribution[last.Profile]++
-			}
-		}
 		if n := len(p.Enem); n > 0 {
 			last := p.Enem[n-1]
 			for k, v := range last.Competency {
@@ -221,11 +185,6 @@ func (s *Service) classIndicators(ctx context.Context, tenantID string, c *class
 			m := month(months, w.PublishedAt.Format("2006-01"))
 			m.AvgScore += w.Score
 			m.Productions++
-		}
-		for _, r := range p.Reading {
-			m := month(months, r.PublishedAt.Format("2006-01"))
-			m.AvgWCPM += r.WCPM
-			m.Readings++
 		}
 		if reasons := p.NeedsAttention(); len(reasons) > 0 {
 			ind.NeedsAttention = append(ind.NeedsAttention, lit.AttentionItem{StudentID: st.ID, Name: st.Name, Reasons: reasons})
@@ -241,10 +200,6 @@ func (s *Service) classIndicators(ctx context.Context, tenantID string, c *class
 		}
 		return ind.Criteria[i].Name < ind.Criteria[j].Name
 	})
-	ind.ReadingStudents = readers
-	if readers > 0 {
-		ind.ReadingAvgWCPM, ind.ReadingAvgAccuracy = round1(wcpmSum/float64(readers)), round2(accSum/float64(readers))
-	}
 	ind.EnemCount = enemCount
 	if enemCount > 0 {
 		for k, v := range enemSum {
@@ -254,9 +209,6 @@ func (s *Service) classIndicators(ctx context.Context, tenantID string, c *class
 	for _, m := range months {
 		if m.Productions > 0 {
 			m.AvgScore = round1(m.AvgScore / float64(m.Productions))
-		}
-		if m.Readings > 0 {
-			m.AvgWCPM = round1(m.AvgWCPM / float64(m.Readings))
 		}
 		ind.Monthly = append(ind.Monthly, *m)
 	}
@@ -304,7 +256,6 @@ type ClassSummary struct {
 	Students       int
 	Participating  int
 	NeedsAttention int
-	AvgWCPM        float64
 	Weakest        string
 }
 
@@ -332,7 +283,7 @@ func (s *Service) SchoolOverview(ctx context.Context, actor lessonplan.Actor) ([
 			return nil, err
 		}
 		sum := ClassSummary{ClassID: c.ID, Name: c.Name, Grade: c.Grade, Students: ind.Students, Participating: ind.Participating,
-			NeedsAttention: len(ind.NeedsAttention), AvgWCPM: ind.ReadingAvgWCPM}
+			NeedsAttention: len(ind.NeedsAttention)}
 		if len(ind.Criteria) > 0 {
 			sum.Weakest = ind.Criteria[0].Name
 		}
@@ -421,7 +372,7 @@ type InterventionView struct {
 	*lit.Intervention
 	StudentNames []string
 	ClassName    string
-	ClassGrade   lit.Grade         // série da turma (para escolher proposta ou texto)
+	ClassGrade   lit.Grade         // série da turma (para escolher a proposta)
 	Activities   []LinkedActivity  // só na intervenção aberta (GetIntervention)
 	Progress     []StudentProgress // idem
 }

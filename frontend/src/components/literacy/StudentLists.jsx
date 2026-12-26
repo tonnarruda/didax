@@ -3,14 +3,12 @@ import { useSearchParams } from 'react-router-dom'
 import * as api from '../../api/literacy.js'
 import { useAsync } from '../../hooks/useAsync.js'
 import { useRole } from '../../hooks/useRole.jsx'
-import { READING_KIND_LABEL, dueLabel, genreLabel, gradeLabel } from '../../lib/literacy.js'
-import { GROUPS, groupWork, readingState, studentWritingGroups } from '../../lib/studentWork.js'
+import { dueLabel, genreLabel, gradeLabel } from '../../lib/literacy.js'
+import { GROUPS, studentWritingGroups } from '../../lib/studentWork.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../PanelState.jsx'
 import { TabPanel, Tabs } from '../Tabs.jsx'
 import StudentWorkGroups from './StudentWorkGroups.jsx'
 import './Literacy.css'
-
-const day = (iso) => (iso ? new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '')
 
 const EMPTY = {
   todo: 'Nada para fazer agora. Quando o professor publicar uma proposta para a sua turma, ela aparece aqui.',
@@ -59,30 +57,5 @@ export function StudentWritingList() {
         )}
       </TabPanel>
     </>
-  )
-}
-
-/** Minhas leituras, com a situação da leitura do aluno em cada uma. */
-export function StudentReadingList() {
-  const { href } = useRole()
-  const { data, error, loading, reload } = useAsync((signal) => api.listReadingActivities(signal))
-  if (loading && !data) return <PanelLoading rows={3} label="Carregando leituras…" />
-  if (error) return <PanelError error={error} onRetry={reload} />
-  const groups = groupWork(data?.items ?? [], readingState)
-  if (!groups.length) return <PanelEmpty message="Nenhuma leitura por enquanto. Quando o professor publicar uma leitura para a sua turma, ela aparece aqui." />
-  return (
-    <StudentWorkGroups
-      groups={groups}
-      labels={{ done: 'Com resultado' }}
-      to={(a) => href(`/letramento/leitura/${a.id}`)}
-      title={(a) => a.text.title}
-      meta={(a, group) => {
-        const t = a.my_attempt
-        const when =
-          group === 'done' ? `resultado de ${day(t?.published_at)}` : group === 'waiting' ? `enviada em ${day(t?.submitted_at)}` : a.due_at ? dueLabel(a.due_at) : `publicada em ${day(a.created_at)}`
-        const extra = a.questions?.length ? `${a.questions.length} ${a.questions.length === 1 ? 'pergunta' : 'perguntas'}` : ''
-        return [READING_KIND_LABEL[a.kind], when, extra].filter(Boolean).join(' · ')
-      }}
-    />
   )
 }

@@ -139,7 +139,7 @@ func TestApplyProposalCreatesContractAndAppliesToSchool(t *testing.T) {
 		t.Fatalf("implantação na primeira mensalidade: %d %d", v.Charges[0].AmountCents, v.Charges[1].AmountCents)
 	}
 	sc, _ = h.repo.FindSchool(h.ctx, "sch_a")
-	if sc.TeacherLimit != 0 || !sc.HasModule(school.ModuleDiagnostico) || !sc.HasModule(school.ModuleFluenciaLeitora) || !sc.HasModule(school.ModulePlanejamento) {
+	if sc.TeacherLimit != 0 || !sc.HasModule(school.ModuleDiagnostico) || !sc.HasModule(school.ModuleRedacaoEnem) || !sc.HasModule(school.ModulePlanejamento) {
 		t.Fatalf("escola: limite %d módulos %v", sc.TeacherLimit, sc.Modules)
 	}
 	if len(v.Divergences) != 0 {

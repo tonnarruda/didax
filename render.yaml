@@ -18,7 +18,7 @@ services:
     runtime: go
     rootDir: backend
     # free dorme após 15 min sem tráfego (primeira requisição leva ~1 min).
-    # O disco é efêmero: scans de correção e áudios de fluência vão para o
+    # O disco é efêmero: scans de correção e fotos de redação vão para o
     # Cloudflare R2 quando as variáveis R2_* estão definidas (SPEC-021 F0).
     # Sem elas, caem em data/ e somem a cada deploy/reinício.
     plan: free

@@ -31,7 +31,7 @@ func literacyAPIWithSvc(t *testing.T, flag bool) (*api, *memrepo.Repo, *appliter
 		repo = r
 		deps.Letramento = appletramento.New(r, r, r, clock)
 		lsvc := appliteracy.New(appliteracy.Deps{Rubrics: r, Prompts: r, Activities: r, Classes: r, Notifications: r, AI: &ai.Fake{},
-			Submissions: r, Jobs: r, Results: r, Topics: r, Interventions: r, Reading: r, Clock: clock, IDs: &sys.SeqIDGen{}})
+			Submissions: r, Jobs: r, Results: r, Topics: r, Interventions: r, Clock: clock, IDs: &sys.SeqIDGen{}})
 		svc = lsvc
 		if err := lsvc.SeedDefaults(context.Background()); err != nil {
 			t.Fatal(err)
@@ -413,33 +413,5 @@ func TestLiteracyProgressRoutes(t *testing.T) {
 	rec = a.doAs(http.MethodGet, "/v1/literacy/overview", nil, letramentoAs("coordenador", "usr_c"))
 	if items := decode(t, rec)["items"].([]any); rec.Code != http.StatusOK || len(items) != 1 {
 		t.Fatalf("visão da escola = %d %s", rec.Code, rec.Body)
-	}
-}
-
-// A lista de leituras do aluno traz a situação da tentativa dele (my_attempt);
-// a do professor não traz.
-func TestLiteracyReadingListShowsMyAttempt(t *testing.T) {
-	a, _ := literacyAPI(t, true)
-	prof, aluna := letramentoAs("professor", "usr_prof"), letramentoAs("aluno", "usr_al")
-	rec := a.doAs(http.MethodPost, "/v1/literacy/reading/activities", map[string]any{"text_id": "rtx_didax_biblioteca", "kind": "leitura", "class_ids": []string{"cls_5a"}, "publish": true}, prof)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("criar leitura = %d %s", rec.Code, rec.Body)
-	}
-	aid := decode(t, rec)["id"].(string)
-	first := func(who map[string]string) map[string]any {
-		return decode(t, a.doAs(http.MethodGet, "/v1/literacy/reading/activities", nil, who))["items"].([]any)[0].(map[string]any)
-	}
-	if _, ok := first(aluna)["my_attempt"]; ok {
-		t.Fatal("leitura nova já veio com tentativa")
-	}
-	if rec := a.doAs(http.MethodPost, "/v1/literacy/reading/attempts", map[string]any{"activity_id": aid}, aluna); rec.Code >= 300 {
-		t.Fatalf("abrir tentativa = %d %s", rec.Code, rec.Body)
-	}
-	mine, ok := first(aluna)["my_attempt"].(map[string]any)
-	if !ok || mine["status"] != "in_progress" {
-		t.Fatalf("my_attempt = %v", first(aluna)["my_attempt"])
-	}
-	if _, ok := first(prof)["my_attempt"]; ok {
-		t.Fatal("professor recebeu my_attempt")
 	}
 }

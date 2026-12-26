@@ -24,9 +24,6 @@ const (
 	CollProcessingJobs        = "processing_jobs"
 	CollAssessmentResults     = "assessment_results"
 	CollEnemTopics            = "enem_topics"
-	CollReadingTexts          = "reading_texts"
-	CollReadingActivities     = "reading_activities"
-	CollReadingAttempts       = "reading_attempts"
 	CollLiteracyInterventions = "pedagogical_interventions"
 )
 
@@ -44,9 +41,6 @@ type literacyColls struct {
 	jobs          *mongo.Collection
 	results       *mongo.Collection
 	topics        *mongo.Collection
-	rtexts        *mongo.Collection
-	ractivities   *mongo.Collection
-	rattempts     *mongo.Collection
 	interventions *mongo.Collection
 }
 
@@ -55,7 +49,6 @@ func newLiteracyColls(db *mongo.Database) literacyColls {
 		activities: db.Collection(CollLiteracyActivities), submissions: db.Collection(CollWritingSubmissions),
 		versions: db.Collection(CollWritingVersions), jobs: db.Collection(CollProcessingJobs),
 		results: db.Collection(CollAssessmentResults), topics: db.Collection(CollEnemTopics),
-		rtexts: db.Collection(CollReadingTexts), ractivities: db.Collection(CollReadingActivities), rattempts: db.Collection(CollReadingAttempts),
 		interventions: db.Collection(CollLiteracyInterventions)}
 }
 
@@ -111,23 +104,6 @@ func (r *Repo) ensureLiteracyIndexes(ctx context.Context) error {
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "grades", Value: 1}}},
 	}); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollEnemTopics, err)
-	}
-	if _, err := r.lit.rtexts.Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "grade", Value: 1}}},
-	}); err != nil {
-		return fmt.Errorf("mongo: índices de %s: %w", CollReadingTexts, err)
-	}
-	if _, err := r.lit.ractivities.Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "author_id", Value: 1}, {Key: "created_at", Value: -1}}},
-		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "class_ids", Value: 1}, {Key: "status", Value: 1}}},
-	}); err != nil {
-		return fmt.Errorf("mongo: índices de %s: %w", CollReadingActivities, err)
-	}
-	if _, err := r.lit.rattempts.Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "activity_id", Value: 1}, {Key: "student_id", Value: 1}}, Options: options.Index().SetUnique(true)},
-		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "student_id", Value: 1}, {Key: "created_at", Value: -1}}},
-	}); err != nil {
-		return fmt.Errorf("mongo: índices de %s: %w", CollReadingAttempts, err)
 	}
 	if _, err := r.lit.interventions.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "student_id", Value: 1}, {Key: "created_at", Value: -1}}},

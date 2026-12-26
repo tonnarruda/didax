@@ -224,7 +224,7 @@ func (s *Service) AccessFor(ctx context.Context, actor lessonplan.Actor) (Access
 	return Access{Restricted: sc.FluencyRestricted(), Allowed: actor.Role != lessonplan.RoleProfessor || actor.RoleView() || sc.FluencyAllowed(actor.UserID)}, nil
 }
 
-// Allowed implementa o vigia das tarefas de fluência (app/fluency).
+// Allowed implementa o vigia das tarefas do Letramento.
 func (s *Service) Allowed(ctx context.Context, tenantID, userID string) (bool, error) {
 	sc, err := s.schools.FindSchool(ctx, tenantID)
 	if err != nil {

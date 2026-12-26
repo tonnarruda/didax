@@ -213,15 +213,11 @@ export function competencyWidth(value, withScore) {
 }
 
 /**
- * Abas da evolução do aluno: produção textual das aulas, leitura e redação ENEM,
- * separadas. A aba ENEM só aparece na trilha (9º ano ao 3º EM) ou se já houver
+ * Abas da evolução do aluno: produção textual das aulas e redação ENEM, separadas. A aba ENEM só aparece na trilha (9º ano ao 3º EM) ou se já houver
  * redação ENEM corrigida.
  */
 export function progressTabs({ grade, enemCount = 0 } = {}) {
-  const tabs = [
-    { id: 'producao', label: 'Produção textual' },
-    { id: 'leitura', label: 'Leitura' },
-  ]
+  const tabs = [{ id: 'producao', label: 'Produção textual' }]
   if (enemModeFor(grade) || enemCount > 0) tabs.push({ id: 'enem', label: 'Redação ENEM' })
   return tabs
 }

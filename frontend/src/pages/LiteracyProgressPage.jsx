@@ -9,10 +9,9 @@ import { useAsync } from '../hooks/useAsync.js'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import { useLiteracyManage } from '../hooks/useLiteracyManage.js'
 import { useRole } from '../hooks/useRole.jsx'
-import { MASTERY_LABELS, PROFILE_OPTIONS, monthLabel, percent, rankWidth } from '../lib/literacy.js'
+import { MASTERY_LABELS, monthLabel, rankWidth } from '../lib/literacy.js'
 import './ModulePages.css'
 
-const PROFILE_LABEL = Object.fromEntries(PROFILE_OPTIONS)
 const LEVELS = ['inicial', 'em_desenvolvimento', 'adequado', 'avancado']
 
 /**
@@ -35,7 +34,7 @@ export default function LiteracyProgressPage() {
         <header className="page-head">
           <div>
             <h1 className="page-head__title">Perfil de aprendizagem</h1>
-            <p className="page-head__subtitle">Escrita, leitura e redação ENEM a partir das avaliações publicadas.</p>
+            <p className="page-head__subtitle">Escrita e redação ENEM a partir das avaliações publicadas.</p>
           </div>
         </header>
         <StudentProgressView studentId={studentId} canManage={canManage} />
@@ -47,7 +46,7 @@ export default function LiteracyProgressPage() {
       <header className="page-head">
         <div>
           <h2 className="lit-section-title">Evolução dos estudantes</h2>
-          <p className="page-head__subtitle">Indicadores de leitura, escrita e redação por turma, calculados com as avaliações publicadas.</p>
+          <p className="page-head__subtitle">Indicadores de escrita e redação por turma, calculados com as avaliações publicadas.</p>
         </div>
       </header>
       <Overview canManage={canManage} />
@@ -77,7 +76,6 @@ function Overview({ canManage }) {
                 <th scope="col">Turma</th>
                 <th scope="col">Participação</th>
                 <th scope="col">Precisam de acompanhamento</th>
-                <th scope="col">Palavras corretas/min</th>
                 <th scope="col">Critério mais fraco</th>
               </tr>
             </thead>
@@ -93,7 +91,6 @@ function Overview({ canManage }) {
                     {c.participating} de {c.students}
                   </td>
                   <td>{c.needs_attention}</td>
-                  <td>{c.avg_wcpm ? Math.round(c.avg_wcpm) : '—'}</td>
                   <td>{c.weakest || '—'}</td>
                 </tr>
               ))}
@@ -114,7 +111,6 @@ function ClassIndicators({ classId, name, canManage }) {
   if (ind.error) return <PanelError error={ind.error} onRetry={ind.reload} />
   const d = ind.data
   const leveled = LEVELS.reduce((n, l) => n + (d.level_distribution[l] ?? 0), 0)
-  const profiles = Object.entries(d.profile_distribution ?? {})
   const enem = d.enem_avg ?? {}
   return (
     <>
@@ -126,14 +122,6 @@ function ClassIndicators({ classId, name, canManage }) {
           </span>
           <span className="lit-metric__label">Alunos com avaliação publicada</span>
         </div>
-        <div className="lit-metric">
-          <span className="lit-metric__value">{d.reading_avg_wcpm ? Math.round(d.reading_avg_wcpm) : '—'}</span>
-          <span className="lit-metric__label">Palavras corretas/min (média)</span>
-        </div>
-        <div className="lit-metric">
-          <span className="lit-metric__value">{d.reading_avg_wcpm ? percent(d.reading_avg_accuracy) : '—'}</span>
-          <span className="lit-metric__label">Precisão na leitura (média)</span>
-        </div>
         {enem.total != null && (
           <div className="lit-metric">
             <span className="lit-metric__value">{Math.round(enem.total)}</span>
@@ -142,7 +130,7 @@ function ClassIndicators({ classId, name, canManage }) {
         )}
       </div>
       {d.participating === 0 && (
-        <PanelEmpty message="Nenhuma correção ou leitura publicada nesta turma ainda. Os indicadores aparecem conforme as avaliações forem publicadas." />
+        <PanelEmpty message="Nenhuma correção publicada nesta turma ainda. Os indicadores aparecem conforme as avaliações forem publicadas." />
       )}
       {d.criteria.length > 0 && (
         <section aria-label="Escrita por critério">
@@ -178,18 +166,6 @@ function ClassIndicators({ classId, name, canManage }) {
           </ul>
         </section>
       )}
-      {profiles.length > 0 && (
-        <section aria-label="Perfis de leitor">
-          <h2 className="lit-h3">Perfis de leitor (escala CAEd, 2º ano)</h2>
-          <ul className="lit-list">
-            {profiles.map(([p, n]) => (
-              <li key={p}>
-                {PROFILE_LABEL[p] ?? p}: {n}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
       {d.monthly.length > 0 && (
         <section aria-label="Evolução mensal">
           <h2 className="lit-h3">Evolução no tempo</h2>
@@ -200,8 +176,6 @@ function ClassIndicators({ classId, name, canManage }) {
                   <th scope="col">Mês</th>
                   <th scope="col">Produções</th>
                   <th scope="col">Nota média</th>
-                  <th scope="col">Leituras</th>
-                  <th scope="col">Palavras corretas/min</th>
                 </tr>
               </thead>
               <tbody>
@@ -210,8 +184,6 @@ function ClassIndicators({ classId, name, canManage }) {
                     <th scope="row">{monthLabel(m.month)}</th>
                     <td>{m.productions}</td>
                     <td>{m.productions ? m.avg_score.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '—'}</td>
-                    <td>{m.readings}</td>
-                    <td>{m.readings ? Math.round(m.avg_wcpm) : '—'}</td>
                   </tr>
                 ))}
               </tbody>

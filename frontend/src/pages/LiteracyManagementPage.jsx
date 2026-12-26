@@ -14,7 +14,7 @@ import { useRole } from '../hooks/useRole.jsx'
 import { Module } from '../lib/modules.js'
 import { competencyLabel } from '../lib/enem.js'
 import { MASTERY_LABELS, gradeLabel } from '../lib/literacy.js'
-import { LEVEL_ORDER, MIN_STUDENTS, daysAgo, enemChart, filterByGrade, fluencyChart, gradeOptions, monthLabel, overviewSummary, writingChart } from '../lib/literacyManagement.js'
+import { LEVEL_ORDER, MIN_STUDENTS, daysAgo, enemChart, filterByGrade, gradeOptions, overviewSummary, writingChart } from '../lib/literacyManagement.js'
 import './ModulePages.css'
 import './PlansListPage.css'
 import './ReportsPage.css'
@@ -88,7 +88,6 @@ export default function LiteracyManagementPage() {
   // Cada aba de parte só com a parte contratada (DIDAX-COM-004).
   const tabs = [
     { id: 'atencao', label: 'Precisa de atenção', count: open.reduce((n, c) => n + c.count, 0) },
-    { id: 'fluencia', label: 'Fluência leitora', module: Module.fluenciaLeitora },
     { id: 'escrita', label: 'Produção textual', module: Module.producaoTextual },
     { id: 'enem', label: 'Redação ENEM', module: Module.redacaoEnem },
     { id: 'turmas', label: 'Por turma' },
@@ -125,12 +124,6 @@ export default function LiteracyManagementPage() {
             <span className="lm-calm__label">{open.length ? 'Em dia' : 'Tudo em dia'}</span> {calm.map((c) => c.ok).join(' · ')}
           </p>
         )}
-        </TabPanel>
-      )}
-
-      {tab === 'fluencia' && (
-        <TabPanel idPrefix="vg" id="fluencia" className="lm-section">
-          <FluencyChart classes={d.classes} href={href} />
         </TabPanel>
       )}
 
@@ -175,7 +168,6 @@ export default function LiteracyManagementPage() {
                   <th scope="col">Turma</th>
                   <th scope="col">Com avaliação</th>
                   <th scope="col">Escrita (nível mais comum)</th>
-                  <th scope="col">Palavras/min</th>
                   <th scope="col">ENEM (média)</th>
                   <th scope="col">Mais difícil na escrita</th>
                   <th scope="col">Sinalizados</th>
@@ -191,7 +183,6 @@ export default function LiteracyManagementPage() {
                     </th>
                     <td>{c.participating ? `${c.participating} de ${c.students}` : <span className="lit-muted">sem avaliação</span>}</td>
                     <td>{c.writing_level ? <Chip tone={LEVEL_TONE[c.writing_level]}>{MASTERY_LABELS[c.writing_level]}</Chip> : '—'}</td>
-                    <td>{c.avg_wcpm ? Math.round(c.avg_wcpm) : '—'}</td>
                     <td>{c.enem_avg != null ? `${Math.round(c.enem_avg)} / 1000` : '—'}</td>
                     <td>{c.weakest || '—'}</td>
                     <td>{c.needs_attention || '—'}</td>
@@ -443,95 +434,5 @@ function EnemBars({ g, many }) {
     </TabPanel>
   ) : (
     body
-  )
-}
-
-/**
- * Fluência do 1º ao 5º ano: cada turma comparada com ela mesma, da primeira à
- * última leitura do ano (ponto claro e ponto escuro). Sem faixa de referência:
- * só o 2º ano tem corte nacional, e a velocidade sozinha não define a leitura
- * (PRD §5.5). Do 6º ano em diante a leitura é sob demanda e aparece só a
- * contagem de alunos acompanhados.
- */
-function FluencyChart({ classes, href }) {
-  const { rows, few, none, onDemand, scale } = fluencyChart(classes)
-  if (!rows.length && !few.length && !onDemand.length) return <p className="lit-muted">Nenhuma leitura publicada nesta série.</p>
-  const pos = (v) => `${Math.min(100, (v / scale) * 100)}%`
-  return (
-    <figure className="lm-chart">
-      <figcaption className="lm-chart__head">
-        <span className="lm-chart__title">Fluência leitora · 1º ao 5º ano</span>
-        <span className="lm-chart__sub">Média de palavras corretas por minuto na primeira e na última leitura do ano. Cada turma é comparada com ela mesma.</span>
-      </figcaption>
-      {rows.length > 0 && (
-        <ul className="lm-legend" aria-label="Leituras">
-          <li>
-            <span className="lm-dot lm-level-1" aria-hidden="true" />
-            Primeira leitura
-          </li>
-          <li>
-            <span className="lm-dot lm-level-3" aria-hidden="true" />
-            Última leitura
-          </li>
-        </ul>
-      )}
-      {rows.length === 0 ? (
-        <p className="lm-chart__empty">Nenhuma turma do 1º ao 5º ano com {MIN_STUDENTS} ou mais alunos com leitura publicada.</p>
-      ) : (
-        <ul className="lm-rows">
-          {rows.map((r) => {
-            const a = r.first.avg_wcpm
-            const b = r.last.avg_wcpm
-            const label = r.single
-              ? `${r.name}: ${Math.round(b)} palavras por minuto em ${monthLabel(r.last.month)}`
-              : `${r.name}: de ${Math.round(a)} em ${monthLabel(r.first.month)} para ${Math.round(b)} em ${monthLabel(r.last.month)}`
-            return (
-              <li key={r.class_id} className="lm-row">
-                <Link className="lm-row__name" to={href(`/letramento/evolucao?turma=${encodeURIComponent(r.class_id)}`)}>
-                  {r.name}
-                </Link>
-                <span className="lm-dumbbell" role="img" aria-label={label}>
-                  <span className="lm-dumbbell__track" />
-                  {!r.single && <span className="lm-dumbbell__bar" style={{ left: pos(Math.min(a, b)), width: `calc(${pos(Math.abs(b - a))})` }} />}
-                  {!r.single && (
-                    <span className="lm-dot lm-dot--plot lm-level-1" style={{ left: pos(a) }} data-tip={`${monthLabel(r.first.month)} · ${Math.round(a)} palavras/min`} />
-                  )}
-                  <span className="lm-dot lm-dot--plot lm-level-3" style={{ left: pos(b) }} data-tip={`${monthLabel(r.last.month)} · ${Math.round(b)} palavras/min`} />
-                </span>
-                <span className="lm-row__value">
-                  <strong>
-                    {r.single ? Math.round(b) : `${Math.round(a)} → ${Math.round(b)}`}
-                    {!r.single && <span className="lm-delta"> ({r.delta >= 0 ? '+' : ''}{r.delta})</span>}
-                  </strong>
-                  <span className="lm-row__n">
-                    {r.single ? monthLabel(r.last.month) : `${monthLabel(r.first.month)} a ${monthLabel(r.last.month)}`} · {r.readers} alunos
-                  </span>
-                </span>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      {(few.length > 0 || none.length > 0 || onDemand.length > 0) && (
-        <div className="lm-chart__foot">
-          {few.length > 0 && (
-            <p>
-              <span className="lm-chart__foot-label">Poucos dados</span> (menos de {MIN_STUDENTS} alunos com leitura): {few.map((c) => `${c.name} (${c.total})`).join(', ')}
-            </p>
-          )}
-          {none.length > 0 && (
-            <p>
-              <span className="lm-chart__foot-label">Sem leitura publicada</span>: {none.map((c) => c.name).join(', ')}
-            </p>
-          )}
-          {onDemand.length > 0 && (
-            <p>
-              <span className="lm-chart__foot-label">Do 6º ano em diante, leitura em acompanhamento</span>:{' '}
-              {onDemand.map((c) => `${c.name} (${c.readers} ${c.readers === 1 ? 'aluno' : 'alunos'})`).join(', ')}
-            </p>
-          )}
-        </div>
-      )}
-    </figure>
   )
 }

@@ -295,31 +295,6 @@ export function simuladoDeadline(activity, submission) {
   return new Date(submission.started_at).getTime() + activity.time_limit_minutes * 60000
 }
 
-export const READING_PART_LABEL = { texto: 'Texto', palavras: 'Lista de palavras', pseudopalavras: 'Lista de pseudopalavras' }
-export const READING_KIND_LABEL = { leitura: 'Leitura de texto', teste_fluencia: 'Teste de fluência (2º ano)' }
-export const PROFILE_OPTIONS = [
-  ['pre_leitor_1', 'Pré-leitor 1 · não lê'],
-  ['pre_leitor_2', 'Pré-leitor 2 · nomeia letras'],
-  ['pre_leitor_3', 'Pré-leitor 3 · lê silabando'],
-  ['pre_leitor_4', 'Pré-leitor 4 · lê até 10 palavras'],
-  ['leitor_iniciante', 'Leitor iniciante'],
-  ['leitor_fluente', 'Leitor fluente'],
-]
-export const PROSODY_LABEL = { boa: 'Boa', media: 'Média', baixa: 'Baixa', indefinida: '—' }
-
-/** Tempo máximo de gravação da parte: 60 s no teste de fluência, 90 s na leitura. */
-export const recordingLimit = (kind) => (kind === 'teste_fluencia' ? 60 : 90)
-
-/** "93%" a partir de 0,93; "—" sem valor. */
-export const percent = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`)
-
-/** Separa as palavras de uma lista digitada (vírgula, espaço ou quebra de linha). */
-export const splitList = (text) =>
-  String(text ?? '')
-    .split(/[\s,;]+/)
-    .map((w) => w.trim())
-    .filter(Boolean)
-
 // ---------------------------------------------- evolução (SPEC-023 Fase 4) ----
 
 export const INTERVENTION_STATUS_LABEL = {
@@ -398,9 +373,8 @@ export function interventionActions(status) {
   return []
 }
 
-/** Intervenção de leitura aplica avaliação de leitura; as outras, redação (ENEM nas competências c1..c5). */
+/** O que a intervenção aplica: simulado ENEM nas competências c1..c5; nas outras, redação. */
 export function interventionApplyKind(competency = '') {
-  if (competency.startsWith('leitura')) return 'leitura'
   return /^c[1-5]$/.test(competency) ? 'enem' : 'redacao'
 }
 
@@ -417,7 +391,7 @@ export function progressLabel(p) {
 
 /**
  * Intervenções que uma atividade nova pode vincular (D-23): abertas, de uma das
- * turmas escolhidas e do mesmo tipo (redação, simulado ENEM ou leitura).
+ * turmas escolhidas e do mesmo tipo (redação ou simulado ENEM).
  */
 export function linkableInterventions(items = [], classIds = [], kind = 'redacao') {
   return items.filter(

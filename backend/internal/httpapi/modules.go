@@ -158,10 +158,9 @@ var (
 	// Letramento: qualquer parte libera o comum (rubricas, atividades,
 	// professores, intervenções e progresso); a redação aceita produção
 	// textual ou ENEM e o handler confere a rubrica (literacyPartFor).
-	ownLetramento      = owner(school.LetramentoModules()...)
-	ownRedacao         = owner(school.ModuleProducaoTextual, school.ModuleRedacaoEnem)
-	ownRedacaoEnem     = owner(school.ModuleRedacaoEnem)
-	ownFluenciaLeitora = owner(school.ModuleFluenciaLeitora)
+	ownLetramento  = owner(school.LetramentoModules()...)
+	ownRedacao     = owner(school.ModuleProducaoTextual, school.ModuleRedacaoEnem)
+	ownRedacaoEnem = owner(school.ModuleRedacaoEnem)
 )
 
 // String: "base" ou os recursos unidos por "|".

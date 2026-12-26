@@ -131,7 +131,7 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 		History:       historySvc,
 		// Sem PrivacyStore no memrepo: o catálogo e a permissão respondem; as
 		// operações sobre dados são testadas no Mongo (adapters/mongo).
-		Privacy:      appprivacy.New(nil, repo, nil, nil, clock),
+		Privacy:      appprivacy.New(nil, repo, nil, clock),
 		Observations: appobservations.New(repo, repo, clock, &sys.SeqIDGen{}).WithAudit(historySvc),
 		Quizzes:      appquizzes.New(repo, repo, clock, &sys.SeqIDGen{}).WithAI(fake),
 		Live:         applive.New(repo, repo, repo, clock, &sys.SeqIDGen{}, applive.NewBroker()),

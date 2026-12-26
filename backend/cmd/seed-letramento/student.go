@@ -21,11 +21,10 @@ import (
 // seedStudent põe um aluno real nas situações que a tela do aluno precisa
 // mostrar: corrigida, reescrita feita, reescrita disponível, manuscrita
 // corrigida, manuscrita esperando validar a transcrição, rascunho, aguardando
-// o professor, falha na correção, nova; leituras publicada, aguardando e nova
-// com questões; ENEM com redações corrigidas (uma manuscrita).
+// o professor, falha na correção, nova; ENEM com redações corrigidas (uma manuscrita).
 //
-// Os arquivos (fotos, PDF, áudio) vão pelo mesmo armazenamento cifrado da API
-// (data/literacy-handwriting e data/literacy-reading-audio): rode em backend/.
+// Os arquivos (fotos e PDF) vão pelo mesmo armazenamento cifrado da API
+// (data/literacy-handwriting): rode em backend/.
 func seedStudent(ctx context.Context, repo *mongoadapter.Repo, raw *mongo.Database, prof, st *identity.User, assets string) {
 	tenant := prof.TenantID
 	sid, sname := st.ID, st.Name
@@ -34,8 +33,6 @@ func seedStudent(ctx context.Context, repo *mongoadapter.Repo, raw *mongo.Databa
 		return
 	}
 	hw, err := localstore.NewLocalStorage("data/literacy-handwriting")
-	must(err)
-	audio, err := localstore.NewLocalStorage("data/literacy-reading-audio")
 	must(err)
 	read := func(name string) []byte {
 		b, err := os.ReadFile(filepath.Join(assets, name))
@@ -261,76 +258,5 @@ func seedStudent(ctx context.Context, repo *mongoadapter.Repo, raw *mongo.Databa
 	must(repo.InsertWritingVersion(ctx, v))
 	publish(sub, v, enem, treinoTxt, "oficinas gratuitas de letramento digital", enemLevels([]int{4, 4, 3, 4, 5}), day(12, 9, 11), true)
 
-	// ---------- Leituras (5º A) ----------
-	racs := ids("reading_activities", "^"+prefix+"rac_")
-	var text *literacy.ReadingText
-	for _, t := range literacy.DefaultReadingTexts(time.Now()) {
-		if t.Grade == "EF5" {
-			text = t
-		}
-	}
-	recognize := func(a *literacy.ReadingActivity, seconds float64, subst map[string]string, omit map[string]bool, low map[string]bool) []literacy.RecognizedWord {
-		ref := literacy.TokenizeReference(a.Reference(literacy.PartText))
-		step := seconds / float64(len(ref)+8)
-		t := 0.6
-		out := []literacy.RecognizedWord{}
-		for _, w := range ref {
-			bare := strings.ToLower(strings.Trim(w, ".,;:!?"))
-			if omit[bare] {
-				continue
-			}
-			txt, conf := bare, 0.95
-			if s, ok := subst[bare]; ok {
-				txt = s
-			}
-			if low[bare] {
-				conf = 0.35
-			}
-			out = append(out, literacy.RecognizedWord{Text: txt, Start: t, End: t + step*0.8, Confidence: conf})
-			t += step
-			if strings.ContainsAny(w, ".,") {
-				t += 0.5
-			}
-		}
-		return out
-	}
-	attempt := func(a *literacy.ReadingActivity, file string, seconds float64, at time.Time, words []literacy.RecognizedWord, answers []literacy.ReadingAnswer, publishIt bool) {
-		att := literacy.NewReadingAttempt(id("rat"), tenant, a.ID, sid, sname, cls5, "EF5", at)
-		key := fmt.Sprintf("literacy-reading/%s/%s/text-seed", tenant, att.ID)
-		must(audio.Put(ctx, key, read(file), "audio/mp4"))
-		_, err := att.RecordPart(a, literacy.PartText, key, "audio/mp4", seconds, at)
-		must(err)
-		if len(answers) > 0 {
-			must(att.Answer(a, answers, at))
-		}
-		must(att.Submit(a, at))
-		must(att.ApplyRecognition(a, literacy.PartText, words, at.Add(time.Minute)))
-		if publishIt {
-			must(att.Publish(at.Add(26 * time.Hour)))
-		}
-		must(repo.InsertReadingAttempt(ctx, att))
-	}
-	if len(racs) >= 2 && text != nil {
-		nov, err := repo.FindReadingActivity(ctx, tenant, racs[0])
-		must(err)
-		dez, err := repo.FindReadingActivity(ctx, tenant, racs[1])
-		must(err)
-		// Novembro: publicada, com duas trocas, uma omissão e uma palavra de reconhecimento duvidoso.
-		attempt(nov, "leitura-nov.m4a", 32, day(11, 13, 10),
-			recognize(nov, 32, map[string]string{"emprestada": "emprestado", "inauguração": "inauguraçãozinha"}, map[string]bool{"quase": true}, map[string]bool{"voluntária": true}), nil, true)
-		// Dezembro: enviada, esperando o professor publicar.
-		attempt(dez, "leitura-dez.m4a", 41, day(12, 10, 11),
-			recognize(dez, 41, map[string]string{"comunitária": "comunitaria", "associação": "associassão"}, nil, nil), nil, false)
-		// Nova leitura com questões de compreensão, ainda não feita.
-		ra, err := literacy.NewReadingActivity(id("rac"), tenant, prof.ID, text, literacy.ReadingActivityInput{TextID: text.ID, Kind: literacy.ReadingSimple, ClassIDs: []string{cls5}, DueAt: due(18),
-			Questions: []literacy.ReadingQuestion{
-				{ID: "q1", Kind: "mcq", Prompt: "Onde funciona a biblioteca?", Choices: []string{"Na escola", "Numa sala da associação de moradores", "Na casa da voluntária"}, Answer: 1},
-				{ID: "q2", Kind: "mcq", Prompt: "Como os livros chegaram à biblioteca?", Choices: []string{"Foram comprados pela prefeitura", "Foram doados pelos vizinhos", "Vieram de outra cidade"}, Answer: 1},
-				{ID: "q3", Kind: "short", Prompt: "Por que você acha que a biblioteca é importante para o bairro?"},
-			}}, day(12, 9, 8))
-		must(err)
-		must(ra.Publish(day(12, 9, 8)))
-		must(repo.InsertReadingActivity(ctx, ra))
-	}
-	fmt.Printf("pronto: %s com 7 produções no 5º A (uma de cada situação), 3 redações ENEM corrigidas (1 manuscrita), simulado aberto e 3 leituras\n", sname)
+	fmt.Printf("pronto: %s com 7 produções no 5º A (uma de cada situação), 3 redações ENEM corrigidas (1 manuscrita) e simulado aberto\n", sname)
 }

@@ -18,7 +18,7 @@ import './InterventionsPage.css'
 const TONE = { planejada: 'warn', em_andamento: 'info', concluida: 'ok', cancelada: 'neutral' }
 const day = (iso) => new Date(iso).toLocaleDateString('pt-BR')
 
-const APPLY = { redacao: 'Aplicar redação', enem: 'Aplicar simulado', leitura: 'Aplicar leitura' }
+const APPLY = { redacao: 'Aplicar redação', enem: 'Aplicar simulado' }
 
 /**
  * Intervenção do Letramento: só o que fazer (D-22, D-23). O topo diz a

@@ -25,7 +25,7 @@ Proposta de cobrança do Didax para escolas privadas, montada do zero a partir d
 | Quiz ao vivo com IA | | ✓ |
 | Diagnóstico por habilidade BNCC e intervenções | | ✓ |
 | Portal dos responsáveis, frequência e boletim | | ✓ |
-| Letramento (produção textual e fluência leitora) | à parte | à parte |
+| Letramento (produção textual e redação ENEM) | à parte | à parte |
 
 A divisão é a mesma que já existe no produto: o pacote Core não liga nenhum módulo, e o Gestão liga o módulo `gestao`.
 

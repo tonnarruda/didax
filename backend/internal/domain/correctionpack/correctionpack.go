@@ -14,8 +14,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
 )
 
-// Partes que consomem correção (DIDAX-COM-004 R-04): a fluência leitora não
-// consome (o reconhecimento de fala não é cobrado).
+// Partes que consomem correção (DIDAX-COM-004 R-04).
 var chargedParts = []school.Module{school.ModuleProducaoTextual, school.ModuleRedacaoEnem}
 
 // ChargedParts devolve as partes que consomem correção.

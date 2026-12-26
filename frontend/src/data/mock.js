@@ -56,7 +56,7 @@ export const menu = [
   { id: 'avaliacoes', to: '/avaliacoes', label: 'Avaliações', Icon: IconAssessment, module: Module.avaliacoes },
   { id: 'banco', to: '/banco-de-questoes', label: 'Banco de Questões', Icon: IconQuestionBank, module: Module.avaliacoes },
   { id: 'materiais', to: '/materiais', label: 'Materiais', Icon: IconMaterials, module: Module.materiais },
-  // Letramento (SPEC-023): um item; Produção Textual, Fluência Leitora, ENEM e Evolução ficam dentro do módulo.
+  // Letramento (SPEC-023): um item; Produção Textual, ENEM e Evolução ficam dentro do módulo.
   { id: 'letramento', to: '/letramento', label: 'Letramento', Icon: IconBookText, module: LETRAMENTO },
   { id: 'turmas', to: '/turmas', label: 'Turmas', Icon: IconClasses },
   // Cadastro de alunos e convite de professor (SPEC-025): no menu do professor, só a administração.

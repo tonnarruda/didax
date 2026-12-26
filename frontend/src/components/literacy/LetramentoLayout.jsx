@@ -12,7 +12,6 @@ import './Literacy.css'
 // Evolução junta todas e aparece com qualquer uma.
 const STAFF_SECTIONS = [
   { to: 'producao-textual', label: 'Produção Textual', module: Module.producaoTextual },
-  { to: 'leitura', label: 'Fluência Leitora', module: Module.fluenciaLeitora },
   { to: 'redacao-enem', label: 'Redação ENEM', module: Module.redacaoEnem },
   { to: 'evolucao', label: 'Evolução' },
 ]
@@ -20,7 +19,6 @@ const STAFF_SECTIONS = [
 // PRD §12.2: menu do estudante.
 const STUDENT_SECTIONS = [
   { to: 'producao-textual', label: 'Minhas redações', module: Module.producaoTextual },
-  { to: 'leitura', label: 'Minhas leituras', module: Module.fluenciaLeitora },
   { to: 'redacao-enem', label: 'Preparação ENEM', module: Module.redacaoEnem },
   { to: 'evolucao', label: 'Minha evolução' },
 ]
@@ -102,8 +100,8 @@ export function ModuleHead({ isStudent = false, manager = false, scope = 'da esc
   const sub = manager
     ? `Visão geral ${scope}, calculada com as avaliações publicadas.`
     : isStudent
-      ? 'Suas redações, suas leituras e a preparação para o ENEM.'
-      : 'Produção textual, fluência leitora e redação ENEM, com a evolução de cada turma.'
+      ? 'Suas redações e a preparação para o ENEM.'
+      : 'Produção textual e redação ENEM, com a evolução de cada turma.'
   return (
     <div className="pl-head">
       <div className="pl-head__text">

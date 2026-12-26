@@ -109,11 +109,6 @@ func seedPrivacyStudent(t *testing.T, repo *mongoadapter.Repo) {
 		{mongoadapter.CollSchoolAudit, bson.M{"_id": "aud_3", "tenant_id": tenant, "action": "lgpd.exportar", "target": "student:usr_ana_aluna", "target_label": "Ana Souza", "at": t0}},
 		{mongoadapter.CollRefreshSessions, bson.M{"_id": "tok_1", "user_id": "usr_ana_aluna", "family_id": "f1"}},
 		{mongoadapter.CollAvatars, bson.M{"tenant_id": tenant, "user_id": "usr_ana_aluna", "content_type": "image/png"}},
-		// Leituras da Fluência antiga (removida): dado que já existia na coleção.
-		{mongoadapter.CollLegacyReadings, bson.M{"_id": "flu_ana", "tenant_id": tenant, "task_id": "task_1", "class_id": "cls_7a", "student_id": "usr_ana_aluna",
-			"student_name": "Ana Souza", "audio_key": "audio/usr_ana_aluna", "transcript": "era uma vez", "feedback": "leu bem", "errors": bson.A{"pausa"}, "created_at": t0}},
-		{mongoadapter.CollLegacyReadings, bson.M{"_id": "flu_bia", "tenant_id": tenant, "task_id": "task_1", "class_id": "cls_7a", "student_id": "stu_bia",
-			"student_name": "Bia Lima", "audio_key": "audio/stu_bia", "transcript": "era uma vez", "feedback": "leu bem", "errors": bson.A{"pausa"}, "created_at": t0}},
 	} {
 		if _, err := raw.Collection(doc.coll).InsertOne(ctx, doc.v); err != nil {
 			t.Fatal(err)
@@ -129,12 +124,12 @@ func TestStudentFootprint(t *testing.T) {
 		t.Fatal(err)
 	}
 	if f.Name != "Ana Souza" || f.Email != "ana.souza@aluno.didax" || len(f.Classes) != 2 || f.Account == nil ||
-		len(f.Submissions) != 1 || len(f.Attendance) != 1 || f.Attendance[0].Present || len(f.LegacyReadings) != 1 || len(f.Results) != 1 || !f.HasHistory() ||
+		len(f.Submissions) != 1 || len(f.Attendance) != 1 || f.Attendance[0].Present || len(f.Results) != 1 || !f.HasHistory() ||
 		len(f.Observations) != 1 || f.Observations[0].StudentID != "usr_ana_aluna" ||
 		len(f.Interventions) != 1 || f.Interventions[0].ID != "itv_1" {
 		t.Fatalf("pegada = %+v", f)
 	}
-	if f.Submissions[0].StudentID != "usr_ana_aluna" || f.LegacyReadings[0].AudioKey != "audio/usr_ana_aluna" {
+	if f.Submissions[0].StudentID != "usr_ana_aluna" {
 		t.Fatal("dado de outro aluno na pegada")
 	}
 	// Outra escola não vê o aluno.
@@ -153,11 +148,11 @@ func TestAnonymizeStudent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Classes != 2 || rep.Submissions != 1 || rep.LegacyReadings != 1 || rep.Results != 1 || rep.AuditEntries != 2 || rep.Account != 1 || rep.Sessions != 1 || rep.Observations != 1 {
+	if rep.Classes != 2 || rep.Submissions != 1 || rep.Results != 1 || rep.AuditEntries != 2 || rep.Account != 1 || rep.Sessions != 1 || rep.Observations != 1 {
 		t.Fatalf("relatório = %+v", rep)
 	}
-	if strings.Join(rep.ScanFiles, ",") != "scan/usr_ana_aluna" || strings.Join(rep.AudioFiles, ",") != "audio/usr_ana_aluna" {
-		t.Fatalf("arquivos a apagar = %v %v", rep.ScanFiles, rep.AudioFiles)
+	if strings.Join(rep.ScanFiles, ",") != "scan/usr_ana_aluna" {
+		t.Fatalf("arquivos a apagar = %v", rep.ScanFiles)
 	}
 
 	_, raw, err := mongoadapter.Connect(ctx, os.Getenv("MONGO_URI"), "didax_test_"+t.Name())
@@ -165,7 +160,7 @@ func TestAnonymizeStudent(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Nenhum documento da escola guarda mais o nome ou o e-mail da Ana.
-	for _, coll := range []string{mongoadapter.CollClasses, mongoadapter.CollSubmissions, mongoadapter.CollLegacyReadings,
+	for _, coll := range []string{mongoadapter.CollClasses, mongoadapter.CollSubmissions,
 		mongoadapter.CollPeriodResults, mongoadapter.CollSchoolAudit, mongoadapter.CollUsers} {
 		cur, err := raw.Collection(coll).Find(ctx, bson.M{})
 		if err != nil {
@@ -196,14 +191,6 @@ func TestAnonymizeStudent(t *testing.T) {
 	if len(sub.Answers) != 0 || sub.Feedback != "" || sub.ItemScores[0].Comment != "" || len(sub.Attachments) != 0 || sub.StudentName != alias {
 		t.Fatalf("correção depois de anonimizar = %+v", sub)
 	}
-	if fl := f.LegacyReadings[0]; fl.Transcript != "" || fl.Feedback != "" || fl.AudioKey != "" {
-		t.Fatalf("leitura antiga depois de anonimizar = %+v", fl)
-	}
-	var legacy bson.M
-	if err := raw.Collection(mongoadapter.CollLegacyReadings).FindOne(ctx, bson.M{"_id": "flu_ana"}).Decode(&legacy); err != nil ||
-		legacy["student_name"] != alias || len(legacy["errors"].(bson.A)) != 0 {
-		t.Fatalf("documento da leitura antiga = %v %v", legacy, err)
-	}
 	for coll, filter := range map[string]bson.M{
 		mongoadapter.CollRefreshSessions: {"user_id": "usr_ana_aluna"},
 		mongoadapter.CollAvatars:         {"tenant_id": tenant, "user_id": "usr_ana_aluna"},
@@ -225,7 +212,7 @@ func TestAnonymizeStudent(t *testing.T) {
 	if len(f.Observations) != 0 {
 		t.Fatalf("observações depois de anonimizar = %+v", f.Observations)
 	}
-	if bia.Name != "Bia Lima" || len(bia.Observations) != 1 || len(bia.Submissions[0].Answers) != 1 || bia.Submissions[0].Feedback == "" || bia.LegacyReadings[0].AudioKey == "" || len(bia.Results) != 1 {
+	if bia.Name != "Bia Lima" || len(bia.Observations) != 1 || len(bia.Submissions[0].Answers) != 1 || bia.Submissions[0].Feedback == "" || len(bia.Results) != 1 {
 		t.Fatalf("Bia mudou: %+v", bia)
 	}
 	if err := raw.Collection(mongoadapter.CollSchoolAudit).FindOne(ctx, bson.M{"_id": "aud_2"}).Decode(&audit); err != nil || audit["target_label"] != "Prova 1 · Bia Lima" {
@@ -234,7 +221,7 @@ func TestAnonymizeStudent(t *testing.T) {
 
 	// Rodar de novo não quebra nem acha arquivo.
 	again, err := repo.AnonymizeStudent(ctx, tenant, "usr_ana_aluna", alias, alias)
-	if err != nil || len(again.ScanFiles)+len(again.AudioFiles) != 0 || again.Account != 0 {
+	if err != nil || len(again.ScanFiles) != 0 || again.Account != 0 {
 		t.Fatalf("segunda anonimização = %+v, %v", again, err)
 	}
 }
@@ -271,7 +258,7 @@ func TestPrivacyServiceExportAfterAnonymize(t *testing.T) {
 	repo := setup(t)
 	seedPrivacyStudent(t, repo)
 	ctx := context.Background()
-	svc := appprivacy.New(repo, repo, nil, nil, &sys.FixedClock{T: t0})
+	svc := appprivacy.New(repo, repo, nil, &sys.FixedClock{T: t0})
 	admin := lessonplan.Actor{UserID: "usr_dir", Name: "Dir.", Role: lessonplan.RoleAdmin, TenantID: tenant}
 	before, err := svc.Export(ctx, admin, "usr_ana_aluna")
 	if err != nil {
@@ -289,7 +276,7 @@ func TestPrivacyServiceExportAfterAnonymize(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, _ := json.Marshal(after)
-	for _, leak := range []string{"Ana Souza", "ana.souza", "minha resposta", "Bom trabalho", "faltou a unidade", "era uma vez", "prova.pdf"} {
+	for _, leak := range []string{"Ana Souza", "ana.souza", "minha resposta", "Bom trabalho", "faltou a unidade", "prova.pdf"} {
 		if strings.Contains(string(a), leak) {
 			t.Errorf("a exportação depois da anonimização ainda traz %q", leak)
 		}

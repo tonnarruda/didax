@@ -83,7 +83,7 @@ export default function LetramentoTeachers({ load, save, onClose, onSaved }) {
       {view?.enabled && limit > 0 && (
         <div className="letr">
           <p className="letr__hint">
-            Só os professores marcados criam e publicam tarefas de fluência. Os outros continuam vendo as tarefas que já tinham, e os alunos seguem respondendo normalmente.
+            Só os professores marcados criam e publicam atividades do Letramento. Os outros continuam vendo as tarefas que já tinham, e os alunos seguem respondendo normalmente.
           </p>
           <div className="letr__bar">
             <p className={`letr__count letr__count--${count.tone}`} aria-live="polite">

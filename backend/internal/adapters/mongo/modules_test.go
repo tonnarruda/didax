@@ -22,7 +22,7 @@ func TestSchoolModulesMongo(t *testing.T) {
 
 	essencial, _ := school.New("sch_ess", "Essencial", t0)
 	some, _ := school.New("sch_some", "Algumas", t0)
-	_ = some.SetModules([]school.Module{school.ModuleFluenciaLeitora, school.ModuleMateriais})
+	_ = some.SetModules([]school.Module{school.ModuleProducaoTextual, school.ModuleMateriais})
 	for _, s := range []*school.School{essencial, some} {
 		if err := repo.InsertSchool(ctx, s); err != nil {
 			t.Fatal(err)
@@ -33,7 +33,7 @@ func TestSchoolModulesMongo(t *testing.T) {
 		t.Fatalf("escola nova relida = %#v %v", got.Modules, err)
 	}
 	got, _ = repo.FindSchool(ctx, "sch_some")
-	if want := []school.Module{school.ModuleMateriais, school.ModuleFluenciaLeitora}; !reflect.DeepEqual(got.Modules, want) {
+	if want := []school.Module{school.ModuleMateriais, school.ModuleProducaoTextual}; !reflect.DeepEqual(got.Modules, want) {
 		t.Fatalf("lista relida = %v", got.Modules)
 	}
 

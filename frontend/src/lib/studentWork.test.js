@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { readingState, studentWritingGroups, writingState } from './studentWork.js'
+import { studentWritingGroups, writingState } from './studentWork.js'
 
 const act = (id, extra = {}) => ({ id, status: 'published', prompt: { grade: 'EF5' }, max_rewrites: 1, rubric_id: 'rub_x', ...extra })
 
@@ -42,14 +42,6 @@ test('studentWritingGroups agrupa, ordena e tira as da matriz ENEM', () => {
       ['closed', ['perdida']],
     ],
   )
-})
-
-test('readingState pelo my_attempt', () => {
-  assert.equal(readingState({ status: 'published' }).label, 'Para gravar')
-  assert.equal(readingState({ status: 'published', my_attempt: { status: 'in_progress' } }).label, 'Gravação começada')
-  assert.equal(readingState({ status: 'published', my_attempt: { status: 'completed' } }).label, 'Enviada · aguardando o professor')
-  assert.equal(readingState({ status: 'published', my_attempt: { status: 'published' } }).label, 'Resultado disponível')
-  assert.equal(readingState({ status: 'closed' }).group, 'closed')
 })
 
 test('deliveryMode: reescrita digita, fotos recebidas são papel, senão a escolha', async () => {

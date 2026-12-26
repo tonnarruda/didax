@@ -1,6 +1,6 @@
 # DIDAX-COM-004 · Planos montados por recurso
 
-O backoffice monta qualquer plano ligando e desligando recursos de um catálogo fixo, inclusive as partes do Letramento. Isso permite vender "só correção ENEM", "só fluência leitora" ou o Core sem o Gestão.
+O backoffice monta qualquer plano ligando e desligando recursos de um catálogo fixo, inclusive as partes do Letramento. Isso permite vender "só correção ENEM" ou o Core sem o Gestão.
 
 **Data:** 23/12/2026 · **Branch:** `planos-por-recurso` · **Status:** em implementação.
 
@@ -8,7 +8,7 @@ O backoffice monta qualquer plano ligando e desligando recursos de um catálogo 
 
 | # | Decisão |
 |---|---|
-| R-01 | O catálogo tem uns 12 recursos (granularidade de produto), não funcionalidades finas. |
+| R-01 | O catálogo tem 11 recursos (granularidade de produto), não funcionalidades finas. |
 | R-02 | Uma escola pode ter um plano avulso, sem o Core (por exemplo, só Redação ENEM). |
 | R-03 | O contrato congela a lista de recursos do dia da assinatura, como já faz com o preço. Mudar o plano vale só para contratos novos. |
 | R-04 | O saldo de correções segue a venda. Pacote vendido para uma parte tem saldo só dela. Pacote vendido para mais de uma parte tem saldo único. |
@@ -16,7 +16,7 @@ O backoffice monta qualquer plano ligando e desligando recursos de um catálogo 
 | R-06 | A escolha dos recursos fica na aba **Planos**, no painel que abre ao clicar no plano, com o botão "Salvar recursos". A aba "Acessos por plano" (a matriz) foi removida. |
 | R-08 | A proposta (e o contrato direto) aceita vários planos. Cada plano tem um tipo, **Principal** ou **Adicional**, e a proposta leva no máximo um principal (Core e Gestão não vão juntos). Plano antigo, sem tipo, é principal. Os preços somam: o preço por aluno e o mínimo dos planos por aluno se somam, e os planos de valor fixo entram como valor fixo mensal a mais. Os recursos são a união. O contrato guarda o valor fixo, para recalcular o mensal quando os alunos mudam. |
 | R-09 | A proposta tem a opção "Cobrar implantação", marcada por padrão. Desmarcada, a implantação não entra na primeira mensalidade nem no total. |
-| R-07 | A tela mostra só os 12 recursos, numa lista corrida. Não há grupos (Core, Gestão, Letramento), nem "marcar todos", nem contador, e plano novo e escola nova começam sem nenhum recurso marcado. O resumo do plano lista os recursos pelo nome. A montagem fica com quem usa. |
+| R-07 | A tela mostra só os 11 recursos, numa lista corrida. Não há grupos (Core, Gestão, Letramento), nem "marcar todos", nem contador, e plano novo e escola nova começam sem nenhum recurso marcado. O resumo do plano lista os recursos pelo nome. A montagem fica com quem usa. |
 
 ## Catálogo
 
@@ -35,7 +35,6 @@ O catálogo fica no código, porque cada bloqueio é código. O backoffice só c
 | Gestão | `familia_boletim` | Portal dos responsáveis, frequência e boletim | — |
 | Letramento | `producao_textual` | Produção textual (rubrica comum) | — |
 | Letramento | `redacao_enem` | Redação ENEM (matriz ENEM) | — |
-| Letramento | `fluencia_leitora` | Fluência leitora | — |
 
 Cadastro de turmas, alunos e professores, calendário, notificações, configurações e privacidade não são recursos. Valem para qualquer escola.
 
@@ -43,7 +42,7 @@ Cadastro de turmas, alunos e professores, calendário, notificações, configura
 
 - **Escola antiga:** se a lista gravada só tiver nomes antigos (`gestao`, `fluencia`, `engajamento`, `familia`, `vida_escolar`) ou estiver vazia, ela é lida como Core mais a expansão de cada nome antigo:
   - `gestao` vira os 5 recursos do Gestão;
-  - `fluencia` vira as 3 partes do Letramento.
+  - `fluencia` vira as 2 partes do Letramento.
 
   A lista `nil` (escola anterior à SPEC-022) continua valendo tudo.
 - **Escola nova:** precisa de pelo menos um recurso. A lista vazia é recusada, porque seria lida como "Core antigo".
@@ -51,9 +50,9 @@ Cadastro de turmas, alunos e professores, calendário, notificações, configura
 
 ## Letramento por parte
 
-- **Por rota:** `/literacy/enem/*` exige `redacao_enem`; `/literacy/reading/*`, `fluencia_leitora`. Rubricas, atividades e intervenções exigem qualquer uma das três partes.
+- **Por rota:** `/literacy/enem/*` exige `redacao_enem`. Rubricas, atividades e intervenções exigem qualquer uma das duas partes.
 - **Redação:** as rotas de redação (`/literacy/writing/*`) aceitam `producao_textual` ou `redacao_enem`. Dentro delas, o que decide é a rubrica: a matriz ENEM exige `redacao_enem`, e qualquer outra rubrica exige `producao_textual`.
-- **Pacote de correções:** o pacote ganha um escopo (as partes que ele cobre). A correção consome só de pacote cujo escopo inclui a parte dela. Pacote sem escopo (antigo) cobre produção textual e ENEM. A fluência leitora não consome pacote (o reconhecimento de fala não é cobrado).
+- **Pacote de correções:** o pacote ganha um escopo (as partes que ele cobre). A correção consome só de pacote cujo escopo inclui a parte dela. Pacote sem escopo (antigo) cobre produção textual e ENEM.
 
 ## Decisões de implementação (23/12/2026)
 

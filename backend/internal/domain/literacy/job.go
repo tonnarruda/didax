@@ -12,8 +12,6 @@ type JobKind string
 const (
 	JobTranscribe JobKind = "transcribe"
 	JobEvaluate   JobKind = "evaluate"
-	// JobRecognize é o reconhecimento de fala de uma parte da leitura (Fase 3).
-	JobRecognize JobKind = "recognize"
 )
 
 // JobStatus é o estado da tarefa.

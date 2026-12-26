@@ -21,8 +21,8 @@ test('anonimizado e plano da anonimização', () => {
 })
 
 test('resumo do resultado', () => {
-  assert.equal(erasureSummary({ mode: 'anonymized', alias: 'Aluno removido 7F3A', report: { submissions: 3, fluency: 1, results: 2, files_deleted: 1, account: 1 } }),
-    'Aluno anonimizado como “Aluno removido 7F3A”: 3 correções, 1 leitura, 2 boletins, 1 arquivo apagado; conta de acesso apagada.')
+  assert.equal(erasureSummary({ mode: 'anonymized', alias: 'Aluno removido 7F3A', report: { submissions: 3, results: 2, files_deleted: 1, account: 1 } }),
+    'Aluno anonimizado como “Aluno removido 7F3A”: 3 correções, 2 boletins, 1 arquivo apagado; conta de acesso apagada.')
   assert.equal(erasureSummary({ mode: 'deleted', report: { classes: 1, account: 0 } }), 'Cadastro excluído: o aluno saiu de 1 turma.')
   assert.equal(erasureSummary(null), '')
 })

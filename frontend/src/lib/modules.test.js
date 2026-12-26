@@ -23,7 +23,7 @@ test('recursos: sessão gravada antes da troca lê os módulos antigos como recu
     assert.equal(hasModule({ modules: [old] }, Module.correcao), true)
     assert.equal(hasModule({ modules: [old] }, Module.redacaoEnem), false)
   }
-  assert.equal(hasModule({ modules: ['fluencia'] }, Module.fluenciaLeitora), true)
+  assert.equal(hasModule({ modules: ['fluencia'] }, Module.producaoTextual), true)
   assert.equal(hasModule({ modules: ['fluencia'] }, Module.materiais), false)
 })
 
@@ -61,7 +61,7 @@ test('hasFeature: só com a flag na sessão; sem o campo, desligada (SPEC-023 D-
 
 test('letramento: qualquer parte com a flag da escola liga; sem a flag, não (D-07)', () => {
   const flag = [Feature.literacyWriting]
-  assert.equal(letramentoOn({ modules: ['fluencia_leitora'], features: flag }), true)
+  assert.equal(letramentoOn({ modules: ['producao_textual'], features: flag }), true)
   assert.equal(letramentoOn({ modules: ['redacao_enem'], features: [] }), false)
   assert.equal(letramentoOn({ modules: ['redacao_enem'] }), false)
   assert.equal(letramentoOn({ modules: CORE, features: flag }), false)

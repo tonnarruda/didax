@@ -194,9 +194,9 @@ test('competencyWidth em pontos e em níveis', async () => {
   assert.equal(competencyWidth(null, true), 0)
 })
 
-test('progressTabs separa produção, leitura e ENEM; ENEM só na trilha ou com redação', async () => {
+test('progressTabs separa produção e ENEM; ENEM só na trilha ou com redação', async () => {
   const { progressTabs } = await import('./enem.js')
-  assert.deepEqual(progressTabs({ grade: 'EF5' }).map((t) => t.id), ['producao', 'leitura'])
-  assert.deepEqual(progressTabs({ grade: 'EM3' }).map((t) => t.id), ['producao', 'leitura', 'enem'])
-  assert.deepEqual(progressTabs({ grade: 'EF8', enemCount: 1 }).map((t) => t.id), ['producao', 'leitura', 'enem'])
+  assert.deepEqual(progressTabs({ grade: 'EF5' }).map((t) => t.id), ['producao'])
+  assert.deepEqual(progressTabs({ grade: 'EM3' }).map((t) => t.id), ['producao', 'enem'])
+  assert.deepEqual(progressTabs({ grade: 'EF8', enemCount: 1 }).map((t) => t.id), ['producao', 'enem'])
 })
