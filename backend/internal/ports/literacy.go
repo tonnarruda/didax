@@ -313,8 +313,9 @@ type LiteracyTopicRepository interface {
 
 // ReadingTextFilter filtra a biblioteca de leitura.
 type ReadingTextFilter struct {
-	Grade literacy.Grade
-	Query string
+	Grade    literacy.Grade
+	Query    string
+	Archived bool // só os arquivados; falso: só os ativos
 }
 
 // ReadingAttemptFilter filtra tentativas de leitura.
@@ -332,6 +333,10 @@ type LiteracyReadingRepository interface {
 	FindReadingText(ctx context.Context, tenantID, id string) (*literacy.ReadingText, error)
 	ListReadingTexts(ctx context.Context, tenantID string, f ReadingTextFilter) ([]*literacy.ReadingText, error)
 	SeedReadingTexts(context.Context, []*literacy.ReadingText) error
+	// UpdateReadingText grava um texto da própria escola; o do DIDAX não muda.
+	UpdateReadingText(context.Context, *literacy.ReadingText) error
+	// UsedReadingTexts diz quais textos já têm avaliação nesta escola.
+	UsedReadingTexts(ctx context.Context, tenantID string) (map[string]bool, error)
 
 	InsertReadingActivity(context.Context, *literacy.ReadingActivity) error
 	UpdateReadingActivity(context.Context, *literacy.ReadingActivity) error

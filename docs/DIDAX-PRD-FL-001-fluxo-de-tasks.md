@@ -98,6 +98,8 @@ flowchart TD
 | **T09 Telas de revisão** (feita) | Levar a fila, a confiança, o áudio por trecho e a correção por palavra às telas atuais | O professor revisa sem sair da página; layout conferido com as telas existentes, inclusive vazio e texto longo | T05, T08 | 6.2, 10 |
 | **T10 Relatórios e exportação** (feita) | Consolidar por turma e escola; exportar CSV e Excel; comparar início e fim do período | Só entram leituras aprovadas; textos não equivalentes não são comparados | T07 | FL-013 a FL-015 |
 
+Além das tasks, a tela **Textos de leitura** permite cadastrar, editar, arquivar e reativar textos da escola, com série e dificuldade. Sem dois textos de mesma série e dificuldade, a comparação de início e fim só acontece com releitura.
+
 O consolidado por **rede** (FL-014) não está em T10: depende de definir como as escolas de uma rede se agrupam e quem pode ver esses dados.
 
 ## Etapa 2: validação com especialistas
@@ -151,6 +153,7 @@ Esta etapa depende de pessoas e autorizações, não só de código. O que não 
 | Leitura sem áudio (T08) | Com mais de 80 dias do envio, ou de aluno anonimizado, não entra no sorteio e aparece contada à parte |
 | Recorte da coordenação | Quem vê só as turmas que coordena vê só atividades, produções, leituras, evolução, intervenções e painel dessas turmas, em todo o Letramento. A biblioteca de propostas continua da escola inteira |
 | Início e fim do período (T10) | Compara a primeira e a última leitura aprovada do aluno só quando o tipo de avaliação, a série e a dificuldade do texto são os mesmos. Texto sem dificuldade informada só se compara com ele mesmo. Texto relido e medida feita por versão diferente do sistema aparecem como aviso, sem bloquear |
+| Textos da escola | Quem cadastrou ou a administração edita e arquiva; os do DIDAX não mudam. Depois de usado numa avaliação, o conteúdo não muda mais. Mudança de série ou dificuldade vale só para as próximas avaliações |
 | Médias do relatório (T10) | Usam a última leitura de cada aluno no período, contada pelo dia em que ele leu. A escola aparece por série e por turma, sem uma média única. Aluno que trocou de turma é comparado dentro de cada turma |
 | Exportação (T10) | CSV com uma linha por leitura; Excel com leituras, início e fim, turmas e séries. Segue o recorte de quem baixa e fica no histórico da escola |
 | Benchmark (V04) | A comparação com os especialistas é feita no backend, com a regra da produção; o serviço em Python só transcreve. Modelos são comparados só nas gravações que todos transcreveram |

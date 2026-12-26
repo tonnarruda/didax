@@ -8,7 +8,6 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	lit "github.com/tonnarruda/didax/backend/internal/domain/literacy"
-	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 // Fluência Leitora (SPEC-023 Fase 3).
@@ -277,37 +276,6 @@ func toReadingAttemptJSON(t *lit.ReadingAttempt, a *lit.ReadingActivity, teacher
 		}
 	}
 	return out
-}
-
-func (s *Server) listReadingTexts(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	list, err := s.literacy.ListReadingTexts(r.Context(), actorFrom(r.Context()), ports.ReadingTextFilter{Grade: lit.Grade(q.Get("grade")), Query: q.Get("q")})
-	if err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	items := make([]readingTextJSON, 0, len(list))
-	for _, t := range list {
-		items = append(items, toReadingTextJSON(t))
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
-}
-
-func (s *Server) createReadingText(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Title, Content, Author, Source, Difficulty, Genre, Grade string
-	}
-	if err := decodeJSON(r, &req); err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	t, err := s.literacy.CreateReadingText(r.Context(), actorFrom(r.Context()), lit.ReadingTextInput{Title: req.Title, Content: req.Content,
-		Author: req.Author, Source: req.Source, Difficulty: req.Difficulty, Genre: lit.Genre(req.Genre), Grade: lit.Grade(req.Grade)})
-	if err != nil {
-		s.writeError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, toReadingTextJSON(t))
 }
 
 func (s *Server) createReadingActivity(w http.ResponseWriter, r *http.Request) {

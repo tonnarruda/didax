@@ -91,7 +91,7 @@ func (r *Repo) ListReadingTexts(_ context.Context, tenantID string, f ports.Read
 	defer s.mu.RUnlock()
 	out := []*literacy.ReadingText{}
 	for _, t := range s.readingTexts {
-		if (t.TenantID != "" && t.TenantID != tenantID) || (f.Grade != "" && t.Grade != f.Grade) || !readingMatches(t, f.Query) {
+		if (t.TenantID != "" && t.TenantID != tenantID) || (f.Grade != "" && t.Grade != f.Grade) || (t.ArchivedAt != nil) != f.Archived || !readingMatches(t, f.Query) {
 			continue
 		}
 		out = append(out, cloneReadingText(t))
@@ -105,6 +105,31 @@ func (r *Repo) ListReadingTexts(_ context.Context, tenantID string, f ports.Read
 func readingMatches(t *literacy.ReadingText, q string) bool {
 	tp := literacy.Topic{Theme: t.Title, Context: t.Content}
 	return tp.Matches(q)
+}
+
+func (r *Repo) UpdateReadingText(_ context.Context, t *literacy.ReadingText) error {
+	s := r.lit()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old, ok := s.readingTexts[t.ID]
+	if !ok || old.TenantID != t.TenantID || t.Global() {
+		return lessonplan.NotFound("texto não encontrado")
+	}
+	s.readingTexts[t.ID] = cloneReadingText(t)
+	return nil
+}
+
+func (r *Repo) UsedReadingTexts(_ context.Context, tenantID string) (map[string]bool, error) {
+	s := r.lit()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := map[string]bool{}
+	for _, a := range s.readingActivities {
+		if a.TenantID == tenantID {
+			out[a.TextID] = true
+		}
+	}
+	return out, nil
 }
 
 func (r *Repo) SeedReadingTexts(_ context.Context, ts []*literacy.ReadingText) error {

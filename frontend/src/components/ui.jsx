@@ -236,7 +236,8 @@ export function Modal({ title, children, onClose, footer, wide = false }) {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose()
+      // defaultPrevented: a tecla já fechou a confirmação que estava por cima.
+      if (e.key === 'Escape' && !e.defaultPrevented) onClose()
     }
     document.addEventListener('keydown', onKey)
     // Trava o scroll do fundo enquanto o diálogo está aberto.

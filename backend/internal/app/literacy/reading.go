@@ -27,32 +27,6 @@ func (s *Service) readingReady() error {
 	return nil
 }
 
-// ListReadingTexts é a biblioteca de leitura (FL-01).
-func (s *Service) ListReadingTexts(ctx context.Context, actor lessonplan.Actor, f ports.ReadingTextFilter) ([]*lit.ReadingText, error) {
-	if err := s.readingReady(); err != nil {
-		return nil, err
-	}
-	if err := canView(actor); err != nil {
-		return nil, err
-	}
-	return s.reading.ListReadingTexts(ctx, actor.TenantID, f)
-}
-
-// CreateReadingText cria um texto da escola.
-func (s *Service) CreateReadingText(ctx context.Context, actor lessonplan.Actor, in lit.ReadingTextInput) (*lit.ReadingText, error) {
-	if err := s.readingReady(); err != nil {
-		return nil, err
-	}
-	if err := canManage(actor); err != nil {
-		return nil, err
-	}
-	t, err := lit.NewReadingText(s.ids.NewID("rtx"), actor.TenantID, actor.UserID, in, s.clock.Now())
-	if err != nil {
-		return nil, err
-	}
-	return t, s.reading.InsertReadingText(ctx, t)
-}
-
 // CreateReadingActivity cria e publica a avaliação de leitura para as turmas do professor.
 func (s *Service) CreateReadingActivity(ctx context.Context, actor lessonplan.Actor, in lit.ReadingActivityInput, publish bool) (*lit.ReadingActivity, error) {
 	if err := s.readingReady(); err != nil {

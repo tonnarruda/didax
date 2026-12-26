@@ -261,6 +261,9 @@ var moduleRoutes = map[string]string{
 	"GET /v1/literacy/reading/attempts/{id}/versions/{number}": "fluencia_leitora",
 	"POST /v1/literacy/reading/attempts/{id}/submit":           "fluencia_leitora",
 	"POST /v1/literacy/reading/texts":                          "fluencia_leitora",
+	"PUT /v1/literacy/reading/texts/{id}":                      "fluencia_leitora",
+	"POST /v1/literacy/reading/texts/{id}/archive":             "fluencia_leitora",
+	"POST /v1/literacy/reading/texts/{id}/restore":             "fluencia_leitora",
 }
 
 // SPEC-022 MD-12, teste 1: nenhuma rota autenticada é registrada sem dono. O

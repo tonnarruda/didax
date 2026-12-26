@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 
@@ -39,6 +40,8 @@ const (
 	// TestPartSeconds é o tempo de cada parte do teste de fluência (CAEd: 60 s).
 	TestPartSeconds     = 60
 	MaxRecordingSeconds = 90
+	MinReadingWords     = 5
+	MaxReadingTextField = 200 // título, autor e fonte
 	// LowRecognition marca palavra de reconhecimento duvidoso (PRD §5.5).
 	LowRecognition = 0.5
 )
@@ -59,6 +62,7 @@ type ReadingText struct {
 	Provisional bool
 	CreatedBy   string
 	CreatedAt   time.Time
+	ArchivedAt  *time.Time
 }
 
 // ReadingTextInput é o que a escola informa.
@@ -71,28 +75,70 @@ type ReadingTextInput struct {
 
 // NewReadingText cria um texto da escola.
 func NewReadingText(id, tenantID, by string, in ReadingTextInput, now time.Time) (*ReadingText, error) {
-	t := &ReadingText{ID: id, TenantID: tenantID, Title: strings.TrimSpace(in.Title), Content: strings.TrimSpace(in.Content),
-		Author: strings.TrimSpace(in.Author), Source: strings.TrimSpace(in.Source), Genre: in.Genre, Grade: in.Grade, Difficulty: in.Difficulty,
-		SkillCodes: dedupeUpper(in.SkillCodes), CreatedBy: by, CreatedAt: now}
-	t.WordCount = WordCount(t.Content)
-	var fields []lessonplan.FieldError
-	if t.Title == "" {
-		fields = append(fields, lessonplan.FieldError{Field: "title", Reason: "required"})
-	}
-	if t.WordCount < 5 || len(t.Content) > MaxContentLen {
-		fields = append(fields, lessonplan.FieldError{Field: "content", Reason: "invalid"})
-	}
-	if !t.Grade.Valid() {
-		fields = append(fields, lessonplan.FieldError{Field: "grade", Reason: "invalid"})
-	}
-	if !slices.Contains([]string{"", "facil", "media", "dificil"}, t.Difficulty) { // vazia: não informada
-		fields = append(fields, lessonplan.FieldError{Field: "difficulty", Reason: "invalid"})
-	}
-	if len(fields) > 0 {
-		return nil, lessonplan.Invalid("texto inválido", fields...)
+	t := &ReadingText{ID: id, TenantID: tenantID, CreatedBy: by, CreatedAt: now}
+	if err := t.set(in); err != nil {
+		return nil, err
 	}
 	return t, nil
 }
+
+func (t *ReadingText) set(in ReadingTextInput) error {
+	n := *t
+	n.Title, n.Content, n.Author, n.Source = strings.TrimSpace(in.Title), strings.TrimSpace(in.Content), strings.TrimSpace(in.Author), strings.TrimSpace(in.Source)
+	n.Genre, n.Grade, n.Difficulty, n.SkillCodes = in.Genre, in.Grade, in.Difficulty, dedupeUpper(in.SkillCodes)
+	n.WordCount = WordCount(n.Content)
+	var fields []lessonplan.FieldError
+	add := func(f, r string) { fields = append(fields, lessonplan.FieldError{Field: f, Reason: r}) }
+	if n.Title == "" {
+		add("title", "required")
+	}
+	for f, v := range map[string]string{"title": n.Title, "author": n.Author, "source": n.Source} {
+		if utf8.RuneCountInString(v) > MaxReadingTextField {
+			add(f, "too_long")
+		}
+	}
+	if n.WordCount < MinReadingWords || len(n.Content) > MaxContentLen {
+		add("content", "invalid")
+	}
+	if !n.Grade.Valid() {
+		add("grade", "invalid")
+	}
+	if n.Genre != "" && !n.Genre.Valid() { // vazio: não informado
+		add("genre", "invalid")
+	}
+	if !slices.Contains([]string{"", "facil", "media", "dificil"}, n.Difficulty) { // vazia: não informada
+		add("difficulty", "invalid")
+	}
+	if len(fields) > 0 {
+		return lessonplan.Invalid("texto inválido", fields...)
+	}
+	*t = n
+	return nil
+}
+
+// Update edita o texto da escola. Depois de usado numa avaliação, o conteúdo
+// não muda: leituras de conteúdos diferentes apareceriam no relatório como
+// releitura do mesmo texto. O resto muda só para as próximas avaliações, que
+// guardam uma cópia.
+func (t *ReadingText) Update(in ReadingTextInput, used bool) error {
+	if t.ArchivedAt != nil {
+		return lessonplan.Conflict("Reative o texto antes de editar.")
+	}
+	if used && strings.TrimSpace(in.Content) != t.Content {
+		return lessonplan.Conflict("Este texto já foi usado numa avaliação e o conteúdo não pode mudar. Cadastre um texto novo e arquive este.")
+	}
+	return t.set(in)
+}
+
+// Archive tira o texto da escolha de novas avaliações; as publicadas seguem.
+func (t *ReadingText) Archive(now time.Time) {
+	if t.ArchivedAt == nil {
+		t.ArchivedAt = &now
+	}
+}
+
+// Restore devolve o texto à biblioteca.
+func (t *ReadingText) Restore() { t.ArchivedAt = nil }
 
 // Global diz se o texto é DIDAX.
 func (t *ReadingText) Global() bool { return t.TenantID == "" }
@@ -136,6 +182,9 @@ type ReadingActivity struct {
 func NewReadingActivity(id, tenantID, authorID string, text *ReadingText, in ReadingActivityInput, now time.Time) (*ReadingActivity, error) {
 	if text == nil {
 		return nil, lessonplan.Invalid("escolha o texto", lessonplan.FieldError{Field: "text_id", Reason: "required"})
+	}
+	if text.ArchivedAt != nil {
+		return nil, lessonplan.Invalid("Este texto foi arquivado. Escolha outro.", lessonplan.FieldError{Field: "text_id", Reason: "archived"})
 	}
 	in.TextID = text.ID
 	in.ClassIDs = dedupe(in.ClassIDs)

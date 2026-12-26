@@ -43,6 +43,7 @@ import ManualCorrectionPage from './pages/ManualCorrectionPage.jsx'
 import EnemPage from './pages/EnemPage.jsx'
 import ReadingActivityPage from './pages/ReadingActivityPage.jsx'
 import ReadingReportPage from './pages/ReadingReportPage.jsx'
+import ReadingTextsPage from './pages/ReadingTextsPage.jsx'
 import LiteracyProgressPage from './pages/LiteracyProgressPage.jsx'
 import MyLiteracyProgressPage from './pages/MyLiteracyProgressPage.jsx'
 import ReadingHomePage from './pages/ReadingHomePage.jsx'
@@ -104,6 +105,7 @@ const letramentoStaff = {
     { path: 'producao-textual/correcoes/:id', element: <LiteracyReviewPage /> },
     { path: 'leitura', element: <ReadingHomePage /> },
     { path: 'leitura/relatorio', element: <ReadingReportPage /> },
+    { path: 'leitura/textos', element: <ReadingTextsPage /> },
     { path: 'leitura/:id', element: <ReadingActivityPage /> },
     { path: 'producao-textual/leituras/:id', element: <ReadingActivityPage /> },
     { path: 'redacao-enem', element: <EnemPage /> },

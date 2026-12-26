@@ -30,9 +30,14 @@ export default function ReadingHomePage() {
           </p>
         </div>
         {!isStudent && (
-          <Link className="btn btn--ghost" to={href('/letramento/leitura/relatorio')}>
-            Relatório
-          </Link>
+          <div className="lit-toolbar__actions">
+            <Link className="btn btn--ghost" to={href('/letramento/leitura/textos')}>
+              Textos
+            </Link>
+            <Link className="btn btn--ghost" to={href('/letramento/leitura/relatorio')}>
+              Relatório
+            </Link>
+          </div>
         )}
       </header>
       {blocked && <Banner tone="info">O Letramento não foi liberado para você. Para criar avaliações, peça à coordenação ou à direção.</Banner>}

@@ -94,6 +94,9 @@ func (s *Server) registerLiteracyRoutes(mux *http.ServeMux) {
 	// Fluência Leitora (Fase 3).
 	s.route(mux, "GET /v1/literacy/reading/texts", ownFluenciaLeitora, s.literacyHandler(s.listReadingTexts))
 	s.route(mux, "POST /v1/literacy/reading/texts", ownFluenciaLeitora, s.literacyHandler(s.createReadingText))
+	s.route(mux, "PUT /v1/literacy/reading/texts/{id}", ownFluenciaLeitora, s.literacyHandler(s.updateReadingText))
+	s.route(mux, "POST /v1/literacy/reading/texts/{id}/archive", ownFluenciaLeitora, s.literacyHandler(s.archiveReadingText))
+	s.route(mux, "POST /v1/literacy/reading/texts/{id}/restore", ownFluenciaLeitora, s.literacyHandler(s.restoreReadingText))
 	s.route(mux, "POST /v1/literacy/reading/activities", ownFluenciaLeitora, s.literacyHandler(s.createReadingActivity))
 	s.route(mux, "GET /v1/literacy/reading/activities", ownFluenciaLeitora, s.literacyHandler(s.listReadingActivities))
 	s.route(mux, "GET /v1/literacy/reading/activities/{id}", ownFluenciaLeitora, s.literacyHandler(s.getReadingActivity))

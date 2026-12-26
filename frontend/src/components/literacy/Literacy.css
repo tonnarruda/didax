@@ -181,6 +181,16 @@
   font-weight: 400;
 }
 
+/* Campos de um diálogo, com o mesmo respiro entre eles. */
+.lit-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lit-modal-form .field {
+  margin: 0;
+}
+
 .lit-form {
   display: flex;
   flex-direction: column;

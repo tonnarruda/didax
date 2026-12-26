@@ -6,6 +6,7 @@ import * as api from '../../api/literacy.js'
 import { useAsync } from '../../hooks/useAsync.js'
 import { useRole } from '../../hooks/useRole.jsx'
 import { GRADES, READING_KIND_LABEL, gradeLabel, splitList } from '../../lib/literacy.js'
+import { DIFFICULTY_LABEL } from '../../lib/readingTexts.js'
 import { PanelEmpty, PanelError, PanelLoading } from '../PanelState.jsx'
 import InterventionLinkField from './InterventionLinkField.jsx'
 import { Banner, Chip, Modal } from '../ui.jsx'
@@ -57,6 +58,7 @@ export default function ReadingPanel({ canManage, student = false }) {
 }
 
 function NewReadingModal({ onClose, onDone }) {
+  const { href } = useRole()
   const [grade, setGrade] = useState('EF2')
   const texts = useAsync((signal) => api.listReadingTexts({ grade }, signal), { deps: [grade] })
   const classes = useAsync((signal) => listClasses(signal))
@@ -104,88 +106,102 @@ function NewReadingModal({ onClose, onDone }) {
         </>
       }
     >
-      {error && <Banner tone="error">{error}</Banner>}
-      <div className="lit-crit__row">
-        <label className="field lit-crit__name">
-          <span className="field__label">Série do texto</span>
-          <select className="select" value={grade} onChange={(e) => setGrade(e.target.value)}>
-            {GRADES.slice(0, 9).map((g) => (
-              <option key={g} value={g}>
-                {gradeLabel(g)}
+      <div className="lit-modal-form">
+        {error && <Banner tone="error">{error}</Banner>}
+        <div className="lit-crit__row">
+          <label className="field lit-crit__name">
+            <span className="field__label">Série do texto</span>
+            <select
+              className="select"
+              value={grade}
+              onChange={(e) => {
+                setGrade(e.target.value)
+                setForm({ ...form, text_id: '' }) // o texto escolhido é de outra série
+              }}
+            >
+              {GRADES.slice(0, 9).map((g) => (
+                <option key={g} value={g}>
+                  {gradeLabel(g)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field lit-crit__name">
+            <span className="field__label">Tipo</span>
+            <select className="select" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
+              {Object.entries(READING_KIND_LABEL).map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <label className="field">
+          <span className="field__label">Texto</span>
+          <select className="select" value={form.text_id} onChange={(e) => setForm({ ...form, text_id: e.target.value })}>
+            <option value="">Escolha um texto da biblioteca</option>
+            {(texts.data?.items ?? []).map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.title} ({t.word_count} palavras{t.difficulty ? `, ${DIFFICULTY_LABEL[t.difficulty].toLowerCase()}` : ''}){t.global ? ' · DIDAX' : ''}
               </option>
             ))}
           </select>
         </label>
-        <label className="field lit-crit__name">
-          <span className="field__label">Tipo</span>
-          <select className="select" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
-            {Object.entries(READING_KIND_LABEL).map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <label className="field">
-        <span className="field__label">Texto</span>
-        <select className="select" value={form.text_id} onChange={(e) => setForm({ ...form, text_id: e.target.value })}>
-          <option value="">Escolha um texto da biblioteca</option>
-          {(texts.data?.items ?? []).map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.title} ({t.word_count} palavras){t.global ? ' · DIDAX' : ''}
-            </option>
-          ))}
-        </select>
-      </label>
-      {form.kind === 'teste_fluencia' && (
-        <>
+        {!texts.loading && !texts.data?.items.length && (
           <p className="lit-muted">
-            O teste segue os perfis de leitor usados pelas redes (CAEd): 60 segundos para cada lista e para o texto. O perfil só é calculado para o 2º ano.
+            Nenhum texto para o {gradeLabel(grade)}. <Link to={href(`/letramento/leitura/textos?serie=${grade}`)}>Cadastrar um texto</Link>
           </p>
+        )}
+        {form.kind === 'teste_fluencia' && (
+          <>
+            <p className="lit-muted">
+              O teste segue os perfis de leitor usados pelas redes (CAEd): 60 segundos para cada lista e para o texto. O perfil só é calculado para o 2º ano.
+            </p>
+            <label className="field">
+              <span className="field__label">Lista de palavras (pelo menos 10)</span>
+              <textarea className="textarea" rows={2} value={form.words} onChange={(e) => setForm({ ...form, words: e.target.value })} />
+            </label>
+            <label className="field">
+              <span className="field__label">Lista de pseudopalavras (pelo menos 6)</span>
+              <textarea className="textarea" rows={2} value={form.pseudowords} onChange={(e) => setForm({ ...form, pseudowords: e.target.value })} />
+            </label>
+          </>
+        )}
+        <fieldset className="lit-fieldset">
+          <legend className="field__label">Turmas</legend>
+          {(classes.data?.items ?? []).map((c) => (
+            <label key={c.id} className="lit-check">
+              <input type="checkbox" checked={form.class_ids.includes(c.id)} onChange={() => toggleClass(c.id)} />
+              <span>
+                {c.name} {c.grade ? `· ${c.grade}` : ''}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <InterventionLinkField classIds={form.class_ids} kind="leitura" value={intervention} onChange={setIntervention} />
+        <details className="lit-details">
+          <summary>Questão de compreensão (opcional)</summary>
           <label className="field">
-            <span className="field__label">Lista de palavras (pelo menos 10)</span>
-            <textarea className="textarea" rows={2} value={form.words} onChange={(e) => setForm({ ...form, words: e.target.value })} />
+            <span className="field__label">Pergunta</span>
+            <input className="input" value={form.question} onChange={(e) => setForm({ ...form, question: e.target.value })} />
           </label>
           <label className="field">
-            <span className="field__label">Lista de pseudopalavras (pelo menos 6)</span>
-            <textarea className="textarea" rows={2} value={form.pseudowords} onChange={(e) => setForm({ ...form, pseudowords: e.target.value })} />
+            <span className="field__label">Alternativas (uma por linha)</span>
+            <textarea className="textarea" rows={3} value={form.choices} onChange={(e) => setForm({ ...form, choices: e.target.value })} />
           </label>
-        </>
-      )}
-      <fieldset className="lit-fieldset">
-        <legend className="field__label">Turmas</legend>
-        {(classes.data?.items ?? []).map((c) => (
-          <label key={c.id} className="lit-check">
-            <input type="checkbox" checked={form.class_ids.includes(c.id)} onChange={() => toggleClass(c.id)} />
-            <span>
-              {c.name} {c.grade ? `· ${c.grade}` : ''}
-            </span>
+          <label className="field lit-crit__weight">
+            <span className="field__label">Certa (nº)</span>
+            <select className="select" value={form.answer} onChange={(e) => setForm({ ...form, answer: e.target.value })}>
+              {[0, 1, 2, 3, 4].map((n) => (
+                <option key={n} value={n}>
+                  {n + 1}
+                </option>
+              ))}
+            </select>
           </label>
-        ))}
-      </fieldset>
-      <InterventionLinkField classIds={form.class_ids} kind="leitura" value={intervention} onChange={setIntervention} />
-      <details className="lit-details">
-        <summary>Questão de compreensão (opcional)</summary>
-        <label className="field">
-          <span className="field__label">Pergunta</span>
-          <input className="input" value={form.question} onChange={(e) => setForm({ ...form, question: e.target.value })} />
-        </label>
-        <label className="field">
-          <span className="field__label">Alternativas (uma por linha)</span>
-          <textarea className="textarea" rows={3} value={form.choices} onChange={(e) => setForm({ ...form, choices: e.target.value })} />
-        </label>
-        <label className="field lit-crit__weight">
-          <span className="field__label">Certa (nº)</span>
-          <select className="select" value={form.answer} onChange={(e) => setForm({ ...form, answer: e.target.value })}>
-            {[0, 1, 2, 3, 4].map((n) => (
-              <option key={n} value={n}>
-                {n + 1}
-              </option>
-            ))}
-          </select>
-        </label>
-      </details>
+        </details>
+      </div>
     </Modal>
   )
 }

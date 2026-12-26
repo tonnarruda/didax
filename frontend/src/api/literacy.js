@@ -137,6 +137,9 @@ export const classEnemProgress = (classId, signal) => request(`${enem}/classes/$
 const reading = `${base}/reading`
 export const listReadingTexts = (filters = {}, signal) => request(`${reading}/texts`, { query: filters, signal })
 export const createReadingText = (body) => request(`${reading}/texts`, { method: 'POST', body })
+export const updateReadingText = (id, body) => request(`${reading}/texts/${enc(id)}`, { method: 'PUT', body })
+export const archiveReadingText = (id) => request(`${reading}/texts/${enc(id)}/archive`, { method: 'POST' })
+export const restoreReadingText = (id) => request(`${reading}/texts/${enc(id)}/restore`, { method: 'POST' })
 export const createReadingActivity = (body) => request(`${reading}/activities`, { method: 'POST', body })
 export const listReadingActivities = (signal) => request(`${reading}/activities`, { signal })
 export const getReadingActivity = (id, signal) => request(`${reading}/activities/${enc(id)}`, { signal })

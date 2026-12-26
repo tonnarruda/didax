@@ -17,32 +17,33 @@ import (
 // (tenant_id = "didax"), como as rubricas.
 
 type readingTextDoc struct {
-	ID          string    `bson:"_id"`
-	TenantID    string    `bson:"tenant_id"`
-	Title       string    `bson:"title"`
-	Content     string    `bson:"content"`
-	Author      string    `bson:"author"`
-	Source      string    `bson:"source"`
-	Genre       string    `bson:"genre"`
-	Grade       string    `bson:"grade"`
-	Difficulty  string    `bson:"difficulty"`
-	SkillCodes  []string  `bson:"skill_codes"`
-	WordCount   int       `bson:"word_count"`
-	Provisional bool      `bson:"provisional,omitempty"`
-	CreatedBy   string    `bson:"created_by"`
-	CreatedAt   time.Time `bson:"created_at"`
+	ID          string     `bson:"_id"`
+	TenantID    string     `bson:"tenant_id"`
+	Title       string     `bson:"title"`
+	Content     string     `bson:"content"`
+	Author      string     `bson:"author"`
+	Source      string     `bson:"source"`
+	Genre       string     `bson:"genre"`
+	Grade       string     `bson:"grade"`
+	Difficulty  string     `bson:"difficulty"`
+	SkillCodes  []string   `bson:"skill_codes"`
+	WordCount   int        `bson:"word_count"`
+	Provisional bool       `bson:"provisional,omitempty"`
+	CreatedBy   string     `bson:"created_by"`
+	CreatedAt   time.Time  `bson:"created_at"`
+	ArchivedAt  *time.Time `bson:"archived_at,omitempty"`
 }
 
 func toReadingTextDoc(t *literacy.ReadingText) readingTextDoc {
 	return readingTextDoc{ID: t.ID, TenantID: storedTenant(t.TenantID), Title: t.Title, Content: t.Content, Author: t.Author, Source: t.Source,
 		Genre: string(t.Genre), Grade: string(t.Grade), Difficulty: t.Difficulty, SkillCodes: nonNil(t.SkillCodes), WordCount: t.WordCount,
-		Provisional: t.Provisional, CreatedBy: t.CreatedBy, CreatedAt: t.CreatedAt}
+		Provisional: t.Provisional, CreatedBy: t.CreatedBy, CreatedAt: t.CreatedAt, ArchivedAt: t.ArchivedAt}
 }
 
 func fromReadingTextDoc(d readingTextDoc) *literacy.ReadingText {
 	return &literacy.ReadingText{ID: d.ID, TenantID: domainTenant(d.TenantID), Title: d.Title, Content: d.Content, Author: d.Author, Source: d.Source,
 		Genre: literacy.Genre(d.Genre), Grade: literacy.Grade(d.Grade), Difficulty: d.Difficulty, SkillCodes: d.SkillCodes, WordCount: d.WordCount,
-		Provisional: d.Provisional, CreatedBy: d.CreatedBy, CreatedAt: d.CreatedAt.UTC()}
+		Provisional: d.Provisional, CreatedBy: d.CreatedBy, CreatedAt: d.CreatedAt.UTC(), ArchivedAt: d.ArchivedAt}
 }
 
 func (r *Repo) InsertReadingText(ctx context.Context, t *literacy.ReadingText) error {
@@ -68,7 +69,7 @@ func (r *Repo) FindReadingText(ctx context.Context, tenantID, id string) (*liter
 }
 
 func (r *Repo) ListReadingTexts(ctx context.Context, tenantID string, f ports.ReadingTextFilter) ([]*literacy.ReadingText, error) {
-	filter := bson.M{"tenant_id": visibleTenants(tenantID)}
+	filter := bson.M{"tenant_id": visibleTenants(tenantID), "archived_at": bson.M{"$exists": f.Archived}}
 	if f.Grade != "" {
 		filter["grade"] = string(f.Grade)
 	}
@@ -86,6 +87,34 @@ func (r *Repo) ListReadingTexts(ctx context.Context, tenantID string, f ports.Re
 		tp := literacy.Topic{Theme: t.Title, Context: t.Content}
 		if tp.Matches(f.Query) {
 			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+func (r *Repo) UpdateReadingText(ctx context.Context, t *literacy.ReadingText) error {
+	if t.Global() {
+		return lessonplan.Forbidden("os textos do DIDAX não podem ser alterados")
+	}
+	res, err := r.lit.rtexts.ReplaceOne(ctx, bson.M{"_id": t.ID, "tenant_id": t.TenantID}, toReadingTextDoc(t))
+	if err != nil {
+		return lessonplan.Internal("falha ao gravar texto", err)
+	}
+	if res.MatchedCount == 0 {
+		return lessonplan.NotFound("texto não encontrado")
+	}
+	return nil
+}
+
+func (r *Repo) UsedReadingTexts(ctx context.Context, tenantID string) (map[string]bool, error) {
+	ids, err := r.lit.ractivities.Distinct(ctx, "text_id", bson.M{"tenant_id": tenantID})
+	if err != nil {
+		return nil, lessonplan.Internal("falha ao buscar textos usados", err)
+	}
+	out := map[string]bool{}
+	for _, id := range ids {
+		if s, ok := id.(string); ok {
+			out[s] = true
 		}
 	}
 	return out, nil
