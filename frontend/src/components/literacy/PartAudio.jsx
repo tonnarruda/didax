@@ -8,18 +8,35 @@ import * as api from '../../api/literacy.js'
  */
 export default function PartAudio({ attemptId, part, version, audioRef, onReady }) {
   const [url, setUrl] = useState('')
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState('')
   useEffect(() => {
     let made = ''
+    let left = false
+    setUrl('')
+    setFailed('')
     api
       .readingAudioURL(attemptId, part, version)
       .then((u) => {
+        if (left) return URL.revokeObjectURL(u)
         made = u
         setUrl(u)
       })
-      .catch(() => setFailed(true))
-    return () => made && URL.revokeObjectURL(made)
+      .catch(() => !left && setFailed('Gravação indisponível (pode ter sido apagada pela retenção de 90 dias).'))
+    return () => {
+      left = true
+      if (made) URL.revokeObjectURL(made)
+    }
   }, [attemptId, part, version])
-  if (failed) return <p className="lit-muted">Gravação indisponível (pode ter sido apagada pela retenção de 90 dias).</p>
-  return url ? <audio ref={audioRef} controls src={url} className="lit-audio" onLoadedMetadata={onReady} /> : null
+  if (failed) return <p className="lit-muted" role="status">{failed}</p>
+  if (!url) return null
+  return (
+    <audio
+      ref={audioRef}
+      controls
+      src={url}
+      className="lit-audio"
+      onLoadedMetadata={onReady}
+      onError={() => setFailed('Este navegador não conseguiu tocar a gravação. Atualize a página ou tente em outro navegador.')}
+    />
+  )
 }

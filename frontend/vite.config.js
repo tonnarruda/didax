@@ -18,8 +18,11 @@ const securityHeaders = {
   'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()',
 }
 
-const frontCSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+// blob: em img-src e media-src: foto de perfil, manuscrito e gravação da leitura
+// chegam autenticados pela API e viram URL local. O servidor de desenvolvimento
+// não aplica esta política; só o build e o preview mostram o que ela bloqueia.
+export const frontCSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
 export default defineConfig(() => ({
   plugins: [
