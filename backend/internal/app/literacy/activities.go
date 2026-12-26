@@ -216,14 +216,14 @@ func (s *Service) GetActivity(ctx context.Context, actor lessonplan.Actor, id st
 	if err := canView(actor); err != nil {
 		return nil, err
 	}
-	if access.ScopeFor(actor, access.Literacy, access.View) != access.Tenant && a.AuthorID != actor.UserID {
+	if !seesActivity(actor, a) || (access.ScopeFor(actor, access.Literacy, access.View) != access.Tenant && a.AuthorID != actor.UserID) {
 		return nil, lessonplan.NotFound("atividade não encontrada")
 	}
 	return a, nil
 }
 
 // ListActivities lista: para o aluno, as que se dirigem a ele; para o
-// professor, as próprias; para a gestão, as da escola.
+// professor, as próprias; para a gestão, as da escola (coordenação: no recorte).
 func (s *Service) ListActivities(ctx context.Context, actor lessonplan.Actor, f ports.ActivityFilter) ([]*lit.Activity, error) {
 	if err := s.activitiesReady(); err != nil {
 		return nil, err
@@ -255,7 +255,11 @@ func (s *Service) ListActivities(ctx context.Context, actor lessonplan.Actor, f 
 	if access.ScopeFor(actor, access.Literacy, access.View) != access.Tenant {
 		f.AuthorID = actor.UserID
 	}
-	return s.activities.ListActivities(ctx, actor.TenantID, f)
+	list, err := s.activities.ListActivities(ctx, actor.TenantID, f)
+	if err != nil {
+		return nil, err
+	}
+	return access.InScope(actor, list, seesActivity), nil
 }
 
 func (s *Service) studentClassIDs(ctx context.Context, actor lessonplan.Actor) ([]string, error) {

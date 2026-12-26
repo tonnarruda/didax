@@ -141,12 +141,12 @@ func (s *Service) StudentProfile(ctx context.Context, actor lessonplan.Actor, st
 	return s.buildProfile(ctx, actor.TenantID, studentID, nameIn(classes, studentID), grade, rubricCache{}, map[string]string{})
 }
 
-// canSeeClass: professor da turma ou gestão (visão da escola).
+// canSeeClass: professor da turma ou gestão (coordenação: no recorte).
 func (s *Service) canSeeClass(actor lessonplan.Actor, c *classroom.Class) error {
 	if actor.Role == lessonplan.RoleStudent || actor.Role == lessonplan.RoleGuardian {
 		return lessonplan.Forbidden("sem permissão")
 	}
-	if access.ScopeFor(actor, access.Literacy, access.View) == access.Tenant || c.TaughtBy(actor) {
+	if (access.ScopeFor(actor, access.Literacy, access.View) == access.Tenant && actor.SeesClass(c.ID)) || c.TaughtBy(actor) {
 		return nil
 	}
 	return lessonplan.NotFound("turma não encontrada")
@@ -440,10 +440,9 @@ func (s *Service) Interventions(ctx context.Context, actor lessonplan.Actor, sta
 	if err != nil {
 		return nil, err
 	}
-	whole := access.ScopeFor(actor, access.Literacy, access.View) == access.Tenant
 	names, classNames := map[string]string{}, map[string]string{}
 	for _, c := range classes {
-		if !whole && !c.TaughtBy(actor) {
+		if s.canSeeClass(actor, c) != nil {
 			continue
 		}
 		classNames[c.ID] = c.Name
@@ -490,8 +489,7 @@ func (s *Service) GetIntervention(ctx context.Context, actor lessonplan.Actor, i
 	if err != nil {
 		return nil, err
 	}
-	whole := access.ScopeFor(actor, access.Literacy, access.View) == access.Tenant
-	if !whole && !c.TaughtBy(actor) {
+	if s.canSeeClass(actor, c) != nil {
 		return nil, lessonplan.NotFound("intervenção não encontrada")
 	}
 	names := map[string]string{}

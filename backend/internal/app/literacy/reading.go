@@ -144,7 +144,7 @@ func (s *Service) readingVisible(ctx context.Context, actor lessonplan.Actor, a 
 	if err := canView(actor); err != nil {
 		return nil, err
 	}
-	if access.ScopeFor(actor, access.Literacy, access.View) != access.Tenant && a.AuthorID != actor.UserID {
+	if !seesReadingActivity(actor, a) || (access.ScopeFor(actor, access.Literacy, access.View) != access.Tenant && a.AuthorID != actor.UserID) {
 		return nil, lessonplan.NotFound("avaliação não encontrada")
 	}
 	return nil, nil
@@ -185,7 +185,11 @@ func (s *Service) ListReadingActivities(ctx context.Context, actor lessonplan.Ac
 	if access.ScopeFor(actor, access.Literacy, access.View) != access.Tenant {
 		f.AuthorID = actor.UserID
 	}
-	return s.reading.ListReadingActivities(ctx, actor.TenantID, f)
+	list, err := s.reading.ListReadingActivities(ctx, actor.TenantID, f)
+	if err != nil {
+		return nil, err
+	}
+	return access.InScope(actor, list, seesReadingActivity), nil
 }
 
 // OpenReadingAttempt abre (ou retoma) a leitura do aluno.

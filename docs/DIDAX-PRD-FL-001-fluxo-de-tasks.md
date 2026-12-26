@@ -141,6 +141,7 @@ Esta etapa depende de pessoas e autorizações, não só de código.
 | Amostra (T08) | 10% das leituras aprovadas de cada turma desde o último sorteio, arredondado para cima e no mínimo uma. A coordenação inicia o sorteio; semente, universo e sorteadas ficam gravados |
 | Quem confere (T08) | A coordenação, no recorte dela. Ela confirma ou devolve ao professor, sem mudar a medida. Direção e administração só acompanham |
 | Leitura sem áudio (T08) | Com mais de 80 dias do envio, ou de aluno anonimizado, não entra no sorteio e aparece contada à parte |
+| Recorte da coordenação | Quem vê só as turmas que coordena vê só atividades, produções, leituras, evolução, intervenções e painel dessas turmas, em todo o Letramento. A biblioteca de propostas continua da escola inteira |
 
 ## Decisões pendentes
 

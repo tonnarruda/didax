@@ -155,7 +155,8 @@ type SubmissionView struct {
 	Job        *lit.Job
 }
 
-// canSeeSubmission: o aluno dono; o professor dono da atividade; a gestão.
+// canSeeSubmission: o aluno dono; o professor dono da atividade; a gestão
+// (coordenação: só das turmas do recorte).
 func (s *Service) canSeeSubmission(ctx context.Context, actor lessonplan.Actor, sub *lit.Submission) (*lit.Activity, error) {
 	a, err := s.activities.FindActivity(ctx, actor.TenantID, sub.ActivityID)
 	if err != nil {
@@ -165,6 +166,7 @@ func (s *Service) canSeeSubmission(ctx context.Context, actor lessonplan.Actor, 
 	case actor.Role == lessonplan.RoleStudent && sub.StudentID == actor.UserID:
 		return a, nil
 	case actor.Role == lessonplan.RoleStudent:
+	case !seesSubmission(actor, sub):
 	case access.ScopeFor(actor, access.Literacy, access.View) == access.Tenant:
 		return a, nil
 	case a.AuthorID == actor.UserID:
@@ -219,7 +221,11 @@ func (s *Service) ListActivitySubmissions(ctx context.Context, actor lessonplan.
 	if _, err := s.GetActivity(ctx, actor, activityID); err != nil {
 		return nil, err
 	}
-	return s.subs.ListWritingSubmissions(ctx, actor.TenantID, ports.SubmissionFilter{ActivityID: activityID})
+	list, err := s.subs.ListWritingSubmissions(ctx, actor.TenantID, ports.SubmissionFilter{ActivityID: activityID})
+	if err != nil {
+		return nil, err
+	}
+	return access.InScope(actor, list, seesSubmission), nil
 }
 
 // MySubmissions lista as produções do aluno (para a lista "Minhas produções").

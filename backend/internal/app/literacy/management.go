@@ -109,6 +109,7 @@ func (s *Service) ManagementOverview(ctx context.Context, actor lessonplan.Actor
 	if err != nil {
 		return nil, err
 	}
+	classes = access.InScope(actor, classes, func(a lessonplan.Actor, c *classroom.Class) bool { return a.SeesClass(c.ID) })
 	out := &Management{Flagged: []FlaggedStudent{}, Stalled: []StalledActivity{}, Interventions: []StaleIntervention{}, Idle: []IdleClass{},
 		Classes: []ManagementClass{}, Difficulties: []GradeDifficulty{}}
 	cache, titles := rubricCache{}, map[string]string{}
@@ -208,7 +209,7 @@ func (s *Service) ManagementOverview(ctx context.Context, actor lessonplan.Actor
 		}
 	}
 
-	if err := s.stalledAndIdle(ctx, actor.TenantID, active, now, out, cache); err != nil {
+	if err := s.stalledAndIdle(ctx, actor, active, now, out, cache); err != nil {
 		return nil, err
 	}
 
@@ -268,10 +269,11 @@ func (s *Service) ManagementOverview(ctx context.Context, actor lessonplan.Actor
 
 // stalledAndIdle acha as redações paradas (por atividade) e as turmas sem
 // atividade no período.
-func (s *Service) stalledAndIdle(ctx context.Context, tenantID string, classes []*classroom.Class, now time.Time, out *Management, cache rubricCache) error {
+func (s *Service) stalledAndIdle(ctx context.Context, actor lessonplan.Actor, classes []*classroom.Class, now time.Time, out *Management, cache rubricCache) error {
 	if len(classes) == 0 {
 		return nil
 	}
+	tenantID := actor.TenantID
 	ids := make([]string, 0, len(classes))
 	className := map[string]string{}
 	for _, c := range classes {
@@ -304,7 +306,7 @@ func (s *Service) stalledAndIdle(ctx context.Context, tenantID string, classes [
 			return err
 		}
 		st := StalledActivity{ActivityID: a.ID, Title: a.Prompt.Title}
-		for _, sub := range subs {
+		for _, sub := range access.InScope(actor, subs, seesSubmission) {
 			if sub.SubmittedAt == nil || now.Sub(*sub.SubmittedAt) < StalledAfter {
 				continue
 			}

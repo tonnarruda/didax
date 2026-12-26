@@ -175,14 +175,15 @@ type EnemProgress struct {
 	Grade           lit.Grade
 }
 
-// canSeeStudent: o próprio aluno; professor de uma turma do aluno; a gestão.
+// canSeeStudent: o próprio aluno; professor de uma turma do aluno; a gestão
+// (coordenação: aluno de uma turma do recorte).
 func (s *Service) canSeeStudent(ctx context.Context, actor lessonplan.Actor, studentID string) (lit.Grade, error) {
 	classes, err := s.classes.ListClasses(ctx, actor.TenantID, "")
 	if err != nil {
 		return "", err
 	}
 	var grade lit.Grade
-	teaches := false
+	teaches, sees := false, actor.Scope == nil
 	for _, c := range classes {
 		if !c.HasStudent(studentID) {
 			continue
@@ -193,12 +194,13 @@ func (s *Service) canSeeStudent(ctx context.Context, actor lessonplan.Actor, stu
 		if c.TaughtBy(actor) {
 			teaches = true
 		}
+		sees = sees || actor.SeesClass(c.ID)
 	}
 	switch {
 	case actor.Role == lessonplan.RoleStudent && actor.UserID == studentID:
 	case actor.Role == lessonplan.RoleStudent:
 		return "", lessonplan.NotFound("aluno não encontrado")
-	case access.ScopeFor(actor, access.Literacy, access.View) == access.Tenant:
+	case access.ScopeFor(actor, access.Literacy, access.View) == access.Tenant && sees:
 	case teaches:
 	default:
 		return "", lessonplan.NotFound("aluno não encontrado")
