@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+
 import ReadingPanel from '../components/literacy/ReadingPanel.jsx'
 import { ReadingQueue, ReadingSample } from '../components/literacy/ReadingQueue.jsx'
 import { StudentReadingList } from '../components/literacy/StudentLists.jsx'
@@ -11,7 +13,7 @@ import './ModulePages.css'
 
 /** Fluência Leitora do Letramento (SPEC-023 Fase 3): avaliações de leitura em voz alta. */
 export default function ReadingHomePage() {
-  const { isStudent } = useRole()
+  const { isStudent, href } = useRole()
   const { user } = useAuth()
   const manages = ['coordenador', 'diretor', 'administrador'].includes(user?.role)
   const { canManage, blocked } = useLiteracyManage()
@@ -27,6 +29,11 @@ export default function ReadingHomePage() {
               : 'Leitura em voz alta gravada, medida em palavras corretas por minuto, precisão e expressividade, na escala nacional.'}
           </p>
         </div>
+        {!isStudent && (
+          <Link className="btn btn--ghost" to={href('/letramento/leitura/relatorio')}>
+            Relatório
+          </Link>
+        )}
       </header>
       {blocked && <Banner tone="info">O Letramento não foi liberado para você. Para criar avaliações, peça à coordenação ou à direção.</Banner>}
       {isStudent ? (

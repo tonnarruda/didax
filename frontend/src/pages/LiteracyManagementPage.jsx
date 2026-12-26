@@ -130,6 +130,14 @@ export default function LiteracyManagementPage() {
 
       {tab === 'fluencia' && (
         <TabPanel idPrefix="vg" id="fluencia" className="lm-section">
+          <p className="lit-toolbar">
+            <Link className="btn btn--ghost" to={href('/letramento/leitura')}>
+              Revisão e conferência
+            </Link>
+            <Link className="btn btn--ghost" to={href('/letramento/leitura/relatorio')}>
+              Relatório e planilhas
+            </Link>
+          </p>
           <FluencyChart classes={d.classes} href={href} />
         </TabPanel>
       )}

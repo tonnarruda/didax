@@ -162,6 +162,20 @@ export const readingQueue = (signal) => request(`${reading}/queue`, { signal })
 export const readingSample = (signal) => request(`${reading}/sample`, { signal })
 export const drawReadingSample = () => request(`${reading}/sample/draws`, { method: 'POST' })
 export const checkReadingSample = (id, ok, note = '') => request(`${reading}/attempts/${enc(id)}/check`, { method: 'POST', body: { ok, note } })
+/** Relatório por turma e série; com class_id, também por aluno. */
+export const readingReport = (filters = {}, signal) => request(`${reading}/report`, { query: filters, signal })
+/** Baixa o relatório em 'csv' ou 'xlsx'. */
+export async function downloadReadingReport(filters, format) {
+  const response = await request(`${reading}/report/export`, { query: { ...filters, format }, raw: true })
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = (response.headers.get('Content-Disposition') ?? '').match(/filename="([^"]+)"/)?.[1] ?? `fluencia.${format}`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
 export const publishReading = (id) => request(`${reading}/attempts/${enc(id)}/publish`, { method: 'POST' })
 export const readingHistory = (studentId = 'me', signal) => request(`${reading}/students/${enc(studentId)}/history`, { signal })
 

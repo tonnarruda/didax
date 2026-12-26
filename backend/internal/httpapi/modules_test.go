@@ -250,6 +250,8 @@ var moduleRoutes = map[string]string{
 	"POST /v1/literacy/reading/attempts/{id}/reject":           "fluencia_leitora",
 	"POST /v1/literacy/reading/attempts/{id}/reopen":           "fluencia_leitora",
 	"GET /v1/literacy/reading/queue":                           "fluencia_leitora",
+	"GET /v1/literacy/reading/report":                          "fluencia_leitora",
+	"GET /v1/literacy/reading/report/export":                   "fluencia_leitora",
 	"GET /v1/literacy/reading/sample":                          "fluencia_leitora",
 	"POST /v1/literacy/reading/sample/draws":                   "fluencia_leitora",
 	"GET /v1/literacy/reading/sample/draws/{number}":           "fluencia_leitora",

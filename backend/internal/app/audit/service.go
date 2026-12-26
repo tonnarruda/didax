@@ -92,6 +92,7 @@ var groups = map[string][]string{
 	// observações deste aluno" é a pergunta típica de uma auditoria.
 	"observacao":  {audit.ObservationRead, audit.ObservationCreate, audit.ObservationEdit, audit.ObservationDelete},
 	"intervencao": {audit.InterventionCreate, audit.InterventionEdit, audit.InterventionStatus, audit.InterventionActivity},
+	"leitura":     {audit.ReadingSampleDraw, audit.ReadingSampleCheck, audit.ReadingExport},
 	"lgpd":        {audit.PrivacyExport, audit.PrivacyAnonymize, audit.PrivacyDelete},
 	"responsavel": {audit.GuardianPortal, audit.GuardianLink, audit.GuardianRevoke},
 	"gestao":      {audit.ExecutiveReport},

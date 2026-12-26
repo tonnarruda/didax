@@ -2,6 +2,7 @@ package literacy
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -83,6 +84,9 @@ func NewReadingText(id, tenantID, by string, in ReadingTextInput, now time.Time)
 	}
 	if !t.Grade.Valid() {
 		fields = append(fields, lessonplan.FieldError{Field: "grade", Reason: "invalid"})
+	}
+	if !slices.Contains([]string{"", "facil", "media", "dificil"}, t.Difficulty) { // vazia: não informada
+		fields = append(fields, lessonplan.FieldError{Field: "difficulty", Reason: "invalid"})
 	}
 	if len(fields) > 0 {
 		return nil, lessonplan.Invalid("texto inválido", fields...)

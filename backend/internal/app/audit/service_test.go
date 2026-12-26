@@ -89,6 +89,7 @@ func TestEveryRecordedActionHasAGroup(t *testing.T) {
 		audit.ObservationRead, audit.ObservationCreate, audit.ObservationEdit, audit.ObservationDelete,
 		audit.InterventionCreate, audit.InterventionEdit, audit.InterventionStatus, audit.InterventionActivity,
 		audit.ExecutiveReport, audit.GuardianPortal, audit.GuardianLink, audit.GuardianRevoke,
+		audit.ReadingSampleDraw, audit.ReadingSampleCheck, audit.ReadingExport,
 	} {
 		if !grouped[a] {
 			t.Errorf("ação %q sem filtro de tipo", a)

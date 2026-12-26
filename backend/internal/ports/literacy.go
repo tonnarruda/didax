@@ -347,6 +347,13 @@ type LiteracyReadingRepository interface {
 	// limite e só com o que o sorteio usa.
 	ListPublishedReadings(ctx context.Context, tenantID string) ([]literacy.PublishedReading, error)
 
+	// ListReadingResults são as leituras aprovadas das turmas, enviadas de from
+	// (inclusive) a to (exclusive): sem limite, e sem as palavras, as versões e
+	// os ajustes.
+	ListReadingResults(ctx context.Context, tenantID string, classIDs []string, from, to time.Time) ([]*literacy.ReadingAttempt, error)
+	// FindReadingActivities acha várias avaliações pelo id.
+	FindReadingActivities(ctx context.Context, tenantID string, ids []string) ([]*literacy.ReadingActivity, error)
+
 	// InsertReadingDraw grava um sorteio; número repetido é conflito.
 	InsertReadingDraw(context.Context, *literacy.ReadingDraw) error
 	// ListReadingDraws lista os sorteios da escola, do mais antigo ao mais novo.

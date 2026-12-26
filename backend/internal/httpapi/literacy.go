@@ -99,6 +99,8 @@ func (s *Server) registerLiteracyRoutes(mux *http.ServeMux) {
 	s.route(mux, "GET /v1/literacy/reading/activities/{id}", ownFluenciaLeitora, s.literacyHandler(s.getReadingActivity))
 	s.route(mux, "GET /v1/literacy/reading/activities/{id}/attempts", ownFluenciaLeitora, s.literacyHandler(s.listReadingAttempts))
 	s.route(mux, "GET /v1/literacy/reading/queue", ownFluenciaLeitora, s.literacyHandler(s.readingQueue))
+	s.route(mux, "GET /v1/literacy/reading/report", ownFluenciaLeitora, s.literacyHandler(s.readingReport))
+	s.route(mux, "GET /v1/literacy/reading/report/export", ownFluenciaLeitora, s.literacyHandler(s.exportReadingReport))
 	s.route(mux, "GET /v1/literacy/reading/sample", ownFluenciaLeitora, s.literacyHandler(s.readingSample))
 	s.route(mux, "POST /v1/literacy/reading/sample/draws", ownFluenciaLeitora, s.literacyHandler(s.drawReadingSample))
 	s.route(mux, "GET /v1/literacy/reading/sample/draws/{number}", ownFluenciaLeitora, s.literacyHandler(s.readingDraw))

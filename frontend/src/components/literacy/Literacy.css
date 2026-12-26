@@ -170,6 +170,16 @@
   gap: 8px;
   margin-left: auto;
 }
+.lit-table tbody th a {
+  color: var(--didax-link);
+}
+.lit-cell-note {
+  min-width: 150px;
+  display: block;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
 
 .lit-form {
   display: flex;

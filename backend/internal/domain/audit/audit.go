@@ -24,6 +24,7 @@ const (
 	LiteracyRevise     = "letramento.revisar"
 	ReadingSampleDraw  = "leitura.sorteio"     // sorteio da conferência por amostragem
 	ReadingSampleCheck = "leitura.conferencia" // leitura sorteada conferida ou devolvida
+	ReadingExport      = "leitura.exportar"    // planilha com as leituras dos alunos
 	AssessmentPublic   = "avaliacao.publicar"
 	PeriodClose        = "periodo.fechar"
 	PeriodReopen       = "periodo.reabrir"
