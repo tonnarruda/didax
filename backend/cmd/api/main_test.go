@@ -17,6 +17,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/analytics"
 	"github.com/tonnarruda/didax/backend/internal/adapters/localstore"
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
+	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/plans"
 	"github.com/tonnarruda/didax/backend/internal/config"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
@@ -156,6 +157,27 @@ func TestRunPurgeJobStopsOnCancel(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatal("runPurgeJob não encerrou")
+	}
+}
+
+func TestRunFluencyPipelineStopsOnCancel(t *testing.T) {
+	repo := memrepo.New()
+	svc := appfluency.New(appfluency.Deps{
+		Repo: repo, Blobs: nil, Analyzer: appfluency.NewFakeAnalyzer(),
+		Clock: &sys.FixedClock{T: time.Now()}, IDs: &sys.SeqIDGen{},
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		runFluencyPipeline(ctx, svc, 20*time.Millisecond, testLog())
+		close(done)
+	}()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("runFluencyPipeline não encerrou")
 	}
 }
 

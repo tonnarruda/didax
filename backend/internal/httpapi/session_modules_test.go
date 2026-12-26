@@ -125,7 +125,7 @@ func TestSessionCarriesModules(t *testing.T) {
 func TestMeWithoutGateListsAllModules(t *testing.T) {
 	a := newAPI(t)
 	got := sessionModules(t, decode(t, a.do(http.MethodGet, "/v1/auth/me", nil)))
-	if len(got) != 11 {
+	if len(got) != 12 {
 		t.Fatalf("modules = %v", got)
 	}
 }

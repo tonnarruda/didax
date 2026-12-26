@@ -22,6 +22,7 @@ const AI_ROUTES = [
   /\/v1\/corrections\/[^/]+\/ai\/feedback$/,
   /\/v1\/ai\/threads\/current\/messages$/,
   /\/v1\/literacy\/writing\/prompts\/generate$/,
+  /\/v1\/fluency\/sessions$/,
 ]
 
 /** Chave pendente por pedido; some no sucesso ou depois de PENDING_MS. */

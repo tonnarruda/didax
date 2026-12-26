@@ -62,6 +62,7 @@ def _expected_words(
     said = spoken[step.s0 : step.s1]
     text = " ".join(w.text for w in said)
     start, end = said[0].start, said[-1].end
+    confidence = said[0].confidence
 
     if step.match:
         events = []
@@ -69,7 +70,7 @@ def _expected_words(
         if len(said) > 1 and target.count("-") != len(said) - 1:
             events.append(Event(EventType.SYLLABICATION, DETECTED, pos, target, text, start, end))
         results = [
-            WordResult(p, expected[p], text, WordStatus.CORRECT, start, end)
+            WordResult(p, expected[p], text, WordStatus.CORRECT, start, end, confidence)
             for p in range(step.e0, step.e1)
         ]
         return events, results
@@ -82,7 +83,7 @@ def _expected_words(
     outcome = WordStatus.INCONCLUSIVE if status is UNCERTAIN else WordStatus.ERROR
     return (
         [Event(kind, status, pos, target, text, start, end)],
-        [WordResult(pos, target, text, outcome, start, end)],
+        [WordResult(pos, target, text, outcome, start, end, confidence)],
     )
 
 
@@ -145,7 +146,10 @@ def _classify_extra(
     # "fechou... abriu" e "pequeno brincou" são iguais no texto: só a pausa separa.
     if word.end is None or after is None or after.start is None:
         return EventType.INSERTION, UNCERTAIN, EventType.SELF_CORRECTION
-    if after.start - word.end >= settings.correction_gap:
+    gap = after.start - word.end
+    if gap > settings.correction_max:
+        return EventType.INSERTION, DETECTED, None
+    if gap >= settings.correction_gap:
         return EventType.SELF_CORRECTION, UNCERTAIN, EventType.INSERTION
     return EventType.INSERTION, DETECTED, None
 

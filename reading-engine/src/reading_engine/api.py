@@ -176,10 +176,17 @@ def _parse_fields(form, request_id: str | None) -> dict:
     if assessment_type is AssessmentType.WORDS and not expected_words:
         raise ApiError(400, "invalid_request", "expected_words é obrigatório", False, request_id)
 
+    opt_out = _text(form.get("training_opt_out")).lower()
+    if opt_out in {"false", "0", "no"}:
+        raise ApiError(
+            400, "invalid_request", "treino com voz de menor não é permitido", False, request_id
+        )
+
     return {
         "assessment_type": assessment_type,
         "expected_text": expected_text,
         "expected_words": expected_words,
+        "training_opt_out": True,
     }
 
 

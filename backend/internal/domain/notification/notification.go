@@ -39,6 +39,8 @@ const (
 	// KindAIBudget: a franquia mensal de IA da escola passou de 80% ou acabou
 	// (DIDAX-COM-003 §6), para a gestão. É do núcleo e não é gravado.
 	KindAIBudget Kind = "ai_budget"
+	// KindFluencyDeadLetter: a análise da Fluência Leitora esgotou as tentativas.
+	KindFluencyDeadLetter Kind = "fluency_dead_letter"
 )
 
 // kindModules liga o tipo de aviso aos recursos que o produzem (SPEC-022
@@ -51,9 +53,10 @@ var kindModules = map[Kind][]school.Module{
 	KindRecurrentDifficulty: {school.ModuleDiagnostico},
 	KindInterventionDone:    {school.ModuleIntervencoes},
 	// Redação (produção textual ou ENEM) do Letramento.
-	KindLiteracyActivity: {school.ModuleProducaoTextual, school.ModuleRedacaoEnem},
-	KindLiteracyFeedback: {school.ModuleProducaoTextual, school.ModuleRedacaoEnem},
-	KindLiteracyPending:  {school.ModuleProducaoTextual, school.ModuleRedacaoEnem},
+	KindLiteracyActivity:  {school.ModuleProducaoTextual, school.ModuleRedacaoEnem},
+	KindLiteracyFeedback:  {school.ModuleProducaoTextual, school.ModuleRedacaoEnem},
+	KindLiteracyPending:   {school.ModuleProducaoTextual, school.ModuleRedacaoEnem},
+	KindFluencyDeadLetter: {school.ModuleFluenciaLeitora},
 }
 
 // Modules devolve os recursos do tipo de aviso; vazio para o núcleo.

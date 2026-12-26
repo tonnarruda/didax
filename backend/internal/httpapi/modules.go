@@ -161,6 +161,8 @@ var (
 	ownLetramento  = owner(school.LetramentoModules()...)
 	ownRedacao     = owner(school.ModuleProducaoTextual, school.ModuleRedacaoEnem)
 	ownRedacaoEnem = owner(school.ModuleRedacaoEnem)
+
+	ownFluencia = owner(school.ModuleFluenciaLeitora)
 )
 
 // String: "base" ou os recursos unidos por "|".

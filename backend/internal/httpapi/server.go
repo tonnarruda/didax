@@ -30,6 +30,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
+	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/letramento"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	appliteracy "github.com/tonnarruda/didax/backend/internal/app/literacy"
@@ -69,6 +70,7 @@ type Server struct {
 	corrections   *corrections.Service
 	letramento    *letramento.Service
 	literacy      *appliteracy.Service
+	fluency       *appfluency.Service
 	quizzes       *quizzes.Service
 	live          *applive.Service
 	scans         *scans.Service
@@ -142,6 +144,8 @@ type Deps struct {
 	Letramento *letramento.Service
 	// Literacy é a Produção Textual do Letramento (SPEC-023); opcional.
 	Literacy *appliteracy.Service
+	// Fluency é o módulo Fluência Leitora; opcional.
+	Fluency *appfluency.Service
 	// Quizzes é o quiz ao vivo enquanto documento (SPEC-020); opcional.
 	Quizzes *quizzes.Service
 	// Live é a partida do quiz ao vivo (SPEC-020); opcional.
@@ -188,7 +192,7 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 	return &Server{
 		svc: deps.Plans, classes: deps.Classes, settings: deps.Settings,
 		calendar: deps.Calendar, questions: deps.Questions, assessments: deps.Assessments,
-		materials: deps.Materials, corrections: deps.Corrections, letramento: deps.Letramento, literacy: deps.Literacy, quizzes: deps.Quizzes, live: deps.Live, scans: deps.Scans,
+		materials: deps.Materials, corrections: deps.Corrections, letramento: deps.Letramento, literacy: deps.Literacy, fluency: deps.Fluency, quizzes: deps.Quizzes, live: deps.Live, scans: deps.Scans,
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		backoffice: deps.Backoffice, terms: deps.Terms, gradebook: deps.Gradebook,
@@ -463,6 +467,7 @@ func (s *Server) Handler() http.Handler {
 	s.route(authed, "GET /v1/fluency/teachers", ownLetramento, s.letramentoTeachers)
 	s.route(authed, "PUT /v1/fluency/teachers", ownLetramento, s.setLetramentoTeachers)
 	s.registerLiteracyRoutes(authed)
+	s.registerFluencyRoutes(authed)
 
 	s.route(authed, "GET /v1/reports/summary", ownPaineis, s.reportSummary)
 	s.route(authed, "GET /v1/analytics", ownPaineis, s.getAnalytics)

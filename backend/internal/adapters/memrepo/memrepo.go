@@ -47,6 +47,8 @@ type Repo struct {
 	// Letramento (SPEC-023), criado na primeira chamada.
 	litOnce  sync.Once
 	litStore *literacyStore
+	fluOnce  sync.Once
+	fluStore *fluencyStore
 	mu       sync.RWMutex
 	// schoolAudit é o histórico de alterações da escola (F0-06).
 	schoolAuditMu sync.Mutex

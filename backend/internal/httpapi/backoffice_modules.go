@@ -82,6 +82,7 @@ func (s *Server) boModuleCatalog(w http.ResponseWriter, _ *http.Request) {
 			{"key": school.GroupCore, "label": "Core"},
 			{"key": school.GroupGestao, "label": "Gestão"},
 			{"key": school.GroupLetramento, "label": "Letramento"},
+			{"key": school.GroupFluenciaLeitora, "label": "Fluência Leitora"},
 		},
 	})
 }

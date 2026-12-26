@@ -107,6 +107,17 @@ type Config struct {
 	SheetTokenKey string
 
 	LogLevel slog.Level
+
+	ReadingEngineURL           string
+	ReadingEngineKey           string
+	FluencyAIEnabled           bool
+	FluencyCreditBudget        int
+	FluencyClassCreditBudget   int
+	FluencyAutoConsolidateDays int
+	FluencyUploadSecret        string
+	FluencyBlockCoordAudio     bool
+	FluencyAudioTTLDays        int
+	FluencyPipelineInterval    time.Duration
 }
 
 // UseMongo informa se há MongoDB configurado. A API exige URI válida no boot.
@@ -118,44 +129,54 @@ func Load() (Config, error) {
 		Port: envInt("PORT", 8080),
 		// MONGO_URI usa envAllowEmpty: definir a variável vazia é uma escolha
 		// ("suba sem banco"), diferente de não definir ("use o padrão").
-		MongoURI:                envAllowEmpty("MONGO_URI", "mongodb://localhost:27017"),
-		MongoDB:                 env("MONGO_DB", "didax"),
-		AuthMode:                env("AUTH_MODE", AuthJWT),
-		JWTSecret:               env("JWT_SECRET", ""),
-		JWTIssuer:               env("JWT_ISSUER", "didax"),
-		JWTAudience:             env("JWT_AUDIENCE", "didax-api"),
-		JWTPrivateKeyPEM:        env("JWT_PRIVATE_KEY", ""),
-		JWTPrivateKeyFile:       env("JWT_PRIVATE_KEY_FILE", ""),
-		DemoPassword:            env("AUTH_DEMO_PASSWORD", DefaultDemoPassword),
-		SeedDemo:                envBool("AUTH_SEED_DEMO", !IsProduction()),
-		TrustedProxies:          env("TRUSTED_PROXIES", ""),
-		AppBaseURL:              env("APP_BASE_URL", ""),
-		SchoolURLTemplate:       env("SCHOOL_URL_TEMPLATE", ""),
-		DidaxWhatsApp:           digitsOnly(env("DIDAX_WHATSAPP", "")),
-		AIProvider:              env("AI_PROVIDER", AIClaude),
-		AnthropicAPIKey:         firstNonEmpty(env("ANTHROPIC_API_KEY", ""), env("CLAUDE_API_KEY", "")),
-		AIModel:                 env("AI_MODEL", "claude-sonnet-5"),
-		AIEffort:                strings.ToLower(env("AI_EFFORT", "medium")),
-		AIMaxTokens:             envInt("AI_MAX_TOKENS", 8192),
-		AITimeout:               envDuration("AI_TIMEOUT", 120*time.Second),
-		AIDebugDir:              env("AI_DEBUG_DIR", ""),
-		AISchoolQuota:           envInt("AI_SCHOOL_QUOTA", 1000),
-		AISchoolQuotaWindow:     envDuration("AI_SCHOOL_QUOTA_WINDOW", time.Hour),
-		SheetGradesFinal:        envBool("SHEET_GRADES_FINAL", false),
-		OpenBatchModel:          strings.TrimSpace(os.Getenv("AI_OPEN_BATCH_MODEL")),
-		OpenBatchPoll:           envDuration("OPEN_BATCH_POLL", time.Minute),
-		LiveJoinPerMinute:       envInt("LIVE_JOIN_PER_MINUTE", 300),
-		LiveJoinMissesPerMinute: envInt("LIVE_JOIN_MISSES_PER_MINUTE", 20),
-		TrashTTL:                envDuration("TRASH_TTL", 30*24*time.Hour),
-		PurgeInterval:           envDuration("PURGE_INTERVAL", time.Hour),
-		LogLevel:                envLogLevel("LOG_LEVEL", slog.LevelInfo),
-		R2AccountID:             env("R2_ACCOUNT_ID", ""),
-		R2Endpoint:              env("R2_ENDPOINT", ""),
-		R2AccessKeyID:           env("R2_ACCESS_KEY_ID", ""),
-		R2SecretAccessKey:       env("R2_SECRET_ACCESS_KEY", ""),
-		R2Bucket:                env("R2_BUCKET", ""),
-		BlobEncryptionKey:       env("BLOB_ENCRYPTION_KEY", ""),
-		SheetTokenKey:           env("SHEET_TOKEN_KEY", ""),
+		MongoURI:                   envAllowEmpty("MONGO_URI", "mongodb://localhost:27017"),
+		MongoDB:                    env("MONGO_DB", "didax"),
+		AuthMode:                   env("AUTH_MODE", AuthJWT),
+		JWTSecret:                  env("JWT_SECRET", ""),
+		JWTIssuer:                  env("JWT_ISSUER", "didax"),
+		JWTAudience:                env("JWT_AUDIENCE", "didax-api"),
+		JWTPrivateKeyPEM:           env("JWT_PRIVATE_KEY", ""),
+		JWTPrivateKeyFile:          env("JWT_PRIVATE_KEY_FILE", ""),
+		DemoPassword:               env("AUTH_DEMO_PASSWORD", DefaultDemoPassword),
+		SeedDemo:                   envBool("AUTH_SEED_DEMO", !IsProduction()),
+		TrustedProxies:             env("TRUSTED_PROXIES", ""),
+		AppBaseURL:                 env("APP_BASE_URL", ""),
+		SchoolURLTemplate:          env("SCHOOL_URL_TEMPLATE", ""),
+		DidaxWhatsApp:              digitsOnly(env("DIDAX_WHATSAPP", "")),
+		AIProvider:                 env("AI_PROVIDER", AIClaude),
+		AnthropicAPIKey:            firstNonEmpty(env("ANTHROPIC_API_KEY", ""), env("CLAUDE_API_KEY", "")),
+		AIModel:                    env("AI_MODEL", "claude-sonnet-5"),
+		AIEffort:                   strings.ToLower(env("AI_EFFORT", "medium")),
+		AIMaxTokens:                envInt("AI_MAX_TOKENS", 8192),
+		AITimeout:                  envDuration("AI_TIMEOUT", 120*time.Second),
+		AIDebugDir:                 env("AI_DEBUG_DIR", ""),
+		AISchoolQuota:              envInt("AI_SCHOOL_QUOTA", 1000),
+		AISchoolQuotaWindow:        envDuration("AI_SCHOOL_QUOTA_WINDOW", time.Hour),
+		SheetGradesFinal:           envBool("SHEET_GRADES_FINAL", false),
+		OpenBatchModel:             strings.TrimSpace(os.Getenv("AI_OPEN_BATCH_MODEL")),
+		OpenBatchPoll:              envDuration("OPEN_BATCH_POLL", time.Minute),
+		LiveJoinPerMinute:          envInt("LIVE_JOIN_PER_MINUTE", 300),
+		LiveJoinMissesPerMinute:    envInt("LIVE_JOIN_MISSES_PER_MINUTE", 20),
+		TrashTTL:                   envDuration("TRASH_TTL", 30*24*time.Hour),
+		PurgeInterval:              envDuration("PURGE_INTERVAL", time.Hour),
+		LogLevel:                   envLogLevel("LOG_LEVEL", slog.LevelInfo),
+		R2AccountID:                env("R2_ACCOUNT_ID", ""),
+		R2Endpoint:                 env("R2_ENDPOINT", ""),
+		R2AccessKeyID:              env("R2_ACCESS_KEY_ID", ""),
+		R2SecretAccessKey:          env("R2_SECRET_ACCESS_KEY", ""),
+		R2Bucket:                   env("R2_BUCKET", ""),
+		BlobEncryptionKey:          env("BLOB_ENCRYPTION_KEY", ""),
+		SheetTokenKey:              env("SHEET_TOKEN_KEY", ""),
+		ReadingEngineURL:           env("READING_ENGINE_URL", ""),
+		ReadingEngineKey:           env("READING_ENGINE_KEY", ""),
+		FluencyAIEnabled:           envBool("FLUENCY_AI_ENABLED", true),
+		FluencyCreditBudget:        envInt("FLUENCY_CREDIT_BUDGET", 0),
+		FluencyClassCreditBudget:   envInt("FLUENCY_CLASS_CREDIT_BUDGET", 0),
+		FluencyAutoConsolidateDays: envInt("FLUENCY_AUTO_CONSOLIDATE_DAYS", 0),
+		FluencyUploadSecret:        env("FLUENCY_UPLOAD_SECRET", ""),
+		FluencyBlockCoordAudio:     envBool("FLUENCY_BLOCK_COORD_AUDIO", false),
+		FluencyAudioTTLDays:        envInt("FLUENCY_AUDIO_TTL_DAYS", 90),
+		FluencyPipelineInterval:    envDuration("FLUENCY_PIPELINE_INTERVAL", 2*time.Second),
 	}
 
 	var problems []string
@@ -223,6 +244,9 @@ func Load() (Config, error) {
 	}
 	if c.PurgeInterval <= 0 {
 		problems = append(problems, "PURGE_INTERVAL precisa ser positivo")
+	}
+	if c.FluencyPipelineInterval <= 0 {
+		problems = append(problems, "FLUENCY_PIPELINE_INTERVAL precisa ser positivo")
 	}
 	if c.AITimeout <= 0 {
 		problems = append(problems, "AI_TIMEOUT precisa ser positivo")

@@ -130,6 +130,17 @@ def test_word_list_uses_expected_words(client):
         assert body[key] == value
 
 
+def test_training_opt_out_false_is_rejected(client):
+    r = analyze(client, training_opt_out="false")
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == "invalid_request"
+
+
+def test_training_opt_out_true_is_accepted(client):
+    r = analyze(client, training_opt_out="true")
+    assert r.status_code == 200
+
+
 def test_language_defaults_to_pt_br(client):
     data, files = payload()
     del data["language"]

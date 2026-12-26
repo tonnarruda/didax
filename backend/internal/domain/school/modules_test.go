@@ -12,10 +12,12 @@ var (
 	core       = []school.Module{school.ModulePlanejamento, school.ModuleAvaliacoes, school.ModuleCorrecao, school.ModulePaineis}
 	gestao     = []school.Module{school.ModuleDiagnostico, school.ModuleIntervencoes, school.ModuleMateriais, school.ModuleQuizAoVivo, school.ModuleFamiliaBoletim}
 	letramento = []school.Module{school.ModuleProducaoTextual, school.ModuleRedacaoEnem}
-	all        = slices.Concat(core, gestao, letramento)
+	fluencia   = []school.Module{school.ModuleFluenciaLeitora}
+	legacyAll  = slices.Concat(core, gestao, letramento)
+	all        = slices.Concat(legacyAll, fluencia)
 )
 
-// DIDAX-COM-004: catálogo fixo de 11 recursos, em ordem, por grupo.
+// DIDAX-COM-004: catálogo fixo de 12 recursos, em ordem, por grupo.
 func TestCatalogFixedOrderAndCopy(t *testing.T) {
 	if got := school.AllModules(); !reflect.DeepEqual(got, all) {
 		t.Fatalf("AllModules = %v", got)
@@ -42,7 +44,7 @@ func TestCatalogFixedOrderAndCopy(t *testing.T) {
 			}
 		}
 	}
-	for _, m := range []school.Module{"", "gestao", "fluencia", "fluencia_leitora", "engajamento", "familia", "vida_escolar", "Planejamento", "quiz"} {
+	for _, m := range []school.Module{"", "gestao", "fluencia", "engajamento", "familia", "vida_escolar", "Planejamento", "quiz"} {
 		if m.Valid() {
 			t.Fatalf("%q aceito como recurso", m)
 		}
@@ -83,7 +85,7 @@ func TestPackages(t *testing.T) {
 	if !reflect.DeepEqual(g, slices.Concat(core, gestao)) {
 		t.Fatalf("Gestão = %v", g)
 	}
-	if got := school.WithFluency(g); !reflect.DeepEqual(got, all) {
+	if got := school.WithFluency(g); !reflect.DeepEqual(got, legacyAll) {
 		t.Fatalf("Gestão + Letramento = %v", got)
 	}
 	if len(g) != 9 {
@@ -187,11 +189,11 @@ func TestLegacyStoredLists(t *testing.T) {
 		{[]string{}, core},
 		{[]string{"fluencia"}, slices.Concat(core, letramento)},
 		{[]string{"engajamento"}, slices.Concat(core, gestao)},
-		{[]string{"gestao", "fluencia"}, all},
-		{[]string{"engajamento", "familia", "vida_escolar", "fluencia"}, all},
+		{[]string{"gestao", "fluencia"}, legacyAll},
+		{[]string{"engajamento", "familia", "vida_escolar", "fluencia"}, legacyAll},
 		// Formato novo: a lista vale como está, sem o Core.
 		{[]string{"redacao_enem"}, []school.Module{school.ModuleRedacaoEnem}},
-		{[]string{"fluencia_leitora", "planejamento"}, []school.Module{school.ModulePlanejamento}},
+		{[]string{"fluencia_leitora", "planejamento"}, []school.Module{school.ModulePlanejamento, school.ModuleFluenciaLeitora}},
 		// Nome desconhecido não liga nada.
 		{[]string{"quiz"}, []school.Module{}},
 	}
@@ -212,18 +214,12 @@ func TestLegacyStoredLists(t *testing.T) {
 	}
 }
 
-// Recurso retirado do catálogo: o registro gravado com ele mantém os outros
-// recursos, e ele sozinho não liga nada (nem o Core do formato antigo).
-func TestRetiredModuleIsIgnored(t *testing.T) {
-	const retired = school.Module("fluencia_leitora")
-	want := []school.Module{school.ModulePlanejamento, school.ModuleRedacaoEnem}
-	if got := school.ModulesOf([]school.Module{school.ModuleRedacaoEnem, retired, school.ModulePlanejamento}, "", nil); !reflect.DeepEqual(got, want) {
-		t.Fatalf("ModulesOf = %v", got)
+// Fluência Leitora voltou ao catálogo como recurso próprio, separado do Letramento.
+func TestFluenciaLeitoraIsCatalogModule(t *testing.T) {
+	if !school.ModuleFluenciaLeitora.Valid() {
+		t.Fatal("fluencia_leitora deve estar no catálogo")
 	}
-	if got := school.ModulesFromStored([]string{string(retired)}); len(got) != 0 {
-		t.Fatalf("só o retirado = %v", got)
-	}
-	if err := school.ValidateSelection([]school.Module{retired}, "modules"); err == nil {
-		t.Fatal("seleção só com o recurso retirado aceita")
+	if school.ModuleFluenciaLeitora.Group() != school.GroupFluenciaLeitora {
+		t.Fatalf("grupo = %s", school.ModuleFluenciaLeitora.Group())
 	}
 }

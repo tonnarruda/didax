@@ -28,6 +28,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
+	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
@@ -59,6 +60,7 @@ type api struct {
 	fake    *ai.Fake
 	srv     *httpapi.Server
 	plans   *plans.Service
+	fluency *appfluency.Service
 }
 
 func newAPI(t *testing.T) *api {

@@ -74,6 +74,7 @@ class WordResult:
     status: WordStatus
     start: float | None = None
     end: float | None = None
+    confidence: float | None = None
 
 
 @dataclass(frozen=True)
@@ -89,6 +90,10 @@ class Settings:
     attempt_similarity: float = 0.6
     # Silêncio (s) entre a palavra a mais e a seguinte que sugere autocorreção.
     correction_gap: float = 0.5
+    # Autocorreção só vale se a retomada ocorre em até 3s (PRD Fluência §5.2).
+    correction_max: float = 3.0
+    # Pausa ou bloqueio acima disto é hesitação.
+    hesitation_gap: float = 3.0
     # Quanto o som precisa preferir o que foi ouvido ao esperado para sustentar
     # o erro (diferença de log-verossimilhança).
     sound_margin: float = 3.0

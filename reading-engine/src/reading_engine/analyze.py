@@ -65,6 +65,7 @@ def analyze(
     events, words = detect(target, heard, align(target, heard), settings)
     if sound is not None:
         events, words = verify(events, words, sound, settings)
+    events = _mark_long_pauses(words, events, settings)
     metrics = compute(kind, words, events, heard)
     reasons = ["inconclusive_words"] if metrics["inconclusive_words"] else []
     return base | {
@@ -94,6 +95,20 @@ def analyze_audio(
         "acoustic": {"provider": acoustic.provider, "model": acoustic.name} if acoustic else None,
         "audio_seconds": round(len(samples) / SAMPLE_RATE, 3),
     }
+
+
+def _mark_long_pauses(words, events, settings):
+    """Pausa acima de 3s na palavra seguinte vira hesitação, se ela ainda não tem evento."""
+    from .models import Event, EventStatus, EventType
+
+    occupied = {e.position for e in events}
+    timed = [w for w in words if w.start is not None and w.end is not None]
+    extra = []
+    for prev, cur in zip(timed, timed[1:]):
+        if cur.start - prev.end > settings.hesitation_gap and cur.position not in occupied:
+            extra.append(Event(EventType.HESITATION, EventStatus.DETECTED, cur.position, cur.expected, cur.spoken, cur.start, cur.end))
+            occupied.add(cur.position)
+    return events + extra
 
 
 def _spoken_words(spoken: str | Sequence[SpokenWord]) -> list[SpokenWord]:

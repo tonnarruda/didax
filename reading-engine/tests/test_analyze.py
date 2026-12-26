@@ -68,6 +68,25 @@ def test_repeated_fragments_are_hesitation():
     assert r["metrics"]["correct_words"] == 3
 
 
+def test_pause_longer_than_three_seconds_is_hesitation():
+    spoken = timed(("o", 0, 0.2), ("menino", 0.3, 0.6), ("foi", 4.0, 4.3))
+    r = analyze("O menino foi.", spoken)
+    assert ("HES", "foi", "foi") in found(r)
+
+
+def test_correction_after_three_seconds_is_not_self_correction():
+    spoken = timed(
+        ("o", 0, 0.2),
+        ("menino", 0.3, 0.8),
+        ("fechou", 0.9, 1.4),
+        ("abriu", 5.0, 5.4),
+        ("a", 5.5, 5.6),
+        ("porta", 5.7, 6.1),
+    )
+    event = analyze("O menino abriu a porta.", spoken)["events"][0]
+    assert event["type"] != "SELF_CORR"
+
+
 def test_pause_separates_correction_from_insertion():
     text = "O menino abriu a porta."
     head = [("o", 0, 0.2), ("menino", 0.3, 0.8), ("fechou", 0.9, 1.4)]
@@ -191,6 +210,12 @@ def test_abandoned_attempt_that_skipped_a_word():
     r = analyze("O menino abriu a porta", "o menino a porta o menino abriu a porta")
     assert [e["type"] for e in r["events"]] == ["REP"] * 4
     assert r["metrics"]["correct_words"] == 5
+
+
+def test_words_carry_asr_confidence():
+    r = analyze("O gato.", timed(("o", 0.1, 0.3, 0.42), ("gato", 0.3, 0.6, 0.91)))
+    assert r["words"][0]["confidence"] == 0.42
+    assert r["words"][1]["confidence"] == 0.91
 
 
 def test_numbers_written_as_digits():

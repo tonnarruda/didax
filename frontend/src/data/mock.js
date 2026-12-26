@@ -58,6 +58,7 @@ export const menu = [
   { id: 'materiais', to: '/materiais', label: 'Materiais', Icon: IconMaterials, module: Module.materiais },
   // Letramento (SPEC-023): um item; Produção Textual, ENEM e Evolução ficam dentro do módulo.
   { id: 'letramento', to: '/letramento', label: 'Letramento', Icon: IconBookText, module: LETRAMENTO },
+  { id: 'fluencia', to: '/fluencia', label: 'Fluência Leitora', Icon: IconBookText, module: Module.fluenciaLeitora },
   { id: 'turmas', to: '/turmas', label: 'Turmas', Icon: IconClasses },
   // Cadastro de alunos e convite de professor (SPEC-025): no menu do professor, só a administração.
   { id: 'alunos', to: '/alunos', label: 'Alunos', Icon: IconStudents, roles: ['administrador'] },
@@ -85,6 +86,7 @@ export const coordinatorMenu = [
   { id: 'professores', to: '/coordenador/professores', label: 'Professores', Icon: IconTeachers },
   { id: 'correcoes', to: '/coordenador/correcoes', label: 'Correções', Icon: IconCorrections, module: Module.correcao },
   { id: 'letramento', to: '/coordenador/letramento', label: 'Letramento', Icon: IconBookText, module: LETRAMENTO },
+  { id: 'fluencia', to: '/coordenador/fluencia', label: 'Fluência Leitora', Icon: IconBookText, module: Module.fluenciaLeitora },
   { id: 'relatorios', to: '/coordenador/relatorios', label: 'Relatórios', Icon: IconReports, module: Module.paineis },
   { id: 'diagnostico', to: '/coordenador/diagnostico', label: 'Diagnóstico', Icon: IconTarget, module: Module.diagnostico },
   { id: 'gestao', to: '/coordenador/gestao', label: 'Gestão', Icon: IconReports, module: Module.paineis },
@@ -103,6 +105,7 @@ export const directorMenu = [
   { id: 'avaliacoes', to: '/diretor/avaliacoes', label: 'Avaliações', Icon: IconAssessment, module: Module.avaliacoes },
   { id: 'planos', to: '/diretor/planos', label: 'Planos de Aula', Icon: IconLessonPlan, module: Module.planejamento },
   { id: 'letramento', to: '/diretor/letramento', label: 'Letramento', Icon: IconBookText, module: LETRAMENTO },
+  { id: 'fluencia', to: '/diretor/fluencia', label: 'Fluência Leitora', Icon: IconBookText, module: Module.fluenciaLeitora },
   { id: 'relatorios', to: '/diretor/relatorios', label: 'Relatórios', Icon: IconReports, module: Module.paineis },
   { id: 'diagnostico', to: '/diretor/diagnostico', label: 'Diagnóstico', Icon: IconTarget, module: Module.diagnostico },
   { id: 'gestao', to: '/diretor/gestao', label: 'Gestão', Icon: IconReports, module: Module.paineis },
@@ -117,6 +120,7 @@ export const studentMenu = [
   { id: 'turmas', to: '/aluno/turmas', label: 'Minhas turmas', Icon: IconClasses },
   { id: 'avaliacoes', to: '/aluno/avaliacoes', label: 'Avaliações', Icon: IconAssessment, module: Module.avaliacoes },
   { id: 'letramento', to: '/aluno/letramento', label: 'Letramento', Icon: IconBookText, module: LETRAMENTO },
+  { id: 'fluencia', to: '/aluno/fluencia', label: 'Fluência Leitora', Icon: IconBookText, module: Module.fluenciaLeitora },
   { id: 'correcoes', to: '/aluno/correcoes', label: 'Minhas notas', Icon: IconCorrections, module: Module.correcao },
   { id: 'boletim', to: '/aluno/boletim', label: 'Boletim', Icon: IconReports, module: Module.familiaBoletim },
   { id: 'calendario', to: '/aluno/calendario', label: 'Calendário', Icon: IconCalendar },

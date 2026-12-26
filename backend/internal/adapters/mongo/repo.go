@@ -26,6 +26,7 @@ const (
 type Repo struct {
 	// Letramento (SPEC-023): coleções em adapters/mongo/literacy.go.
 	lit               literacyColls
+	flu               fluencyColls
 	plans             *mongo.Collection
 	versions          *mongo.Collection
 	classes           *mongo.Collection
@@ -99,6 +100,7 @@ func NewRepo(db *mongo.Database) *Repo {
 		observations:      db.Collection(CollObservations),
 		interventions:     db.Collection(CollInterventions),
 		lit:               newLiteracyColls(db),
+		flu:               newFluencyColls(db),
 		quizzes:           db.Collection(CollQuizzes),
 		quizImages:        db.Collection(CollQuizImages),
 		answerSheets:      db.Collection(CollAnswerSheets),
@@ -324,6 +326,9 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	}
 	if err := r.ensureSkillFactIndexes(ctx); err != nil {
 		return fmt.Errorf("mongo: índices de %s (desempenho por habilidade): %w", CollSubmissions, err)
+	}
+	if err := r.ensureFluencyIndexes(ctx); err != nil {
+		return err
 	}
 	if err := r.ensureLiteracyIndexes(ctx); err != nil {
 		return err

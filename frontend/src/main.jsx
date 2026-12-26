@@ -60,6 +60,12 @@ import QuizEditorPage from './pages/QuizEditorPage.jsx'
 import LiveReportPage from './pages/LiveReportPage.jsx'
 import LiveHostPage from './pages/LiveHostPage.jsx'
 import PlayPage from './pages/PlayPage.jsx'
+import FluencyTeacherPage from './pages/FluencyTeacherPage.jsx'
+import FluencyStudentProgressPage from './pages/FluencyStudentProgressPage.jsx'
+import FluencyReviewPage from './pages/FluencyReviewPage.jsx'
+import FluencyStudentPage from './pages/FluencyStudentPage.jsx'
+import FluencyCoordPage from './pages/FluencyCoordPage.jsx'
+import FluencyCuratePage from './pages/FluencyCuratePage.jsx'
 
 import { ConfirmProvider } from './components/Confirm.jsx'
 import RequireModule from './components/RequireModule.jsx'
@@ -161,6 +167,10 @@ const professorRoutes = [
   { path: 'calendario', element: <CalendarPage /> },
   { path: 'historico', element: <HistoryPage /> },
   { path: 'configuracoes', element: <SettingsPage /> },
+  { path: 'fluencia', element: <RequireModule module={Module.fluenciaLeitora}><FluencyTeacherPage /></RequireModule> },
+  { path: 'fluencia/alunos/:studentId', element: <RequireModule module={Module.fluenciaLeitora}><FluencyStudentProgressPage /></RequireModule> },
+  { path: 'fluencia/sessoes/:id', element: <RequireModule module={Module.fluenciaLeitora}><FluencyReviewPage /></RequireModule> },
+  { path: 'fluencia/textos', element: <RequireModule module={Module.fluenciaLeitora}><FluencyCuratePage /></RequireModule> },
 ]
 
 const coordinatorRoutes = [
@@ -193,6 +203,7 @@ const coordinatorRoutes = [
   { path: 'calendario', element: <CalendarPage /> },
   { path: 'historico', element: <HistoryPage /> },
   { path: 'configuracoes', element: <SettingsPage /> },
+  { path: 'fluencia', element: <RequireModule module={Module.fluenciaLeitora}><FluencyCoordPage /></RequireModule> },
   { path: '*', element: <Navigate to="/coordenador" replace /> },
 ]
 
@@ -221,6 +232,8 @@ const directorRoutes = [
   { path: 'calendario', element: <CalendarPage /> },
   { path: 'historico', element: <HistoryPage /> },
   { path: 'configuracoes', element: <SettingsPage /> },
+  { path: 'fluencia', element: <RequireModule module={Module.fluenciaLeitora}><FluencyCoordPage /></RequireModule> },
+  { path: 'fluencia/textos', element: <RequireModule module={Module.fluenciaLeitora}><FluencyCuratePage /></RequireModule> },
   { path: '*', element: <Navigate to="/diretor" replace /> },
 ]
 
@@ -237,6 +250,7 @@ const studentRoutes = [
   { path: 'boletim', element: <RequireModule module={Module.familiaBoletim}><StudentReportCardPage /></RequireModule> },
   { path: 'calendario', element: <CalendarPage /> },
   { path: 'configuracoes', element: <SettingsPage /> },
+  { path: 'fluencia', element: <RequireModule module={Module.fluenciaLeitora}><FluencyStudentPage /></RequireModule> },
   { path: '*', element: <Navigate to="/aluno" replace /> },
 ]
 
