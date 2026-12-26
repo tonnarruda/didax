@@ -230,6 +230,29 @@ var moduleRoutes = map[string]string{
 	"POST /v1/literacy/enem/topics":                "redacao_enem",
 	"POST /v1/literacy/enem/topics/generate":       "redacao_enem",
 	"POST /v1/literacy/enem/topics/{id}/use":       "redacao_enem",
+	// fluencia_leitora
+	"GET /v1/fluency/review-queue":                   "fluencia_leitora",
+	"GET /v1/fluency/sessions":                       "fluencia_leitora",
+	"GET /v1/fluency/sessions/{id}":                  "fluencia_leitora",
+	"GET /v1/fluency/sessions/{id}/review":           "fluencia_leitora",
+	"GET /v1/fluency/texts":                          "fluencia_leitora",
+	"PATCH /v1/fluency/sessions/{id}/review":         "fluencia_leitora",
+	"POST /v1/fluency/sessions":                      "fluencia_leitora",
+	"POST /v1/fluency/sessions/{id}/complete-upload": "fluencia_leitora",
+	"POST /v1/fluency/sessions/{id}/consolidate":     "fluencia_leitora",
+	"POST /v1/fluency/sessions/{id}/upload-url":      "fluencia_leitora",
+	"POST /v1/fluency/texts":                         "fluencia_leitora",
+	"POST /v1/fluency/texts/{id}/publish":            "fluencia_leitora",
+	"PATCH /v1/fluency/texts/{id}":                   "fluencia_leitora",
+	"POST /v1/fluency/sessions/{id}/reprocess":       "fluencia_leitora",
+	"PUT /v1/fluency/sessions/{id}/audio":            "fluencia_leitora",
+	"GET /v1/fluency/text-versions/{id}":             "fluencia_leitora",
+	"GET /v1/fluency/sessions/{id}/audio":            "fluencia_leitora",
+	"GET /v1/fluency/dashboard":                      "fluencia_leitora",
+	"GET /v1/fluency/students/{id}/progress":         "fluencia_leitora",
+	"POST /v1/fluency/sessions/{id}/cancel":          "fluencia_leitora",
+	"GET /v1/fluency/thresholds":                     "fluencia_leitora",
+	"POST /v1/fluency/thresholds":                    "fluencia_leitora",
 }
 
 // SPEC-022 MD-12, teste 1: nenhuma rota autenticada é registrada sem dono. O
@@ -358,6 +381,7 @@ var probes = []struct {
 	{school.ModuleFamiliaBoletim, http.MethodGet, "/v1/classes/cls_9a/attendance", nil},
 	{school.ModuleFamiliaBoletim, http.MethodGet, "/v1/classes/cls_9a/gradebook", nil},
 	{school.ModuleRedacaoEnem, http.MethodGet, "/v1/literacy/enem/topics", nil},
+	{school.ModuleFluenciaLeitora, http.MethodGet, "/v1/fluency/texts", nil},
 }
 
 func (g *gatedAPI) call(method, path string, headers map[string]string) (int, string, string) {

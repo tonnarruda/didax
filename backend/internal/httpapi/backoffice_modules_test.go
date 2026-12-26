@@ -89,11 +89,11 @@ func TestBackofficeSchoolModules(t *testing.T) {
 	if pk, _ := view["packages"].(map[string]any); len(pk) != 2 || len(listOf(pk["gestao"])) != 9 || len(listOf(pk["core"])) != 4 {
 		t.Fatalf("pacotes = %v", view["packages"])
 	}
-	if len(listOf(view["catalog"])) != 11 {
+	if len(listOf(view["catalog"])) != 12 {
 		t.Fatalf("catálogo = %v", view["catalog"])
 	}
 	cat := decodeMap(t, doJSON(h.handler, http.MethodGet, "/v1/backoffice/module-catalog", nil, nil, op))
-	if len(listOf(cat["catalog"])) != 11 || len(listOf(cat["groups"])) != 3 {
+	if len(listOf(cat["catalog"])) != 12 || len(listOf(cat["groups"])) != 4 {
 		t.Fatalf("catálogo avulso = %v", cat)
 	}
 

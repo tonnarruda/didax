@@ -33,6 +33,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/correctionpacks"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
+	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	appguardians "github.com/tonnarruda/didax/backend/internal/app/guardians"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
@@ -414,6 +415,40 @@ func runWithContext(rootCtx context.Context) error {
 			log.Error("letramento: semear rubricas DIDAX", "erro", err)
 		}
 	}
+	var fluencySvc *appfluency.Service
+	if fluRepo, ok := repo.(ports.FluencyRepository); ok {
+		fluStore, err := newBlobStore(cfg, "fluency-audio", "data/fluency-audio")
+		if err != nil {
+			return fmt.Errorf("storage de áudio da Fluência Leitora: %w", err)
+		}
+		var analyzer ports.FluencyAnalyzer = appfluency.NewFakeAnalyzer()
+		if cfg.ReadingEngineURL != "" && cfg.ReadingEngineKey != "" {
+			analyzer = appfluency.NewEngineAnalyzer(cfg.ReadingEngineURL, cfg.ReadingEngineKey, nil)
+		}
+		fluencySvc = appfluency.New(appfluency.Deps{
+			Repo: fluRepo, Blobs: fluStore, Analyzer: analyzer,
+			Clock: clock, IDs: ids, Classes: appfluency.ClassesFrom(classRepo),
+		})
+		fluencySvc.SetAIEnabled(cfg.FluencyAIEnabled)
+		fluencySvc.SetCreditBudget(cfg.FluencyCreditBudget)
+		classBudget := cfg.FluencyClassCreditBudget
+		if classBudget <= 0 {
+			classBudget = cfg.FluencyCreditBudget
+		}
+		fluencySvc.SetClassCreditBudget(classBudget)
+		fluencySvc.SetAutoConsolidateDays(cfg.FluencyAutoConsolidateDays)
+		fluencySvc.SetUploadSecret(cfg.FluencyUploadSecret)
+		fluencySvc.SetBlockCoordinatorAudio(cfg.FluencyBlockCoordAudio)
+		ttlDays := cfg.FluencyAudioTTLDays
+		if ttlDays <= 0 {
+			ttlDays = 90
+		}
+		fluencySvc.SetTTL(time.Duration(ttlDays) * 24 * time.Hour)
+		if notes, ok := repo.(ports.NotificationStore); ok {
+			fluencySvc.SetNotifications(notes)
+		}
+		fluencySvc.SetOperators(appfluency.OperatorsFrom(userDir))
+	}
 	// Módulos por escola (SPEC-022 MD-04): escola anterior ganha todos os
 	// módulos gravados. Falha não derruba a API: lista ausente já vale "todos".
 	if bf, ok := repo.(ports.SchoolModulesBackfill); ok {
@@ -668,7 +703,7 @@ func runWithContext(rootCtx context.Context) error {
 		Plans: svc, Classes: classesSvc, Settings: settingsSvc, Calendar: calendarSvc,
 		SchoolGate: httpapi.NewSchoolGate(schoolRepo, clock), // SPEC-022 MD-10
 		Questions:  questionsSvc, Assessments: assessmentsSvc,
-		Materials: materialsSvc, Corrections: correctionsSvc, Letramento: letramentoSvc, Literacy: literacySvc,
+		Materials: materialsSvc, Corrections: correctionsSvc, Letramento: letramentoSvc, Literacy: literacySvc, Fluency: fluencySvc,
 		Quizzes: quizzesSvc, Live: liveSvc, Scans: scansSvc,
 		Reports: reportsSvc, Library: librarySvc, AIChat: aichatSvc,
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
@@ -730,6 +765,10 @@ func runWithContext(rootCtx context.Context) error {
 		go literacySvc.RunIdleDrafts(rootCtx, log) // entrega a redação digitada parada há 10 min (D-17)
 	}
 	go runHandwritingPurgeJob(rootCtx, handwritingStore, cfg.PurgeInterval, log)
+	if fluencySvc != nil {
+		go runFluencyPipeline(rootCtx, fluencySvc, cfg.FluencyPipelineInterval, log)
+		go runFluencyJobs(rootCtx, fluencySvc, cfg.PurgeInterval, log)
+	}
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -1055,6 +1094,49 @@ func runPurgeJob(ctx context.Context, svc *plans.Service, interval time.Duration
 			if n > 0 {
 				log.Info("planos purgados da lixeira", slog.Int("count", n))
 			}
+		}
+	}
+}
+
+func runFluencyPipeline(ctx context.Context, svc *appfluency.Service, interval time.Duration, log *slog.Logger) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			runCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
+			if err := svc.ProcessQueued(runCtx); err != nil {
+				log.Error("fila da Fluência Leitora falhou", slog.String("error", err.Error()))
+			}
+			if err := svc.RetryFailed(runCtx); err != nil {
+				log.Error("retry da Fluência Leitora falhou", slog.String("error", err.Error()))
+			}
+			cancel()
+		}
+	}
+}
+
+func runFluencyJobs(ctx context.Context, svc *appfluency.Service, interval time.Duration, log *slog.Logger) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			runCtx, cancel := context.WithTimeout(ctx, interval)
+			if err := svc.PurgeDue(runCtx); err != nil {
+				log.Error("expurgo de áudio da Fluência Leitora falhou", slog.String("error", err.Error()))
+			}
+			if err := svc.AutoConsolidateDue(runCtx); err != nil {
+				log.Error("aceite tácito da Fluência Leitora falhou", slog.String("error", err.Error()))
+			}
+			if err := svc.ExpireStale(runCtx); err != nil {
+				log.Error("expiração de sessões da Fluência Leitora falhou", slog.String("error", err.Error()))
+			}
+			cancel()
 		}
 	}
 }

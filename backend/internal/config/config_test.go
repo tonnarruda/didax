@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/config"
 )
@@ -445,5 +446,49 @@ func TestR2RequiresAllFieldsAndBlobKey(t *testing.T) {
 	t.Setenv("SHEET_TOKEN_KEY", "curta")
 	if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "SHEET_TOKEN_KEY") {
 		t.Fatalf("SHEET_TOKEN_KEY inválida deveria recusar, err = %v", err)
+	}
+}
+
+func TestFluencyPipelineInterval(t *testing.T) {
+	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("ENV", "test")
+	t.Setenv("AI_PROVIDER", "claude")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.FluencyPipelineInterval != 2*time.Second {
+		t.Fatalf("intervalo padrão do worker = %s, quer 2s", cfg.FluencyPipelineInterval)
+	}
+	t.Setenv("FLUENCY_PIPELINE_INTERVAL", "5s")
+	cfg, err = config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.FluencyPipelineInterval != 5*time.Second {
+		t.Fatalf("intervalo configurado = %s, quer 5s", cfg.FluencyPipelineInterval)
+	}
+}
+
+func TestFluencyAudioTTLDays(t *testing.T) {
+	t.Setenv("AUTH_MODE", "dev")
+	t.Setenv("ENV", "test")
+	t.Setenv("AI_PROVIDER", "claude")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-teste")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.FluencyAudioTTLDays != 90 {
+		t.Fatalf("TTL padrão = %d, quer 90", cfg.FluencyAudioTTLDays)
+	}
+	t.Setenv("FLUENCY_AUDIO_TTL_DAYS", "30")
+	cfg, err = config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.FluencyAudioTTLDays != 30 {
+		t.Fatalf("TTL configurado = %d, quer 30", cfg.FluencyAudioTTLDays)
 	}
 }

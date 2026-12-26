@@ -17,7 +17,8 @@ type Module string
 const (
 	GroupCore       = "core"
 	GroupGestao     = "gestao"
-	GroupLetramento = "letramento"
+	GroupLetramento      = "letramento"
+	GroupFluenciaLeitora = "fluencia_leitora"
 )
 
 // Recursos do Core.
@@ -40,7 +41,8 @@ const (
 // Partes do Letramento.
 const (
 	ModuleProducaoTextual Module = "producao_textual"
-	ModuleRedacaoEnem     Module = "redacao_enem"
+	ModuleRedacaoEnem      Module = "redacao_enem"
+	ModuleFluenciaLeitora  Module = "fluencia_leitora"
 )
 
 // CatalogItem descreve um recurso para o backoffice.
@@ -64,6 +66,7 @@ var catalog = []CatalogItem{
 	{ModuleFamiliaBoletim, GroupGestao, "Família e boletim", "Portal dos responsáveis, frequência e boletim.", nil},
 	{ModuleProducaoTextual, GroupLetramento, "Produção textual", "Produção textual corrigida pela IA com rubrica da escola.", nil},
 	{ModuleRedacaoEnem, GroupLetramento, "Redação ENEM", "Redação corrigida pela IA na matriz ENEM, com banco de temas.", nil},
+	{ModuleFluenciaLeitora, GroupFluenciaLeitora, "Fluência Leitora", "Leitura em voz alta do 1º ao 5º ano, com evidência por palavra e revisão do professor.", nil},
 }
 
 // Catalog devolve o catálogo na ordem fixa. A lista é nova a cada chamada.
@@ -134,7 +137,7 @@ const (
 // retiredModules são recursos que saíram do catálogo. Plano, proposta,
 // contrato e escola gravados com eles continuam valendo para o resto: a
 // chave é ignorada, não recusada.
-var retiredModules = map[Module]bool{"fluencia_leitora": true}
+var retiredModules = map[Module]bool{}
 
 // LegacyModule traduz um nome antigo para os recursos de hoje: gestao (e
 // engajamento, familia, vida_escolar, da divisão anterior) viram o Gestão;

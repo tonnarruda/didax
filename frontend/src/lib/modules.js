@@ -19,6 +19,7 @@ export const Module = {
   // Letramento, em partes vendáveis à parte
   producaoTextual: 'producao_textual',
   redacaoEnem: 'redacao_enem',
+  fluenciaLeitora: 'fluencia_leitora',
 }
 
 const CORE = [Module.planejamento, Module.avaliacoes, Module.correcao, Module.paineis]
