@@ -135,6 +135,20 @@ func ParseWordList(body string) ([]string, error) {
 	return out, nil
 }
 
+// FilterBNCCForGrade fica só com os códigos oficiais do ano, sem repetir.
+func FilterBNCCForGrade(grade int, codes []string) []string {
+	out := make([]string, 0, len(codes))
+	seen := map[string]bool{}
+	for _, code := range compactCodes(codes) {
+		if seen[code] || !bnccAllowed(grade, code) {
+			continue
+		}
+		seen[code] = true
+		out = append(out, code)
+	}
+	return out
+}
+
 func validateBNCCForGrade(grade int, codes []string) error {
 	for _, code := range codes {
 		if !bnccAllowed(grade, code) {

@@ -4,10 +4,13 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
 
 	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 )
 
 func (s *Server) fluencyReady(w http.ResponseWriter, r *http.Request) bool {
@@ -21,6 +24,7 @@ func (s *Server) fluencyReady(w http.ResponseWriter, r *http.Request) bool {
 func (s *Server) registerFluencyRoutes(mux *http.ServeMux) {
 	s.route(mux, "POST /v1/fluency/texts", ownFluencia, s.fluencyHandler(s.createFluencyText))
 	s.route(mux, "GET /v1/fluency/texts", ownFluencia, s.fluencyHandler(s.listFluencyTexts))
+	s.route(mux, "POST /v1/fluency/materials/generate", ownFluencia, s.fluencyHandler(s.limitAI(usage.FeatureFluencyMaterial, s.generateFluencyMaterial)))
 	s.route(mux, "POST /v1/fluency/texts/{id}/publish", ownFluencia, s.fluencyHandler(s.publishFluencyText))
 	s.route(mux, "PATCH /v1/fluency/texts/{id}", ownFluencia, s.fluencyHandler(s.reviseFluencyText))
 	s.route(mux, "GET /v1/fluency/sessions", ownFluencia, s.fluencyHandler(s.listFluencySessions))
@@ -106,6 +110,25 @@ func (s *Server) reviseFluencyText(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, txt)
 }
 
+func (s *Server) generateFluencyMaterial(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Grade int    `json:"grade"`
+		Kind  string `json:"kind"`
+	}
+	if err := decodeJSON(r, &in); err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	got, err := s.fluency.GenerateMaterial(r.Context(), actorFrom(r.Context()), appfluency.GenerateMaterialInput{
+		Grade: in.Grade, Kind: fluency.MaterialKind(in.Kind),
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
+}
+
 func (s *Server) publishFluencyText(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		TextVersionID string `json:"text_version_id"`
@@ -127,6 +150,9 @@ func (s *Server) createFluencySession(w http.ResponseWriter, r *http.Request) {
 		TextVersionID      string   `json:"text_version_id"`
 		Grade              int      `json:"grade"`
 		AccessibilityFlags []string `json:"accessibility_flags"`
+		ShowTimer          *bool    `json:"show_timer"`
+		StartsAt           string   `json:"starts_at"`
+		DueAt              string   `json:"due_at"`
 		AssessmentType     string   `json:"assessment_type"`
 		Words              []string `json:"words"`
 		Text               string   `json:"text"`
@@ -135,10 +161,21 @@ func (s *Server) createFluencySession(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err)
 		return
 	}
+	startsAt, err := parseFluencyTime(in.StartsAt, "starts_at")
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	dueAt, err := parseFluencyTime(in.DueAt, "due_at")
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
 	key := r.Header.Get("Idempotency-Key")
 	sess, err := s.fluency.CreateSession(r.Context(), actorFrom(r.Context()), appfluency.CreateSessionInput{
 		ClassID: in.ClassID, StudentRef: in.StudentRef, WindowID: in.WindowID,
 		TextVersionID: in.TextVersionID, Grade: in.Grade, AccessibilityFlags: in.AccessibilityFlags,
+		ShowTimer: in.ShowTimer, StartsAt: startsAt, DueAt: dueAt,
 		AssessmentType: fluency.MaterialKind(in.AssessmentType), Words: in.Words, Text: in.Text,
 		IdempotencyKey: key,
 	})
@@ -312,6 +349,18 @@ func (s *Server) fluencySessionPayload(r *http.Request, sess *fluency.Session) m
 	return out
 }
 
+func parseFluencyTime(raw, field string) (time.Time, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return time.Time{}, nil
+	}
+	t, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return time.Time{}, lessonplan.Invalid("data inválida", lessonplan.FieldError{Field: field, Reason: "invalid"})
+	}
+	return t, nil
+}
+
 func sessionJSON(sess *fluency.Session, student bool) map[string]any {
 	out := map[string]any{
 		"id": sess.ID, "state": sess.State, "class_id": sess.ClassID,
@@ -319,6 +368,13 @@ func sessionJSON(sess *fluency.Session, student bool) map[string]any {
 		"grade": sess.Grade, "window_id": sess.WindowID,
 		"invalid_reason":  sess.InvalidReason,
 		"assessment_type": string(fluency.NormalizeKind(sess.AssessmentType)),
+		"show_timer":      sess.ShowTimer,
+	}
+	if !sess.StartsAt.IsZero() {
+		out["starts_at"] = sess.StartsAt
+	}
+	if !sess.DueAt.IsZero() {
+		out["due_at"] = sess.DueAt
 	}
 	if student {
 		return out

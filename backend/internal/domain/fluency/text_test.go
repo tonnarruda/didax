@@ -146,3 +146,16 @@ func TestParseWordListKeepsOrderAndDropsBlanks(t *testing.T) {
 		t.Fatalf("palavras = %#v", got)
 	}
 }
+
+func TestFilterBNCCForGradeKeepsOnlyCodesOfTheYear(t *testing.T) {
+	got := FilterBNCCForGrade(3, []string{"EF35LP01", "EF01LP01", "ef35lp02", "XX99ZZ99", "EF35LP01"})
+	if len(got) != 2 || got[0] != "EF35LP01" || got[1] != "EF35LP02" {
+		t.Fatalf("códigos do 3º ano = %#v", got)
+	}
+	if got := FilterBNCCForGrade(1, []string{"EF12LP01", "EF35LP01"}); len(got) != 1 || got[0] != "EF12LP01" {
+		t.Fatalf("códigos do 1º ano = %#v", got)
+	}
+	if got := FilterBNCCForGrade(6, []string{"EF35LP01"}); len(got) != 0 {
+		t.Fatalf("ano fora do módulo = %#v", got)
+	}
+}

@@ -3,6 +3,7 @@ import { apiURL, authFetch, request } from './client.js'
 const enc = encodeURIComponent
 
 export const listTexts = (grade, signal) => request('/fluency/texts', { query: grade ? { grade } : {}, signal })
+export const generateMaterial = (body) => request('/fluency/materials/generate', { method: 'POST', body })
 export const createText = (body) => request('/fluency/texts', { method: 'POST', body })
 export const cancelSession = (id) => request(`/fluency/sessions/${enc(id)}/cancel`, { method: 'POST', body: {} })
 export const publishText = (id, textVersionId) =>

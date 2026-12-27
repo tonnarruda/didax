@@ -79,6 +79,66 @@ export function accessibilitySupportLabel(flags = []) {
   return ''
 }
 
+/** O cronômetro aparece para o aluno, salvo quando o professor desliga. */
+export function studentShowsTimer(session) {
+  return session?.show_timer !== false
+}
+
+/** Situação da leitura em relação ao início e ao prazo. */
+export function readingWindowState(session = {}, now = Date.now()) {
+  const start = Date.parse(session?.starts_at || '')
+  const due = Date.parse(session?.due_at || '')
+  if (Number.isFinite(start) && now < start) return 'not_started'
+  if (Number.isFinite(due) && now > due) return 'closed'
+  return 'open'
+}
+
+function formatSchedule(iso) {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+}
+
+/** Recado do prazo para o aluno, ou vazio quando a leitura já pode começar. */
+export function readingWindowMessage(session = {}, now = Date.now()) {
+  const state = readingWindowState(session, now)
+  if (state === 'not_started') return `A leitura começa em ${formatSchedule(session.starts_at)}.`
+  if (state === 'closed') return 'O prazo desta leitura acabou.'
+  return ''
+}
+
+function localInputValue(date) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+/** Início na criação e prazo 7 dias depois, no formato do datetime-local. */
+export function defaultReadingSchedule(now = new Date()) {
+  const start = new Date(now)
+  const due = new Date(now)
+  due.setDate(due.getDate() + 7)
+  return { startsAt: localInputValue(start), dueAt: localInputValue(due) }
+}
+
+/** Converte o valor do campo datetime-local para ISO. */
+export function localInputToISO(value) {
+  const raw = String(value || '').trim()
+  if (!raw) return ''
+  const date = new Date(raw)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toISOString()
+}
+
+/** Recusa prazo de entrega anterior ao início. */
+export function scheduleProblem(startsAt, dueAt) {
+  if (!startsAt || !dueAt) return ''
+  const start = new Date(startsAt).getTime()
+  const due = new Date(dueAt).getTime()
+  if (!Number.isFinite(start) || !Number.isFinite(due)) return 'Informe datas válidas.'
+  if (due <= start) return 'O prazo de entrega precisa ser depois do início.'
+  return ''
+}
+
 /** Motivo de áudio inválido em linguagem de criança, sem código técnico. */
 export function invalidAudioMessage(reason) {
   if (reason === 'silence_or_low_gain' || reason === 'no_speech_recognized') {
@@ -251,6 +311,36 @@ export function publishedMaterials(items, kind = 'text') {
 /** Texto que o professor digitou para o aluno ler. */
 export function typedReadingText(raw) {
   return String(raw || '').trim()
+}
+
+/** Filtra textos ou listas publicados por busca e ano. */
+export function filterPublishedMaterials(items, { query = '', grade = '' } = {}) {
+  const q = String(query || '').trim().toLowerCase()
+  const year = Number(grade) || 0
+  return (items || []).filter((item) => {
+    if (year && Number(item?.grade) !== year) return false
+    if (!q) return true
+    const hay = `${item?.title || ''} ${item?.body || ''}`.toLowerCase()
+    return hay.includes(q)
+  })
+}
+
+/** Metadados do material publicado no cartão de escolha. */
+export function materialMeta(item) {
+  const parts = []
+  if (item?.grade) parts.push(`${item.grade}º ano`)
+  if (item?.word_count) parts.push(`${item.word_count} palavras`)
+  if (item?.bncc_codes?.length) parts.push(`BNCC: ${item.bncc_codes.join(', ')}`)
+  return parts.join(' · ')
+}
+
+/** Trecho curto do texto para o cartão de escolha. */
+export function materialExcerpt(body, limit = 180) {
+  const text = String(body || '').replace(/\s+/g, ' ').trim()
+  if (text.length <= limit) return text
+  const cut = text.slice(0, limit)
+  const lastSpace = cut.lastIndexOf(' ')
+  return `${(lastSpace > 0 ? cut.slice(0, lastSpace) : cut).trim()}…`
 }
 
 /** Alunos marcados para receber a leitura, na ordem da escolha. */
@@ -437,6 +527,314 @@ export function currentPeriod(periods, day) {
   return (periods || []).find((period) => period?.start && period?.end && date >= period.start && date <= period.end) || null
 }
 
+function analysisOf(session) {
+  if (DONE_STATES.has(session?.state) && session?.final_snapshot) return session.final_snapshot
+  return session?.current || session?.final_snapshot || {}
+}
+
+function mean(values) {
+  if (!values.length) return 0
+  return values.reduce((sum, value) => sum + value, 0) / values.length
+}
+
+function pct(part, total) {
+  if (!total) return 0
+  return Math.round((part / total) * 100)
+}
+
+function readingIsCancelled(session) {
+  return session?.state === 'cancelled'
+}
+
+/** Painel inicial do professor: participação, PCPM, faixas e fila de revisão. */
+export function teacherDashboard(sessions, { students = [], names = {}, classes = {}, classId = '' } = {}) {
+  const scoped = (sessions || []).filter((session) => !readingIsCancelled(session) && (!classId || session.class_id === classId))
+  const submitted = scoped.filter((session) => readingWasSubmitted(session))
+  const submittedStudents = new Set(submitted.map((session) => session.student_ref).filter(Boolean))
+  const askedStudents = new Set(scoped.map((session) => session.student_ref).filter(Boolean))
+  const roster = (students || []).map((student) => student.id || student.student_id).filter(Boolean)
+  const total = roster.length || askedStudents.size
+  const participated = roster.length
+    ? roster.filter((id) => submittedStudents.has(id)).length
+    : submittedStudents.size
+  const consolidated = scoped.filter((session) => DONE_STATES.has(session.state))
+  const textDone = consolidated.filter((session) => readingKind(session) === 'text')
+  const latestByStudent = new Map()
+  ;[...consolidated].sort(byCreatedAt).forEach((session) => {
+    if (session.student_ref) latestByStudent.set(session.student_ref, session)
+  })
+  const tiers = Object.fromEntries(Object.keys(TIER_LABEL).map((tier) => [tier, 0]))
+  latestByStudent.forEach((session) => {
+    const tier = sessionTier(session)
+    if (tier in tiers) tiers[tier] += 1
+  })
+  const pending = submitted
+    .filter((session) => REVIEW_STATES.has(session.state))
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    .map((session) => ({
+      id: session.id,
+      studentName: names[session.student_ref] || 'Aluno',
+      className: classes[session.class_id] || '',
+      title: activityTitle(session),
+      pcpm: Number(analysisOf(session).metrics?.pcpm || 0),
+      tier: sessionTier(session),
+      durationS: Number(session.audio?.duration_s || 0),
+    }))
+  const recentMap = new Map()
+  ;[...scoped].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))).forEach((session) => {
+    const title = activityTitle(session)
+    const key = activityGroupKey(session)
+    if (!recentMap.has(key)) {
+      recentMap.set(key, {
+        key,
+        title,
+        className: classes[session.class_id] || '',
+        kind: readingKind(session),
+        kindLabel: readingKind(session) === 'words' ? 'Lista de palavras' : 'Leitura de texto',
+        asked: 0,
+        submitted: 0,
+        waiting: 0,
+        done: 0,
+        pcpmValues: [],
+        pending: 0,
+        sampleId: session.id,
+        reviewId: '',
+        openId: '',
+      })
+    }
+    const row = recentMap.get(key)
+    row.asked += 1
+    if (session.state === 'created') row.waiting += 1
+    if (readingWasSubmitted(session)) {
+      row.submitted += 1
+      if (!row.openId) row.openId = session.id
+    }
+    if (REVIEW_STATES.has(session.state)) {
+      row.pending += 1
+      if (!row.reviewId) row.reviewId = session.id
+    }
+    if (DONE_STATES.has(session.state)) row.done += 1
+    if (DONE_STATES.has(session.state) && readingKind(session) === 'text') {
+      row.pcpmValues.push(Number(analysisOf(session).metrics?.pcpm || 0))
+    }
+  })
+  const recent = [...recentMap.values()].slice(0, 6).map((row) => {
+    const status = activityStatus(row)
+    return {
+      ...row,
+      status,
+      statusLabel: ACTIVITY_STATUS_LABEL[status],
+      participationPct: pct(row.submitted, row.asked),
+      avgPcpm: mean(row.pcpmValues),
+      openId: row.openId || row.sampleId,
+    }
+  })
+  const classified = latestByStudent.size
+  const leading = leadingShare(tiers, classified)
+  return {
+    participation: { submitted: participated, total, pct: pct(participated, total) },
+    avgPcpm: mean(textDone.map((session) => Number(analysisOf(session).metrics?.pcpm || 0))),
+    avgAccuracy: mean(consolidated.map((session) => Number(analysisOf(session).metrics?.accuracy_pct || 0))),
+    avgProsody: mean(consolidated.map((session) => Number(analysisOf(session).prosody?.suggested_level || 0)).filter(Boolean)),
+    evaluated: submitted.length,
+    pendingReview: pending.length,
+    waiting: scoped.filter((session) => session.state === 'created').length,
+    tiers,
+    classified,
+    preLeitorCount: tiers.pre_leitor || 0,
+    leading,
+    tierShares: Object.entries(TIER_LABEL).map(([tier, label]) => ({
+      tier,
+      label,
+      count: tiers[tier] || 0,
+      pct: pct(tiers[tier] || 0, classified),
+    })),
+    participationSeries: dailySeries(scoped, (_day, daySessions) => pct(
+      new Set(daySessions.filter((session) => readingWasSubmitted(session)).map((session) => session.student_ref).filter(Boolean)).size,
+      new Set(daySessions.map((session) => session.student_ref).filter(Boolean)).size,
+    )),
+    pcpmSeries: dailySeries(textDone, (_day, daySessions) => mean(daySessions.map((session) => Number(analysisOf(session).metrics?.pcpm || 0)))),
+    evaluatedSeries: dailySeries(submitted, (_day, daySessions) => daySessions.length),
+    pending,
+    recent,
+  }
+}
+
+function leadingShare(tiers, classified) {
+  if (!classified) return null
+  const [tier, count] = Object.entries(tiers || {}).sort((a, b) => b[1] - a[1] || tierRank(b[0]) - tierRank(a[0]))[0] || []
+  if (!tier || !count) return null
+  return { tier, label: TIER_LABEL[tier], count, pct: Math.round((count / classified) * 100) }
+}
+
+function tierRank(tier) {
+  return Object.keys(TIER_LABEL).indexOf(tier)
+}
+
+function dailySeries(sessions, pick) {
+  const buckets = new Map()
+  ;[...(sessions || [])].sort(byCreatedAt).forEach((session) => {
+    const day = readingDay(session.created_at)
+    if (!day) return
+    if (!buckets.has(day)) buckets.set(day, [])
+    buckets.get(day).push(session)
+  })
+  return [...buckets.entries()].map(([day, daySessions]) => pick(day, daySessions))
+}
+
+const ACTIVITY_STATUS_LABEL = {
+  aguardando: 'Aguardando leitura',
+  revisar: 'Para revisar',
+  andamento: 'Em andamento',
+  concluida: 'Concluída',
+}
+
+/** Chave estável da atividade: turma, tipo, dia e material pedido. */
+export function activityGroupKey(session) {
+  const title = activityTitle(session)
+  const material = String(session?.title || session?.text_body || title)
+  return `${session?.class_id || ''}|${readingKind(session)}|${readingDay(session?.created_at)}|${material}`
+}
+
+function activityTitle(session) {
+  const titled = String(session?.title || '').trim()
+  if (titled) return titled
+  const body = String(session?.text_body || '').trim()
+  if (readingKind(session) === 'words') {
+    const words = body.split(/[\s,;]+/).map((word) => word.trim()).filter((word) => word && !/^[-–—]+$/.test(word))
+    if (words.length === 0) return 'Lista de palavras'
+    const preview = words.slice(0, 4).join(', ')
+    return words.length > 4 ? `${preview}…` : preview
+  }
+  if (!body) return 'Leitura de texto'
+  const first = body.split('\n')[0].trim()
+  return first.length > 72 ? `${first.slice(0, 69)}…` : first
+}
+
+function activityStatus(row) {
+  if (row.asked > 0 && row.done === row.asked) return 'concluida'
+  if (row.pending > 0) return 'revisar'
+  if (row.waiting === row.asked) return 'aguardando'
+  return 'andamento'
+}
+
+function matchesActivityQuery(row, query) {
+  const q = String(query || '').trim().toLocaleLowerCase('pt-BR')
+  if (!q) return true
+  return [row.title, row.className, row.kindLabel, row.statusLabel]
+    .join(' ')
+    .toLocaleLowerCase('pt-BR')
+    .includes(q)
+}
+
+/** Leituras pedidas agrupadas como atividades da turma. */
+export function teacherActivities(sessions, { classes = {}, classId = '', query = '', status = '', kind = '' } = {}) {
+  const scoped = (sessions || []).filter((session) => !readingIsCancelled(session) && (!classId || session.class_id === classId))
+  const groups = new Map()
+  ;[...scoped].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))).forEach((session) => {
+    const title = activityTitle(session)
+    const key = activityGroupKey(session)
+    if (!groups.has(key)) {
+      groups.set(key, {
+        key,
+        title,
+        className: classes[session.class_id] || '',
+        kind: readingKind(session),
+        kindLabel: readingKind(session) === 'words' ? 'Lista de palavras' : 'Leitura de texto',
+        createdAt: session.created_at || '',
+        asked: 0,
+        submitted: 0,
+        waiting: 0,
+        pending: 0,
+        done: 0,
+        pcpmValues: [],
+        tierCounts: {},
+        sampleId: session.id,
+        reviewId: '',
+        openId: '',
+        audioId: '',
+      })
+    }
+    const row = groups.get(key)
+    row.asked += 1
+    if (session.state === 'created') row.waiting += 1
+    if (readingWasSubmitted(session)) {
+      row.submitted += 1
+      if (!row.audioId) row.audioId = session.id
+    }
+    if (REVIEW_STATES.has(session.state)) {
+      row.pending += 1
+      if (!row.reviewId) row.reviewId = session.id
+    }
+    if (DONE_STATES.has(session.state)) {
+      row.done += 1
+      const tier = sessionTier(session)
+      if (tier) row.tierCounts[tier] = (row.tierCounts[tier] || 0) + 1
+      if (readingKind(session) === 'text') {
+        row.pcpmValues.push(Number(analysisOf(session).metrics?.pcpm || 0))
+      }
+    }
+    if (readingWasSubmitted(session) && !row.openId) row.openId = session.id
+  })
+  const grouped = [...groups.values()].map((row) => {
+    const nextStatus = activityStatus(row)
+    const resultTier = leadingShare(row.tierCounts, row.done)?.tier || ''
+    return {
+      ...row,
+      status: nextStatus,
+      statusLabel: ACTIVITY_STATUS_LABEL[nextStatus],
+      participationPct: pct(row.submitted, row.asked),
+      avgPcpm: mean(row.pcpmValues),
+      resultTier,
+      resultLabel: resultTier ? tierLabel(resultTier) : '—',
+      openId: row.openId || row.sampleId,
+    }
+  })
+  const visible = grouped.filter((row) => (!kind || row.kind === kind) && matchesActivityQuery(row, query))
+  const counts = { todas: visible.length, aguardando: 0, revisar: 0, andamento: 0, concluida: 0 }
+  visible.forEach((row) => {
+    counts[row.status] += 1
+  })
+  return {
+    counts,
+    items: visible.filter((row) => !status || row.status === status),
+  }
+}
+
+/** Resultado da atividade: a leitura pedida e a situação de cada aluno. */
+export function teacherActivityDetail(sessions, students, { key = '', names = {}, classes = {} } = {}) {
+  if (!key) return null
+  const scoped = (sessions || []).filter((session) => !readingIsCancelled(session) && activityGroupKey(session) === key)
+  if (scoped.length === 0) return null
+  const activity = teacherActivities(scoped, { classes }).items[0]
+  const roster = new Map((students || []).map((student) => [student.id || student.student_id, student.name || 'Aluno']))
+  const items = [...scoped]
+    .sort((a, b) => {
+      const nameA = names[a.student_ref] || roster.get(a.student_ref) || 'Aluno'
+      const nameB = names[b.student_ref] || roster.get(b.student_ref) || 'Aluno'
+      return nameA.localeCompare(nameB, 'pt-BR')
+    })
+    .map((session) => {
+      const done = DONE_STATES.has(session.state)
+      const metrics = analysisOf(session).metrics || {}
+      const tier = done ? sessionTier(session) : ''
+      return {
+        id: session.id,
+        studentId: session.student_ref,
+        name: names[session.student_ref] || roster.get(session.student_ref) || 'Aluno',
+        state: session.state,
+        stateLabel: STATE_LABEL[session.state] || 'Aguardando leitura',
+        pcpm: done && readingKind(session) === 'text' ? Number(metrics.pcpm || 0) : null,
+        accuracy: done ? Number(metrics.accuracy_pct || 0) : null,
+        tier,
+        tierLabel: tier ? tierLabel(tier) : '—',
+        hasAudio: readingWasSubmitted(session),
+        durationS: Number(session.audio?.duration_s || 0),
+      }
+    })
+  return { ...activity, items }
+}
+
 /** Alunos da turma com a última faixa consolidada e o que falta revisar. */
 export function teacherStudentRows(students, sessions, { classId = '' } = {}) {
   return (students || [])
@@ -448,15 +846,370 @@ export function teacherStudentRows(students, sessions, { classId = '' } = {}) {
         .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))
       const last = done[done.length - 1]
       const tier = last ? sessionTier(last) : ''
+      const submitted = mine.filter((session) => readingWasSubmitted(session))
+      const lastAudio = [...submitted].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))[0]
+      const textDone = done.filter((session) => readingKind(session) === 'text')
       return {
         id,
         name: student.name || 'Aluno',
+        registrationCode: student.registration_code || '',
+        tier,
         tierLabel: tier ? tierLabel(tier) : 'Ainda sem faixa',
+        avgPcpm: mean(textDone.map((session) => Number(analysisOf(session).metrics?.pcpm || 0))),
+        avgAccuracy: mean(done.map((session) => Number(analysisOf(session).metrics?.accuracy_pct || 0))),
+        asked: mine.length,
+        submitted: submitted.length,
+        participationPct: pct(submitted.length, mine.length),
+        lastAudio: lastAudio ? {
+          id: lastAudio.id,
+          title: activityTitle(lastAudio),
+          createdAt: lastAudio.created_at || '',
+        } : null,
         reviewCount: mine.filter((session) => REVIEW_STATES.has(session.state)).length,
         waitingCount: mine.filter((session) => session.state === 'created').length,
       }
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+}
+
+/** Painel da aba Alunos: totais da turma e a lista filtrada. */
+export function teacherStudentBoard(students, sessions, { classId = '', className = '', query = '', tier = '', status = '' } = {}) {
+  const rows = teacherStudentRows(students, sessions, { classId })
+  const submittedStudents = rows.filter((row) => row.submitted > 0).length
+  const textPcpm = (sessions || [])
+    .filter((session) => (!classId || session.class_id === classId) && DONE_STATES.has(session.state) && readingKind(session) === 'text')
+    .map((session) => Number(analysisOf(session).metrics?.pcpm || 0))
+  const q = String(query || '').trim().toLocaleLowerCase('pt-BR')
+  const items = rows.filter((row) => {
+    if (q && ![row.name, row.registrationCode, row.tierLabel].join(' ').toLocaleLowerCase('pt-BR').includes(q)) return false
+    if (tier && row.tier !== tier) return false
+    if (status === 'revisar' && row.reviewCount === 0) return false
+    if (status === 'aguardando' && row.waitingCount === 0) return false
+    if (status === 'faixa' && !row.tier) return false
+    if (status === 'sem_faixa' && row.tier) return false
+    return true
+  })
+  return {
+    total: rows.length,
+    className,
+    participationPct: pct(submittedStudents, rows.length),
+    avgPcpm: mean(textPcpm),
+    priorityCount: rows.filter((row) => row.tier === 'pre_leitor').length,
+    items,
+  }
+}
+
+const REPORT_PERIOD_DAYS = { '30d': 30, '90d': 90, ano: 365 }
+
+function sessionInPeriod(session, period, now) {
+  if (!period || period === 'tudo') return true
+  const days = REPORT_PERIOD_DAYS[period]
+  if (!days) return true
+  const stamp = Date.parse(session?.created_at)
+  const end = Date.parse(now) || Date.now()
+  if (!Number.isFinite(stamp)) return false
+  return stamp >= end - days * 24 * 60 * 60 * 1000
+}
+
+function emptyTiers() {
+  return Object.fromEntries(Object.keys(TIER_LABEL).map((tier) => [tier, 0]))
+}
+
+function tierSharesOf(tiers) {
+  const classified = Object.values(tiers).reduce((sum, count) => sum + count, 0)
+  return Object.entries(TIER_LABEL).map(([tier, label]) => ({
+    tier,
+    label,
+    count: tiers[tier] || 0,
+    pct: pct(tiers[tier] || 0, classified),
+  }))
+}
+
+function reportBuckets(sessions) {
+  const sorted = [...sessions].sort(byCreatedAt)
+  const months = new Set(sorted.map((session) => String(session.created_at || '').slice(0, 7)).filter(Boolean))
+  const days = new Set(sorted.map((session) => readingDay(session.created_at)).filter(Boolean))
+  const keyOf = months.size > 1
+    ? (session) => String(session.created_at || '').slice(0, 7)
+    : days.size > 1
+      ? (session) => readingDay(session.created_at)
+      : (session) => session.id
+  const groups = new Map()
+  sorted.forEach((session) => {
+    const key = keyOf(session)
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(session)
+  })
+  return [...groups.entries()].map(([id, list]) => ({
+    id,
+    created_at: list[list.length - 1].created_at,
+    sessions: list,
+  }))
+}
+
+function reportPcpmSeries(textDone) {
+  return reportBuckets(textDone).map((bucket) => ({
+    id: bucket.id,
+    created_at: bucket.created_at,
+    pcpm: mean(bucket.sessions.map((session) => Number(analysisOf(session).metrics?.pcpm || 0))),
+    accuracy: mean(bucket.sessions.map((session) => Number(analysisOf(session).metrics?.accuracy_pct || 0))),
+  }))
+}
+
+function reportTierSeries(consolidated) {
+  const lastByStudent = new Map()
+  return reportBuckets(consolidated).map((bucket) => {
+    bucket.sessions.forEach((session) => {
+      if (session.student_ref) lastByStudent.set(session.student_ref, session)
+    })
+    const counts = emptyTiers()
+    lastByStudent.forEach((session) => {
+      const tier = sessionTier(session)
+      if (tier in counts) counts[tier] += 1
+    })
+    return { id: bucket.id, created_at: bucket.created_at, counts }
+  })
+}
+
+function reportAdvances(textDone, names, rows) {
+  const byStudent = new Map()
+  textDone.forEach((session) => {
+    if (!session.student_ref) return
+    if (!byStudent.has(session.student_ref)) byStudent.set(session.student_ref, [])
+    byStudent.get(session.student_ref).push(session)
+  })
+  return [...byStudent.entries()]
+    .map(([id, list]) => {
+      const first = list[0]
+      const last = list[list.length - 1]
+      const from = Number(analysisOf(first).metrics?.pcpm || 0)
+      const to = Number(analysisOf(last).metrics?.pcpm || 0)
+      const tier = sessionTier(last)
+      return {
+        id,
+        name: names[id] || rows.find((row) => row.id === id)?.name || 'Aluno',
+        from,
+        to,
+        delta: list.length < 2 ? null : to - from,
+        readings: list.length,
+        tier,
+        tierLabel: tier ? tierLabel(tier) : 'Ainda sem faixa',
+      }
+    })
+    .sort((a, b) => (b.delta ?? Number.NEGATIVE_INFINITY) - (a.delta ?? Number.NEGATIVE_INFINITY) || a.name.localeCompare(b.name, 'pt-BR'))
+}
+
+/** Relatório da turma: evolução de PCPM, faixas, atenção e dificuldades já medidas. */
+export function teacherReports(sessions, students, { classId = '', className = '', names = {}, period = '30d', now = new Date() } = {}) {
+  const scoped = (sessions || []).filter((session) => (!classId || session.class_id === classId) && sessionInPeriod(session, period, now))
+  const consolidated = scoped.filter((session) => DONE_STATES.has(session.state)).sort(byCreatedAt)
+  const textDone = consolidated.filter((session) => readingKind(session) === 'text')
+  const firstByStudent = new Map()
+  const lastByStudent = new Map()
+  consolidated.forEach((session) => {
+    if (!session.student_ref) return
+    if (!firstByStudent.has(session.student_ref)) firstByStudent.set(session.student_ref, session)
+    lastByStudent.set(session.student_ref, session)
+  })
+  const initial = emptyTiers()
+  const current = emptyTiers()
+  firstByStudent.forEach((session) => {
+    const tier = sessionTier(session)
+    if (tier in initial) initial[tier] += 1
+  })
+  lastByStudent.forEach((session) => {
+    const tier = sessionTier(session)
+    if (tier in current) current[tier] += 1
+  })
+  const series = reportPcpmSeries(textDone)
+  const rows = teacherStudentRows(students, scoped, { classId })
+  const advances = reportAdvances(textDone, names, rows)
+  const compared = advances.filter((row) => row.delta != null)
+  const improved = compared.filter((row) => row.delta > 0)
+  const bestGain = improved[0] || null
+  const tierSeries = reportTierSeries(textDone)
+  const priority = [...lastByStudent.entries()]
+    .filter(([, session]) => sessionTier(session) === 'pre_leitor')
+    .map(([id, session]) => ({
+      id,
+      name: names[id] || rows.find((row) => row.id === id)?.name || 'Aluno',
+      pcpm: Number(analysisOf(session).metrics?.pcpm || 0),
+      accuracy: Number(analysisOf(session).metrics?.accuracy_pct || 0),
+      tier: 'pre_leitor',
+      tierLabel: tierLabel('pre_leitor'),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+  const difficulties = DIFFICULTY_KEYS
+    .map(({ key, label }) => ({
+      key,
+      label,
+      value: mean(textDone.map((session) => Number(analysisOf(session).metrics?.[key] || 0))),
+    }))
+    .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label, 'pt-BR'))
+  const avgAccuracy = mean(consolidated.map((session) => Number(analysisOf(session).metrics?.accuracy_pct || 0)))
+  const avgProsody = mean(consolidated.map((session) => Number(analysisOf(session).prosody?.suggested_level || 0)).filter(Boolean))
+  const avgPcpm = mean(textDone.map((session) => Number(analysisOf(session).metrics?.pcpm || 0)))
+  const errors = reportErrorProfile(consolidated)
+  return {
+    className,
+    period,
+    avgPcpm,
+    avgAccuracy,
+    avgProsody,
+    series,
+    pcpmDelta: series.length < 2 ? null : series[series.length - 1].pcpm - series[0].pcpm,
+    accuracyDelta: series.length < 2 ? null : series[series.length - 1].accuracy - series[0].accuracy,
+    bestGain,
+    improved: improved.length,
+    compared: compared.length,
+    advances,
+    tierSeries,
+    initial,
+    current,
+    initialShares: tierSharesOf(initial),
+    currentShares: tierSharesOf(current),
+    classified: lastByStudent.size,
+    preLeitorDelta: (current.pre_leitor || 0) - (initial.pre_leitor || 0),
+    priority,
+    skills: [
+      { key: 'accuracy', label: 'Precisão de decodificação', value: avgAccuracy, share: avgAccuracy / 100 },
+      { key: 'prosody', label: 'Ritmo e entonação', value: avgProsody, share: avgProsody / 4 },
+      { key: 'pcpm', label: 'Velocidade de leitura', value: avgPcpm, share: null },
+    ],
+    difficulties,
+    students: rows,
+    pendingReview: scoped.filter((session) => REVIEW_STATES.has(session.state)).length,
+    consolidated: consolidated.length,
+    ...errors,
+  }
+}
+
+function tokenCount(tokens, statuses) {
+  return (tokens || []).filter((token) => statuses.includes(token?.status)).length
+}
+
+const ERROR_GROUPS = [
+  { key: 'hesitation', label: 'Hesitação / Silabação', statuses: ['hesitation', 'syllabification'] },
+  { key: 'substitution', label: 'Troca', statuses: ['substitution'] },
+  { key: 'omission', label: 'Omissão', statuses: ['omission'] },
+  { key: 'self_correction', label: 'Autocorreção', statuses: ['self_correction'] },
+  { key: 'repetition', label: 'Repetição', statuses: ['repetition'] },
+  { key: 'insertion', label: 'Inserção', statuses: ['insertion'] },
+]
+
+function errorGroupOf(status) {
+  return ERROR_GROUPS.find((group) => group.statuses.includes(status)) || null
+}
+
+function reportErrorProfile(consolidated) {
+  const counts = Object.fromEntries(ERROR_GROUPS.map((group) => [group.key, 0]))
+  const words = new Map()
+  const swaps = new Map()
+  const errorsPerReading = []
+  let tokenTotal = 0
+  consolidated.forEach((session) => {
+    const tokens = analysisOf(session).tokens || []
+    let errors = 0
+    tokens.forEach((token) => {
+      tokenTotal += 1
+      const group = errorGroupOf(token?.status)
+      if (!group) return
+      counts[group.key] += 1
+      errors += 1
+      const word = String(token.expected || token.spoken || '').trim()
+      if (word) {
+        const key = word.toLocaleLowerCase('pt-BR')
+        if (!words.has(key)) words.set(key, { word, errors: 0, students: new Set(), groups: {} })
+        const row = words.get(key)
+        row.errors += 1
+        if (session.student_ref) row.students.add(session.student_ref)
+        row.groups[group.key] = (row.groups[group.key] || 0) + 1
+      }
+      if (token.status === 'substitution' && token.expected && token.spoken) {
+        const label = `${token.expected} → ${token.spoken}`
+        swaps.set(label, (swaps.get(label) || 0) + 1)
+      }
+    })
+    if (tokens.length > 0) errorsPerReading.push(errors)
+  })
+  const errorOccurrences = ERROR_GROUPS.reduce((sum, group) => sum + counts[group.key], 0)
+  const distribution = ERROR_GROUPS
+    .map((group) => ({
+      key: group.key,
+      label: group.label,
+      count: counts[group.key],
+      share: errorOccurrences ? counts[group.key] / errorOccurrences : 0,
+    }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'pt-BR'))
+  const challengingWords = [...words.values()]
+    .map((row) => {
+      const commonKey = Object.entries(row.groups).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))[0]?.[0]
+      const common = ERROR_GROUPS.find((group) => group.key === commonKey)
+      return {
+        word: row.word,
+        errors: row.errors,
+        students: row.students.size,
+        common: common ? common.label : '',
+      }
+    })
+    .sort((a, b) => b.errors - a.errors || b.students - a.students || a.word.localeCompare(b.word, 'pt-BR'))
+  return {
+    tokensAvailable: tokenTotal > 0,
+    errorOccurrences,
+    dominantError: distribution[0]?.count ? distribution[0] : null,
+    avgErrors: mean(errorsPerReading),
+    distribution,
+    challengingWords,
+    criticalWords: challengingWords.length,
+    substitutions: [...swaps.entries()]
+      .map(([label, count]) => ({ label, count }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'pt-BR')),
+  }
+}
+
+/** Diagnóstico de um aluno: última leitura revisada, erros contados e evolução de PCPM. */
+export function teacherStudentDiagnosis(sessions, student, { classId = '', period = '30d', now = new Date() } = {}) {
+  const id = student?.id || student?.student_id || ''
+  const scoped = (sessions || [])
+    .filter((session) => session?.student_ref === id && (!classId || session.class_id === classId) && sessionInPeriod(session, period, now))
+  const done = scoped.filter((session) => DONE_STATES.has(session.state)).sort(byCreatedAt)
+  const last = done[done.length - 1] || null
+  const analysis = last ? analysisOf(last) : {}
+  const tokens = analysis.tokens || []
+  const tier = last ? sessionTier(last) : ''
+  return {
+    id,
+    name: student?.name || 'Aluno',
+    last: last ? {
+      id: last.id,
+      title: activityTitle(last),
+      createdAt: last.created_at || '',
+      kind: readingKind(last),
+      tier,
+      tierLabel: tier ? tierLabel(tier) : 'Ainda sem faixa',
+      pcpm: Number(analysis.metrics?.pcpm || 0),
+      accuracy: Number(analysis.metrics?.accuracy_pct || 0),
+      prosody: Number(analysis.prosody?.suggested_level || analysis.prosody?.level || 0),
+      durationS: Number(last.audio?.duration_s || 0),
+      tokens,
+      hasAudio: Boolean(last.audio) || DONE_STATES.has(last.state),
+    } : null,
+    errors: [
+      { key: 'substitution', label: 'Troca', count: tokenCount(tokens, ['substitution']) },
+      { key: 'hesitation', label: 'Hesitação / Silabação', count: tokenCount(tokens, ['hesitation', 'syllabification']) },
+      { key: 'repetition', label: 'Repetição', count: tokenCount(tokens, ['repetition']) },
+      { key: 'omission', label: 'Omissão', count: tokenCount(tokens, ['omission']) },
+    ],
+    series: done
+      .filter((session) => readingKind(session) === 'text')
+      .map((session) => ({
+        id: session.id,
+        created_at: session.created_at,
+        pcpm: Number(analysisOf(session).metrics?.pcpm || 0),
+        tier: sessionTier(session),
+      })),
+    readings: done.length,
+  }
 }
 
 const QUEUE_KEY = 'didax.fluency.uploadQueue'

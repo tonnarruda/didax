@@ -17,7 +17,10 @@ import {
   formatCaptureClock,
   invalidAudioMessage,
   readingWords,
+  readingWindowMessage,
+  readingWindowState,
   readUploadQueue,
+  studentShowsTimer,
 } from '../lib/fluency.js'
 import './FluencyPages.css'
 import './ModulePages.css'
@@ -93,6 +96,11 @@ export default function FluencyStudentPage() {
   }, [])
 
   async function start() {
+    const wait = readingWindowMessage(currentRef.current)
+    if (wait) {
+      setError(wait)
+      return
+    }
     setError(null)
     setJustSent(false)
     setSentId(null)
@@ -197,6 +205,10 @@ export default function FluencyStudentPage() {
   const sending = phase === 'sending'
   const wordList = current?.assessment_type === 'words'
   const words = wordList ? readingWords(current?.text_body) : []
+  const windowState = readingWindowState(current)
+  const windowMessage = readingWindowMessage(current)
+  const canRead = windowState === 'open'
+  const showTimer = studentShowsTimer(current)
 
   return (
     <div className="flu-read">
@@ -234,6 +246,7 @@ export default function FluencyStudentPage() {
             <Banner tone="warning">{invalidAudioMessage(current.invalid_reason)}</Banner>
           )}
           {support && <p className="flu-read__support">{support}</p>}
+          {windowMessage && <Banner tone="warning">{windowMessage}</Banner>}
           {current.title && <p className="flu-read__title">{current.title}</p>}
           {wordList ? (
             <ol className="flu-read__words">
@@ -247,13 +260,13 @@ export default function FluencyStudentPage() {
 
           {recording && (
             <div className="flu-read__live" aria-live="polite">
-              <p className="flu-read__clock">{formatCaptureClock(seconds)}</p>
-              <progress className="flu-read__meter" max={READING_TARGET_S} value={Math.min(seconds, READING_TARGET_S)} />
+              {showTimer && <p className="flu-read__clock">{formatCaptureClock(seconds)}</p>}
+              {showTimer && <progress className="flu-read__meter" max={READING_TARGET_S} value={Math.min(seconds, READING_TARGET_S)} />}
               <p className="flu-read__hint">{wordList ? wordCaptureHint(seconds) : captureHint(seconds)}</p>
             </div>
           )}
 
-          {!recording && !sending && (
+          {!recording && !sending && canRead && (
             <p className="flu-read__hint">
               {retry
                 ? 'Toque em Ler de novo quando estiver pronto.'
@@ -266,7 +279,7 @@ export default function FluencyStudentPage() {
           {sending && <p className="flu-read__hint">Enviando a sua leitura…</p>}
 
           <div className="flu-read__dock">
-            {!recording && !sending && (
+            {!recording && !sending && canRead && (
               <button className="btn btn--primary" type="button" onClick={start}>
                 {retry ? 'Ler de novo' : 'Começar a ler'}
               </button>
