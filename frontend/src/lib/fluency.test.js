@@ -11,6 +11,12 @@ import {
   encryptUploadPayload,
   enqueueUpload,
   formatCaptureClock,
+  readingParagraphs,
+  readingWordCount,
+  remainingCaptureSeconds,
+  nextWordIndex,
+  wordListProgress,
+  wordSaidAndPaused,
   invalidAudioMessage,
   needsReviewHighlight,
   nextTokenStatus,
@@ -109,9 +115,44 @@ test('relógio da leitura usa m:ss', () => {
 })
 
 test('orientação da leitura muda depois de 60s e no teto', () => {
-  assert.match(captureHint(12), /Terminei de ler/)
+  assert.match(captureHint(12), /Parar e Enviar/)
   assert.match(captureHint(60), /terminar a frase/)
   assert.match(captureHint(120), /tempo acabou/)
+})
+
+test('tempo restante da leitura conta até 60 segundos', () => {
+  assert.equal(remainingCaptureSeconds(0), 60)
+  assert.equal(remainingCaptureSeconds(18), 42)
+  assert.equal(remainingCaptureSeconds(60), 0)
+  assert.equal(remainingCaptureSeconds(75), 0)
+})
+
+test('lista de palavras avança uma de cada vez e mostra o progresso', () => {
+  assert.equal(nextWordIndex(0, 20), 1)
+  assert.equal(nextWordIndex(18, 20), 19)
+  assert.equal(nextWordIndex(19, 20), 19)
+  assert.equal(nextWordIndex(0, 0), 0)
+  assert.equal(wordListProgress(3, 20, 3), 'Palavra 4 de 20 · 3º ano')
+  assert.equal(wordListProgress(0, 8, 0), 'Palavra 1 de 8')
+  assert.equal(wordListProgress(0, 0, 0), 'Palavra 1 de 0')
+})
+
+test('a lista avança quando a palavra foi dita e houve pausa', () => {
+  assert.equal(wordSaidAndPaused({ heardSpeech: false, speaking: false, silentMs: 900 }), false)
+  assert.equal(wordSaidAndPaused({ heardSpeech: true, speaking: true, silentMs: 0 }), false)
+  assert.equal(wordSaidAndPaused({ heardSpeech: true, speaking: false, silentMs: 400 }), false)
+  assert.equal(wordSaidAndPaused({ heardSpeech: true, speaking: false, silentMs: 700 }), true)
+})
+
+test('texto da leitura separa parágrafos e conta as palavras', () => {
+  assert.deepEqual(
+    readingParagraphs('Havia uma garça.\n\n— Ei, compadre.\nO jacaré respondeu.'),
+    ['Havia uma garça.', '— Ei, compadre.', 'O jacaré respondeu.'],
+  )
+  assert.deepEqual(readingParagraphs('   '), [])
+  assert.equal(readingWordCount({ word_count: 142, text_body: 'uma duas' }), 142)
+  assert.equal(readingWordCount({ text_body: 'O jacaré abriu um olho.' }), 5)
+  assert.equal(readingWordCount({}), 0)
 })
 
 test('cronômetro do aluno vem ligado, salvo quando o professor desliga', () => {

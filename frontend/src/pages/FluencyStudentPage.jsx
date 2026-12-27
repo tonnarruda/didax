@@ -16,18 +16,138 @@ import {
   enqueueUpload,
   formatCaptureClock,
   invalidAudioMessage,
+  nextWordIndex,
+  readingParagraphs,
+  readingWordCount,
   readingWords,
   readingWindowMessage,
   readingWindowState,
   readUploadQueue,
+  remainingCaptureSeconds,
   studentShowsTimer,
+  wordListProgress,
+  wordSaidAndPaused,
 } from '../lib/fluency.js'
 import './FluencyPages.css'
 import './ModulePages.css'
 
 function wordCaptureHint(seconds) {
   if (seconds >= 120) return 'O tempo acabou. Vamos enviar a sua leitura.'
-  return 'Leia cada palavra em voz alta. Quando terminar, toque em Terminei de ler.'
+  return 'Leia a palavra em voz alta. A próxima aparece sozinha.'
+}
+
+function micStatusLabel(raw) {
+  const label = String(raw || '')
+    .replace(/^Default\s*-\s*/i, '')
+    .replace(/\s*\([^)]*:[^)]*\)\s*$/, '')
+    .trim()
+  return label ? `Microfone: ${label} (Ativo)` : 'Microfone ativo'
+}
+
+function CaptureWave({ stream, active }) {
+  const canvasRef = useRef(null)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas || !active || !stream) return undefined
+    const audio = new AudioContext()
+    const source = audio.createMediaStreamSource(stream)
+    const analyser = audio.createAnalyser()
+    analyser.fftSize = 256
+    source.connect(analyser)
+    const samples = new Uint8Array(analyser.fftSize)
+    let frame = 0
+    const draw = () => {
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return
+      const width = canvas.clientWidth
+      const height = canvas.clientHeight
+      if (canvas.width !== width) canvas.width = width
+      if (canvas.height !== height) canvas.height = height
+      analyser.getByteTimeDomainData(samples)
+      ctx.clearRect(0, 0, width, height)
+      const bars = 32
+      const gap = 4
+      const bar = Math.max(4, (width - gap * (bars - 1)) / bars)
+      const step = Math.floor(samples.length / bars)
+      const style = getComputedStyle(canvas)
+      for (let index = 0; index < bars; index += 1) {
+        let peak = 0
+        for (let i = 0; i < step; i += 1) {
+          peak = Math.max(peak, Math.abs(samples[index * step + i] - 128))
+        }
+        const h = Math.max(12, Math.min(height, 12 + (peak / 128) * (height - 12) * 3))
+        const x = index * (bar + gap)
+        const y = (height - h) / 2
+        const edge = index < 6 || index > bars - 7
+        ctx.fillStyle = edge ? style.borderColor : style.color
+        ctx.fillRect(x, y, bar, h)
+      }
+      frame = requestAnimationFrame(draw)
+    }
+    draw()
+    return () => {
+      cancelAnimationFrame(frame)
+      source.disconnect()
+      audio.close()
+    }
+  }, [stream, active])
+
+  return <canvas ref={canvasRef} className="flu-read__wave" aria-hidden="true" />
+}
+
+function WordAdvance({ stream, active, onAdvance }) {
+  const advanceRef = useRef(onAdvance)
+  advanceRef.current = onAdvance
+
+  useEffect(() => {
+    if (!active || !stream) return undefined
+    const audio = new AudioContext()
+    const source = audio.createMediaStreamSource(stream)
+    const analyser = audio.createAnalyser()
+    analyser.fftSize = 256
+    source.connect(analyser)
+    const samples = new Uint8Array(analyser.fftSize)
+    let frame = 0
+    let heardSpeech = false
+    let speechMs = 0
+    let silentSince = 0
+    let last = performance.now()
+    const tick = (now) => {
+      const elapsed = now - last
+      last = now
+      analyser.getByteTimeDomainData(samples)
+      let peak = 0
+      for (let i = 0; i < samples.length; i += 1) {
+        peak = Math.max(peak, Math.abs(samples[i] - 128))
+      }
+      const speaking = peak >= 18
+      if (speaking) {
+        speechMs += elapsed
+        silentSince = 0
+        if (speechMs >= 220) heardSpeech = true
+      } else if (heardSpeech) {
+        if (!silentSince) silentSince = now
+        if (wordSaidAndPaused({ heardSpeech, speaking, silentMs: now - silentSince })) {
+          heardSpeech = false
+          speechMs = 0
+          silentSince = 0
+          advanceRef.current?.()
+        }
+      } else {
+        speechMs = 0
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(frame)
+      source.disconnect()
+      audio.close()
+    }
+  }, [stream, active])
+
+  return null
 }
 
 export default function FluencyStudentPage() {
@@ -39,6 +159,9 @@ export default function FluencyStudentPage() {
   const [sentId, setSentId] = useState(null)
   const [sentLeft, setSentLeft] = useState(false)
   const recRef = useRef(null)
+  const streamRef = useRef(null)
+  const [micStream, setMicStream] = useState(null)
+  const [wordIndex, setWordIndex] = useState(0)
   const timer = useRef(null)
   const phaseRef = useRef('idle')
   const currentRef = useRef(null)
@@ -107,6 +230,8 @@ export default function FluencyStudentPage() {
     setSentLeft(false)
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } })
+      streamRef.current = stream
+      setMicStream(stream)
       const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t)) || ''
       const rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream)
       const chunks = []
@@ -128,6 +253,7 @@ export default function FluencyStudentPage() {
         },
       }
       setSeconds(0)
+      setWordIndex(0)
       setPhase('recording')
       timer.current = setInterval(() => {
         setSeconds((s) => {
@@ -171,13 +297,18 @@ export default function FluencyStudentPage() {
         throw err
       }
       recRef.current = null
+      streamRef.current = null
+      setMicStream(null)
       setSentId(session.id)
       setSentLeft(false)
       setJustSent(true)
       setSeconds(0)
+      setWordIndex(0)
       setPhase('idle')
       sessions.reload()
     } catch (err) {
+      streamRef.current = null
+      setMicStream(null)
       setPhase('idle')
       setError(err.userMessage || err.message || 'Sem rede: a leitura ficou guardada para enviar depois.')
     }
@@ -209,21 +340,27 @@ export default function FluencyStudentPage() {
   const windowMessage = readingWindowMessage(current)
   const canRead = windowState === 'open'
   const showTimer = studentShowsTimer(current)
+  const paragraphs = wordList ? [] : readingParagraphs(current?.text_body)
+  const wordCount = wordList ? 0 : readingWordCount(current)
+  const remaining = remainingCaptureSeconds(seconds)
+  const micLabel = micStream?.getAudioTracks?.()[0]?.label || ''
 
   return (
     <div className="flu-read">
-      <header className="page-head">
-        <div>
-          <h1 className="page-head__title">Fluência Leitora</h1>
-          <p className="page-head__subtitle">
-            {current
-              ? 'Leia em voz alta. O professor ouve depois.'
-              : justSent
-                ? 'Pode esperar. O professor vai ouvir depois.'
-                : 'Quando o professor pedir, o texto ou as palavras aparecem aqui.'}
-          </p>
-        </div>
-      </header>
+      {!current && (
+        <header className="page-head">
+          <div>
+            <h1 className="page-head__title">Fluência Leitora</h1>
+            <p className="page-head__subtitle">
+              {current
+                ? 'Leia em voz alta. O professor ouve depois.'
+                : justSent
+                  ? 'Pode esperar. O professor vai ouvir depois.'
+                  : 'Quando o professor pedir, o texto ou as palavras aparecem aqui.'}
+            </p>
+          </div>
+        </header>
+      )}
 
       {error && <Banner tone="error">{error}</Banner>}
 
@@ -240,57 +377,163 @@ export default function FluencyStudentPage() {
         </section>
       )}
 
-      {current && (
-        <section className="card flu-read__card">
-          {retry && !recording && !sending && (
-            <Banner tone="warning">{invalidAudioMessage(current.invalid_reason)}</Banner>
-          )}
-          {support && <p className="flu-read__support">{support}</p>}
-          {windowMessage && <Banner tone="warning">{windowMessage}</Banner>}
-          {current.title && <p className="flu-read__title">{current.title}</p>}
-          {wordList ? (
-            <ol className="flu-read__words">
+      {current && wordList && (
+        <div className="flu-read__stage">
+          <section className="card flu-read__paper">
+            {retry && !recording && !sending && (
+              <Banner tone="warning">{invalidAudioMessage(current.invalid_reason)}</Banner>
+            )}
+            {support && <p className="flu-read__support">{support}</p>}
+            {windowMessage && <Banner tone="warning">{windowMessage}</Banner>}
+            <div className="flu-read__paper-head flu-read__paper-head--center">
+              <span className="flu-read__badge">Teste de Leitura: Lista de Palavras</span>
+            </div>
+            <p className="flu-read__calm flu-read__calm--center">
+              Leia cada palavra em voz alta, uma de cada vez, na ordem indicada.
+            </p>
+            <p className="flu-read__now" aria-live="polite">{words[wordIndex] || 'Palavra'}</p>
+            <ol className="flu-read__deck">
               {words.map((word, index) => (
-                <li key={`${word}-${index}`}>{word}</li>
+                <li
+                  key={`${word}-${index}`}
+                  className={index < wordIndex ? 'is-done' : index === wordIndex ? 'is-now' : ''}
+                >
+                  <span>{word}</span>
+                  {index < wordIndex && <span aria-hidden="true">✓</span>}
+                </li>
               ))}
             </ol>
-          ) : (
-            <p className="flu-read__text">{current.text_body || 'Leia o texto em voz alta.'}</p>
-          )}
-
-          {recording && (
-            <div className="flu-read__live" aria-live="polite">
-              {showTimer && <p className="flu-read__clock">{formatCaptureClock(seconds)}</p>}
-              {showTimer && <progress className="flu-read__meter" max={READING_TARGET_S} value={Math.min(seconds, READING_TARGET_S)} />}
-              <p className="flu-read__hint">{wordList ? wordCaptureHint(seconds) : captureHint(seconds)}</p>
-            </div>
-          )}
-
-          {!recording && !sending && canRead && (
-            <p className="flu-read__hint">
-              {retry
-                ? 'Toque em Ler de novo quando estiver pronto.'
-                : wordList
-                  ? 'Toque em Começar a ler. Leia cada palavra em voz alta.'
-                  : 'Toque em Começar a ler. Leia por cerca de 1 minuto e termine a frase.'}
+            <p className="flu-read__progress">{wordListProgress(wordIndex, words.length, current.grade)}</p>
+            <p className="flu-read__tip">
+              {wordIndex < words.length - 1
+                ? 'Leia a palavra em voz alta. A próxima aparece sozinha.'
+                : 'Leia a última palavra em voz alta.'}
             </p>
-          )}
+          </section>
 
-          {sending && <p className="flu-read__hint">Enviando a sua leitura…</p>}
+          <aside className="card flu-read__rec">
+            {recording && <p className="flu-read__rec-status">Gravando áudio</p>}
+            {!recording && !sending && <p className="flu-read__rec-status flu-read__rec-status--idle">Pronto para ler</p>}
+            {sending && <p className="flu-read__rec-status flu-read__rec-status--idle">Enviando</p>}
 
-          <div className="flu-read__dock">
-            {!recording && !sending && canRead && (
-              <button className="btn btn--primary" type="button" onClick={start}>
-                {retry ? 'Ler de novo' : 'Começar a ler'}
-              </button>
+            {showTimer && (
+              <div className="flu-read__remain" aria-live="polite">
+                <p className="flu-read__remain-clock">({formatCaptureClock(recording || sending ? seconds : 0)})</p>
+                <p className="flu-read__remain-note">
+                  Tempo decorrido: {recording || sending ? seconds : 0}s · Limite {READING_TARGET_S}s
+                </p>
+              </div>
             )}
+
+            <div className="flu-read__listen">
+              <CaptureWave stream={micStream} active={recording} />
+              <p>{recording ? 'Microfone captando voz...' : 'O microfone liga quando você começar.'}</p>
+            </div>
+
             {recording && (
-              <button className="btn btn--primary" type="button" onClick={finishAndSend}>
-                Terminei de ler
-              </button>
+              <p className="flu-read__mic">
+                {micStatusLabel(micLabel)}
+              </p>
             )}
-          </div>
-        </section>
+
+            {recording && seconds >= READING_TARGET_S && (
+              <p className="flu-read__hint">{wordCaptureHint(seconds)}</p>
+            )}
+
+            <WordAdvance
+              stream={micStream}
+              active={recording && wordIndex < words.length - 1}
+              onAdvance={() => setWordIndex((index) => nextWordIndex(index, words.length))}
+            />
+
+            <div className="flu-read__actions">
+              {!recording && !sending && canRead && (
+                <button className="flu-read__send" type="button" onClick={start}>
+                  <span>{retry ? 'Ler de novo' : 'Começar a ler'}</span>
+                  <small>Ligar o microfone e começar</small>
+                </button>
+              )}
+              {recording && (
+                <button className="flu-read__send" type="button" onClick={finishAndSend}>
+                  <span>Concluir Teste</span>
+                  <small>Enviar a leitura</small>
+                </button>
+              )}
+            </div>
+
+            <p className="flu-read__tip">Dica: Fale de forma clara, pausada e em voz alta.</p>
+          </aside>
+        </div>
+      )}
+
+      {current && !wordList && (
+        <div className="flu-read__stage">
+          <section className="card flu-read__paper">
+            {retry && !recording && !sending && (
+              <Banner tone="warning">{invalidAudioMessage(current.invalid_reason)}</Banner>
+            )}
+            {support && <p className="flu-read__support">{support}</p>}
+            {windowMessage && <Banner tone="warning">{windowMessage}</Banner>}
+            <div className="flu-read__paper-head">
+              <span className="flu-read__badge">Texto para Leitura</span>
+              <span className="flu-read__calm">Leia em voz alta, com calma e atenção.</span>
+            </div>
+            <h1 className="flu-read__story">{current.title || 'Leitura'}</h1>
+            <p className="flu-read__meta">{wordCount} {wordCount === 1 ? 'palavra' : 'palavras'}</p>
+            <div className="flu-read__body">
+              {(paragraphs.length ? paragraphs : ['Leia o texto em voz alta.']).map((paragraph, index) => (
+                <p key={`${index}-${paragraph}`}>{paragraph}</p>
+              ))}
+            </div>
+          </section>
+
+          <aside className="card flu-read__rec">
+            {recording && <p className="flu-read__rec-status">Gravando áudio</p>}
+            {!recording && !sending && <p className="flu-read__rec-status flu-read__rec-status--idle">Pronto para ler</p>}
+            {sending && <p className="flu-read__rec-status flu-read__rec-status--idle">Enviando</p>}
+
+            {showTimer && (
+              <div className="flu-read__remain" aria-live="polite">
+                <p className="flu-read__remain-clock">({formatCaptureClock(recording || sending ? remaining : READING_TARGET_S)})</p>
+                <p className="flu-read__remain-note">
+                  Tempo restante: {recording || sending ? remaining : READING_TARGET_S}s de {READING_TARGET_S}s
+                </p>
+              </div>
+            )}
+
+            <div className="flu-read__listen">
+              <CaptureWave stream={micStream} active={recording} />
+              <p>{recording ? 'Microfone captando voz...' : 'O microfone liga quando você começar.'}</p>
+            </div>
+
+            {recording && (
+              <p className="flu-read__mic">
+                {micStatusLabel(micLabel)}
+              </p>
+            )}
+
+            {recording && seconds >= READING_TARGET_S && (
+              <p className="flu-read__hint">{captureHint(seconds)}</p>
+            )}
+
+            <div className="flu-read__actions">
+              {!recording && !sending && canRead && (
+                <button className="flu-read__send" type="button" onClick={start}>
+                  <span>{retry ? 'Ler de novo' : 'Começar a ler'}</span>
+                  <small>Ligar o microfone e começar</small>
+                </button>
+              )}
+              {recording && (
+                <button className="flu-read__send" type="button" onClick={finishAndSend}>
+                  <span>Parar e Enviar</span>
+                  <small>Finalizar gravação</small>
+                </button>
+              )}
+            </div>
+
+            <p className="flu-read__tip">Dica: Fale bem próximo ao computador e evite barulhos ao seu redor.</p>
+          </aside>
+        </div>
       )}
     </div>
   )

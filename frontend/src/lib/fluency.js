@@ -69,8 +69,52 @@ export function formatCaptureClock(seconds) {
 /** Orientação da leitura conforme o tempo já gravado. */
 export function captureHint(seconds) {
   if (seconds >= READING_CAP_S) return 'O tempo acabou. Vamos enviar a sua leitura.'
-  if (seconds >= READING_TARGET_S) return 'Pode terminar a frase. Depois toque em Terminei de ler.'
-  return 'Leia o texto em voz alta. Quando terminar, toque em Terminei de ler.'
+  if (seconds >= READING_TARGET_S) return 'Pode terminar a frase. Depois toque em Parar e Enviar.'
+  return 'Leia o texto em voz alta. Quando terminar, toque em Parar e Enviar.'
+}
+
+/** Segundos que faltam para o minuto de leitura. */
+export function remainingCaptureSeconds(seconds) {
+  const elapsed = Math.max(0, Math.floor(Number(seconds) || 0))
+  return Math.max(0, READING_TARGET_S - elapsed)
+}
+
+/** Parágrafos do texto, na ordem em que o aluno lê. */
+export function readingParagraphs(raw) {
+  return String(raw || '')
+    .split(/\n+/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+}
+
+/** Próxima palavra da lista, sem passar da última. */
+export function nextWordIndex(index, total) {
+  const size = Math.max(0, Math.floor(Number(total) || 0))
+  if (size === 0) return 0
+  const current = Math.max(0, Math.floor(Number(index) || 0))
+  return Math.min(current + 1, size - 1)
+}
+
+/** A palavra avança sozinha depois de ser dita e de uma pausa curta. */
+export function wordSaidAndPaused({ heardSpeech, speaking, silentMs } = {}) {
+  return Boolean(heardSpeech) && !speaking && Number(silentMs) >= 700
+}
+
+/** Progresso da lista: palavra atual, total e ano, quando houver. */
+export function wordListProgress(index, total, grade) {
+  const size = Math.max(0, Math.floor(Number(total) || 0))
+  const current = size === 0 ? 1 : Math.min(Math.max(0, Math.floor(Number(index) || 0)) + 1, size)
+  const label = `Palavra ${current} de ${size}`
+  const year = Math.floor(Number(grade) || 0)
+  if (year >= 1 && year <= 5) return `${label} · ${year}º ano`
+  return label
+}
+
+/** Quantidade de palavras do texto pedido ao aluno. */
+export function readingWordCount(session) {
+  const counted = Number(session?.word_count)
+  if (Number.isFinite(counted) && counted > 0) return counted
+  return readingWords(session?.text_body).length
 }
 
 /** Apoio de acessibilidade no vocabulário do aluno. */
