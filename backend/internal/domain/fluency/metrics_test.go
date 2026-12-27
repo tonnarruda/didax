@@ -1,6 +1,9 @@
 package fluency
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestMetricsFollowPRDFormulas(t *testing.T) {
 	tokens := []Token{
@@ -136,5 +139,72 @@ func TestElapsedSFromFirstEmissionToWindowEnd(t *testing.T) {
 	capped := ElapsedSeconds([]Token{{Status: TokenCorrect, StartMS: 2000, EndMS: 2500}}, 90)
 	if capped != 60 {
 		t.Fatalf("janela normalizada em 60s: elapsed_s = %v", capped)
+	}
+}
+
+// evenTokens espalha n palavras certas, uma a cada stepMS, a partir de startMS.
+func evenTokens(n, startMS, stepMS int) []Token {
+	out := make([]Token, n)
+	for i := range out {
+		at := startMS + i*stepMS
+		out[i] = Token{Index: i, Expected: "gato", Status: TokenCorrect, StartMS: at, EndMS: at + 300}
+	}
+	return out
+}
+
+func TestTextSpeedCountsOnlyWordsInsideTheWindow(t *testing.T) {
+	// 92 palavras em 120s: cerca de 46 por minuto, nunca 92.
+	tokens := evenTokens(92, 1000, 1300)
+	elapsed := ReadingElapsed(MaterialText, tokens, 120.6)
+	m := ComputeMetrics(ReadingTokens(MaterialText, tokens), elapsed, DefaultErrorRules())
+	if elapsed != 60 || m.TotalTokensRead != 47 || m.PCPM != 47 {
+		t.Fatalf("elapsed=%v lidas=%d pcpm=%v", elapsed, m.TotalTokensRead, m.PCPM)
+	}
+}
+
+func TestWindowDropsOmissionsNextToTheCut(t *testing.T) {
+	tokens := []Token{
+		{Status: TokenCorrect, StartMS: 0, EndMS: 300},
+		{Status: TokenOmission},
+		{Status: TokenCorrect, StartMS: 59900, EndMS: 60200},
+		{Status: TokenOmission},
+		{Status: TokenCorrect, StartMS: 60000, EndMS: 60400},
+		{Status: TokenOmission},
+	}
+	if got := ReadingTokens(MaterialText, tokens); len(got) != 3 {
+		t.Fatalf("palavras na janela = %d, quer 3", len(got))
+	}
+}
+
+func TestShortReadingKeepsAllWords(t *testing.T) {
+	tokens := append(evenTokens(10, 0, 500), Token{Status: TokenOmission})
+	if got := ReadingTokens(MaterialText, tokens); len(got) != 11 {
+		t.Fatalf("leitura curta mantém a omissão final: %d", len(got))
+	}
+	untimed := []Token{{Status: TokenCorrect}, {Status: TokenCorrect}}
+	if got := ReadingTokens(MaterialText, untimed); len(got) != 2 {
+		t.Fatalf("sem tempos não há corte: %d", len(got))
+	}
+}
+
+func TestWordListCountsWholeReading(t *testing.T) {
+	tokens := evenTokens(15, 1000, 4700)
+	if got := ReadingTokens(MaterialWords, tokens); len(got) != 15 {
+		t.Fatalf("a lista não corta palavra: %d", len(got))
+	}
+	if got := ReadingElapsed(MaterialWords, tokens, 71); got != 70 {
+		t.Fatalf("elapsed_s = %v, quer 70", got)
+	}
+}
+
+func TestTeacherReviewKeepsTheWindow(t *testing.T) {
+	tokens := evenTokens(92, 0, 1300)
+	a := Analysis{Tokens: tokens, Metrics: Metrics{ElapsedS: 60}, Prosody: Prosody{SuggestedLevel: 3}}
+	s := &Session{Grade: 1, AssessmentType: MaterialText, State: StatePendingTeacherReview, AIDraft: &a, Current: &a}
+	if err := s.ApplyTeacherReview(TeacherReview{Prosody: 2, ProsodyOnly: true}, "gato.", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if s.Current.Metrics.PCPM != 47 || len(s.Current.Tokens) != 92 {
+		t.Fatalf("pcpm=%v tokens=%d", s.Current.Metrics.PCPM, len(s.Current.Tokens))
 	}
 }

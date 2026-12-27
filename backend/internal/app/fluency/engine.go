@@ -105,7 +105,8 @@ func (e *EngineAnalyzer) Analyze(ctx context.Context, audio []byte, text string,
 		}
 		bodyTokens = onlyBody
 	}
-	elapsed = fluency.ElapsedSeconds(bodyTokens, elapsed)
+	elapsed = fluency.ReadingElapsed(material, bodyTokens, elapsed)
+	bodyTokens = fluency.ReadingTokens(material, bodyTokens)
 	metrics := fluency.ComputeMetrics(bodyTokens, elapsed, fluency.DefaultErrorRules())
 	prosody := fluency.EstimateProsody(audio, "audio/wav")
 	analysis := fluency.Analysis{
@@ -136,7 +137,7 @@ func (e *EngineAnalyzer) analyzeWordList(ctx context.Context, audio []byte, text
 	if dur := fluency.AudioDurationS(audio, "audio/wav"); dur > 0 {
 		elapsed = dur
 	}
-	elapsed = fluency.ElapsedSeconds(tokens, elapsed)
+	elapsed = fluency.ReadingElapsed(fluency.MaterialWords, tokens, elapsed)
 	metrics := fluency.ComputeMetrics(tokens, elapsed, fluency.DefaultErrorRules())
 	prosody := fluency.EstimateProsody(audio, "audio/wav")
 	analysis := fluency.Analysis{

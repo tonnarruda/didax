@@ -241,7 +241,7 @@ func (s *Session) ApplyTeacherReviewWith(rev TeacherReview, body string, th Thre
 	} else if rev.Tier == "" {
 		return lessonplan.Invalid("informe os tokens revisados", lessonplan.FieldError{Field: "tokens", Reason: "required"})
 	}
-	bodyTokens := tokensForMetrics(next.Tokens)
+	bodyTokens := ReadingTokens(s.AssessmentType, tokensForMetrics(next.Tokens))
 	next.Metrics = ComputeMetrics(bodyTokens, next.Metrics.ElapsedS, th.RulesFor(s.Grade))
 	calculated := Classify(ClassifyInput{
 		Grade: s.Grade, AccuracyPct: next.Metrics.AccuracyPct, PCPM: next.Metrics.PCPM,

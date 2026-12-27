@@ -63,3 +63,9 @@ services:
       # Endereço de cada escola (docs/hospedagem.md).
       - key: SCHOOL_URL_TEMPLATE
         value: https://{slug}.didaxedu.app
+      # Motor da Fluência Leitora (reading-engine). Sem as duas, a leitura fica
+      # guardada sem análise; o simulador só roda com ENV de desenvolvimento.
+      - key: READING_ENGINE_URL
+        sync: false
+      - key: READING_ENGINE_KEY
+        sync: false

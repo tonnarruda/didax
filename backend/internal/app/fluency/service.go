@@ -84,6 +84,9 @@ func New(d Deps) *Service {
 // SetAIEnabled é o kill switch: desliga a IA e mantém a coleta.
 func (s *Service) SetAIEnabled(on bool) { s.aiOn = on }
 
+// AnalysisAvailable diz se há quem analise a leitura: IA ligada e motor configurado.
+func (s *Service) AnalysisAvailable() bool { return s.aiOn && s.analyzer != nil }
+
 // SetMaterialAI liga a geração de texto e lista de palavras.
 func (s *Service) SetMaterialAI(ai ports.FluencyMaterialAI) { s.materialAI = ai }
 
@@ -661,17 +664,16 @@ func (s *Service) runPipeline(ctx context.Context, sess *fluency.Session, audio 
 	th := s.currentThresholds(ctx, sess.TenantID)
 	bodyTokens := bodyTokensOf(analysis.Tokens)
 	elapsed := analysis.Metrics.ElapsedS
-	if dur := fluency.AudioDurationS(audio, ct); dur > 0 {
-		elapsed = fluency.ElapsedSeconds(bodyTokens, dur)
-	} else if elapsed <= 0 {
-		elapsed = fluency.ElapsedSeconds(bodyTokens, 0)
+	if dur := fluency.AudioDurationS(audio, ct); dur > 0 || elapsed <= 0 {
+		elapsed = fluency.ReadingElapsed(sess.AssessmentType, bodyTokens, dur)
 	}
+	bodyTokens = fluency.ReadingTokens(sess.AssessmentType, bodyTokens)
 	analysis.Metrics = fluency.ComputeMetrics(bodyTokens, elapsed, th.Values.RulesFor(sess.Grade))
 	sess.AudioMeta.DurationS = fluency.AudioDurationS(audio, ct)
 	priority := analysis.Classification.NeedsPriorityReview || containsFlag(analysis.Flags, "overlapping_speech") || hasRegionalVariation(analysis.Tokens)
 	analysis.Classification = fluency.Classify(fluency.ClassifyInput{
 		Grade: sess.Grade, AccuracyPct: analysis.Metrics.AccuracyPct, PCPM: analysis.Metrics.PCPM,
-		Prosody: analysis.Prosody.SuggestedLevel, CompleteSentences: fluency.CountCompleteSentences(bodyOnly, analysis.Tokens),
+		Prosody: analysis.Prosody.SuggestedLevel, CompleteSentences: fluency.CountCompleteSentences(bodyOnly, bodyTokens),
 		TextSentences: fluency.CountSentences(bodyOnly),
 		OmissionRate:  analysis.Metrics.OmissionRate, SyllabificationRate: analysis.Metrics.SyllabificationRate,
 		AIConfidence: analysis.Prosody.Confidence, NeedsPriorityReview: priority,
@@ -697,6 +699,9 @@ func (s *Service) Reprocess(ctx context.Context, actor lessonplan.Actor, session
 	}
 	if err := s.authorizeReview(ctx, actor, sess); err != nil {
 		return nil, err
+	}
+	if !s.AnalysisAvailable() {
+		return nil, lessonplan.Conflict("a análise de leitura está indisponível no momento")
 	}
 	if sess.AudioMeta.ObjectKey == "" {
 		return nil, lessonplan.Conflict("áudio indisponível para reprocessar")
@@ -724,7 +729,7 @@ func (s *Service) Reprocess(ctx context.Context, actor lessonplan.Actor, session
 
 // ProcessQueued dispara o pipeline das sessões em audio_validated.
 func (s *Service) ProcessQueued(ctx context.Context) error {
-	if !s.aiOn {
+	if !s.AnalysisAvailable() {
 		return nil
 	}
 	list, err := s.repo.ListFluencySessionsByState(ctx, fluency.StateAudioValidated)
@@ -752,6 +757,9 @@ func (s *Service) ProcessQueued(ctx context.Context) error {
 
 // RetryFailed retoma sessões em failed_retryable com backoff.
 func (s *Service) RetryFailed(ctx context.Context) error {
+	if !s.AnalysisAvailable() {
+		return nil
+	}
 	list, err := s.repo.ListFluencySessionsByState(ctx, fluency.StateFailedRetryable)
 	if err != nil {
 		return err
@@ -1207,10 +1215,17 @@ func firstFlag(q fluency.AudioQuality) string {
 }
 
 func expectedReading(ver *fluency.TextVersion) string {
-	if fluency.NormalizeKind(ver.Kind) == fluency.MaterialWords || ver.Title == "" {
-		return ver.Body
+	return joinTitleBody(fluency.NormalizeKind(ver.Kind), ver.Title, ver.Body)
+}
+
+// joinTitleBody monta "título\ncorpo" para o analisador. Sem título, a primeira
+// linha vai vazia: senão o primeiro parágrafo do corpo passaria por título e
+// ficaria fora das métricas.
+func joinTitleBody(kind fluency.MaterialKind, title, body string) string {
+	if kind == fluency.MaterialWords {
+		return body
 	}
-	return ver.Title + "\n" + ver.Body
+	return strings.TrimSpace(title) + "\n" + body
 }
 
 type sessionMaterial struct {
@@ -1258,10 +1273,7 @@ func (s *Service) resolveSessionMaterial(ctx context.Context, tenantID string, i
 func (s *Service) sessionMaterial(ctx context.Context, sess *fluency.Session) (string, fluency.MaterialKind, error) {
 	kind := fluency.NormalizeKind(sess.AssessmentType)
 	if strings.TrimSpace(sess.MaterialBody) != "" {
-		if kind != fluency.MaterialWords && strings.TrimSpace(sess.MaterialTitle) != "" {
-			return sess.MaterialTitle + "\n" + sess.MaterialBody, kind, nil
-		}
-		return sess.MaterialBody, kind, nil
+		return joinTitleBody(kind, sess.MaterialTitle, sess.MaterialBody), kind, nil
 	}
 	ver, err := s.repo.FindTextVersion(ctx, sess.TenantID, sess.TextVersionID)
 	if err != nil {

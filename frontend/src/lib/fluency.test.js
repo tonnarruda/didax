@@ -282,6 +282,15 @@ test('IA ainda analisando não inventa faixa', () => {
   assert.equal(rows[0].action, '')
 })
 
+test('sem motor, a leitura enviada aparece como análise indisponível', () => {
+  const rows = teacherReadingRows([
+    { id: 's1', state: 'audio_validated', student_ref: 'a', class_id: 'c', analysis_available: false },
+    { id: 's2', state: 'dead_letter', student_ref: 'b', class_id: 'c', analysis_available: false },
+  ])
+  assert.deepEqual(rows.map((row) => row.classification), ['Análise indisponível', 'Análise indisponível'])
+  assert.equal(rows.some((row) => row.canReprocess), false)
+})
+
 test('sessão ainda sem envio fica fora da lista de leituras enviadas', () => {
   const sessions = [
     { id: 'sess_wait', state: 'created', student_ref: 'stu_ana', class_id: 'cls_6a' },

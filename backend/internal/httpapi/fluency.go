@@ -341,6 +341,7 @@ func (s *Server) fluencySessionPayload(r *http.Request, sess *fluency.Session) m
 		out["word_count"] = ver.WordCount
 	}
 	if !student {
+		out["analysis_available"] = s.fluency.AnalysisAvailable()
 		out["low_confidence"] = s.fluency.LowConfidence(r.Context(), sess.TenantID)
 	}
 	if student {

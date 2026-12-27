@@ -259,6 +259,7 @@ const SUBMITTED_STATES = new Set([
 
 const REVIEW_STATES = new Set(['pending_teacher_review', 'teacher_adjusted'])
 const ANALYZING_STATES = new Set(['audio_validated', 'processing_ai'])
+const WAITING_ANALYSIS_STATES = new Set(['audio_validated', 'processing_ai', 'failed_retryable', 'dead_letter'])
 const DONE_STATES = new Set(['consolidated', 'audio_purged'])
 
 /** A leitura entra na lista do professor depois que o aluno envia o áudio. */
@@ -284,6 +285,7 @@ function suggestedTier(session) {
 /** Texto da classificação para o professor: a decisão do professor vale; a sugestão da IA fica visível até consolidar. */
 export function aiClassificationText(session) {
   const state = session?.state
+  if (session?.analysis_available === false && WAITING_ANALYSIS_STATES.has(state)) return 'Análise indisponível'
   if (ANALYZING_STATES.has(state)) return 'IA analisando'
   if (state === 'invalid_audio') return 'Sem classificação'
   if (state === 'failed_retryable' || state === 'dead_letter') return 'Análise incompleta'
@@ -307,7 +309,7 @@ function teacherRow(session, names, classes) {
     classification: aiClassificationText(session),
     action: review ? 'Revisar' : '',
     canCancel: ['created', 'invalid_audio', 'dead_letter'].includes(session.state),
-    canReprocess: session.state === 'dead_letter',
+    canReprocess: session.state === 'dead_letter' && session.analysis_available !== false,
     priority: Boolean(session.current?.classification?.needs_priority_review),
   }
 }
@@ -316,7 +318,7 @@ function sortSubmitted(a, b) {
   const rank = (row) => {
     if (row.action === 'Revisar' && row.priority) return 0
     if (row.action === 'Revisar') return 1
-    if (row.classification === 'IA analisando') return 2
+    if (ANALYZING_STATES.has(row.state)) return 2
     if (row.state === 'invalid_audio' || row.state === 'dead_letter' || row.state === 'failed_retryable') return 3
     return 4
   }

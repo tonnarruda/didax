@@ -421,10 +421,7 @@ func runWithContext(rootCtx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("storage de áudio da Fluência Leitora: %w", err)
 		}
-		var analyzer ports.FluencyAnalyzer = appfluency.NewFakeAnalyzer()
-		if cfg.ReadingEngineURL != "" && cfg.ReadingEngineKey != "" {
-			analyzer = appfluency.NewEngineAnalyzer(cfg.ReadingEngineURL, cfg.ReadingEngineKey, nil)
-		}
+		analyzer := fluencyAnalyzer(cfg, log)
 		fluencySvc = appfluency.New(appfluency.Deps{
 			Repo: fluRepo, Blobs: fluStore, Analyzer: analyzer,
 			Clock: clock, IDs: ids, Classes: appfluency.ClassesFrom(classRepo),
@@ -1099,6 +1096,21 @@ func runPurgeJob(ctx context.Context, svc *plans.Service, interval time.Duration
 			}
 		}
 	}
+}
+
+// fluencyAnalyzer escolhe quem analisa a leitura. O simulador inventa o
+// resultado, então só vale com ENV de desenvolvimento. Fora dele, sem motor,
+// devolve nil: o áudio fica guardado e a leitura espera, sem nota.
+func fluencyAnalyzer(cfg config.Config, log *slog.Logger) ports.FluencyAnalyzer {
+	if cfg.ReadingEngineURL != "" && cfg.ReadingEngineKey != "" {
+		return appfluency.NewEngineAnalyzer(cfg.ReadingEngineURL, cfg.ReadingEngineKey, nil)
+	}
+	if config.IsDevelopment() {
+		log.Warn("Fluência Leitora com simulador: os resultados não vêm do áudio")
+		return appfluency.NewFakeAnalyzer()
+	}
+	log.Error("Fluência Leitora sem motor: defina READING_ENGINE_URL e READING_ENGINE_KEY; as leituras ficam na fila, sem análise")
+	return nil
 }
 
 func runFluencyPipeline(ctx context.Context, svc *appfluency.Service, interval time.Duration, log *slog.Logger) {

@@ -298,6 +298,12 @@ func IsProduction() bool {
 	return env == "production" || env == "prod"
 }
 
+// IsDevelopment indica ambiente de desenvolvimento declarado em ENV. ENV
+// ausente ou desconhecido não conta: simulador nunca roda por engano.
+func IsDevelopment() bool {
+	return devEnvs[strings.ToLower(strings.TrimSpace(os.Getenv("ENV")))]
+}
+
 // devEnvs são os valores de ENV em que AUTH_MODE=dev é aceito (F0-03). O modo
 // dev entrega a identidade a quem mandar os cabeçalhos X-Didax-*, então
 // precisa ser pedido explicitamente: ENV ausente ou qualquer outro valor

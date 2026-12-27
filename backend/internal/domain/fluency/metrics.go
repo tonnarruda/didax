@@ -92,6 +92,49 @@ func ElapsedSeconds(tokens []Token, audioDurationS float64) float64 {
 	return elapsed
 }
 
+// ReadingElapsed é o tempo que vale para a velocidade: a janela de 60s no
+// texto; a leitura inteira na lista, em que todas as palavras contam.
+func ReadingElapsed(kind MaterialKind, tokens []Token, audioDurationS float64) float64 {
+	if NormalizeKind(kind) != MaterialWords || audioDurationS <= 0 {
+		return ElapsedSeconds(tokens, audioDurationS)
+	}
+	start := 0.0
+	for _, tok := range tokens {
+		if tok.EndMS > 0 {
+			start = float64(tok.StartMS) / 1000
+			break
+		}
+	}
+	return max(audioDurationS-start, 0)
+}
+
+// ReadingTokens devolve as palavras que contam no tempo de ReadingElapsed. No
+// texto, a palavra que começa depois da janela sai da conta, com tudo o que vem
+// depois; as omissões logo antes dela também, porque não se sabe se a criança
+// passou por elas dentro da janela.
+func ReadingTokens(kind MaterialKind, tokens []Token) []Token {
+	if NormalizeKind(kind) == MaterialWords {
+		return tokens
+	}
+	first := -1
+	for i, tok := range tokens {
+		if tok.EndMS <= 0 {
+			continue
+		}
+		if first < 0 {
+			first = tok.StartMS
+		}
+		if tok.StartMS < first+int(readingWindowS*1000) {
+			continue
+		}
+		for i > 0 && tokens[i-1].EndMS <= 0 && tokens[i-1].Status == TokenOmission {
+			i--
+		}
+		return tokens[:i]
+	}
+	return tokens
+}
+
 // ComputeMetrics calcula PPM, PCPM, precisão e taxas a partir dos tokens.
 func ComputeMetrics(tokens []Token, elapsedS float64, rules ErrorRules) Metrics {
 	var read, correct, errors, omissions, syll, rep, self, hes int

@@ -358,3 +358,21 @@ func TestRunWithContextHealthz(t *testing.T) {
 	}
 	t.Fatal("healthz não respondeu a tempo")
 }
+
+func TestFluencySimulatorOnlyRunsInDevelopment(t *testing.T) {
+	for _, env := range []string{"production", "prod", "staging", ""} {
+		t.Setenv("ENV", env)
+		if a := fluencyAnalyzer(config.Config{}, testLog()); a != nil {
+			t.Fatalf("ENV=%q sem motor não pode analisar: %T", env, a)
+		}
+	}
+	t.Setenv("ENV", "development")
+	if _, ok := fluencyAnalyzer(config.Config{}, testLog()).(*appfluency.FakeAnalyzer); !ok {
+		t.Fatal("desenvolvimento sem motor usa o simulador")
+	}
+	t.Setenv("ENV", "production")
+	cfg := config.Config{ReadingEngineURL: "http://motor", ReadingEngineKey: "k"}
+	if _, ok := fluencyAnalyzer(cfg, testLog()).(*appfluency.EngineAnalyzer); !ok {
+		t.Fatal("com motor configurado, usa o motor")
+	}
+}

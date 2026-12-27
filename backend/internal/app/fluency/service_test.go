@@ -1343,3 +1343,63 @@ func speechWAV() []byte { return app.TestWAV(0.4) }
 func noisyWAV() []byte  { return app.TestNoisyWAV() }
 
 func checksum(b []byte) string { return app.SHA256Hex(b) }
+
+func TestWithoutAnalyzerReadingWaitsWithoutResult(t *testing.T) {
+	_, _, repo := setupRepo(t)
+	svc := app.New(app.Deps{
+		Repo: repo, Blobs: newMemBlobs(), Clock: &sys.FixedClock{T: time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)},
+		IDs: &sys.SeqIDGen{}, Classes: stubClasses{},
+	})
+	if svc.AnalysisAvailable() {
+		t.Fatal("sem analisador não há análise")
+	}
+	sess := mustSession(t, svc)
+	_ = svc.PutAudio(context.Background(), teacher(), sess.ID, speechWAV(), "audio/wav")
+	if _, err := svc.CompleteUpload(context.Background(), teacher(), sess.ID, checksum(speechWAV())); err != nil {
+		t.Fatal(err)
+	}
+	got := drainPipeline(t, svc, sess.ID)
+	if got.State != fluency.StateAudioValidated || got.Current != nil || got.AIDraft != nil {
+		t.Fatalf("a leitura deve esperar sem nota: %s %+v", got.State, got.Current)
+	}
+
+	got.State = fluency.StateFailedRetryable
+	_ = repo.UpdateFluencySession(context.Background(), got)
+	if err := svc.RetryFailed(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = repo.FindFluencySession(context.Background(), "sch_a", sess.ID)
+	if got.State != fluency.StateFailedRetryable {
+		t.Fatalf("sem analisador não há nova tentativa: %s", got.State)
+	}
+
+	got.State = fluency.StateDeadLetter
+	_ = repo.UpdateFluencySession(context.Background(), got)
+	if _, err := svc.Reprocess(context.Background(), teacher(), sess.ID); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+		t.Fatalf("reprocessar sem analisador = %v", err)
+	}
+}
+
+func TestUntitledTextKeepsFirstParagraphInMetrics(t *testing.T) {
+	svc, _ := setup(t)
+	sess, err := svc.CreateSession(context.Background(), teacher(), app.CreateSessionInput{
+		ClassID: "cls_3a", StudentRef: "usr_al", WindowID: "win_1", Grade: 3, IdempotencyKey: "k-" + t.Name(),
+		AssessmentType: fluency.MaterialText, Text: "O gato subiu.\n\nA ave voou.",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = svc.PutAudio(context.Background(), teacher(), sess.ID, speechWAV(), "audio/wav")
+	if _, err := svc.CompleteUpload(context.Background(), teacher(), sess.ID, checksum(speechWAV())); err != nil {
+		t.Fatal(err)
+	}
+	got := drainPipeline(t, svc, sess.ID)
+	if got.Current == nil || got.Current.Metrics.TotalTokensRead != 6 {
+		t.Fatalf("as 6 palavras contam: %+v", got.Current)
+	}
+	for _, tok := range got.Current.Tokens {
+		if tok.SectionType == "title" {
+			t.Fatalf("texto sem título não tem token de título: %+v", tok)
+		}
+	}
+}
