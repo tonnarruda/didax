@@ -35,10 +35,11 @@ type OperatorDirectory interface {
 type Deps struct {
 	Repo     ports.FluencyRepository
 	Blobs    ports.BlobStorage
-	Analyzer ports.FluencyAnalyzer
-	Clock    sys.Clock
-	IDs      sys.IDGen
-	Classes  ClassAccess
+	Analyzer   ports.FluencyAnalyzer
+	MaterialAI ports.FluencyMaterialAI
+	Clock      sys.Clock
+	IDs        sys.IDGen
+	Classes    ClassAccess
 }
 
 // Service orquestra sessões, revisão e expurgo.
@@ -46,6 +47,7 @@ type Service struct {
 	repo              ports.FluencyRepository
 	blobs             ports.BlobStorage
 	analyzer          ports.FluencyAnalyzer
+	materialAI        ports.FluencyMaterialAI
 	clock             sys.Clock
 	ids               sys.IDGen
 	classes           ClassAccess
@@ -73,7 +75,7 @@ type UploadTicket struct {
 // New monta o serviço com IA ligada.
 func New(d Deps) *Service {
 	return &Service{
-		repo: d.Repo, blobs: d.Blobs, analyzer: d.Analyzer, clock: d.Clock, ids: d.IDs,
+		repo: d.Repo, blobs: d.Blobs, analyzer: d.Analyzer, materialAI: d.MaterialAI, clock: d.Clock, ids: d.IDs,
 		classes: d.Classes, aiOn: true, ttl: defaultTTL,
 		uploadSecret: "fluency-upload", sessionTTL: 24 * time.Hour,
 	}
@@ -81,6 +83,9 @@ func New(d Deps) *Service {
 
 // SetAIEnabled é o kill switch: desliga a IA e mantém a coleta.
 func (s *Service) SetAIEnabled(on bool) { s.aiOn = on }
+
+// SetMaterialAI liga a geração de texto e lista de palavras.
+func (s *Service) SetMaterialAI(ai ports.FluencyMaterialAI) { s.materialAI = ai }
 
 // SetTTL define o prazo de expurgo do áudio após a consolidação.
 func (s *Service) SetTTL(ttl time.Duration) {
@@ -252,6 +257,9 @@ type CreateSessionInput struct {
 	Text               string
 	Grade              int
 	AccessibilityFlags []string
+	ShowTimer          *bool
+	StartsAt           time.Time
+	DueAt              time.Time
 	IdempotencyKey     string
 }
 
@@ -279,6 +287,7 @@ func (s *Service) CreateSession(ctx context.Context, actor lessonplan.Actor, in 
 		TextVersionID: material.TextVersionID, AssessmentType: material.Kind,
 		MaterialTitle: material.Title, MaterialBody: material.Body, Words: material.Words,
 		Grade: in.Grade, AccessibilityFlags: in.AccessibilityFlags,
+		ShowTimer: in.ShowTimer, StartsAt: in.StartsAt, DueAt: in.DueAt,
 		IdempotencyKey: in.IdempotencyKey,
 	}, s.clock.Now())
 	if err != nil {
@@ -297,6 +306,9 @@ func (s *Service) PutAudio(ctx context.Context, actor lessonplan.Actor, sessionI
 	}
 	if sess.State != fluency.StateCreated && sess.State != fluency.StateInvalidAudio {
 		return lessonplan.Conflict("a sessão não aceita novo áudio neste estado")
+	}
+	if err := sess.AllowReading(s.clock.Now()); err != nil {
+		return err
 	}
 	if sess.State == fluency.StateInvalidAudio {
 		if err := s.checkCreditCeiling(ctx, sess.TenantID, sess.ClassID, sess.WindowID); err != nil {
@@ -1035,6 +1047,9 @@ func (s *Service) ExpireStale(ctx context.Context) error {
 func (s *Service) IssueUploadURL(ctx context.Context, actor lessonplan.Actor, sessionID string) (UploadTicket, error) {
 	sess, err := s.loadWritable(ctx, actor, sessionID)
 	if err != nil {
+		return UploadTicket{}, err
+	}
+	if err := sess.AllowReading(s.clock.Now()); err != nil {
 		return UploadTicket{}, err
 	}
 	exp := s.clock.Now().Add(15 * time.Minute)

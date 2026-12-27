@@ -429,6 +429,9 @@ func runWithContext(rootCtx context.Context) error {
 			Repo: fluRepo, Blobs: fluStore, Analyzer: analyzer,
 			Clock: clock, IDs: ids, Classes: appfluency.ClassesFrom(classRepo),
 		})
+		if materialAI, ok := contentAI.(ports.FluencyMaterialAI); ok {
+			fluencySvc.SetMaterialAI(materialAI)
+		}
 		fluencySvc.SetAIEnabled(cfg.FluencyAIEnabled)
 		fluencySvc.SetCreditBudget(cfg.FluencyCreditBudget)
 		classBudget := cfg.FluencyClassCreditBudget

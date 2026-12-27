@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import * as fluency from '../api/fluency.js'
+import { IconSparkles } from '../components/icons/Icons.jsx'
 import { Banner, Field, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useAuth } from '../hooks/useAuth.jsx'
@@ -33,6 +34,7 @@ export default function FluencyCuratePage() {
   const { href } = useRole()
   const { user } = useAuth()
   const canCurate = user?.role === 'administrador' || user?.role === 'diretor'
+  const canGenerate = user?.role === 'administrador'
   const texts = useAsync((signal) => fluency.listTexts(undefined, signal), { immediate: canCurate })
   const thresholds = useAsync((signal) => fluency.getThresholds(signal), { immediate: canCurate })
   const [title, setTitle] = useState('')
@@ -44,6 +46,7 @@ export default function FluencyCuratePage() {
   const [error, setError] = useState(null)
   const [editingId, setEditingId] = useState('')
   const [kind, setKind] = useState('text')
+  const [generating, setGenerating] = useState(false)
 
   useEffect(() => {
     if (thresholds.data?.values) {
@@ -89,6 +92,21 @@ export default function FluencyCuratePage() {
       setError(err.userMessage || err.message)
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function generate() {
+    setGenerating(true)
+    setError(null)
+    try {
+      const draft = await fluency.generateMaterial({ grade: Number(grade), kind })
+      setTitle(draft.title || '')
+      setBody(kind === 'words' ? ((draft.words || []).join('\n') || draft.body || '') : (draft.body || ''))
+      if (draft.bncc_codes?.length) setBncc(draft.bncc_codes.join(', '))
+    } catch (err) {
+      setError(err.userMessage || err.message)
+    } finally {
+      setGenerating(false)
     }
   }
 
@@ -187,6 +205,12 @@ export default function FluencyCuratePage() {
         ))}
       </ul>
       <form onSubmit={publish} className="flu-card">
+        {canGenerate && (
+          <button className="pe-btn pe-btn--secondary" type="button" onClick={generate} disabled={generating || busy}>
+            <IconSparkles />
+            {generating ? 'Gerando…' : 'Gerar com IA'}
+          </button>
+        )}
         <Field label="Tipo">
           <select className="module-select" value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="text">Texto</option>

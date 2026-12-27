@@ -388,6 +388,7 @@ func TestEveryPromptFileIsWired(t *testing.T) {
 		"materiais.md": true, "materiais-gabarito.md": true, "feedback.md": true, "quiz.md": true, "quiz-editar.md": true, "quiz-respostas.md": true,
 		"letramento-proposta.md": true, "letramento-transcricao.md": true, "letramento-correcao.md": true, "letramento-enem.md": true,
 		"letramento-enem-tema.md": true,
+		"fluencia-material.md":    true,
 	}
 	entries, err := promptFS.ReadDir("prompts")
 	if err != nil {

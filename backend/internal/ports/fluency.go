@@ -43,3 +43,23 @@ type FluencySessionFilter struct {
 type FluencyAnalyzer interface {
 	Analyze(ctx context.Context, audio []byte, text string, grade int, kind ...fluency.MaterialKind) (fluency.Analysis, fluency.AudioQuality, error)
 }
+
+// FluencyMaterialInput pede um texto ou uma lista de palavras para o ano.
+type FluencyMaterialInput struct {
+	Grade int
+	Kind  fluency.MaterialKind
+}
+
+// GeneratedFluencyMaterial é o rascunho da IA. Não entra no banco oficial:
+// o professor revisa antes de pedir a leitura, e a curadoria publica.
+type GeneratedFluencyMaterial struct {
+	Title     string
+	Body      string
+	Words     []string
+	BNCCCodes []string
+}
+
+// FluencyMaterialAI gera texto ou lista de palavras para a Fluência Leitora.
+type FluencyMaterialAI interface {
+	GenerateFluencyMaterial(ctx context.Context, in FluencyMaterialInput) (GeneratedFluencyMaterial, error)
+}

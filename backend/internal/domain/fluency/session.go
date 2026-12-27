@@ -74,6 +74,9 @@ type Session struct {
 	Words              []string
 	Grade              int
 	AccessibilityFlags []string
+	ShowTimer          bool
+	StartsAt           time.Time
+	DueAt              time.Time
 	State              SessionState
 	IdempotencyKey     string
 	AudioMeta          AudioMeta
@@ -106,6 +109,9 @@ type SessionInput struct {
 	Words              []string
 	Grade              int
 	AccessibilityFlags []string
+	ShowTimer          *bool
+	StartsAt           time.Time
+	DueAt              time.Time
 	IdempotencyKey     string
 }
 
@@ -146,13 +152,32 @@ func NewSession(in SessionInput, now time.Time) (*Session, error) {
 			return nil, lessonplan.Invalid("campo obrigatório", lessonplan.FieldError{Field: "text", Reason: "required"})
 		}
 	}
+	if !in.StartsAt.IsZero() && !in.DueAt.IsZero() && !in.DueAt.After(in.StartsAt) {
+		return nil, lessonplan.Invalid("o prazo precisa ser depois do início", lessonplan.FieldError{Field: "due_at", Reason: "before_start"})
+	}
+	showTimer := true
+	if in.ShowTimer != nil {
+		showTimer = *in.ShowTimer
+	}
 	return &Session{
 		ID: in.ID, TenantID: in.TenantID, SchoolID: in.SchoolID, ClassID: in.ClassID,
 		StudentRef: in.StudentRef, WindowID: in.WindowID, TextVersionID: in.TextVersionID,
 		AssessmentType: kind, MaterialTitle: strings.TrimSpace(in.MaterialTitle), MaterialBody: body, Words: words,
 		Grade: in.Grade, AccessibilityFlags: append([]string{}, in.AccessibilityFlags...),
+		ShowTimer: showTimer, StartsAt: in.StartsAt, DueAt: in.DueAt,
 		State: StateCreated, IdempotencyKey: in.IdempotencyKey, CreatedAt: now, UpdatedAt: now,
 	}, nil
+}
+
+// AllowReading recusa a coleta fora do início e do prazo, quando existirem.
+func (s *Session) AllowReading(now time.Time) error {
+	if !s.StartsAt.IsZero() && now.Before(s.StartsAt) {
+		return lessonplan.Conflict("a leitura ainda não começou")
+	}
+	if !s.DueAt.IsZero() && now.After(s.DueAt) {
+		return lessonplan.Conflict("o prazo da leitura acabou")
+	}
+	return nil
 }
 
 // MarkAudioValidated avança created → audio_validated.

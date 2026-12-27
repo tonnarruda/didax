@@ -7,6 +7,75 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
 
+func TestNewSessionShowsTimerByDefault(t *testing.T) {
+	s := newSession(t)
+	if !s.ShowTimer {
+		t.Fatal("o cronômetro do aluno vem ligado por padrão")
+	}
+}
+
+func TestNewSessionKeepsTimerChoiceAndSchedule(t *testing.T) {
+	hide := false
+	start := time.Date(2026, 12, 27, 8, 0, 0, 0, time.UTC)
+	due := time.Date(2026, 12, 28, 18, 0, 0, 0, time.UTC)
+	s, err := NewSession(SessionInput{
+		ID: "sess_1", TenantID: "sch_a", SchoolID: "sch_a", ClassID: "cls_3a",
+		StudentRef: "usr_al", WindowID: "win_1", TextVersionID: "txt_3ano_v1",
+		IdempotencyKey: "idem_1", Grade: 3, ShowTimer: &hide, StartsAt: start, DueAt: due,
+	}, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.ShowTimer {
+		t.Fatal("o professor desligou o cronômetro")
+	}
+	if !s.StartsAt.Equal(start) || !s.DueAt.Equal(due) {
+		t.Fatalf("prazos = %s %s", s.StartsAt, s.DueAt)
+	}
+}
+
+func TestNewSessionRejectsDueBeforeStart(t *testing.T) {
+	_, err := NewSession(SessionInput{
+		ID: "sess_1", TenantID: "sch_a", SchoolID: "sch_a", ClassID: "cls_3a",
+		StudentRef: "usr_al", WindowID: "win_1", TextVersionID: "txt_3ano_v1",
+		IdempotencyKey: "idem_1", Grade: 3,
+		StartsAt: time.Date(2026, 12, 28, 18, 0, 0, 0, time.UTC),
+		DueAt:    time.Date(2026, 12, 27, 8, 0, 0, 0, time.UTC),
+	}, time.Now().UTC())
+	if lessonplan.CodeOf(err) != lessonplan.CodeValidation {
+		t.Fatalf("prazo antes do início deve falhar: %v", err)
+	}
+}
+
+func TestSessionReadingWindow(t *testing.T) {
+	start := time.Date(2026, 12, 27, 8, 0, 0, 0, time.UTC)
+	due := time.Date(2026, 12, 28, 18, 0, 0, 0, time.UTC)
+	s, err := NewSession(SessionInput{
+		ID: "sess_1", TenantID: "sch_a", SchoolID: "sch_a", ClassID: "cls_3a",
+		StudentRef: "usr_al", WindowID: "win_1", TextVersionID: "txt_3ano_v1",
+		IdempotencyKey: "idem_1", Grade: 3, StartsAt: start, DueAt: due,
+	}, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AllowReading(start.Add(-time.Minute)); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+		t.Fatalf("antes do início: %v", err)
+	}
+	if err := s.AllowReading(start); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AllowReading(due); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AllowReading(due.Add(time.Minute)); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+		t.Fatalf("depois do prazo: %v", err)
+	}
+	open := newSession(t)
+	if err := open.AllowReading(time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSessionHappyPath(t *testing.T) {
 	s := newSession(t)
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)

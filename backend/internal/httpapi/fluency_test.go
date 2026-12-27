@@ -13,9 +13,11 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
+	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
+	"github.com/tonnarruda/didax/backend/internal/ports"
 )
 
 func TestFluencySessionFlow(t *testing.T) {
@@ -431,6 +433,146 @@ func TestFluencyStudentProgressTeacherOnly(t *testing.T) {
 	if row["consolidated"] != false {
 		t.Fatalf("sessão ainda não consolidada: %v", row["consolidated"])
 	}
+}
+
+func TestFluencySessionTimerAndDeadlinesHTTP(t *testing.T) {
+	a := fluencyAPI(t)
+	admin := map[string]string{
+		httpapi.HeaderUser: "usr_dir", httpapi.HeaderName: "Dir", httpapi.HeaderRole: "administrador", httpapi.HeaderTenant: "sch_a",
+	}
+	prof := map[string]string{
+		httpapi.HeaderUser: "usr_prof", httpapi.HeaderName: "Prof", httpapi.HeaderRole: "professor",
+		httpapi.HeaderTenant: "sch_a", httpapi.HeaderClasses: "cls_3a",
+	}
+	aluno := map[string]string{
+		httpapi.HeaderUser: "usr_al", httpapi.HeaderName: "Aluno", httpapi.HeaderRole: "aluno",
+		httpapi.HeaderTenant: "sch_a", httpapi.HeaderClasses: "cls_3a",
+	}
+
+	rec := a.doAs(http.MethodPost, "/v1/fluency/texts", map[string]any{
+		"grade": 3, "bncc_codes": []string{"EF35LP01"}, "body": "O gato subiu na árvore.",
+	}, admin)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("criar texto: %d %s", rec.Code, rec.Body.String())
+	}
+	var txt map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &txt)
+	id, _ := txt["id"].(string)
+	rec = a.doAs(http.MethodPost, "/v1/fluency/texts/"+id+"/publish", map[string]any{"text_version_id": "txt_3ano_v1"}, admin)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("publicar: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = a.doAs(http.MethodPost, "/v1/fluency/sessions", map[string]any{
+		"class_id": "cls_3a", "student_ref": "usr_al", "window_id": "win_1",
+		"text_version_id": "txt_3ano_v1", "grade": 3,
+	}, withIdem(prof, "idem-timer-default"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("criar sessão: %d %s", rec.Code, rec.Body.String())
+	}
+	var created map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	if created["show_timer"] != true {
+		t.Fatalf("cronômetro padrão: %s", rec.Body.String())
+	}
+
+	rec = a.doAs(http.MethodPost, "/v1/fluency/sessions", map[string]any{
+		"class_id": "cls_3a", "student_ref": "usr_al", "window_id": "win_1",
+		"text_version_id": "txt_3ano_v1", "grade": 3, "show_timer": false,
+		"starts_at": "2026-05-21T08:00:00Z", "due_at": "2026-05-22T18:00:00Z",
+	}, withIdem(prof, "idem-timer-off"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("criar com prazo: %d %s", rec.Code, rec.Body.String())
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	sid, _ := created["id"].(string)
+	if created["show_timer"] != false || created["starts_at"] == nil || created["due_at"] == nil {
+		t.Fatalf("sessão com cronômetro e prazo: %s", rec.Body.String())
+	}
+
+	rec = a.doAs(http.MethodGet, "/v1/fluency/sessions", nil, aluno)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("lista do aluno: %d %s", rec.Code, rec.Body.String())
+	}
+	var list map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &list)
+	items, _ := list["items"].([]any)
+	var found map[string]any
+	for _, item := range items {
+		row, _ := item.(map[string]any)
+		if row["id"] == sid {
+			found = row
+		}
+	}
+	if found == nil || found["show_timer"] != false || found["starts_at"] == nil || found["due_at"] == nil {
+		t.Fatalf("aluno vê cronômetro e prazo: %s", rec.Body.String())
+	}
+
+	req := putAudio(t, a, sid, aluno)
+	if req.Code != http.StatusConflict {
+		t.Fatalf("áudio antes do início: %d %s", req.Code, req.Body.String())
+	}
+
+	rec = a.doAs(http.MethodPost, "/v1/fluency/sessions", map[string]any{
+		"class_id": "cls_3a", "student_ref": "usr_al", "window_id": "win_1",
+		"text_version_id": "txt_3ano_v1", "grade": 3,
+		"starts_at": "2026-05-22T18:00:00Z", "due_at": "2026-05-21T08:00:00Z",
+	}, withIdem(prof, "idem-prazo-invertido"))
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("prazo invertido: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestFluencyGenerateMaterialHTTP(t *testing.T) {
+	a := fluencyAPI(t)
+	prof := map[string]string{
+		httpapi.HeaderUser: "usr_prof", httpapi.HeaderName: "Prof", httpapi.HeaderRole: "professor",
+		httpapi.HeaderTenant: "sch_a", httpapi.HeaderClasses: "cls_3a",
+	}
+	aluno := map[string]string{
+		httpapi.HeaderUser: "usr_al", httpapi.HeaderName: "Aluno", httpapi.HeaderRole: "aluno",
+		httpapi.HeaderTenant: "sch_a", httpapi.HeaderClasses: "cls_3a",
+	}
+
+	rec := a.doAs(http.MethodPost, "/v1/fluency/materials/generate", map[string]any{"grade": 3, "kind": "text"}, withIdem(prof, "gen-1"))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("sem IA: %d %s", rec.Code, rec.Body.String())
+	}
+
+	a.fluency.SetMaterialAI(stubHTTPMaterialAI{})
+	rec = a.doAs(http.MethodPost, "/v1/fluency/materials/generate", map[string]any{"grade": 3, "kind": "text"}, withIdem(prof, "gen-2"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("gerar texto: %d %s", rec.Code, rec.Body.String())
+	}
+	var got map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &got)
+	if got["kind"] != "text" || got["grade"] != float64(3) || got["body"] == "" {
+		t.Fatalf("rascunho: %s", rec.Body.String())
+	}
+
+	rec = a.doAs(http.MethodPost, "/v1/fluency/materials/generate", map[string]any{"grade": 3, "kind": "words"}, withIdem(prof, "gen-3"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("gerar lista: %d %s", rec.Code, rec.Body.String())
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &got)
+	words, _ := got["words"].([]any)
+	if got["kind"] != "words" || len(words) == 0 {
+		t.Fatalf("lista: %s", rec.Body.String())
+	}
+
+	rec = a.doAs(http.MethodPost, "/v1/fluency/materials/generate", map[string]any{"grade": 3, "kind": "text"}, withIdem(aluno, "gen-aluno"))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("aluno: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+type stubHTTPMaterialAI struct{}
+
+func (stubHTTPMaterialAI) GenerateFluencyMaterial(_ context.Context, in ports.FluencyMaterialInput) (ports.GeneratedFluencyMaterial, error) {
+	if in.Kind == fluency.MaterialWords {
+		return ports.GeneratedFluencyMaterial{Title: "Lista gerada", Words: []string{"casa", "bola"}, BNCCCodes: []string{"EF35LP01"}}, nil
+	}
+	return ports.GeneratedFluencyMaterial{Title: "Texto gerado", Body: "O gato pulou a bola.", BNCCCodes: []string{"EF35LP01"}}, nil
 }
 
 func fluencyAPI(t *testing.T) *api {

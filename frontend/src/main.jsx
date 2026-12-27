@@ -61,6 +61,7 @@ import LiveReportPage from './pages/LiveReportPage.jsx'
 import LiveHostPage from './pages/LiveHostPage.jsx'
 import PlayPage from './pages/PlayPage.jsx'
 import FluencyTeacherPage from './pages/FluencyTeacherPage.jsx'
+import FluencyActivityPage from './pages/FluencyActivityPage.jsx'
 import FluencyStudentProgressPage from './pages/FluencyStudentProgressPage.jsx'
 import FluencyReviewPage from './pages/FluencyReviewPage.jsx'
 import FluencyStudentPage from './pages/FluencyStudentPage.jsx'
@@ -170,6 +171,7 @@ const professorRoutes = [
   { path: 'fluencia', element: <RequireModule module={Module.fluenciaLeitora}><FluencyTeacherPage /></RequireModule> },
   { path: 'fluencia/alunos/:studentId', element: <RequireModule module={Module.fluenciaLeitora}><FluencyStudentProgressPage /></RequireModule> },
   { path: 'fluencia/sessoes/:id', element: <RequireModule module={Module.fluenciaLeitora}><FluencyReviewPage /></RequireModule> },
+  { path: 'fluencia/atividades', element: <RequireModule module={Module.fluenciaLeitora}><FluencyActivityPage /></RequireModule> },
   { path: 'fluencia/textos', element: <RequireModule module={Module.fluenciaLeitora}><FluencyCuratePage /></RequireModule> },
 ]
 

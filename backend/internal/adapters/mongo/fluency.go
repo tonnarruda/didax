@@ -257,6 +257,9 @@ type sessionDocument struct {
 	Words              []string             `bson:"words,omitempty"`
 	Grade              int                  `bson:"grade"`
 	AccessibilityFlags []string             `bson:"accessibility_flags"`
+	ShowTimer          *bool                `bson:"show_timer,omitempty"`
+	StartsAt           time.Time            `bson:"starts_at,omitempty"`
+	DueAt              time.Time            `bson:"due_at,omitempty"`
 	State              fluency.SessionState `bson:"state"`
 	IdempotencyKey     string               `bson:"idempotency_key"`
 	AudioMeta          fluency.AudioMeta    `bson:"audio_meta"`
@@ -280,6 +283,7 @@ func sessionDoc(s *fluency.Session) sessionDocument {
 		WindowID: s.WindowID, TextVersionID: s.TextVersionID, AssessmentType: s.AssessmentType,
 		MaterialTitle: s.MaterialTitle, MaterialBody: s.MaterialBody, Words: s.Words,
 		Grade: s.Grade, AccessibilityFlags: s.AccessibilityFlags,
+		ShowTimer: boolPtr(s.ShowTimer), StartsAt: s.StartsAt, DueAt: s.DueAt,
 		State: s.State, IdempotencyKey: s.IdempotencyKey, AudioMeta: s.AudioMeta, AIDraft: s.AIDraft, Current: s.Current,
 		FinalSnapshot: s.FinalSnapshot, CreditReserved: s.CreditReserved, CreditSettled: s.CreditSettled,
 		CreditLedgerRef: s.CreditLedgerRef, PurgeAt: s.PurgeAt, InvalidReason: s.InvalidReason,
@@ -294,6 +298,7 @@ func (d sessionDocument) session() *fluency.Session {
 		WindowID: d.WindowID, TextVersionID: d.TextVersionID, AssessmentType: d.AssessmentType,
 		MaterialTitle: d.MaterialTitle, MaterialBody: d.MaterialBody, Words: d.Words,
 		Grade: d.Grade, AccessibilityFlags: d.AccessibilityFlags,
+		ShowTimer: d.ShowTimer == nil || *d.ShowTimer, StartsAt: d.StartsAt, DueAt: d.DueAt,
 		State: d.State, IdempotencyKey: d.IdempotencyKey, AudioMeta: d.AudioMeta, AIDraft: d.AIDraft, Current: d.Current,
 		FinalSnapshot: d.FinalSnapshot, CreditReserved: d.CreditReserved, CreditSettled: d.CreditSettled,
 		CreditLedgerRef: d.CreditLedgerRef, PurgeAt: d.PurgeAt, InvalidReason: d.InvalidReason,
@@ -301,3 +306,5 @@ func (d sessionDocument) session() *fluency.Session {
 		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}
 }
+
+func boolPtr(v bool) *bool { return &v }

@@ -43,6 +43,8 @@ const (
 	// FeatureLiteracyEnem é a correção pela matriz ENEM, separada da produção
 	// textual: modelos e custos diferentes (calibração de dez/2026).
 	FeatureLiteracyEnem Feature = "letramento_enem"
+	// FeatureFluencyMaterial gera texto ou lista de palavras da Fluência Leitora.
+	FeatureFluencyMaterial Feature = "fluencia_material"
 	// FeatureUnknown marca chamada feita fora de uma rota marcada (não deveria
 	// acontecer; aparece no painel para ser investigada).
 	FeatureUnknown Feature = "desconhecida"
@@ -55,7 +57,7 @@ func Features() []Feature {
 		FeaturePlanGenerate, FeaturePlanTransform, FeaturePlanAnnual, FeaturePlanSequence,
 		FeaturePlanClarify, FeatureQuestions, FeatureAssessment, FeatureMaterial, FeatureRecovery,
 		FeatureScanGrade, FeatureOpenGrade, FeatureOpenGradeBatch, FeatureTranscription, FeatureFeedback, FeatureChat,
-		FeatureQuiz, FeatureQuizEdit,
+		FeatureQuiz, FeatureQuizEdit, FeatureFluencyMaterial,
 	}
 }
 

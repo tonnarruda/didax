@@ -242,6 +242,7 @@ var moduleRoutes = map[string]string{
 	"POST /v1/fluency/sessions/{id}/consolidate":     "fluencia_leitora",
 	"POST /v1/fluency/sessions/{id}/upload-url":      "fluencia_leitora",
 	"POST /v1/fluency/texts":                         "fluencia_leitora",
+	"POST /v1/fluency/materials/generate":            "fluencia_leitora",
 	"POST /v1/fluency/texts/{id}/publish":            "fluencia_leitora",
 	"PATCH /v1/fluency/texts/{id}":                   "fluencia_leitora",
 	"POST /v1/fluency/sessions/{id}/reprocess":       "fluencia_leitora",
