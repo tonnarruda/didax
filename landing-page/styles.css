@@ -894,20 +894,23 @@ details p {
   .hero-actions .btn {
     width: 100%;
   }
+  /* No celular, Tuco e cartões seguem o fluxo: um embaixo do outro, sem sobrepor. */
   .hero-scene {
-    min-height: 432px;
+    min-height: 0;
+    padding: 24px 16px 16px;
   }
   .hero-tuco {
-    top: 16px;
-    right: 8px;
-    bottom: auto;
-    width: 200px; /* os pés ficam atrás do primeiro cartão */
+    position: static;
+    display: block;
+    width: 200px;
+    margin: 0 auto 16px;
   }
   .hero-cards {
-    left: 16px;
-    right: 16px;
-    bottom: 16px;
+    position: static;
     width: auto;
+  }
+  .hero-cards .mock {
+    max-width: none;
   }
   .section,
   .closing {
