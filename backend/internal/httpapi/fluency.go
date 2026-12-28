@@ -378,6 +378,12 @@ func sessionJSON(sess *fluency.Session, student bool) map[string]any {
 		out["due_at"] = sess.DueAt
 	}
 	if student {
+		if !sess.CreatedAt.IsZero() {
+			out["created_at"] = sess.CreatedAt
+		}
+		if accuracy, ok := studentAccuracy(sess); ok {
+			out["accuracy_pct"] = accuracy
+		}
 		return out
 	}
 	out["ai_draft"] = sess.AIDraft
@@ -387,6 +393,16 @@ func sessionJSON(sess *fluency.Session, student bool) map[string]any {
 	out["playback_url"] = "/v1/fluency/sessions/" + sess.ID + "/audio"
 	out["created_at"] = sess.CreatedAt
 	return out
+}
+
+func studentAccuracy(sess *fluency.Session) (float64, bool) {
+	if sess == nil || sess.FinalSnapshot == nil {
+		return 0, false
+	}
+	if sess.State != fluency.StateConsolidated && sess.State != fluency.StateAudioPurged {
+		return 0, false
+	}
+	return sess.FinalSnapshot.Metrics.AccuracyPct, true
 }
 
 func (s *Server) getFluencyStudentProgress(w http.ResponseWriter, r *http.Request) {

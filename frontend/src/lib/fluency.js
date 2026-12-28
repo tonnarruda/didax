@@ -95,6 +95,15 @@ export function nextWordIndex(index, total) {
   return Math.min(current + 1, size - 1)
 }
 
+/** Lista durante a leitura: a palavra que ainda não chegou vem sem o texto. */
+export function wordDeck(words = [], index = 0) {
+  return words.map((word, position) => {
+    if (position < index) return { word, state: 'done' }
+    if (position === index) return { word, state: 'now' }
+    return { word: '', state: 'next' }
+  })
+}
+
 /** A palavra avança sozinha depois de ser dita e de uma pausa curta. */
 export function wordSaidAndPaused({ heardSpeech, speaking, silentMs } = {}) {
   return Boolean(heardSpeech) && !speaking && Number(silentMs) >= 700
@@ -129,15 +138,141 @@ export function studentFluencyTaskTitle(session) {
   return 'Leitura'
 }
 
+/** Tipo da leitura, sem o ano. */
+export function studentFluencyTaskType(session) {
+  return session?.assessment_type === 'words' ? 'Leitura de palavras' : 'Leitura de texto'
+}
+
+/** Ano da leitura, quando estiver entre o 1º e o 5º. */
+export function studentFluencyGradeLabel(session) {
+  const year = Math.floor(Number(session?.grade) || 0)
+  if (year >= 1 && year <= 5) return `${year}º ano`
+  return ''
+}
+
 /** Tipo da tarefa no vocabulário do aluno. */
 export function studentFluencyTaskKind(session) {
-  return session?.assessment_type === 'words' ? 'Lista de palavras' : 'Texto'
+  const kind = studentFluencyTaskType(session)
+  const grade = studentFluencyGradeLabel(session)
+  return grade ? `${kind} · ${grade}` : kind
+}
+
+const STUDENT_READ_STATES = new Set(['created', 'invalid_audio'])
+const STUDENT_PROCESS_STATES = new Set(['audio_validated', 'processing_ai', 'failed_retryable', 'dead_letter'])
+const STUDENT_REVIEW_STATES = new Set(['pending_teacher_review', 'teacher_adjusted'])
+const STUDENT_DONE_STATES = new Set(['consolidated', 'audio_purged'])
+const STUDENT_HIDDEN_STATES = new Set(['cancelled', 'expired'])
+
+/** O aluno ainda pode gravar esta leitura. */
+export function studentCanReadFluencyTask(session) {
+  return Boolean(session?.id) && STUDENT_READ_STATES.has(session?.state || 'created')
+}
+
+/** Data e hora da leitura na lista do aluno. */
+export function studentFluencyWhen(iso) {
+  const date = new Date(iso)
+  if (!iso || Number.isNaN(date.getTime())) return ''
+  const day = date.toLocaleDateString('pt-BR')
+  const time = date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  return `${day} • ${time}`
+}
+
+function studentAccuracy(session) {
+  if (!STUDENT_DONE_STATES.has(session?.state)) return null
+  const value = Number(session?.accuracy_pct)
+  if (!Number.isFinite(value)) return null
+  return Math.round(value)
+}
+
+/** Nome que não revela o texto nem as palavras antes da leitura. */
+function studentNeutralTitle(session, number) {
+  const name = session?.assessment_type === 'words' ? 'Lista de palavras' : 'Texto'
+  return number ? `${name} ${number}` : name
+}
+
+/** Número de cada leitura dentro do seu tipo, da mais antiga para a mais nova. */
+function studentTaskNumbers(tasks) {
+  const count = { words: 0, text: 0 }
+  const numbers = new Map()
+  const oldestFirst = [...tasks].sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))
+    || String(a.id).localeCompare(String(b.id)))
+  for (const task of oldestFirst) {
+    const key = task.assessment_type === 'words' ? 'words' : 'text'
+    count[key] += 1
+    numbers.set(task.id, count[key])
+  }
+  return numbers
+}
+
+/** Linha da lista de fluência do aluno. O título real só aparece na leitura concluída. */
+export function studentFluencyListItem(session, number) {
+  if (!session?.id || STUDENT_HIDDEN_STATES.has(session.state)) return null
+  const accuracy = studentAccuracy(session)
+  const retry = session.state === 'invalid_audio'
+  let status = 'todo'
+  let statusLabel = 'Para ler'
+  let action = 'read'
+  let actionLabel = 'Ler'
+  if (retry) {
+    statusLabel = 'Ler de novo'
+    actionLabel = 'Ler de novo'
+  } else if (STUDENT_PROCESS_STATES.has(session.state)) {
+    status = 'processing'
+    statusLabel = 'Em processamento'
+    action = 'follow'
+    actionLabel = 'Acompanhar'
+  } else if (STUDENT_REVIEW_STATES.has(session.state)) {
+    status = 'review'
+    statusLabel = 'Revisão necessária'
+    action = 'follow'
+    actionLabel = 'Acompanhar'
+  } else if (STUDENT_DONE_STATES.has(session.state)) {
+    status = 'done'
+    statusLabel = 'Concluída'
+    action = 'result'
+    actionLabel = 'Ver resultado'
+  }
+  return {
+    id: session.id,
+    title: status === 'done' ? studentFluencyTaskTitle(session) : studentNeutralTitle(session, number),
+    kind: studentFluencyTaskType(session),
+    kindKey: session.assessment_type === 'words' ? 'words' : 'text',
+    gradeLabel: studentFluencyGradeLabel(session),
+    when: studentFluencyWhen(session.created_at),
+    status,
+    statusLabel,
+    action,
+    actionLabel,
+    accuracy,
+    accuracyLabel: accuracy != null ? 'Precisão' : (action === 'read' ? '' : 'Aguardando resultado'),
+    session,
+  }
+}
+
+function studentListRank(item) {
+  if (item.action === 'read') return 0
+  if (item.status === 'processing') return 1
+  if (item.status === 'review') return 2
+  return 3
+}
+
+/** Leituras do aluno, com o que falta ler primeiro. */
+export function studentFluencyListItems(items = []) {
+  const tasks = studentFluencyTasks(items)
+  const numbers = studentTaskNumbers(tasks)
+  return tasks
+    .map((session) => studentFluencyListItem(session, numbers.get(session.id)))
+    .filter(Boolean)
+    .sort((a, b) => studentListRank(a) - studentListRank(b)
+      || String(b.session?.created_at || '').localeCompare(String(a.session?.created_at || ''))
+      || a.title.localeCompare(b.title, 'pt-BR'))
 }
 
 /** Tarefa escolhida na lista, ou nenhuma. */
 export function studentSelectedFluencyTask(items, selectedId) {
   if (!selectedId) return null
-  return studentFluencyTasks(items).find((item) => item.id === selectedId) || null
+  const found = studentFluencyTasks(items).find((item) => item.id === selectedId) || null
+  return studentCanReadFluencyTask(found) ? found : null
 }
 
 /** Quantidade de palavras do texto pedido ao aluno. */

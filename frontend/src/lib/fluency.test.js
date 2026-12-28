@@ -17,7 +17,14 @@ import {
   studentFluencyTasks,
   studentFluencyTaskTitle,
   studentFluencyTaskKind,
+  studentFluencyTaskType,
+  studentFluencyGradeLabel,
   studentSelectedFluencyTask,
+  studentCanReadFluencyTask,
+  studentFluencyListItem,
+  studentFluencyListItems,
+  wordDeck,
+  studentFluencyWhen,
   nextWordIndex,
   wordListProgress,
   wordSaidAndPaused,
@@ -167,9 +174,17 @@ test('tarefa do aluno mostra o título e o tipo da leitura', () => {
   assert.equal(studentFluencyTaskTitle({ text_body: 'casa\nbola\npato', assessment_type: 'words' }), 'casa, bola, pato')
   assert.equal(studentFluencyTaskTitle({ assessment_type: 'words' }), 'Lista de palavras')
   assert.equal(studentFluencyTaskTitle({}), 'Leitura')
-  assert.equal(studentFluencyTaskKind({ assessment_type: 'words' }), 'Lista de palavras')
-  assert.equal(studentFluencyTaskKind({ assessment_type: 'text' }), 'Texto')
-  assert.equal(studentFluencyTaskKind({}), 'Texto')
+  assert.equal(studentFluencyTaskKind({ assessment_type: 'words' }), 'Leitura de palavras')
+  assert.equal(studentFluencyTaskKind({ assessment_type: 'text' }), 'Leitura de texto')
+  assert.equal(studentFluencyTaskKind({}), 'Leitura de texto')
+  assert.equal(studentFluencyTaskKind({ assessment_type: 'text', grade: 1 }), 'Leitura de texto · 1º ano')
+  assert.equal(studentFluencyTaskKind({ assessment_type: 'words', grade: 3 }), 'Leitura de palavras · 3º ano')
+  assert.equal(studentFluencyTaskType({ assessment_type: 'words' }), 'Leitura de palavras')
+  assert.equal(studentFluencyTaskType({ assessment_type: 'text' }), 'Leitura de texto')
+  assert.equal(studentFluencyTaskType({}), 'Leitura de texto')
+  assert.equal(studentFluencyGradeLabel({ grade: 1 }), '1º ano')
+  assert.equal(studentFluencyGradeLabel({ grade: 3 }), '3º ano')
+  assert.equal(studentFluencyGradeLabel({}), '')
 })
 
 test('aluno abre só a tarefa escolhida na lista', () => {
@@ -182,6 +197,106 @@ test('aluno abre só a tarefa escolhida na lista', () => {
   assert.equal(studentSelectedFluencyTask(items, ''), null)
   assert.equal(studentSelectedFluencyTask(items, 'sumiu'), null)
   assert.equal(studentSelectedFluencyTask([], 's1'), null)
+})
+
+test('aluno só começa a leitura pendente ou com áudio inválido', () => {
+  assert.equal(studentCanReadFluencyTask({ id: 's1', state: 'created' }), true)
+  assert.equal(studentCanReadFluencyTask({ id: 's2', state: 'invalid_audio' }), true)
+  assert.equal(studentCanReadFluencyTask({ id: 's3', state: 'processing_ai' }), false)
+  assert.equal(studentCanReadFluencyTask({ id: 's4', state: 'consolidated' }), false)
+  assert.equal(studentCanReadFluencyTask(null), false)
+})
+
+test('lista do aluno mostra estado, ação e precisão só depois da consolidação', () => {
+  const pending = studentFluencyListItem({
+    id: 's1', title: 'O gato subiu no telhado', assessment_type: 'text', grade: 1,
+    state: 'created', created_at: '2026-12-24T14:32:00Z',
+  })
+  assert.equal(pending.kind, 'Leitura de texto')
+  assert.equal(pending.kindKey, 'text')
+  assert.equal(pending.gradeLabel, '1º ano')
+  assert.equal(pending.status, 'todo')
+  assert.equal(pending.statusLabel, 'Para ler')
+  assert.equal(pending.action, 'read')
+  assert.equal(pending.actionLabel, 'Ler')
+  assert.equal(pending.accuracy, null)
+  assert.equal(pending.accuracyLabel, '')
+
+  const retry = studentFluencyListItem({ id: 's2', state: 'invalid_audio', assessment_type: 'words' })
+  assert.equal(retry.kind, 'Leitura de palavras')
+  assert.equal(retry.kindKey, 'words')
+  assert.equal(retry.statusLabel, 'Ler de novo')
+  assert.equal(retry.actionLabel, 'Ler de novo')
+
+  const processing = studentFluencyListItem({ id: 's3', state: 'processing_ai', created_at: '2026-12-23T16:10:00Z' })
+  assert.equal(processing.status, 'processing')
+  assert.equal(processing.statusLabel, 'Em processamento')
+  assert.equal(processing.action, 'follow')
+  assert.equal(processing.actionLabel, 'Acompanhar')
+  assert.equal(processing.accuracy, null)
+  assert.equal(processing.accuracyLabel, 'Aguardando resultado')
+
+  const review = studentFluencyListItem({
+    id: 's4', state: 'pending_teacher_review', accuracy_pct: 76, created_at: '2026-12-22T10:45:00Z',
+  })
+  assert.equal(review.status, 'review')
+  assert.equal(review.statusLabel, 'Revisão necessária')
+  assert.equal(review.action, 'follow')
+  assert.equal(review.accuracy, null)
+
+  const done = studentFluencyListItem({
+    id: 's5', state: 'consolidated', accuracy_pct: 92.4, created_at: '2026-12-24T14:32:00Z',
+  })
+  assert.equal(done.status, 'done')
+  assert.equal(done.statusLabel, 'Concluída')
+  assert.equal(done.action, 'result')
+  assert.equal(done.actionLabel, 'Ver resultado')
+  assert.equal(done.accuracy, 92)
+  assert.equal(done.accuracyLabel, 'Precisão')
+
+  const purged = studentFluencyListItem({ id: 's6', state: 'audio_purged', accuracy_pct: 89 })
+  assert.equal(purged.status, 'done')
+  assert.equal(purged.accuracy, 89)
+})
+
+test('lista do aluno ordena o que falta ler primeiro e esconde cancelada', () => {
+  const items = studentFluencyListItems([
+    { id: 'done', state: 'consolidated', created_at: '2026-12-24T14:32:00Z' },
+    { id: 'gone', state: 'cancelled', created_at: '2026-12-25T10:00:00Z' },
+    { id: 'todo', state: 'created', created_at: '2026-12-20T09:00:00Z' },
+    { id: 'review', state: 'pending_teacher_review', created_at: '2026-12-22T10:45:00Z' },
+    { id: 'run', state: 'audio_validated', created_at: '2026-12-23T16:10:00Z' },
+  ])
+  assert.deepEqual(items.map((item) => item.id), ['todo', 'run', 'review', 'done'])
+})
+
+test('lista do aluno só mostra o título real depois da leitura concluída', () => {
+  const items = studentFluencyListItems([
+    { id: 'w2', state: 'created', assessment_type: 'words', title: 'casa, bola', created_at: '2026-12-22T09:00:00Z' },
+    { id: 'w1', state: 'consolidated', assessment_type: 'words', title: 'pato, mesa', created_at: '2026-12-20T09:00:00Z' },
+    { id: 't1', state: 'invalid_audio', title: 'A pipa voou.', created_at: '2026-12-21T09:00:00Z' },
+    { id: 't2', state: 'audio_validated', title: 'O gato subiu.', created_at: '2026-12-23T09:00:00Z' },
+  ])
+  const titles = Object.fromEntries(items.map((item) => [item.id, item.title]))
+  assert.deepEqual(titles, { w1: 'pato, mesa', w2: 'Lista de palavras 2', t1: 'Texto 1', t2: 'Texto 2' })
+})
+
+test('lista de palavras não entrega as próximas palavras', () => {
+  assert.deepEqual(wordDeck(['casa', 'bola', 'pato'], 1), [
+    { word: 'casa', state: 'done' },
+    { word: 'bola', state: 'now' },
+    { word: '', state: 'next' },
+  ])
+  assert.deepEqual(wordDeck(['casa', 'bola'], 0).map((item) => item.word), ['casa', ''])
+  assert.deepEqual(wordDeck([], 0), [])
+})
+
+test('data da leitura do aluno usa dia e hora', () => {
+  assert.equal(studentFluencyWhen(''), '')
+  assert.equal(studentFluencyWhen('data-ruim'), '')
+  const label = studentFluencyWhen('2026-12-24T14:32:00')
+  assert.match(label, /24\/12\/2026/)
+  assert.match(label, /14:32/)
 })
 
 test('texto da leitura separa parágrafos e conta as palavras', () => {

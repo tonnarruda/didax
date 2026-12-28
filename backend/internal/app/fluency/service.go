@@ -487,7 +487,7 @@ func (s *Service) GetSession(ctx context.Context, actor lessonplan.Actor, sessio
 	return sess, s.authorizeReview(ctx, actor, sess)
 }
 
-// ListSessions lista as sessões visíveis ao ator.
+// ListSessions lista as sessões visíveis ao ator. O aluno vê as próprias leituras, sem as canceladas.
 func (s *Service) ListSessions(ctx context.Context, actor lessonplan.Actor, classID string) ([]*fluency.Session, error) {
 	f := ports.FluencySessionFilter{ClassID: classID}
 	if actor.Role == lessonplan.RoleStudent {
@@ -496,13 +496,14 @@ func (s *Service) ListSessions(ctx context.Context, actor lessonplan.Actor, clas
 		if err != nil {
 			return nil, err
 		}
-		var active []*fluency.Session
+		var visible []*fluency.Session
 		for _, sess := range all {
-			if sess.State == fluency.StateCreated || sess.State == fluency.StateInvalidAudio {
-				active = append(active, sess)
+			if sess.State == fluency.StateCancelled || sess.State == fluency.StateExpired {
+				continue
 			}
+			visible = append(visible, sess)
 		}
-		return active, nil
+		return visible, nil
 	}
 	list, err := s.repo.ListFluencySessions(ctx, actor.TenantID, f)
 	if err != nil {

@@ -484,6 +484,16 @@ export const IconBookText = (p) => (
   </Svg>
 )
 
+/** Lista de palavras — leitura de fluência. */
+export const IconWordList = (p) => (
+  <Svg strokeWidth={1.7} {...p}>
+    <rect x="3.6" y="4.4" width="7.2" height="6.4" rx="1.6" />
+    <rect x="13.2" y="4.4" width="7.2" height="6.4" rx="1.6" />
+    <rect x="3.6" y="13.2" width="7.2" height="6.4" rx="1.6" />
+    <rect x="13.2" y="13.2" width="7.2" height="6.4" rx="1.6" />
+  </Svg>
+)
+
 export const IconColumn = (p) => (
   <Svg strokeWidth={1.7} {...p}>
     <path d="M3.4 20.4h17.2M5.6 20.4V9.2M10 20.4V9.2M14 20.4V9.2M18.4 20.4V9.2" />

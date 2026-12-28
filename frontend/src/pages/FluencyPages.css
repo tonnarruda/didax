@@ -192,6 +192,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  container-type: inline-size;
 }
 
 .flu-read__task {
@@ -226,6 +227,183 @@
   line-height: 24px;
   font-weight: var(--w-semibold);
   color: var(--text-strong);
+}
+
+.flu-read__row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 12px 16px;
+  align-items: center;
+  padding: 16px;
+}
+
+.flu-read__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-md);
+  background: var(--tile-violet-bg);
+  color: var(--didax-primary);
+}
+
+.flu-read__icon--words {
+  background: var(--tile-teal-bg);
+  color: var(--tile-teal-fg);
+}
+
+.flu-read__icon svg,
+.flu-read__state-label svg,
+.flu-read__go svg {
+  width: 20px;
+  height: 20px;
+}
+
+.flu-read__who,
+.flu-read__kind,
+.flu-read__state,
+.flu-read__score {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.flu-read__who {
+  grid-column: 2;
+}
+
+.flu-read__kind,
+.flu-read__state,
+.flu-read__score,
+.flu-read__go {
+  grid-column: 1 / -1;
+}
+
+.flu-read__kind {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.flu-read__state-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: var(--w-semibold);
+}
+
+.flu-read__state--done .flu-read__state-label { color: var(--status-ok-fg); }
+.flu-read__state--processing .flu-read__state-label { color: var(--didax-primary); }
+.flu-read__state--review .flu-read__state-label { color: var(--status-warn-fg); }
+.flu-read__state--todo .flu-read__state-label { color: var(--text-strong); }
+
+.flu-read__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--r-pill);
+  background: var(--status-ok-bg);
+  color: var(--status-ok-fg);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.flu-read__score {
+  align-items: flex-start;
+}
+
+.flu-read__score-empty {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: var(--w-semibold);
+  color: var(--text-muted);
+}
+
+.flu-read__ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+}
+
+.flu-read__ring-fill,
+.flu-read__ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-pill);
+  background: conic-gradient(var(--status-ok-fg) calc(var(--share, 0) * 1%), var(--chart-track) 0);
+  mask: radial-gradient(circle, transparent 58%, black 59%);
+}
+
+.flu-read__ring strong {
+  position: relative;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: var(--w-bold);
+  color: var(--text-strong);
+}
+
+.flu-read__go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--didax-primary);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: var(--w-semibold);
+  cursor: pointer;
+}
+
+.flu-read__go:hover,
+.flu-read__go:focus-visible {
+  box-shadow: var(--shadow-hover);
+}
+
+.flu-read__result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--text);
+}
+
+/* Cada linha é um grid próprio: só larguras fixas mantêm as colunas alinhadas entre elas. */
+@container (min-width: 880px) {
+  .flu-read__row {
+    grid-template-columns: 44px minmax(0, 1fr) 128px 160px 88px 152px;
+    column-gap: 24px;
+  }
+
+  .flu-read__who,
+  .flu-read__kind,
+  .flu-read__state,
+  .flu-read__score,
+  .flu-read__go {
+    grid-column: auto;
+  }
+
+  .flu-read__score {
+    align-items: center;
+    text-align: center;
+  }
 }
 
 .flu-read__back {
@@ -384,6 +562,27 @@
   font-weight: var(--w-bold);
   text-align: center;
   text-transform: uppercase;
+}
+
+.flu-read__cover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 240px;
+  text-align: center;
+}
+
+.flu-read__cover p {
+  margin: 0;
+}
+
+.flu-read__cover .flu-read__count {
+  color: var(--didax-primary);
+  font-size: 64px;
+  line-height: 72px;
+  font-weight: var(--w-bold);
 }
 
 .flu-read__deck {

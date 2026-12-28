@@ -384,15 +384,37 @@ func TestTeacherListsOnlyLinkedClassSessions(t *testing.T) {
 	}
 }
 
-func TestStudentListHidesHistory(t *testing.T) {
+func TestStudentListShowsOwnReadings(t *testing.T) {
 	svc, _ := setup(t)
-	_ = readyReview(t, svc)
+	done := readyReview(t, svc)
+	pending, err := svc.CreateSession(context.Background(), teacher(), app.CreateSessionInput{
+		ClassID: "cls_3a", StudentRef: "usr_al", WindowID: "win_1",
+		TextVersionID: "txt_3ano_v1", Grade: 3, IdempotencyKey: "k-student-pending",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	list, err := svc.ListSessions(context.Background(), student(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 0 {
-		t.Fatalf("aluno não vê histórico: %d", len(list))
+	ids := map[string]fluency.SessionState{}
+	for _, sess := range list {
+		ids[sess.ID] = sess.State
+	}
+	if ids[done.ID] != fluency.StatePendingTeacherReview {
+		t.Fatalf("aluno vê a leitura em revisão: %+v", ids)
+	}
+	if ids[pending.ID] != fluency.StateCreated {
+		t.Fatalf("aluno vê a leitura pendente: %+v", ids)
+	}
+	other := lessonplan.Actor{UserID: "usr_al2", Role: lessonplan.RoleStudent, TenantID: "sch_a", ClassIDs: []string{"cls_3a"}}
+	hidden, err := svc.ListSessions(context.Background(), other, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hidden) != 0 {
+		t.Fatalf("aluno não vê leitura de outro aluno: %d", len(hidden))
 	}
 }
 

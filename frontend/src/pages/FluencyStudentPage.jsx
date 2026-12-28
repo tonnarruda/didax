@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import * as fluency from '../api/fluency.js'
+import { IconAlert, IconBookText, IconChevronRight, IconClock, IconWordList } from '../components/icons/Icons.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
@@ -24,11 +25,11 @@ import {
   readingWindowState,
   readUploadQueue,
   remainingCaptureSeconds,
-  studentFluencyTaskKind,
-  studentFluencyTaskTitle,
+  studentFluencyListItems,
   studentFluencyTasks,
   studentSelectedFluencyTask,
   studentShowsTimer,
+  wordDeck,
   wordListProgress,
   wordSaidAndPaused,
 } from '../lib/fluency.js'
@@ -38,6 +39,33 @@ import './ModulePages.css'
 function wordCaptureHint(seconds) {
   if (seconds >= 120) return 'O tempo acabou. Vamos enviar a sua leitura.'
   return 'Leia a palavra em voz alta. A próxima aparece sozinha.'
+}
+
+const COUNTDOWN_S = 3
+
+/** O texto e as palavras só entram na tela quando a gravação começa. */
+function HiddenReading({ title, total, wordList, count }) {
+  if (count > 0) {
+    return (
+      <div className="flu-read__cover" role="status">
+        <p className="flu-read__count">{count}</p>
+        <p className="flu-read__calm">
+          {wordList ? 'A primeira palavra já vai aparecer.' : 'O texto já vai aparecer.'}
+        </p>
+      </div>
+    )
+  }
+  return (
+    <div className="flu-read__cover">
+      <h1 className="flu-read__story">{title}</h1>
+      <p className="flu-read__meta">{total} {total === 1 ? 'palavra' : 'palavras'}</p>
+      <p className="flu-read__calm">
+        {wordList
+          ? 'As palavras aparecem uma de cada vez quando você começar.'
+          : 'O texto aparece quando você começar.'}
+      </p>
+    </div>
+  )
 }
 
 function micStatusLabel(raw) {
@@ -163,17 +191,25 @@ export default function FluencyStudentPage() {
   const [sentId, setSentId] = useState(null)
   const [sentLeft, setSentLeft] = useState(false)
   const [selectedId, setSelectedId] = useState(null)
+  const [followId, setFollowId] = useState(null)
+  const [resultId, setResultId] = useState(null)
   const recRef = useRef(null)
   const streamRef = useRef(null)
   const [micStream, setMicStream] = useState(null)
   const [wordIndex, setWordIndex] = useState(0)
+  const [count, setCount] = useState(0)
   const timer = useRef(null)
+  const startingRef = useRef(false)
+  const mountedRef = useRef(false)
   const phaseRef = useRef('idle')
   const currentRef = useRef(null)
   const finishRef = useRef(null)
 
   const tasks = studentFluencyTasks(sessions.data?.items)
+  const rows = studentFluencyListItems(sessions.data?.items)
   const pending = studentSelectedFluencyTask(tasks, selectedId)
+  const follow = rows.find((row) => row.id === followId) || null
+  const result = rows.find((row) => row.id === resultId && row.action === 'result') || null
   const current = justSent && pending?.id === sentId ? null : pending
   currentRef.current = current
   phaseRef.current = phase
@@ -206,6 +242,23 @@ export default function FluencyStudentPage() {
   }, [selectedId, sessions.data])
 
   useEffect(() => {
+    if (!followId) return
+    const row = rows.find((item) => item.id === followId)
+    if (!row) {
+      setFollowId(null)
+      return
+    }
+    if (row.action === 'result') {
+      setFollowId(null)
+      setResultId(followId)
+    }
+  }, [followId, rows])
+
+  useEffect(() => {
+    if (resultId && !rows.some((row) => row.id === resultId && row.action === 'result')) setResultId(null)
+  }, [resultId, rows])
+
+  useEffect(() => {
     async function flush() {
       for (const item of readUploadQueue()) {
         try {
@@ -224,12 +277,18 @@ export default function FluencyStudentPage() {
     return () => window.removeEventListener('online', flush)
   }, [])
 
-  useEffect(() => () => {
-    clearInterval(timer.current)
-    recRef.current?.stop?.()
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      clearInterval(timer.current)
+      recRef.current?.stop?.()
+      streamRef.current?.getTracks().forEach((track) => track.stop())
+    }
   }, [])
 
   async function start() {
+    if (startingRef.current) return
     const wait = readingWindowMessage(currentRef.current)
     if (wait) {
       setError(wait)
@@ -239,10 +298,23 @@ export default function FluencyStudentPage() {
     setJustSent(false)
     setSentId(null)
     setSentLeft(false)
+    startingRef.current = true
+    let stream = null
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } })
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } })
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((track) => track.stop())
+        return
+      }
       streamRef.current = stream
       setMicStream(stream)
+      setPhase('countdown')
+      for (let left = COUNTDOWN_S; left > 0; left -= 1) {
+        setCount(left)
+        await new Promise((resolve) => setTimeout(resolve, 1000))
+        if (!mountedRef.current) return
+      }
+      setCount(0)
       const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t)) || ''
       const rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream)
       const chunks = []
@@ -277,7 +349,14 @@ export default function FluencyStudentPage() {
         })
       }, 1000)
     } catch {
+      stream?.getTracks().forEach((track) => track.stop())
+      streamRef.current = null
+      setMicStream(null)
+      setCount(0)
+      setPhase('idle')
       setError('Não foi possível usar o microfone. Peça ajuda a um adulto e tente de novo.')
+    } finally {
+      startingRef.current = false
     }
   }
 
@@ -314,6 +393,8 @@ export default function FluencyStudentPage() {
       setSentLeft(false)
       setJustSent(true)
       setSelectedId(null)
+      setFollowId(session.id)
+      setResultId(null)
       setSeconds(0)
       setWordIndex(0)
       setPhase('idle')
@@ -346,6 +427,9 @@ export default function FluencyStudentPage() {
   const support = accessibilitySupportLabel(current?.accessibility_flags)
   const recording = phase === 'recording'
   const sending = phase === 'sending'
+  const counting = phase === 'countdown'
+  const revealed = recording || sending
+  const neutralTitle = rows.find((row) => row.id === current?.id)?.title || 'Leitura'
   const wordList = current?.assessment_type === 'words'
   const words = wordList ? readingWords(current?.text_body) : []
   const windowState = readingWindowState(current)
@@ -359,16 +443,14 @@ export default function FluencyStudentPage() {
 
   return (
     <div className="flu-read">
-      {!current && (
+      {!current && !follow && !result && (
         <header className="page-head">
           <div>
             <h1 className="page-head__title">Fluência Leitora</h1>
             <p className="page-head__subtitle">
-              {tasks.length
-                ? 'Escolha a leitura que o professor pediu.'
-                : justSent
-                  ? 'Pode esperar. O professor vai ouvir depois.'
-                  : 'Quando o professor pedir, o texto ou as palavras aparecem aqui.'}
+              {rows.length
+                ? 'Aqui estão as leituras que o professor pediu.'
+                : 'Quando o professor pedir, o texto ou as palavras aparecem aqui.'}
             </p>
           </div>
         </header>
@@ -376,47 +458,146 @@ export default function FluencyStudentPage() {
 
       {error && <Banner tone="error">{error}</Banner>}
 
-      {!current && justSent && (
-        <section className="card flu-read__card" role="status">
-          <h2 className="flu-read__status">Leitura enviada</h2>
-        </section>
+      {!current && !follow && !result && justSent && (
+        <Banner tone="success">Leitura enviada. Pode acompanhar o resultado aqui.</Banner>
       )}
 
-      {!current && tasks.length === 0 && !justSent && (
+      {!current && !follow && !result && rows.length === 0 && (
         <section className="card flu-read__card">
           <h2 className="flu-read__status">Ainda não há leitura</h2>
           <p>Quando o professor iniciar a leitura, o texto ou as palavras aparecem aqui.</p>
         </section>
       )}
 
-      {!current && tasks.length > 0 && (
+      {!current && !follow && !result && rows.length > 0 && (
         <ul className="flu-read__tasks">
-          {tasks.map((task) => {
-            const wait = readingWindowMessage(task)
-            const retryTask = task.state === 'invalid_audio'
+          {rows.map((row) => {
+            const wait = row.action === 'read' ? readingWindowMessage(row.session) : ''
             return (
-              <li key={task.id}>
-                <button
-                  className="card flu-read__task"
-                  type="button"
-                  onClick={() => {
-                    setError(null)
-                    setSelectedId(task.id)
-                  }}
-                >
-                  <span className="flu-read__task-kind">{studentFluencyTaskKind(task)}</span>
-                  <strong className="flu-read__task-title">{studentFluencyTaskTitle(task)}</strong>
-                  <span className="flu-read__task-meta">
-                    {retryTask ? 'Ler de novo' : wait || 'Toque para ler'}
+              <li key={row.id}>
+                <article className="card flu-read__row">
+                  <span className={`flu-read__icon flu-read__icon--${row.kindKey}`} aria-hidden="true">
+                    {row.kindKey === 'words' ? <IconWordList /> : <IconBookText />}
                   </span>
-                </button>
+                  <div className="flu-read__who">
+                    <strong className="flu-read__task-title">{row.title}</strong>
+                    {row.gradeLabel && <span className="flu-read__task-kind">{row.gradeLabel}</span>}
+                  </div>
+                  <div className="flu-read__kind">
+                    <span className={`flu-kind flu-kind--${row.kindKey}`}>{row.kind}</span>
+                  </div>
+                  <div className={`flu-read__state flu-read__state--${row.status}`}>
+                    <span className="flu-read__state-label">
+                      {row.status === 'done' && <span className="flu-read__mark" aria-hidden="true">✓</span>}
+                      {row.status === 'processing' && <IconClock />}
+                      {row.status === 'review' && <IconAlert />}
+                      {row.statusLabel}
+                    </span>
+                    <span className="flu-read__task-meta">{wait || row.when}</span>
+                  </div>
+                  <div className="flu-read__score">
+                    {row.action === 'read' ? null : row.accuracy == null ? (
+                      <>
+                        <span className="flu-read__score-empty">—</span>
+                        <span className="flu-read__task-meta">{row.accuracyLabel}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span
+                          className={`flu-read__ring flu-read__ring--${row.status}`}
+                          style={{ '--share': row.accuracy }}
+                        >
+                          <strong>{row.accuracy}%</strong>
+                        </span>
+                        <span className="flu-read__task-meta">{row.accuracyLabel}</span>
+                      </>
+                    )}
+                  </div>
+                  <button
+                    className="flu-read__go"
+                    type="button"
+                    onClick={() => {
+                      setError(null)
+                      setJustSent(false)
+                      if (row.action === 'read') {
+                        setFollowId(null)
+                        setResultId(null)
+                        setSelectedId(row.id)
+                        return
+                      }
+                      if (row.action === 'result') {
+                        setFollowId(null)
+                        setSelectedId(null)
+                        setResultId(row.id)
+                        return
+                      }
+                      setSelectedId(null)
+                      setResultId(null)
+                      setFollowId(row.id)
+                    }}
+                  >
+                    {row.actionLabel}
+                    <IconChevronRight />
+                  </button>
+                </article>
               </li>
             )
           })}
         </ul>
       )}
 
-      {current && !recording && !sending && (
+      {!current && follow && (
+        <section className="card flu-read__card">
+          <button
+            className="flu-read__back"
+            type="button"
+            onClick={() => setFollowId(null)}
+          >
+            Voltar para as leituras
+          </button>
+          <h2 className="flu-read__status">{follow.title}</h2>
+          <p className="flu-read__kind">
+            <span className={`flu-kind flu-kind--${follow.kindKey}`}>{follow.kind}</span>
+            {follow.gradeLabel && <span className="flu-read__task-kind">{follow.gradeLabel}</span>}
+          </p>
+          <p>
+            {follow.status === 'review'
+              ? 'O professor está olhando a sua leitura. O resultado aparece quando ele terminar.'
+              : 'Estamos ouvindo a sua leitura. Pode esperar um pouco.'}
+          </p>
+        </section>
+      )}
+
+      {!current && result && (
+        <section className="card flu-read__card">
+          <button
+            className="flu-read__back"
+            type="button"
+            onClick={() => setResultId(null)}
+          >
+            Voltar para as leituras
+          </button>
+          <h2 className="flu-read__status">{result.title}</h2>
+          <p className="flu-read__kind">
+            <span className={`flu-kind flu-kind--${result.kindKey}`}>{result.kind}</span>
+            {result.gradeLabel && <span className="flu-read__task-kind">{result.gradeLabel}</span>}
+          </p>
+          {result.accuracy != null && (
+            <p className="flu-read__result">
+              <span
+                className="flu-read__ring flu-read__ring--done"
+                style={{ '--share': result.accuracy }}
+              >
+                <strong>{result.accuracy}%</strong>
+              </span>
+              <span>Precisão desta leitura</span>
+            </p>
+          )}
+          <p>O professor já revisou esta leitura.</p>
+        </section>
+      )}
+
+      {current && phase === 'idle' && (
         <button
           className="flu-read__back"
           type="button"
@@ -443,29 +624,35 @@ export default function FluencyStudentPage() {
             <p className="flu-read__calm flu-read__calm--center">
               Leia cada palavra em voz alta, uma de cada vez, na ordem indicada.
             </p>
-            <p className="flu-read__now" aria-live="polite">{words[wordIndex] || 'Palavra'}</p>
-            <ol className="flu-read__deck">
-              {words.map((word, index) => (
-                <li
-                  key={`${word}-${index}`}
-                  className={index < wordIndex ? 'is-done' : index === wordIndex ? 'is-now' : ''}
-                >
-                  <span>{word}</span>
-                  {index < wordIndex && <span aria-hidden="true">✓</span>}
-                </li>
-              ))}
-            </ol>
-            <p className="flu-read__progress">{wordListProgress(wordIndex, words.length, current.grade)}</p>
-            <p className="flu-read__tip">
-              {wordIndex < words.length - 1
-                ? 'Leia a palavra em voz alta. A próxima aparece sozinha.'
-                : 'Leia a última palavra em voz alta.'}
-            </p>
+            {!revealed && (
+              <HiddenReading title={neutralTitle} total={words.length} wordList count={count} />
+            )}
+            {revealed && (
+              <>
+                <p className="flu-read__now" aria-live="polite">{words[wordIndex] || 'Palavra'}</p>
+                <ol className="flu-read__deck">
+                  {wordDeck(words, wordIndex).map((item, index) => (
+                    <li key={index} className={`is-${item.state}`}>
+                      {item.state === 'next'
+                        ? <span role="img" aria-label="Próxima palavra">•</span>
+                        : <span>{item.word}</span>}
+                      {item.state === 'done' && <span aria-hidden="true">✓</span>}
+                    </li>
+                  ))}
+                </ol>
+                <p className="flu-read__progress">{wordListProgress(wordIndex, words.length, current.grade)}</p>
+                <p className="flu-read__tip">
+                  {wordIndex < words.length - 1
+                    ? 'Leia a palavra em voz alta. A próxima aparece sozinha.'
+                    : 'Leia a última palavra em voz alta.'}
+                </p>
+              </>
+            )}
           </section>
 
           <aside className="card flu-read__rec">
             {recording && <p className="flu-read__rec-status">Gravando áudio</p>}
-            {!recording && !sending && <p className="flu-read__rec-status flu-read__rec-status--idle">Pronto para ler</p>}
+            {!recording && !sending && <p className="flu-read__rec-status flu-read__rec-status--idle">{counting ? 'Prepare-se' : 'Pronto para ler'}</p>}
             {sending && <p className="flu-read__rec-status flu-read__rec-status--idle">Enviando</p>}
 
             {showTimer && (
@@ -479,7 +666,7 @@ export default function FluencyStudentPage() {
 
             <div className="flu-read__listen">
               <CaptureWave stream={micStream} active={recording} />
-              <p>{recording ? 'Microfone captando voz...' : 'O microfone liga quando você começar.'}</p>
+              <p>{recording ? 'Microfone captando voz...' : counting ? 'A gravação já vai começar.' : 'O microfone liga quando você começar.'}</p>
             </div>
 
             {recording && (
@@ -499,7 +686,7 @@ export default function FluencyStudentPage() {
             />
 
             <div className="flu-read__actions">
-              {!recording && !sending && canRead && (
+              {phase === 'idle' && canRead && (
                 <button className="flu-read__send" type="button" onClick={start}>
                   <span>{retry ? 'Ler de novo' : 'Começar a ler'}</span>
                   <small>Ligar o microfone e começar</small>
@@ -530,18 +717,25 @@ export default function FluencyStudentPage() {
               <span className="flu-read__badge">Texto para Leitura</span>
               <span className="flu-read__calm">Leia em voz alta, com calma e atenção.</span>
             </div>
-            <h1 className="flu-read__story">{current.title || 'Leitura'}</h1>
-            <p className="flu-read__meta">{wordCount} {wordCount === 1 ? 'palavra' : 'palavras'}</p>
-            <div className="flu-read__body">
-              {(paragraphs.length ? paragraphs : ['Leia o texto em voz alta.']).map((paragraph, index) => (
-                <p key={`${index}-${paragraph}`}>{paragraph}</p>
-              ))}
-            </div>
+            {!revealed && (
+              <HiddenReading title={neutralTitle} total={wordCount} count={count} />
+            )}
+            {revealed && (
+              <>
+                <h1 className="flu-read__story">{current.title || 'Leitura'}</h1>
+                <p className="flu-read__meta">{wordCount} {wordCount === 1 ? 'palavra' : 'palavras'}</p>
+                <div className="flu-read__body">
+                  {(paragraphs.length ? paragraphs : ['Leia o texto em voz alta.']).map((paragraph, index) => (
+                    <p key={`${index}-${paragraph}`}>{paragraph}</p>
+                  ))}
+                </div>
+              </>
+            )}
           </section>
 
           <aside className="card flu-read__rec">
             {recording && <p className="flu-read__rec-status">Gravando áudio</p>}
-            {!recording && !sending && <p className="flu-read__rec-status flu-read__rec-status--idle">Pronto para ler</p>}
+            {!recording && !sending && <p className="flu-read__rec-status flu-read__rec-status--idle">{counting ? 'Prepare-se' : 'Pronto para ler'}</p>}
             {sending && <p className="flu-read__rec-status flu-read__rec-status--idle">Enviando</p>}
 
             {showTimer && (
@@ -555,7 +749,7 @@ export default function FluencyStudentPage() {
 
             <div className="flu-read__listen">
               <CaptureWave stream={micStream} active={recording} />
-              <p>{recording ? 'Microfone captando voz...' : 'O microfone liga quando você começar.'}</p>
+              <p>{recording ? 'Microfone captando voz...' : counting ? 'A gravação já vai começar.' : 'O microfone liga quando você começar.'}</p>
             </div>
 
             {recording && (
@@ -569,7 +763,7 @@ export default function FluencyStudentPage() {
             )}
 
             <div className="flu-read__actions">
-              {!recording && !sending && canRead && (
+              {phase === 'idle' && canRead && (
                 <button className="flu-read__send" type="button" onClick={start}>
                   <span>{retry ? 'Ler de novo' : 'Começar a ler'}</span>
                   <small>Ligar o microfone e começar</small>

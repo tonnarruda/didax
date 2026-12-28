@@ -157,6 +157,113 @@ func TestFluencySessionFlow(t *testing.T) {
 	}
 }
 
+func TestFluencyStudentListShowsHistoryWithoutRawAnalysis(t *testing.T) {
+	a := fluencyAPI(t)
+	admin := map[string]string{
+		httpapi.HeaderUser: "usr_dir", httpapi.HeaderName: "Dir", httpapi.HeaderRole: "administrador", httpapi.HeaderTenant: "sch_a",
+	}
+	prof := map[string]string{
+		httpapi.HeaderUser: "usr_prof", httpapi.HeaderName: "Prof", httpapi.HeaderRole: "professor",
+		httpapi.HeaderTenant: "sch_a", httpapi.HeaderClasses: "cls_3a",
+	}
+	aluno := map[string]string{
+		httpapi.HeaderUser: "usr_al", httpapi.HeaderName: "Aluno", httpapi.HeaderRole: "aluno",
+		httpapi.HeaderTenant: "sch_a", httpapi.HeaderClasses: "cls_3a",
+	}
+
+	rec := a.doAs(http.MethodPost, "/v1/fluency/texts", map[string]any{
+		"grade": 3, "bncc_codes": []string{"EF35LP01"}, "body": "O gato subiu na árvore.",
+	}, admin)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("criar texto: %d %s", rec.Code, rec.Body.String())
+	}
+	var txt map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &txt)
+	id, _ := txt["id"].(string)
+	rec = a.doAs(http.MethodPost, "/v1/fluency/texts/"+id+"/publish", map[string]any{"text_version_id": "txt_3ano_v1"}, admin)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("publicar: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = a.doAs(http.MethodPost, "/v1/fluency/sessions", map[string]any{
+		"class_id": "cls_3a", "student_ref": "usr_al", "window_id": "win_1",
+		"text_version_id": "txt_3ano_v1", "grade": 3,
+	}, withIdem(prof, "idem-student-history"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("criar sessão: %d %s", rec.Code, rec.Body.String())
+	}
+	var sess map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &sess)
+	sid, _ := sess["id"].(string)
+
+	req := putAudio(t, a, sid, aluno)
+	if req.Code != http.StatusOK {
+		t.Fatalf("áudio: %d %s", req.Code, req.Body.String())
+	}
+	rec = a.doAs(http.MethodPost, "/v1/fluency/sessions/"+sid+"/complete-upload", map[string]any{"checksum": appfluency.SHA256Hex(appfluency.TestWAV(0.4))}, aluno)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("complete: %d %s", rec.Code, rec.Body.String())
+	}
+	if err := a.fluency.ProcessQueued(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	rec = a.doAs(http.MethodGet, "/v1/fluency/sessions", nil, aluno)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("lista do aluno: %d %s", rec.Code, rec.Body.String())
+	}
+	var list map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &list)
+	items, _ := list["items"].([]any)
+	var found map[string]any
+	for _, item := range items {
+		row, _ := item.(map[string]any)
+		if row["id"] == sid {
+			found = row
+		}
+	}
+	if found == nil {
+		t.Fatalf("aluno vê a leitura depois do envio: %s", rec.Body.String())
+	}
+	if found["state"] != "pending_teacher_review" || found["created_at"] == nil || found["title"] == nil {
+		t.Fatalf("lista do aluno traz estado, data e título: %v", found)
+	}
+	if found["accuracy_pct"] != nil || found["current"] != nil || found["ai_draft"] != nil || found["final_snapshot"] != nil || found["audio"] != nil {
+		t.Fatalf("aluno não vê análise bruta antes da consolidação: %v", found)
+	}
+
+	rec = a.doAs(http.MethodGet, "/v1/fluency/sessions/"+sid, nil, aluno)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("aluno não abre a sessão processada: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = a.doAs(http.MethodPost, "/v1/fluency/sessions/"+sid+"/consolidate", map[string]any{}, prof)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("consolidate: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = a.doAs(http.MethodGet, "/v1/fluency/sessions", nil, aluno)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("lista após consolidar: %d %s", rec.Code, rec.Body.String())
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &list)
+	items, _ = list["items"].([]any)
+	found = nil
+	for _, item := range items {
+		row, _ := item.(map[string]any)
+		if row["id"] == sid {
+			found = row
+		}
+	}
+	if found == nil || found["state"] != "consolidated" {
+		t.Fatalf("aluno vê a leitura consolidada: %s", rec.Body.String())
+	}
+	if _, ok := found["accuracy_pct"].(float64); !ok {
+		t.Fatalf("aluno vê a precisão consolidada: %v", found)
+	}
+	if found["current"] != nil || found["final_snapshot"] != nil || found["audio"] != nil {
+		t.Fatalf("aluno continua sem análise bruta: %v", found)
+	}
+}
+
 func TestFluencyReviseTextAndReprocessRoutes(t *testing.T) {
 	a := fluencyAPI(t)
 	admin := map[string]string{
