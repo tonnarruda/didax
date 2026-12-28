@@ -14,6 +14,10 @@ import {
   readingParagraphs,
   readingWordCount,
   remainingCaptureSeconds,
+  studentFluencyTasks,
+  studentFluencyTaskTitle,
+  studentFluencyTaskKind,
+  studentSelectedFluencyTask,
   nextWordIndex,
   wordListProgress,
   wordSaidAndPaused,
@@ -142,6 +146,42 @@ test('a lista avança quando a palavra foi dita e houve pausa', () => {
   assert.equal(wordSaidAndPaused({ heardSpeech: true, speaking: true, silentMs: 0 }), false)
   assert.equal(wordSaidAndPaused({ heardSpeech: true, speaking: false, silentMs: 400 }), false)
   assert.equal(wordSaidAndPaused({ heardSpeech: true, speaking: false, silentMs: 700 }), true)
+})
+
+test('aluno vê todas as tarefas de fluência pendentes', () => {
+  const items = [
+    { id: 's1', title: 'O gato', assessment_type: 'text' },
+    { id: 's2', title: 'casa, bola', assessment_type: 'words' },
+    { id: 's3', title: 'A pipa', assessment_type: 'text' },
+  ]
+  assert.equal(studentFluencyTasks(items).length, 3)
+  assert.deepEqual(studentFluencyTasks(items).map((item) => item.id), ['s1', 's2', 's3'])
+  assert.deepEqual(studentFluencyTasks([]), [])
+  assert.deepEqual(studentFluencyTasks(null), [])
+  assert.deepEqual(studentFluencyTasks([{ title: 'sem id' }, items[0]]).map((item) => item.id), ['s1'])
+})
+
+test('tarefa do aluno mostra o título e o tipo da leitura', () => {
+  assert.equal(studentFluencyTaskTitle({ title: 'O gato', assessment_type: 'text' }), 'O gato')
+  assert.equal(studentFluencyTaskTitle({ text_body: 'O gato subiu no telhado.', assessment_type: 'text' }), 'O gato subiu no telhado.')
+  assert.equal(studentFluencyTaskTitle({ text_body: 'casa\nbola\npato', assessment_type: 'words' }), 'casa, bola, pato')
+  assert.equal(studentFluencyTaskTitle({ assessment_type: 'words' }), 'Lista de palavras')
+  assert.equal(studentFluencyTaskTitle({}), 'Leitura')
+  assert.equal(studentFluencyTaskKind({ assessment_type: 'words' }), 'Lista de palavras')
+  assert.equal(studentFluencyTaskKind({ assessment_type: 'text' }), 'Texto')
+  assert.equal(studentFluencyTaskKind({}), 'Texto')
+})
+
+test('aluno abre só a tarefa escolhida na lista', () => {
+  const items = [
+    { id: 's1', title: 'O gato' },
+    { id: 's2', title: 'casa, bola' },
+    { id: 's3', title: 'A pipa' },
+  ]
+  assert.equal(studentSelectedFluencyTask(items, 's2').title, 'casa, bola')
+  assert.equal(studentSelectedFluencyTask(items, ''), null)
+  assert.equal(studentSelectedFluencyTask(items, 'sumiu'), null)
+  assert.equal(studentSelectedFluencyTask([], 's1'), null)
 })
 
 test('texto da leitura separa parágrafos e conta as palavras', () => {

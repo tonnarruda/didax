@@ -24,6 +24,10 @@ import {
   readingWindowState,
   readUploadQueue,
   remainingCaptureSeconds,
+  studentFluencyTaskKind,
+  studentFluencyTaskTitle,
+  studentFluencyTasks,
+  studentSelectedFluencyTask,
   studentShowsTimer,
   wordListProgress,
   wordSaidAndPaused,
@@ -158,6 +162,7 @@ export default function FluencyStudentPage() {
   const [justSent, setJustSent] = useState(false)
   const [sentId, setSentId] = useState(null)
   const [sentLeft, setSentLeft] = useState(false)
+  const [selectedId, setSelectedId] = useState(null)
   const recRef = useRef(null)
   const streamRef = useRef(null)
   const [micStream, setMicStream] = useState(null)
@@ -167,7 +172,8 @@ export default function FluencyStudentPage() {
   const currentRef = useRef(null)
   const finishRef = useRef(null)
 
-  const pending = (sessions.data?.items || [])[0]
+  const tasks = studentFluencyTasks(sessions.data?.items)
+  const pending = studentSelectedFluencyTask(tasks, selectedId)
   const current = justSent && pending?.id === sentId ? null : pending
   currentRef.current = current
   phaseRef.current = phase
@@ -193,6 +199,11 @@ export default function FluencyStudentPage() {
       setSentLeft(false)
     }
   }, [sentId, sentLeft, sessions.data])
+
+  useEffect(() => {
+    if (!selectedId || phaseRef.current !== 'idle') return
+    if (!studentSelectedFluencyTask(sessions.data?.items, selectedId)) setSelectedId(null)
+  }, [selectedId, sessions.data])
 
   useEffect(() => {
     async function flush() {
@@ -302,6 +313,7 @@ export default function FluencyStudentPage() {
       setSentId(session.id)
       setSentLeft(false)
       setJustSent(true)
+      setSelectedId(null)
       setSeconds(0)
       setWordIndex(0)
       setPhase('idle')
@@ -352,8 +364,8 @@ export default function FluencyStudentPage() {
           <div>
             <h1 className="page-head__title">Fluência Leitora</h1>
             <p className="page-head__subtitle">
-              {current
-                ? 'Leia em voz alta. O professor ouve depois.'
+              {tasks.length
+                ? 'Escolha a leitura que o professor pediu.'
                 : justSent
                   ? 'Pode esperar. O professor vai ouvir depois.'
                   : 'Quando o professor pedir, o texto ou as palavras aparecem aqui.'}
@@ -370,11 +382,51 @@ export default function FluencyStudentPage() {
         </section>
       )}
 
-      {!current && !justSent && (
+      {!current && tasks.length === 0 && !justSent && (
         <section className="card flu-read__card">
           <h2 className="flu-read__status">Ainda não há leitura</h2>
           <p>Quando o professor iniciar a leitura, o texto ou as palavras aparecem aqui.</p>
         </section>
+      )}
+
+      {!current && tasks.length > 0 && (
+        <ul className="flu-read__tasks">
+          {tasks.map((task) => {
+            const wait = readingWindowMessage(task)
+            const retryTask = task.state === 'invalid_audio'
+            return (
+              <li key={task.id}>
+                <button
+                  className="card flu-read__task"
+                  type="button"
+                  onClick={() => {
+                    setError(null)
+                    setSelectedId(task.id)
+                  }}
+                >
+                  <span className="flu-read__task-kind">{studentFluencyTaskKind(task)}</span>
+                  <strong className="flu-read__task-title">{studentFluencyTaskTitle(task)}</strong>
+                  <span className="flu-read__task-meta">
+                    {retryTask ? 'Ler de novo' : wait || 'Toque para ler'}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      {current && !recording && !sending && (
+        <button
+          className="flu-read__back"
+          type="button"
+          onClick={() => {
+            setError(null)
+            setSelectedId(null)
+          }}
+        >
+          Voltar para as leituras
+        </button>
       )}
 
       {current && wordList && (

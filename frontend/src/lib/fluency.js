@@ -110,6 +110,36 @@ export function wordListProgress(index, total, grade) {
   return label
 }
 
+/** Tarefas de fluência que o aluno ainda precisa ler. */
+export function studentFluencyTasks(items = []) {
+  return (Array.isArray(items) ? items : []).filter((item) => item?.id)
+}
+
+/** Título da tarefa na lista do aluno. */
+export function studentFluencyTaskTitle(session) {
+  const title = String(session?.title || '').trim()
+  if (title) return title
+  if (session?.assessment_type === 'words') {
+    const words = readingWords(session?.text_body)
+    if (words.length) return words.join(', ')
+    return 'Lista de palavras'
+  }
+  const body = String(session?.text_body || '').trim()
+  if (body) return body.split('\n')[0].trim()
+  return 'Leitura'
+}
+
+/** Tipo da tarefa no vocabulário do aluno. */
+export function studentFluencyTaskKind(session) {
+  return session?.assessment_type === 'words' ? 'Lista de palavras' : 'Texto'
+}
+
+/** Tarefa escolhida na lista, ou nenhuma. */
+export function studentSelectedFluencyTask(items, selectedId) {
+  if (!selectedId) return null
+  return studentFluencyTasks(items).find((item) => item.id === selectedId) || null
+}
+
 /** Quantidade de palavras do texto pedido ao aluno. */
 export function readingWordCount(session) {
   const counted = Number(session?.word_count)
