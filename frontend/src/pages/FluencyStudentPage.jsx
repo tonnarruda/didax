@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import * as fluency from '../api/fluency.js'
-import { IconAlert, IconBookText, IconChevronRight, IconClock, IconWordList } from '../components/icons/Icons.jsx'
+import { IconBookText, IconChevronRight, IconClock, IconWordList } from '../components/icons/Icons.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
@@ -42,9 +42,11 @@ function wordCaptureHint(seconds) {
 }
 
 const COUNTDOWN_S = 3
+/** Tempo parado na mesma palavra até oferecer o avanço manual. */
+const STUCK_WORD_MS = 5000
 
 /** O texto e as palavras só entram na tela quando a gravação começa. */
-function HiddenReading({ title, total, wordList, count }) {
+function HiddenReading({ title, total, wordList, count, canRead }) {
   if (count > 0) {
     return (
       <div className="flu-read__cover" role="status">
@@ -59,11 +61,13 @@ function HiddenReading({ title, total, wordList, count }) {
     <div className="flu-read__cover">
       <h1 className="flu-read__story">{title}</h1>
       <p className="flu-read__meta">{total} {total === 1 ? 'palavra' : 'palavras'}</p>
-      <p className="flu-read__calm">
-        {wordList
-          ? 'As palavras aparecem uma de cada vez quando você começar.'
-          : 'O texto aparece quando você começar.'}
-      </p>
+      {canRead && (
+        <p className="flu-read__calm">
+          {wordList
+            ? 'As palavras aparecem uma de cada vez quando você começar.'
+            : 'O texto aparece quando você começar.'}
+        </p>
+      )}
     </div>
   )
 }
@@ -198,6 +202,8 @@ export default function FluencyStudentPage() {
   const [micStream, setMicStream] = useState(null)
   const [wordIndex, setWordIndex] = useState(0)
   const [count, setCount] = useState(0)
+  const [stuckAt, setStuckAt] = useState(-1)
+  const [manualSteps, setManualSteps] = useState(0)
   const timer = useRef(null)
   const startingRef = useRef(false)
   const mountedRef = useRef(false)
@@ -276,6 +282,13 @@ export default function FluencyStudentPage() {
     flush()
     return () => window.removeEventListener('online', flush)
   }, [])
+
+  useEffect(() => {
+    setStuckAt(-1)
+    if (phase !== 'recording') return undefined
+    const id = setTimeout(() => setStuckAt(wordIndex), STUCK_WORD_MS)
+    return () => clearTimeout(id)
+  }, [phase, wordIndex])
 
   useEffect(() => {
     mountedRef.current = true
@@ -435,6 +448,8 @@ export default function FluencyStudentPage() {
   const windowState = readingWindowState(current)
   const windowMessage = readingWindowMessage(current)
   const canRead = windowState === 'open'
+  const idleLabel = windowState === 'closed' ? 'Prazo encerrado' : windowState === 'not_started' ? 'Ainda não começou' : 'Pronto para ler'
+  const micHint = canRead ? 'O microfone liga quando você começar.' : 'Microfone desligado.'
   const showTimer = studentShowsTimer(current)
   const paragraphs = wordList ? [] : readingParagraphs(current?.text_body)
   const wordCount = wordList ? 0 : readingWordCount(current)
@@ -489,8 +504,7 @@ export default function FluencyStudentPage() {
                   <div className={`flu-read__state flu-read__state--${row.status}`}>
                     <span className="flu-read__state-label">
                       {row.status === 'done' && <span className="flu-read__mark" aria-hidden="true">✓</span>}
-                      {row.status === 'processing' && <IconClock />}
-                      {row.status === 'review' && <IconAlert />}
+                      {row.status === 'waiting' && <IconClock />}
                       {row.statusLabel}
                     </span>
                     <span className="flu-read__task-meta">{wait || row.when}</span>
@@ -560,11 +574,7 @@ export default function FluencyStudentPage() {
             <span className={`flu-kind flu-kind--${follow.kindKey}`}>{follow.kind}</span>
             {follow.gradeLabel && <span className="flu-read__task-kind">{follow.gradeLabel}</span>}
           </p>
-          <p>
-            {follow.status === 'review'
-              ? 'O professor está olhando a sua leitura. O resultado aparece quando ele terminar.'
-              : 'Estamos ouvindo a sua leitura. Pode esperar um pouco.'}
-          </p>
+          <p>Sua leitura foi enviada. O resultado aparece quando o professor terminar.</p>
         </section>
       )}
 
@@ -625,7 +635,7 @@ export default function FluencyStudentPage() {
               Leia cada palavra em voz alta, uma de cada vez, na ordem indicada.
             </p>
             {!revealed && (
-              <HiddenReading title={neutralTitle} total={words.length} wordList count={count} />
+              <HiddenReading title={neutralTitle} total={words.length} wordList count={count} canRead={canRead} />
             )}
             {revealed && (
               <>
@@ -646,13 +656,25 @@ export default function FluencyStudentPage() {
                     ? 'Leia a palavra em voz alta. A próxima aparece sozinha.'
                     : 'Leia a última palavra em voz alta.'}
                 </p>
+                {recording && stuckAt === wordIndex && wordIndex < words.length - 1 && (
+                  <button
+                    className="flu-read__finish"
+                    type="button"
+                    onClick={() => {
+                      setManualSteps((steps) => steps + 1)
+                      setWordIndex((index) => nextWordIndex(index, words.length))
+                    }}
+                  >
+                    Próxima palavra
+                  </button>
+                )}
               </>
             )}
           </section>
 
           <aside className="card flu-read__rec">
             {recording && <p className="flu-read__rec-status">Gravando áudio</p>}
-            {!recording && !sending && <p className="flu-read__rec-status flu-read__rec-status--idle">{counting ? 'Prepare-se' : 'Pronto para ler'}</p>}
+            {!recording && !sending && <p className="flu-read__rec-status flu-read__rec-status--idle">{counting ? 'Prepare-se' : idleLabel}</p>}
             {sending && <p className="flu-read__rec-status flu-read__rec-status--idle">Enviando</p>}
 
             {showTimer && (
@@ -666,7 +688,7 @@ export default function FluencyStudentPage() {
 
             <div className="flu-read__listen">
               <CaptureWave stream={micStream} active={recording} />
-              <p>{recording ? 'Microfone captando voz...' : counting ? 'A gravação já vai começar.' : 'O microfone liga quando você começar.'}</p>
+              <p>{recording ? 'Microfone captando voz...' : counting ? 'A gravação já vai começar.' : micHint}</p>
             </div>
 
             {recording && (
@@ -680,6 +702,7 @@ export default function FluencyStudentPage() {
             )}
 
             <WordAdvance
+              key={manualSteps}
               stream={micStream}
               active={recording && wordIndex < words.length - 1}
               onAdvance={() => setWordIndex((index) => nextWordIndex(index, words.length))}
@@ -718,7 +741,7 @@ export default function FluencyStudentPage() {
               <span className="flu-read__calm">Leia em voz alta, com calma e atenção.</span>
             </div>
             {!revealed && (
-              <HiddenReading title={neutralTitle} total={wordCount} count={count} />
+              <HiddenReading title={neutralTitle} total={wordCount} count={count} canRead={canRead} />
             )}
             {revealed && (
               <>
@@ -735,7 +758,7 @@ export default function FluencyStudentPage() {
 
           <aside className="card flu-read__rec">
             {recording && <p className="flu-read__rec-status">Gravando áudio</p>}
-            {!recording && !sending && <p className="flu-read__rec-status flu-read__rec-status--idle">{counting ? 'Prepare-se' : 'Pronto para ler'}</p>}
+            {!recording && !sending && <p className="flu-read__rec-status flu-read__rec-status--idle">{counting ? 'Prepare-se' : idleLabel}</p>}
             {sending && <p className="flu-read__rec-status flu-read__rec-status--idle">Enviando</p>}
 
             {showTimer && (
@@ -749,7 +772,7 @@ export default function FluencyStudentPage() {
 
             <div className="flu-read__listen">
               <CaptureWave stream={micStream} active={recording} />
-              <p>{recording ? 'Microfone captando voz...' : counting ? 'A gravação já vai começar.' : 'O microfone liga quando você começar.'}</p>
+              <p>{recording ? 'Microfone captando voz...' : counting ? 'A gravação já vai começar.' : micHint}</p>
             </div>
 
             {recording && (

@@ -216,14 +216,10 @@ export function studentFluencyListItem(session, number) {
   if (retry) {
     statusLabel = 'Ler de novo'
     actionLabel = 'Ler de novo'
-  } else if (STUDENT_PROCESS_STATES.has(session.state)) {
-    status = 'processing'
-    statusLabel = 'Em processamento'
-    action = 'follow'
-    actionLabel = 'Acompanhar'
-  } else if (STUDENT_REVIEW_STATES.has(session.state)) {
-    status = 'review'
-    statusLabel = 'Revisão necessária'
+  } else if (STUDENT_PROCESS_STATES.has(session.state) || STUDENT_REVIEW_STATES.has(session.state)) {
+    // Para o aluno, análise e revisão são a mesma espera.
+    status = 'waiting'
+    statusLabel = 'Aguardando o professor'
     action = 'follow'
     actionLabel = 'Acompanhar'
   } else if (STUDENT_DONE_STATES.has(session.state)) {
@@ -251,9 +247,8 @@ export function studentFluencyListItem(session, number) {
 
 function studentListRank(item) {
   if (item.action === 'read') return 0
-  if (item.status === 'processing') return 1
-  if (item.status === 'review') return 2
-  return 3
+  if (item.status === 'waiting') return 1
+  return 2
 }
 
 /** Leituras do aluno, com o que falta ler primeiro. */

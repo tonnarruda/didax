@@ -229,8 +229,8 @@ test('lista do aluno mostra estado, ação e precisão só depois da consolidaç
   assert.equal(retry.actionLabel, 'Ler de novo')
 
   const processing = studentFluencyListItem({ id: 's3', state: 'processing_ai', created_at: '2026-12-23T16:10:00Z' })
-  assert.equal(processing.status, 'processing')
-  assert.equal(processing.statusLabel, 'Em processamento')
+  assert.equal(processing.status, 'waiting')
+  assert.equal(processing.statusLabel, 'Aguardando o professor')
   assert.equal(processing.action, 'follow')
   assert.equal(processing.actionLabel, 'Acompanhar')
   assert.equal(processing.accuracy, null)
@@ -239,8 +239,8 @@ test('lista do aluno mostra estado, ação e precisão só depois da consolidaç
   const review = studentFluencyListItem({
     id: 's4', state: 'pending_teacher_review', accuracy_pct: 76, created_at: '2026-12-22T10:45:00Z',
   })
-  assert.equal(review.status, 'review')
-  assert.equal(review.statusLabel, 'Revisão necessária')
+  assert.equal(review.status, 'waiting')
+  assert.equal(review.statusLabel, 'Aguardando o professor')
   assert.equal(review.action, 'follow')
   assert.equal(review.accuracy, null)
 

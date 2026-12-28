@@ -298,8 +298,7 @@
 }
 
 .flu-read__state--done .flu-read__state-label { color: var(--status-ok-fg); }
-.flu-read__state--processing .flu-read__state-label { color: var(--didax-primary); }
-.flu-read__state--review .flu-read__state-label { color: var(--status-warn-fg); }
+.flu-read__state--waiting .flu-read__state-label { color: var(--didax-primary); }
 .flu-read__state--todo .flu-read__state-label { color: var(--text-strong); }
 
 .flu-read__mark {
@@ -386,9 +385,9 @@
 }
 
 /* Cada linha é um grid próprio: só larguras fixas mantêm as colunas alinhadas entre elas. */
-@container (min-width: 880px) {
+@container (min-width: 920px) {
   .flu-read__row {
-    grid-template-columns: 44px minmax(0, 1fr) 128px 160px 88px 152px;
+    grid-template-columns: 44px minmax(0, 1fr) 128px 192px 88px 152px;
     column-gap: 24px;
   }
 
