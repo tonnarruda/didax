@@ -1,0 +1,263 @@
+/* Alunos com dificuldade sem intervenção (F-02): bloco do início. Medidas do
+   painel de indicadores, que fica logo abaixo. */
+.pend {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px;
+}
+
+.pend__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.pend__title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: var(--w-semibold);
+}
+
+.pend__link {
+  color: var(--didax-link);
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+}
+
+.pend__body {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.7fr) minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 16px 32px;
+}
+
+.pend__total {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.pend__number {
+  font-size: 2.4rem;
+  line-height: 1.1;
+  font-weight: var(--w-bold);
+  color: var(--negative-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.pend__top {
+  min-width: 0;
+}
+
+.pend__sub {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  font-weight: var(--w-semibold);
+  color: var(--text-muted);
+}
+
+.pend__top ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pend__top li + li {
+  border-top: 1px solid var(--border-soft);
+}
+
+.pend__top a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  color: var(--text);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.pend__top a:hover b {
+  color: var(--didax-link);
+  text-decoration: underline;
+}
+
+.pend__name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pend__name span {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pend__n {
+  flex: 0 0 auto;
+  font-weight: var(--w-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.pend__calm,
+.pend__base,
+.pend__more {
+  margin: 0;
+  font-size: 14px;
+}
+
+.pend__base,
+.pend__more {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+@media (max-width: 900px) {
+  .pend__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Lista completa (/intervencoes/sem-intervencao) */
+.pendl__section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pendl__section > h2 {
+  margin: 8px 0 0;
+  font-size: 1.05rem;
+  font-weight: var(--w-semibold);
+}
+
+.pendl__note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.pendl__skill {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px 20px;
+  scroll-margin-top: calc(var(--header-h) + 12px);
+}
+
+.pendl__skill-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.pendl__skill-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: var(--w-semibold);
+}
+
+.pendl__skill-head p {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.pendl__count {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: var(--w-semibold);
+}
+
+.pendl__class {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.pendl__class-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.pendl__class-head h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+}
+
+.pendl__students {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pendl__students li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 72px minmax(0, 1.2fr) minmax(0, 1.6fr);
+  align-items: baseline;
+  gap: 2px 16px;
+  padding: 9px 0;
+  font-size: 14px;
+}
+
+.pendl__students li + li {
+  border-top: 1px solid var(--border-soft);
+}
+
+.pendl__students b {
+  font-weight: var(--w-semibold);
+  overflow-wrap: anywhere;
+}
+
+.pendl__pct {
+  font-variant-numeric: tabular-nums;
+}
+
+.pendl__muted {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.pendl__more > summary {
+  min-height: 44px;
+  padding: 10px 0;
+  font-weight: var(--w-semibold);
+  cursor: pointer;
+}
+
+.pendl__more[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (max-width: 760px) {
+  .pendl__students li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .pendl__students .pendl__muted {
+    grid-column: 1 / -1;
+  }
+
+  .pendl__muted:empty {
+    display: none;
+  }
+
+  .pendl__class-head .pe-btn {
+    width: 100%;
+  }
+}

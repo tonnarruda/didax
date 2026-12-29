@@ -15,7 +15,7 @@ const MAX_NOTES = 2000
  * servidor recalcula o diagnóstico e grava a foto. A coordenação escolhe o
  * professor responsável; o professor é o próprio responsável.
  */
-export default function InterventionDialog({ skillCode, description = '', candidates, klass, subject = '', subjects = [], period = '', teachers = [], onClose }) {
+export default function InterventionDialog({ skillCode, description = '', candidates, klass, subject = '', subjects = [], period = '', teachers = [], onClose, onCreated }) {
   const navigate = useNavigate()
   const { href, isCoordinator } = useRole()
   const ids = useId()
@@ -39,7 +39,9 @@ export default function InterventionDialog({ skillCode, description = '', candid
         classId: klass.id, subject: pickedSubject, period, skillCodes: [skillCode], studentIds: chosen,
         title, notes, responsibleId: responsible,
       })
-      navigate(href(`/intervencoes/${it.id}`))
+      // Quem trabalha uma lista continua nela; sem onCreated, abre a intervenção.
+      if (onCreated) onCreated(it)
+      else navigate(href(`/intervencoes/${it.id}`))
     } catch (err) {
       setError(err.userMessage || err.message)
       setBusy(false)

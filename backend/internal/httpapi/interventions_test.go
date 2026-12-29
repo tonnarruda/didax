@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"net/http"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/adapters/memrepo"
 	"github.com/tonnarruda/didax/backend/internal/domain/diagnosis"
 	"github.com/tonnarruda/didax/backend/internal/domain/intervention"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/httpapi"
 	"github.com/tonnarruda/didax/backend/internal/pkg/sys"
 )
@@ -128,6 +130,9 @@ func TestPendingInterventionsRoute(t *testing.T) {
 	if got["state"] != "pending" || got["students"] != 1.0 || got["can_create"] != true || !strings.Contains(rec.Body.String(), "Lucas") {
 		t.Fatalf("professora = %s", rec.Body)
 	}
+	if tot := decode(t, a.do(http.MethodGet, path+"/total", nil)); tot["students"] != got["students"] || tot["state"] != got["state"] {
+		t.Fatalf("total = %v, lista = %s", tot, rec.Body)
+	}
 	for name, h := range map[string]map[string]string{"coordenação": coordHeaders(), "direção": directorHeaders()} {
 		r := a.doAs(http.MethodGet, path+"?class_id="+classID, nil, h)
 		if r.Code != http.StatusOK {
@@ -157,6 +162,33 @@ func TestPendingInterventionsRoute(t *testing.T) {
 		}
 		if c.want == http.StatusOK && decode(t, r)["state"] != "insufficient_data" {
 			t.Errorf("%s: %s", c.name, r.Body)
+		}
+	}
+}
+
+// F02-9: a escola só com o Core vê o total e nada que identifique aluno,
+// turma ou habilidade; a lista continua bloqueada.
+func TestPendingTotalOnCore(t *testing.T) {
+	const path = "/v1/interventions/pending/total"
+	g := newGatedAPI(t, school.CoreModules())
+	rec := g.doAs(http.MethodGet, path, nil, coordHeaders())
+	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("total = %d %s", rec.Code, rec.Body)
+	}
+	keys := []string{}
+	for k := range decode(t, rec) {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	if got := strings.Join(keys, " "); got != "state students students_conclusive students_enrolled updated_at" {
+		t.Fatalf("campos = %s", got)
+	}
+	if status, code, _ := g.call(http.MethodGet, "/v1/interventions/pending", coordHeaders()); status != http.StatusForbidden || code != "module_disabled" {
+		t.Fatalf("lista no Core = %d %s", status, code)
+	}
+	for name, h := range map[string]map[string]string{"responsável": guardianHeaders, "administração": schoolAdminHeaders} {
+		if status, _, _ := g.call(http.MethodGet, path, h); status != http.StatusForbidden {
+			t.Errorf("%s = %d", name, status)
 		}
 	}
 }

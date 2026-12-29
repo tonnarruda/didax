@@ -113,6 +113,21 @@ func (s *Server) listPendingInterventions(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, res)
 }
 
+// pendingInterventionsTotal devolve só o total (F02-9): é dos Painéis, para a
+// escola sem o recurso de intervenções ver o tamanho do problema.
+func (s *Server) pendingInterventionsTotal(w http.ResponseWriter, r *http.Request) {
+	if !s.requireInterventions(w, r) {
+		return
+	}
+	res, err := s.interventions.PendingTotal(r.Context(), actorFrom(r.Context()))
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, res)
+}
+
 func (s *Server) createIntervention(w http.ResponseWriter, r *http.Request) {
 	if !s.requireInterventions(w, r) {
 		return

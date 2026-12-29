@@ -342,6 +342,8 @@ type AttentionStudent struct {
 	// acompanhamento (F-02) usa os dois.
 	Subject string `json:"-"`
 	Current bool   `json:"-"`
+	// LastGraded é a correção mais recente do aluno na habilidade.
+	LastGraded time.Time `json:"-"`
 }
 
 // AttentionCoverage diz sobre quantos alunos a lista consegue falar. Conta só
@@ -446,7 +448,11 @@ func (s *Service) attentionFrom(d *diagLoad, q AttentionQuery, skill string) *At
 		results := diagnosis.Summarize(fs, d.criteria)
 		current := c.IsActive() && c.HasStudent(k.student)
 		subjects := map[string]string{}
+		lastGraded := map[string]time.Time{}
 		for _, f := range fs {
+			if f.GradedAt.After(lastGraded[f.SkillCode]) {
+				lastGraded[f.SkillCode] = f.GradedAt
+			}
 			u := d.sc.units[f.AssessmentID+"|"+f.ClassID]
 			if u == nil || u.subject == "" {
 				continue
@@ -490,7 +496,7 @@ func (s *Service) attentionFrom(d *diagLoad, q AttentionQuery, skill string) *At
 			g.Students = append(g.Students, AttentionStudent{StudentID: k.student, StudentName: sum.StudentName, ClassID: k.class,
 				ClassName: c.Name, Status: r.Status, Confidence: r.Confidence, Percent: r.Percent, Points: r.Points, Max: r.Max, Questions: r.Questions,
 				Assessments: r.Assessments, Difficulties: sum.Difficulties, Hypotheses: sum.Hypotheses,
-				Subject: subjects[r.SkillCode], Current: current})
+				Subject: subjects[r.SkillCode], Current: current, LastGraded: lastGraded[r.SkillCode]})
 		}
 		if len(sum.Skills) > 0 {
 			res.Students = append(res.Students, sum)

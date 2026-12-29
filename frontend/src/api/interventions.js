@@ -35,3 +35,16 @@ export function linkActivity(id, assessmentId) {
 export function unlinkActivity(id, assessmentId) {
   return request(`/interventions/${encodeURIComponent(id)}/activities/${encodeURIComponent(assessmentId)}`, { method: 'DELETE' })
 }
+
+/**
+ * Alunos com dificuldade sem intervenção (F-02), no recorte de quem pede:
+ * total, habilidades, turmas e quem aguarda nova avaliação.
+ */
+export function getPendingInterventions({ classId } = {}, signal) {
+  return request('/interventions/pending', { signal, query: { class_id: classId || undefined } })
+}
+
+/** Só o total, para a escola sem o recurso de intervenções (F02-9). */
+export function getPendingInterventionsTotal(signal) {
+  return request('/interventions/pending/total', { signal })
+}

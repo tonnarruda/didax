@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/app/interventions"
 	"github.com/tonnarruda/didax/backend/internal/domain/assessment"
@@ -46,8 +47,12 @@ func line(r *interventions.PendingResult) string {
 	for _, c := range r.Classes {
 		cls = append(cls, fmt.Sprintf("%s:%d", c.ClassName, c.Students))
 	}
-	return fmt.Sprintf("%s %d/%d base %d/%d | %s | %s | hip %s", r.State, r.Students, r.InDifficulty, r.Conclusive, r.Enrolled,
-		skills(r.Skills), strings.Join(cls, " "), skills(r.Hypotheses))
+	wait := ""
+	if r.Waiting > 0 || len(r.AwaitingEvaluation) > 0 {
+		wait = fmt.Sprintf(" | espera %d %s", r.Waiting, skills(r.AwaitingEvaluation))
+	}
+	return fmt.Sprintf("%s %d/%d base %d/%d | %s | %s | hip %s%s", r.State, r.Students, r.InDifficulty, r.Conclusive, r.Enrolled,
+		skills(r.Skills), strings.Join(cls, " "), skills(r.Hypotheses), wait)
 }
 
 func expect(t *testing.T, step string, r *interventions.PendingResult, want string) {
@@ -95,7 +100,8 @@ func setStatus(t *testing.T, f *fixture, id string, st intervention.Status) {
 }
 
 // A vida de uma pendência: aparece, some com a intervenção, volta quando ela
-// é cancelada (sem marca) ou concluída com a dificuldade ainda lá (com marca).
+// é cancelada (sem marca). Concluída, espera a nova avaliação; se a correção
+// seguinte ainda mostrar dificuldade, volta com a marca.
 func TestPendingLifecycle(t *testing.T) {
 	f := newFixture(t)
 	none := interventions.PendingFilter{}
@@ -116,7 +122,20 @@ func TestPendingLifecycle(t *testing.T) {
 
 	setStatus(t, f, it.ID, intervention.StatusActive)
 	setStatus(t, f, it.ID, intervention.StatusDone)
-	expect(t, "concluída e a dificuldade continua", pending(t, f, coord, none),
+	r = pending(t, f, coord, none)
+	expect(t, "concluída, sem avaliação depois", r, "awaiting_evaluation 0/1 base 3/5 |  |  | hip EF07CI02=s2 | espera 1 EF07CI02=s1*")
+	if at := r.AwaitingEvaluation[0].Students[0].ClosedAt; at == nil || !at.Equal(f.clock.T) {
+		t.Fatalf("conclusão = %v", at)
+	}
+
+	// Correção de outra habilidade não mede esta.
+	f.clock.T = f.clock.T.Add(time.Hour)
+	exam(t, f, "outra", "usr_ana", "Ciências", "cls_7a", "EF07CI09", map[string][]float64{"s1": {0, 0}})
+	if r := pending(t, f, coord, none); r.State != interventions.PendingWaiting {
+		t.Fatalf("outra habilidade: %s", line(r))
+	}
+	exam(t, f, "depois", "usr_ana", "Ciências", "cls_7a", "EF07CI02", map[string][]float64{"s1": {0, 0}})
+	expect(t, "avaliado de novo e a dificuldade continua", pending(t, f, coord, none),
 		"pending 1/1 base 3/5 | EF07CI02=s1* | 7º A:1 | hip EF07CI02=s2")
 }
 

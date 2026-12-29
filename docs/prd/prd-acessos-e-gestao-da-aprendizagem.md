@@ -80,11 +80,11 @@ Continuam valendo as permissões atuais: a direção só lê os dados pedagógic
 | F02-2 | O par está pendente quando há "dificuldade identificada" e nenhuma intervenção **em andamento** que tenha esse aluno e essa habilidade. |
 | F02-3 | "Hipótese de dificuldade" aparece separada e nunca entra no número principal. |
 | F02-4 | Intervenção cancelada não conta como acompanhamento. |
-| F02-5 | Se a intervenção foi concluída e a dificuldade continua, o par volta à lista com a marca "já teve intervenção". |
+| F02-5 | Intervenção concluída não devolve o par à lista na hora: ele fica em **"aguardando nova avaliação"**, fora do número principal, até haver uma correção dessa habilidade depois da conclusão. Se a dificuldade continuar, volta à lista com a marca "já teve intervenção". Regravar a correção de uma prova antiga também conta como correção posterior. |
 | F02-6 | O número principal conta **alunos**, uma vez cada. A lista mostra as habilidades de cada um. |
 | F02-7 | Cada perfil vê o seu alcance: o professor, suas turmas; a coordenação, as turmas que acompanha; a direção, a escola. |
 | F02-8 | Usa os critérios de diagnóstico da escola, sem criar um corte novo. |
-| F02-9 | Exige o recurso `intervencoes` (que já depende de `diagnostico`). Sem ele, o bloco não aparece. |
+| F02-9 | A lista exige o recurso `intervencoes` (que já depende de `diagnostico`). Sem ele, mas com `paineis`, a coordenação e a direção veem **só o total de alunos**, sem nome, turma nem habilidade (D-2, decidida em 29/12/2026). Sem os dois, o bloco não aparece. |
 | F02-10 | O período é sempre o ano letivo atual, sem filtro de bimestre: a pendência é sobre o que fazer agora. |
 | F02-11 | Entram só os alunos matriculados hoje em turma ativa. Quem saiu, turma encerrada e aluno anonimizado ficam fora da lista e dos totais. |
 | F02-12 | Vale a intervenção de qualquer professor da turma, mesmo de outra disciplina, se tiver o aluno e a habilidade. |
@@ -95,7 +95,8 @@ Continuam valendo as permissões atuais: a direção só lê os dados pedagógic
 - **Coordenação e direção:** bloco no alto da tela inicial, com o total de alunos e as três turmas e habilidades com mais pendências.
 - **Professor:** a pendência aparece como o próximo passo da turma (F-03).
 - **Ao abrir:** lista por habilidade, com turma, alunos e percentual de acerto. O professor e a coordenação têm o botão "Criar intervenção", com alunos e habilidade já escolhidos. A direção só consulta.
-- **Sem pendências:** "Todos os alunos com dificuldade identificada têm acompanhamento".
+- **Aguardando nova avaliação:** grupo próprio na lista, com a data da conclusão. O bloco mostra quantos são. O mesmo aluno pode estar pendente em outra habilidade, então os dois números não se somam.
+- **Sem pendências:** "Todos os alunos com dificuldade identificada têm acompanhamento". Se ainda há alguém aguardando avaliação, a frase é outra.
 - **Sem dados suficientes:** a tela diz isso. Falta de evidência não pode parecer boa notícia.
 
 **Critérios de aceite**
@@ -116,6 +117,20 @@ Cenário: criar a partir da lista
   Quando o professor escolhe "Criar intervenção" em EF05MA03
   Então o formulário abre com a habilidade e os alunos preenchidos
   E, depois de salvar, eles saem da lista
+
+Cenário: intervenção concluída, sem avaliação depois
+  Dado que a intervenção da Ana em EF05MA03 foi concluída
+  E não há correção dessa habilidade depois da conclusão
+  Então a Ana aparece em "aguardando nova avaliação"
+  E não entra no número principal
+
+Cenário: a nova avaliação mostra que a dificuldade continua
+  Quando uma avaliação com EF05MA03 é corrigida e a Ana segue em dificuldade
+  Então ela volta à lista com a marca "já teve intervenção"
+
+Cenário: escola só com o Core
+  Então a coordenação vê o total de alunos
+  E não vê nome, turma, habilidade nem o link da lista
 
 Cenário: escola sem evidência
   Dado que nenhuma turma tem correções suficientes
@@ -559,7 +574,7 @@ A partir do painel de Gestão, a coordenação gera uma pauta com turmas em risc
 
 | # | Pergunta | Recomendação |
 |---|---|---|
-| D-2 | A F-02 entra também no plano Core? | Mostrar no Core apenas o total e manter a lista no Gestão. O plano de entrada passa a mostrar o diferencial. Exige rever a dependência da regra F02-9. |
+| D-2 | A F-02 entra também no plano Core? | **Decidida em 29/12/2026:** sim, só o total. A lista continua no Gestão (F02-9). |
 | D-5 | O gestor de rede pode ver nome de aluno? | Não, nos dois tipos. A rede particular pode pedir isso, porque a mantenedora costuma ser a própria responsável pelos dados. Reavaliar com pedido formal e avaliação jurídica. |
 | D-6 | Uma pessoa pode ser diretora e gestora de rede com o mesmo e-mail? | **Resolvida pela F-13:** sim, com dois vínculos na mesma conta. |
 | D-7 | Quem revisa o acervo e a matriz do SAEB? | Precisa de um responsável pedagógico com nome antes da F-07 e da F-09. |

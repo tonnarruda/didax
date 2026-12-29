@@ -24,6 +24,9 @@ type PendingState string
 const (
 	// PendingOpen: há aluno com dificuldade e sem intervenção.
 	PendingOpen PendingState = "pending"
+	// PendingWaiting: ninguém sem intervenção, mas há intervenção concluída sem
+	// avaliação depois. Não é boa notícia ainda: falta medir.
+	PendingWaiting PendingState = "awaiting_evaluation"
 	// PendingClear: há dados suficientes e ninguém sem intervenção.
 	PendingClear PendingState = "clear"
 	// PendingNoData: nenhum aluno tem evidência suficiente; não dá para dizer.
@@ -51,6 +54,8 @@ type PendingStudent struct {
 	Confidence  diagnosis.Confidence `json:"confidence"`
 	// HadIntervention: já teve intervenção concluída nesta habilidade (F02-5).
 	HadIntervention bool `json:"had_intervention"`
+	// ClosedAt é quando a última intervenção foi concluída.
+	ClosedAt *time.Time `json:"intervention_closed_at,omitempty"`
 }
 
 // PendingSkill são os alunos sem intervenção numa habilidade.
@@ -80,11 +85,18 @@ type PendingResult struct {
 	// intervenção. Conclusive e Enrolled dão a base: quantos alunos têm
 	// evidência suficiente, e de quantos.
 	InDifficulty int `json:"students_in_difficulty"`
-	Conclusive   int `json:"students_conclusive"`
-	Enrolled     int `json:"students_enrolled"`
+	// Waiting são os alunos com intervenção concluída e nenhuma correção
+	// depois, em alguma habilidade. O mesmo aluno pode estar também em
+	// Students, por outra habilidade: os dois números não se somam.
+	Waiting    int `json:"students_waiting"`
+	Conclusive int `json:"students_conclusive"`
+	Enrolled   int `json:"students_enrolled"`
 	// Skills e Classes vêm da maior pendência para a menor.
 	Skills  []PendingSkill `json:"skills"`
 	Classes []PendingClass `json:"classes"`
+	// AwaitingEvaluation é a mesma lista para quem espera nova avaliação, fora
+	// do número principal (F02-5).
+	AwaitingEvaluation []PendingSkill `json:"awaiting_evaluation"`
 	// Hypotheses é a mesma lista para as hipóteses, fora de todos os totais
 	// (F02-3).
 	Hypotheses []PendingSkill `json:"hypotheses"`
@@ -107,7 +119,7 @@ func (s *Service) Pending(ctx context.Context, actor lessonplan.Actor, f Pending
 	}
 	res := &PendingResult{UpdatedAt: att.UpdatedAt, Period: att.Period, Criteria: att.Criteria,
 		Conclusive: att.Coverage.Conclusive, Enrolled: att.Coverage.Enrolled,
-		Skills: []PendingSkill{}, Classes: []PendingClass{}, Hypotheses: []PendingSkill{}, CanCreate: s.canCreate(actor) == nil}
+		Skills: []PendingSkill{}, Classes: []PendingClass{}, AwaitingEvaluation: []PendingSkill{}, Hypotheses: []PendingSkill{}, CanCreate: s.canCreate(actor) == nil}
 
 	type key struct{ class, student, skill string }
 	var flags []intervention.Flag
@@ -123,7 +135,7 @@ func (s *Service) Pending(ctx context.Context, actor lessonplan.Actor, f Pending
 			if !st.Current {
 				continue
 			}
-			flags = append(flags, intervention.Flag{StudentID: st.StudentID, ClassID: st.ClassID, SkillCode: g.SkillCode, Status: st.Status})
+			flags = append(flags, intervention.Flag{StudentID: st.StudentID, ClassID: st.ClassID, SkillCode: g.SkillCode, Status: st.Status, LastGraded: st.LastGraded})
 			rows[key{st.ClassID, st.StudentID, g.SkillCode}] = st
 			if st.Status == diagnosis.StatusDifficulty {
 				inDifficulty[st.StudentID] = true
@@ -146,14 +158,19 @@ func (s *Service) Pending(ctx context.Context, actor lessonplan.Actor, f Pending
 		}
 	}
 
-	students := map[string]bool{}
+	students, waiting := map[string]bool{}, map[string]bool{}
 	byClass := map[string]map[string]bool{}
 	classNames := map[string]string{}
-	skills, hypotheses := map[string]*PendingSkill{}, map[string]*PendingSkill{}
+	skills, awaiting, hypotheses := map[string]*PendingSkill{}, map[string]*PendingSkill{}, map[string]*PendingSkill{}
 	for _, p := range intervention.Pending(flags, list) {
 		st := rows[key{p.ClassID, p.StudentID, p.SkillCode}]
 		into := hypotheses
-		if p.Status == diagnosis.StatusDifficulty {
+		switch {
+		case p.Status != diagnosis.StatusDifficulty:
+		case p.Waiting:
+			into = awaiting
+			waiting[p.StudentID] = true
+		default:
 			into = skills
 			students[p.StudentID] = true
 			if byClass[p.ClassID] == nil {
@@ -168,12 +185,17 @@ func (s *Service) Pending(ctx context.Context, actor lessonplan.Actor, f Pending
 			into[p.SkillCode] = g
 		}
 		// A ordem dos alunos é a do diagnóstico: menor acerto primeiro.
+		var closed *time.Time
+		if !p.ClosedAt.IsZero() {
+			t := p.ClosedAt
+			closed = &t
+		}
 		g.Students = append(g.Students, PendingStudent{StudentID: st.StudentID, StudentName: st.StudentName,
 			ClassID: st.ClassID, ClassName: st.ClassName, Subject: st.Subject, Percent: st.Percent, Questions: st.Questions,
-			Assessments: st.Assessments, Confidence: st.Confidence, HadIntervention: p.Returned})
+			Assessments: st.Assessments, Confidence: st.Confidence, HadIntervention: p.Returned || p.Waiting, ClosedAt: closed})
 	}
-	res.Students = len(students)
-	res.Skills, res.Hypotheses = sortedSkills(skills), sortedSkills(hypotheses)
+	res.Students, res.Waiting = len(students), len(waiting)
+	res.Skills, res.AwaitingEvaluation, res.Hypotheses = sortedSkills(skills), sortedSkills(awaiting), sortedSkills(hypotheses)
 	for id, sts := range byClass {
 		res.Classes = append(res.Classes, PendingClass{ClassID: id, ClassName: classNames[id], Students: len(sts)})
 	}
@@ -190,12 +212,34 @@ func (s *Service) Pending(ctx context.Context, actor lessonplan.Actor, f Pending
 	switch {
 	case res.Students > 0:
 		res.State = PendingOpen
+	case res.Waiting > 0:
+		res.State = PendingWaiting
 	case res.Conclusive == 0:
 		res.State = PendingNoData
 	default:
 		res.State = PendingClear
 	}
 	return res, nil
+}
+
+// PendingTotal é só o número, sem aluno, turma nem habilidade: é o que a
+// escola sem o recurso de intervenções recebe (F02-9).
+type PendingTotal struct {
+	UpdatedAt  time.Time    `json:"updated_at"`
+	State      PendingState `json:"state"`
+	Students   int          `json:"students"`
+	Conclusive int          `json:"students_conclusive"`
+	Enrolled   int          `json:"students_enrolled"`
+}
+
+// PendingTotal devolve o total de Pending, pela mesma conta: contratar o
+// recurso depois não muda o número.
+func (s *Service) PendingTotal(ctx context.Context, actor lessonplan.Actor) (*PendingTotal, error) {
+	r, err := s.Pending(ctx, actor, PendingFilter{})
+	if err != nil {
+		return nil, err
+	}
+	return &PendingTotal{UpdatedAt: r.UpdatedAt, State: r.State, Students: r.Students, Conclusive: r.Conclusive, Enrolled: r.Enrolled}, nil
 }
 
 func sortedSkills(in map[string]*PendingSkill) []PendingSkill {

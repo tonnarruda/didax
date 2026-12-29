@@ -2,13 +2,39 @@ package intervention
 
 import (
 	"testing"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/domain/diagnosis"
 )
 
+// Concluir não é avaliar (F02-5): o par só volta com correção depois da
+// conclusão mais recente.
+func TestPendingWaitsForNewEvaluation(t *testing.T) {
+	t0 := time.Date(2026, 5, 20, 14, 0, 0, 0, time.UTC)
+	done := func(closed time.Time) *Intervention {
+		return &Intervention{Status: StatusDone, ClassID: "5a", StudentIDs: []string{"ana"}, SkillCodes: []string{"EF05MA03"}, ClosedAt: &closed}
+	}
+	for _, c := range []struct {
+		name    string
+		graded  time.Time
+		list    []*Intervention
+		waiting bool
+	}{
+		{"sem correção depois", t0.Add(-time.Hour), []*Intervention{done(t0)}, true},
+		{"correção no mesmo instante não é depois", t0, []*Intervention{done(t0)}, true},
+		{"correção depois", t0.Add(time.Hour), []*Intervention{done(t0)}, false},
+		{"duas concluídas: vale a mais recente", t0.Add(time.Hour), []*Intervention{done(t0.Add(2 * time.Hour)), done(t0)}, true},
+	} {
+		got := Pending([]Flag{{StudentID: "ana", ClassID: "5a", SkillCode: "EF05MA03", Status: diagnosis.StatusDifficulty, LastGraded: c.graded}}, c.list)
+		if len(got) != 1 || got[0].Waiting != c.waiting || got[0].Returned == c.waiting || got[0].ClosedAt.IsZero() {
+			t.Errorf("%s: %+v", c.name, got)
+		}
+	}
+}
+
 func TestPending(t *testing.T) {
 	flag := func(st diagnosis.Status) []Flag {
-		return []Flag{{StudentID: "ana", ClassID: "5a", SkillCode: "EF05MA03", Status: st}}
+		return []Flag{{StudentID: "ana", ClassID: "5a", SkillCode: "EF05MA03", Status: st, LastGraded: time.Unix(1, 0)}}
 	}
 	it := func(status Status, class, student string, skills ...string) *Intervention {
 		return &Intervention{Status: status, ClassID: class, StudentIDs: []string{"bia", student}, SkillCodes: skills}

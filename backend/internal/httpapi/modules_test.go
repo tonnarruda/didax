@@ -115,6 +115,7 @@ var moduleRoutes = map[string]string{
 	"DELETE /v1/interventions/{id}/activities/{assessmentId}": "intervencoes",
 	"GET /v1/interventions":                                   "intervencoes",
 	"GET /v1/interventions/pending":                           "intervencoes",
+	"GET /v1/interventions/pending/total":                     "paineis",
 	"GET /v1/interventions/{id}":                              "intervencoes",
 	"PATCH /v1/interventions/{id}":                            "intervencoes",
 	"POST /v1/diagnosis/recovery":                             "intervencoes",
