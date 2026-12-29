@@ -238,10 +238,10 @@
   cursor: pointer;
 }
 
-.pendl__more[open] {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+/* Margem, e não gap: o conteúdo do <details> fica numa caixa própria do
+   navegador, e o flex do elemento não chega aos cartões. */
+.pendl__more > .pendl__skill {
+  margin-top: 12px;
 }
 
 @media (max-width: 760px) {

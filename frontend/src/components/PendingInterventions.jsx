@@ -45,7 +45,7 @@ function PendingCard({ detailed = false }) {
             <div className="pend__body">
               <p className="pend__total">
                 <strong className="pend__number">{data.students}</strong>
-                <span>{detailed ? `de ${studentsCount(data.students_in_difficulty)} com dificuldade identificada` : data.students === 1 ? 'aluno na escola' : 'alunos na escola'}</span>
+                <span>{detailed ? `de ${studentsCount(data.students_in_difficulty)} com dificuldade identificada` : `${data.students === 1 ? 'aluno' : 'alunos'} nas turmas que você vê`}</span>
               </p>
               {detailed && (
                 <>
