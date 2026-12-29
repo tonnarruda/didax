@@ -188,8 +188,8 @@ Cenário: tudo em dia
 
 | # | Regra |
 |---|---|
-| F04-1 | Os termos são fixos. **Abaixo da média** é nota. **Dificuldade identificada** e **hipótese** são habilidade. **Sem intervenção** é acompanhamento. |
-| F04-2 | "Em atenção" e "precisa de apoio" não aparecem sozinhos: sempre com o critério ao lado. |
+| F04-1 | Os termos são fixos e ficam em `frontend/src/lib/indicatorTerms.js`. **Abaixo da média mínima** é nota; em coluna de tabela, aparece com o corte da escola ("Abaixo de 6,0"). **Dificuldade identificada** e **hipótese** são habilidade. **Turmas com alerta** (PDF) são as de nota ou queda; **Turmas com alerta ou dificuldade** (tela da Gestão) somam as de habilidade. **Sem intervenção** é acompanhamento. Não usar "abaixo da média" sozinho: ao lado do cartão "Média", parece a média da escola. |
+| F04-2 | "Em atenção" e "precisa de apoio" não aparecem como nome de indicador. Exceção: Letramento e Fluência Leitora, onde a expressão comenta o texto ou a leitura do aluno. |
 | F04-3 | Todo indicador traz a base ("9 de 36 alunos"), o período e a explicação ao tocar ou passar o mouse. |
 | F04-4 | O mesmo indicador, com o mesmo filtro, dá o mesmo valor em todas as telas e no PDF. |
 | F04-5 | Grupo pequeno é marcado como amostra pequena, com o corte que a gestão já usa (`SmallSample`, em `backend/internal/app/analytics/management.go`). |

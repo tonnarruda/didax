@@ -35,7 +35,7 @@ test('professor vê alunos, avaliações, atividades, corrigidas, média e aten�
   assert.deepEqual(k.map((c) => c.id), ['students', 'exams', 'activities', 'graded', 'average', 'attention'])
   assert.equal(k.find((c) => c.id === 'exams').value, '3')
   assert.equal(k.find((c) => c.id === 'graded').sub, '1 pendente(s) · 86%')
-  assert.equal(k.find((c) => c.id === 'attention').sub, 'média abaixo de 6,0')
+  assert.equal(k.find((c) => c.id === 'attention').sub, 'de 4 alunos com nota · média abaixo de 6,0')
   assert.equal(k.find((c) => c.id === 'attention').tone, 'warn')
 })
 
@@ -50,7 +50,7 @@ test('coordenação e direção veem contagens reais de turmas, professores e al
 
 test('o corte vem do ano letivo, não fixo em 6', () => {
   const k = kpis('teacher', { ...data, min_grade: 7 })
-  assert.equal(k.find((c) => c.id === 'attention').sub, 'média abaixo de 7,0')
+  assert.equal(k.find((c) => c.id === 'attention').sub, 'de 4 alunos com nota · média abaixo de 7,0')
 })
 
 test('turmas: mais alunos em atenção primeiro, depois a menor média; sem nota no fim', () => {

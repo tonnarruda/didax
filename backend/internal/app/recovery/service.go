@@ -126,7 +126,7 @@ func (s *Service) Generate(ctx context.Context, actor lessonplan.Actor, in Input
 	}
 	for _, id := range chosen {
 		if !flagged[id] {
-			return nil, lessonplan.Invalid("aluno fora da lista de atenção destas habilidades",
+			return nil, lessonplan.Invalid("aluno sem dificuldade nem hipótese nestas habilidades",
 				lessonplan.FieldError{Field: "student_ids", Reason: "not_flagged"})
 		}
 	}

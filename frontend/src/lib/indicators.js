@@ -4,6 +4,8 @@
  * aqui só se escolhe o que cada papel vê e como se mostra.
  */
 
+import { BELOW_MIN, isSmallSample, withGrade } from './indicatorTerms.js'
+
 /** Nota com uma casa, em pt-BR; "—" quando não há valor. */
 export function score(value) {
   if (value === null || value === undefined) return '—'
@@ -30,9 +32,10 @@ export const VARIANTS = ['teacher', 'coordinator', 'director', 'class']
 export function kpis(variant, data) {
   const o = data?.overview ?? {}
   const cut = `média abaixo de ${score(data?.min_grade ?? 6)}`
-  const average = { id: 'average', label: 'Média', value: score(o.average), sub: `${o.students ?? 0} aluno(s) com nota` }
+  const small = isSmallSample(o.students, data?.small_sample)
+  const average = { id: 'average', label: 'Média', value: score(o.average), sub: withGrade(o.students), small }
   const attention = {
-    id: 'attention', label: 'Alunos em atenção', value: String(o.attention ?? 0), sub: cut,
+    id: 'attention', label: BELOW_MIN, value: String(o.attention ?? 0), sub: `de ${withGrade(o.students)} · ${cut}`, small,
     tone: (o.attention ?? 0) > 0 ? 'warn' : null,
   }
   const graded = {
@@ -89,7 +92,7 @@ export function sections(variant) {
 }
 
 /**
- * Turmas, da que mais precisa de atenção: mais alunos em atenção, depois a
+ * Turmas, da mais grave: mais alunos abaixo da média mínima, depois a
  * menor média; sem nota, no fim.
  */
 export function rankGroups(groups = []) {

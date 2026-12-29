@@ -44,12 +44,12 @@ func BuildExecutive(res *ManagementResult) ExecutiveTables {
 		prev = res.Previous.Name
 	}
 	t.Summary = []SummaryItem{
-		{"Média · " + res.Period.Name, fmtScore(res.Summary.Average)},
-		{"Média · " + prev, fmtScore(res.Summary.PreviousAverage)},
-		{"Diferença", res.Summary.Delta},
-		{"Alunos em atenção", fmt.Sprintf("%d de %d", res.Summary.Attention, res.Summary.Students)},
-		{"Turmas com alerta", fmt.Sprintf("%d de %d", res.Summary.ClassesAtRisk, res.Summary.Classes)},
-		{"Habilidades em dificuldade", strconv.Itoa(res.Summary.CriticalSkills)},
+		{Label: "Média · " + res.Period.Name, Value: fmtScore(res.Summary.Average), Base: withGrade(res.Summary.Students), SmallSample: isSmall(res.Summary.Students)},
+		{Label: "Média · " + prev, Value: fmtScore(res.Summary.PreviousAverage)},
+		{Label: "Diferença", Value: res.Summary.Delta},
+		{Label: LabelBelowMin, Value: fmt.Sprintf("%d de %d", res.Summary.Attention, res.Summary.Students), Base: "média abaixo de " + fmtScore(&res.MinGrade)},
+		{Label: "Turmas com alerta", Value: fmt.Sprintf("%d de %d", res.Summary.ClassesAtRisk, res.Summary.Classes)},
+		{Label: "Habilidades em dificuldade", Value: strconv.Itoa(res.Summary.CriticalSkills)},
 	}
 	for _, r := range res.Risks {
 		for _, sg := range r.Signals {
@@ -76,7 +76,11 @@ func BuildExecutive(res *ManagementResult) ExecutiveTables {
 		if classes == "" {
 			classes = "—"
 		}
-		return []string{cs.SkillCode, pct(cs.Percent), fmt.Sprintf("%d questões · %d avaliações · %d alunos", cs.Questions, cs.Assessments, cs.Students),
+		small := ""
+		if isSmall(cs.Students) {
+			small = " · amostra pequena"
+		}
+		return []string{cs.SkillCode, pct(cs.Percent), fmt.Sprintf("%d questões · %d avaliações · %d alunos", cs.Questions, cs.Assessments, cs.Students) + small,
 			strconv.Itoa(cs.StudentsInDifficulty), classes, confidenceLabel(cs.Confidence)}
 	}
 	for _, cs := range res.CriticalSkills {
@@ -125,7 +129,7 @@ func RenderExecutivePDF(res *ManagementResult) *pdfdoc.Doc {
 	}})
 	var summary []string
 	for _, it := range t.Summary {
-		summary = append(summary, it.Label+": "+it.Value)
+		summary = append(summary, summaryText(it))
 	}
 	d.Add(pdfdoc.Block{After: 4, Items: []pdfdoc.Item{pdfdoc.Para{Text: strings.Join(summary, "   ·   "), Size: 10, Style: pdfdoc.SemiBold}}})
 

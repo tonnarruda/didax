@@ -92,17 +92,19 @@ test('evidências com o título da avaliação e a questão na posição da prov
   assert.deepEqual(evidenceRows(null), [])
 })
 
-test('alunos em atenção: recorrência, prévia das habilidades e resumo', () => {
+test('alunos com dificuldade ou hipótese: recorrência, prévia das habilidades e resumo', () => {
   assert.equal(recurrenceLabel(3, 1), 'em dificuldade em 3 habilidades e em hipótese em 1 habilidade')
   assert.equal(recurrenceLabel(0, 2), 'em hipótese em 2 habilidades')
   assert.equal(recurrenceLabel(1, 0), 'em dificuldade em 1 habilidade')
   assert.equal(recurrenceLabel(), '')
   assert.deepEqual(skillsPreview(['A', 'B', 'C', 'D', 'E', 'F'], 4), { shown: ['A', 'B', 'C', 'D'], more: 2 })
   assert.deepEqual(skillsPreview(['A']), { shown: ['A'], more: 0 })
-  assert.equal(attentionSummary({ students: [{}, {}], students_considered: 30 }), '2 de 30 alunos com correção estão em atenção neste recorte.')
-  assert.equal(attentionSummary({ students: [{}], students_considered: 1 }), '1 de 1 aluno com correção está em atenção neste recorte.')
-  assert.equal(attentionSummary({ students: [], students_considered: 5 }), 'Nenhum dos 5 alunos com correção está em atenção neste recorte.')
+  assert.equal(attentionSummary({ students: [{}, {}], students_considered: 30 }), '2 de 30 alunos com correção têm dificuldade ou hipótese neste recorte.')
+  assert.equal(attentionSummary({ students: [{}], students_considered: 1 }), '1 de 1 aluno com correção tem dificuldade ou hipótese neste recorte.')
+  assert.equal(attentionSummary({ students: [], students_considered: 5 }), 'Nenhum dos 5 alunos com correção tem dificuldade ou hipótese neste recorte.')
   assert.equal(attentionSummary({ students: [], students_considered: 0 }), 'Nenhum aluno com correção neste recorte.')
+  // Com o filtro "Só dificuldade identificada", a frase não fala em hipótese.
+  assert.equal(attentionSummary({ students: [{}], students_considered: 30 }, true), '1 de 30 alunos com correção tem dificuldade identificada neste recorte.')
 })
 
 test('abas de disciplina do diagnóstico', async () => {

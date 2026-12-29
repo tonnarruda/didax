@@ -38,7 +38,7 @@ func TestSixReports(t *testing.T) {
 		t.Fatalf("Beto = %v", got)
 	}
 	st := report(t, f, ReportStudent, Query{})
-	if got := cells(st, "s1"); !slices.Equal(got, []string{"Aluno s1", "7º A", "2", "5,8", "Em atenção"}) {
+	if got := cells(st, "s1"); !slices.Equal(got, []string{"Aluno s1", "7º A", "2", "5,8", "Abaixo de 6,0"}) {
 		t.Fatalf("aluno s1 = %v", got)
 	}
 	// Relatório de um aluno: as avaliações dele, com o ID.
@@ -62,12 +62,13 @@ func TestSixReports(t *testing.T) {
 	}
 }
 
-// pdfMatches diz se todas as células da tela aparecem no PDF, na ordem.
+// pdfMatches diz se todas as células da tela aparecem no PDF, na ordem. A
+// marca de amostra pequena, que na tela é uma etiqueta, no PDF é um asterisco no nome.
 func pdfMatches(rep *Report, drawn []string) (bool, string) {
 	i := 0
 	for _, row := range rep.Rows {
 		for _, c := range row.Cells {
-			for i < len(drawn) && drawn[i] != c {
+			for i < len(drawn) && strings.TrimSuffix(drawn[i], smallMark) != c {
 				i++
 			}
 			if i == len(drawn) {

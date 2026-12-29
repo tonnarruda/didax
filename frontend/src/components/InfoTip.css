@@ -1,0 +1,66 @@
+.info-tip {
+  display: inline-block;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.info-tip__btn {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 10px;
+  line-height: 14px;
+  cursor: help;
+}
+
+/* Área de toque maior que o desenho. */
+.info-tip__btn::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+.info-tip__btn:focus-visible {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 2px;
+}
+
+.info-tip__box {
+  position: fixed;
+  z-index: 60;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--didax-navy);
+  color: var(--surface);
+  box-shadow: var(--shadow-hover);
+  font-size: 12px;
+  font-weight: var(--w-regular);
+  line-height: 16px;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+}
+
+.small-sample {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: var(--w-regular);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* Num cartão estreito a marca vai para a própria linha. */
+.small-sample--block {
+  align-self: flex-start;
+}

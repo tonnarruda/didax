@@ -260,7 +260,7 @@ func TestManagementRisks(t *testing.T) {
 	if !strings.Contains(a.Signals[1].Caveat, "quantidades diferentes de avaliações") || a.Signals[1].Text != "Média caiu 7,0 pontos do 1º bimestre para o 2º bimestre." {
 		t.Fatalf("queda: %+v", a.Signals[1])
 	}
-	if a.Signals[2].Text != "5 de 5 alunos (100%) em atenção, com média abaixo de 6,0." {
+	if a.Signals[2].Text != "5 de 5 alunos (100%) com média abaixo de 6,0, a média mínima." {
 		t.Fatalf("atenção: %s", a.Signals[2].Text)
 	}
 	if a.Signals[3].Text != "2 alunos com dificuldade em 2 ou mais habilidades em 2026." || a.Signals[3].Link != "/diagnostico?visao=atencao&turma=cls_7a&mostrar=dificuldade" {

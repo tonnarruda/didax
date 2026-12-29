@@ -18,7 +18,7 @@ export default function HomeDirectorPage() {
   const panelsOn = useModules().hasModule(Module.paineis)
   return (
     <div className="home home--coordinator">
-      <GreetingPanel actions={[]} subtitle="A escola em números: evolução no ano, séries, disciplinas e turmas que precisam de atenção." />
+      <GreetingPanel actions={[]} subtitle="A escola em números: evolução no ano, séries, disciplinas e turmas com mais alunos abaixo da média mínima." />
       <AIBudgetCard />
       {panelsOn && <IndicatorsDashboard variant="director" title="Visão da escola" />}
       <LetramentoShortcut />

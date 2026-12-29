@@ -29,6 +29,22 @@ func (s *Service) ReportPDF(ctx context.Context, actor lessonplan.Actor, kind st
 	return &Export{Filename: "relatorio-" + kind + "-" + strings.ReplaceAll(rep.Period.ID, "/", "-") + ".pdf", ContentType: "application/pdf", Body: body}, nil
 }
 
+// smallMark marca a linha de amostra pequena no PDF; a nota explica.
+const smallMark = " *"
+
+// summaryText é um número do resumo no PDF, com a base e a marca de amostra
+// pequena: no papel não há onde tocar para ver a explicação.
+func summaryText(it SummaryItem) string {
+	extra := it.Base
+	if it.SmallSample {
+		extra = strings.TrimPrefix(extra+", amostra pequena", ", ")
+	}
+	if extra == "" {
+		return it.Label + ": " + it.Value
+	}
+	return it.Label + ": " + it.Value + " (" + extra + ")"
+}
+
 // RenderReportPDF desenha o relatório. Exposto para o teste comparar as
 // linhas desenhadas com as células da resposta da API.
 func RenderReportPDF(rep *Report) *pdfdoc.Doc {
@@ -40,7 +56,7 @@ func RenderReportPDF(rep *Report) *pdfdoc.Doc {
 	}})
 	var summary []string
 	for _, it := range rep.Summary {
-		summary = append(summary, it.Label+": "+it.Value)
+		summary = append(summary, summaryText(it))
 	}
 	d.Add(pdfdoc.Block{After: 4, Items: []pdfdoc.Item{pdfdoc.Para{Text: strings.Join(summary, "   ·   "), Size: 10, Style: pdfdoc.SemiBold}}})
 	if len(rep.Rows) == 0 {
@@ -51,7 +67,17 @@ func RenderReportPDF(rep *Report) *pdfdoc.Doc {
 			t.Columns = append(t.Columns, pdfdoc.TableColumn{Label: c.Label, Weight: c.Weight, Right: c.Numeric})
 		}
 		for _, r := range rep.Rows {
-			t.Rows = append(t.Rows, r.Cells)
+			cells := r.Cells
+			if r.SmallSample {
+				// No comparativo a primeira coluna é o recorte; o nome é a segunda.
+				i := 0
+				if rep.Kind == ReportCompare {
+					i = 1
+				}
+				cells = append([]string{}, r.Cells...)
+				cells[i] += smallMark
+			}
+			t.Rows = append(t.Rows, cells)
 			t.Alert = append(t.Alert, r.Alert)
 		}
 		d.Add(pdfdoc.Block{Items: []pdfdoc.Item{t}, After: 4})

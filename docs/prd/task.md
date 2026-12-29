@@ -2,7 +2,7 @@
 
 Ordem de implementação do [PRD](prd-acessos-e-gestao-da-aprendizagem.md). As regras (F02-1, F03-2 etc.) estão lá e não são repetidas aqui.
 
-**Criado em:** 28/12/2026 · **Andamento:** nada iniciado
+**Criado em:** 28/12/2026 · **Andamento:** bloco 1 concluído
 
 ## Como usar
 
@@ -44,14 +44,14 @@ Tamanho é relativo: M cabe em um PR revisável; G provavelmente precisa ser div
 
 "Em atenção" e "precisa de apoio" aparecem hoje em pelo menos 20 arquivos, ora pela nota, ora pela habilidade.
 
-- [ ] 1.1 Listar cada uso de "em atenção" e "precisa de apoio" e classificar: nota, habilidade ou Letramento.
-- [ ] 1.2 Aprovar com o Ton a lista de termos antes de trocar qualquer texto.
-- [ ] 1.3 Criar em `frontend/src/lib/` um ponto único com nome, explicação e base de cada indicador, com teste.
-- [ ] 1.4 Trocar os textos do servidor: `analytics/management.go`, `report.go`, `compare.go` e `reports/service.go`, em `backend/internal/app/`.
-- [ ] 1.5 Trocar os textos das telas: `IndicatorsDashboard`, `ReportsPage`, `DiagnosisPage`, `ManagementPage` e `HomeDirectorPage`.
-- [ ] 1.6 Mostrar base, período e explicação em cada indicador (F04-3).
-- [ ] 1.7 Conferir que a marca de amostra pequena aparece em todas essas telas (F04-5).
-- [ ] 1.8 Criar o teste que compara tela inicial, Diagnóstico, Gestão e PDF com os mesmos dados (F04-4).
+- [x] 1.1 Listar cada uso de "em atenção" e "precisa de apoio" e classificar: nota, habilidade ou Letramento.
+- [x] 1.2 Aprovar com o Ton a lista de termos antes de trocar qualquer texto.
+- [x] 1.3 Criar em `frontend/src/lib/` um ponto único com nome, explicação e base de cada indicador, com teste.
+- [x] 1.4 Trocar os textos do servidor: `analytics/management.go`, `report.go`, `compare.go` e `reports/service.go`, em `backend/internal/app/`.
+- [x] 1.5 Trocar os textos das telas: `IndicatorsDashboard`, `ReportsPage`, `DiagnosisPage`, `ManagementPage` e `HomeDirectorPage`.
+- [x] 1.6 Mostrar base, período e explicação em cada indicador (F04-3).
+- [x] 1.7 Conferir que a marca de amostra pequena aparece em todas essas telas (F04-5).
+- [x] 1.8 Criar o teste que compara tela inicial, Diagnóstico, Gestão e PDF com os mesmos dados (F04-4).
 
 **Pronto quando:** o teste 1.8 falha se um dos cálculos for alterado de propósito, e nenhum "em atenção" aparece sem critério.
 

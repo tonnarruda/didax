@@ -355,6 +355,12 @@
   overflow-wrap: anywhere;
 }
 
+.rp-kpi__base {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
 .rp-kpi--alert {
   border-color: var(--pe-warning);
   background: var(--pe-warning-soft);

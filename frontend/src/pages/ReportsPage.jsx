@@ -6,10 +6,13 @@ import { listClasses } from '../api/classes.js'
 import { getBNCCCoverage } from '../api/reports.js'
 import { IconChevronDown, IconDownload, IconReports } from '../components/icons/Icons.jsx'
 import { SectionCard, Tag } from '../components/planEditor/PlanEditorParts.jsx'
+import InfoTip from '../components/InfoTip.jsx'
+import SmallSample from '../components/SmallSample.jsx'
 import { Tabs } from '../components/Tabs.jsx'
 import { Banner, FilterSelect, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
+import { belowCut, explain } from '../lib/indicatorTerms.js'
 import { REPORTS, compareAfterPeriodChange, filtersFor, isReport, refTarget } from '../lib/reports.js'
 import './ModulePages.css'
 import './PlanEditorPage.css'
@@ -50,7 +53,7 @@ export default function ReportsPage() {
     period: params.get('periodo') ?? '', classId: params.get('turma') ?? '', subject: params.get('disciplina') ?? '',
     teacherId: params.get('professor') ?? '', studentId: params.get('aluno') ?? '',
     compare: params.get('comparar') ?? '',
-    // Só alunos em atenção (filtro da tela: o PDF continua com a lista toda).
+    // Só alunos abaixo da média mínima (filtro da tela: o PDF continua com a lista toda).
     attention: params.get('atencao') === '1',
   }
   const comparing = kind === 'comparativo'
@@ -227,18 +230,20 @@ export default function ReportsPage() {
 }
 
 /**
- * Indicadores do recorte, uma vez só e acima do relatório. "Em atenção" leva
+ * Indicadores do recorte, uma vez só e acima do relatório. Alunos abaixo da média mínima leva
  * à lista de alunos: é o número que pede ação.
  */
 function Summary({ report, onAttention }) {
   return (
     <dl className="rp-kpis">
       {report.summary.map((s) => {
-        const attention = onAttention && s.label === 'Em atenção' && String(s.value) !== '0'
+        const attention = onAttention && s.key === 'attention' && String(s.value) !== '0'
         return (
           <div key={s.label} className={`rp-kpi${attention ? ' rp-kpi--alert' : ''}`}>
-            <dt>{s.label}</dt>
+            <dt>{s.label}<InfoTip label={s.label} text={explain(s.key, { minGrade: report.min_grade })} /></dt>
             <dd>{s.value}</dd>
+            {s.base && <span className="rp-kpi__base">{s.base}</span>}
+            {s.small_sample && <SmallSample cut={report.small_sample} block />}
             {attention && (
               <button type="button" className="rp-kpi__go" onClick={onAttention}>Ver os alunos</button>
             )}
@@ -275,7 +280,7 @@ function ReportTable({ report, kind, href, onStudent, attention, onAttention }) 
     <>
       {kind === 'aluno' && alertCount > 0 && (
         <div className="rp-seg" role="radiogroup" aria-label="Quais alunos mostrar">
-          {[[false, `Todos (${report.rows.length})`], [true, `Em atenção (${alertCount})`]].map(([on, label]) => (
+          {[[false, `Todos (${report.rows.length})`], [true, `${belowCut(report.min_grade)} (${alertCount})`]].map(([on, label]) => (
             <button key={label} type="button" role="radio" aria-checked={attention === on} className={`rp-seg__opt${attention === on ? ' is-on' : ''}`} onClick={() => onAttention(on)}>
               {label}
             </button>
@@ -302,7 +307,10 @@ function ReportTable({ report, kind, href, onStudent, attention, onAttention }) 
                 <tr key={row.key} className={[row.alert ? 'reports-table__alert' : '', isEmptyRow(row) ? 'rp-row--empty' : ''].filter(Boolean).join(' ')}>
                   {row.cells.map((cell, i) => {
                     const col = report.columns[i]
-                    const content = i === 0 ? <FirstCell row={row} cell={cell} href={href} onStudent={onStudent} /> : cell
+                    // No comparativo a primeira coluna é o recorte; o nome é a segunda.
+                    const small = row.small_sample && i === (report.kind === 'comparativo' ? 1 : 0)
+                    const value = i === 0 ? <FirstCell row={row} cell={cell} href={href} onStudent={onStudent} /> : cell
+                    const content = small ? <>{value}<SmallSample cut={report.small_sample} /></> : value
                     return i === 0
                       ? <th key={col.label} scope="row">{content}</th>
                       : <td key={col.label} data-label={col.label} className={[col.numeric ? 'num' : '', row.alert && (col.alert || ALERT_COLUMNS.has(col.label)) ? 'reports-table__neg' : ''].filter(Boolean).join(' ')}>{content}</td>

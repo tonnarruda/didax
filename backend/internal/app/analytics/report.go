@@ -52,6 +52,8 @@ type ReportRow struct {
 	Ref   *Ref     `json:"ref,omitempty"`
 	Cells []string `json:"cells"`
 	Alert bool     `json:"alert"`
+	// SmallSample marca o grupo com poucos alunos com nota (F04-5).
+	SmallSample bool `json:"small_sample,omitempty"`
 }
 
 // Ref aponta o registro de origem de uma linha.
@@ -60,28 +62,67 @@ type Ref struct {
 	ID   string `json:"id"`
 }
 
+// LabelBelowMin é o nome do indicador I-04 (F-04): alunos com média abaixo da
+// média mínima do ano letivo. A dificuldade por habilidade é outra conta.
+const LabelBelowMin = "Alunos abaixo da média mínima"
+
+// belowCut é o mesmo indicador em coluna estreita, com o corte da escola.
+func belowCut(min float64) string { return "Abaixo de " + fmtScore(&min) }
+
 // SummaryItem é um número do resumo do relatório.
 type SummaryItem struct {
+	// Key identifica o número para a tela, que não depende do rótulo.
+	Key   string `json:"key,omitempty"`
 	Label string `json:"label"`
 	Value string `json:"value"`
+	// Base é sobre quantos o número foi calculado (F04-3).
+	Base string `json:"base,omitempty"`
+	// SmallSample marca o número calculado sobre poucos alunos (F04-5).
+	SmallSample bool `json:"small_sample,omitempty"`
+}
+
+// isSmall diz se n alunos com nota são amostra pequena. Zero não é amostra:
+// aí o número nem existe.
+func isSmall(n int) bool { return n > 0 && n < SmallSample }
+
+// withGrade é a base dos números de nota: "12 alunos com nota".
+func withGrade(n int) string {
+	return fmt.Sprintf("%d %s com nota", n, plural(n, "aluno", "alunos"))
+}
+
+// smallNote explica a marca, quando algum número a leva.
+func smallNote(rep *Report) string {
+	marked := false
+	for _, it := range rep.Summary {
+		marked = marked || it.SmallSample
+	}
+	for _, r := range rep.Rows {
+		marked = marked || r.SmallSample
+	}
+	if !marked {
+		return ""
+	}
+	return fmt.Sprintf(" Amostra pequena (* no PDF) = menos de %d alunos com nota: um aluno só já muda muito o número.", SmallSample)
 }
 
 // Report é um relatório pronto para a tela e para o PDF.
 type Report struct {
-	Kind      string         `json:"kind"`
-	Title     string         `json:"title"`
-	Subtitle  string         `json:"subtitle"`
-	UpdatedAt time.Time      `json:"updated_at"`
-	Period    PeriodRef      `json:"period"`
-	Periods   []PeriodRef    `json:"periods"`
-	MinGrade  float64        `json:"min_grade"`
-	Filters   Filters        `json:"filters"`
-	Options   Options        `json:"options"`
-	Empty     bool           `json:"empty"`
-	Summary   []SummaryItem  `json:"summary"`
-	Columns   []ReportColumn `json:"columns"`
-	Rows      []ReportRow    `json:"rows"`
-	Note      string         `json:"note"`
+	Kind      string      `json:"kind"`
+	Title     string      `json:"title"`
+	Subtitle  string      `json:"subtitle"`
+	UpdatedAt time.Time   `json:"updated_at"`
+	Period    PeriodRef   `json:"period"`
+	Periods   []PeriodRef `json:"periods"`
+	MinGrade  float64     `json:"min_grade"`
+	// SmallSample é o corte de amostra pequena (F04-5).
+	SmallSample int            `json:"small_sample"`
+	Filters     Filters        `json:"filters"`
+	Options     Options        `json:"options"`
+	Empty       bool           `json:"empty"`
+	Summary     []SummaryItem  `json:"summary"`
+	Columns     []ReportColumn `json:"columns"`
+	Rows        []ReportRow    `json:"rows"`
+	Note        string         `json:"note"`
 	// StudentName é o nome do aluno filtrado (relatório de um aluno).
 	StudentName string `json:"student_name,omitempty"`
 	// Comparativo (F4-04): o segundo período (B), as opções para ele e se
@@ -110,7 +151,7 @@ func (s *Service) Report(ctx context.Context, actor lessonplan.Actor, kind strin
 func BuildReport(kind string, r *Result) *Report {
 	out := &Report{
 		Kind: kind, Title: reportTitles[kind], UpdatedAt: r.UpdatedAt, Period: r.Period, Periods: r.Periods,
-		MinGrade: r.MinGrade, Filters: r.Filters, Options: r.Options, Empty: r.Empty, Rows: []ReportRow{},
+		MinGrade: r.MinGrade, SmallSample: SmallSample, Filters: r.Filters, Options: r.Options, Empty: r.Empty, Rows: []ReportRow{},
 	}
 	out.Subtitle = subtitle(r)
 	for _, st := range r.Students {
@@ -120,17 +161,17 @@ func BuildReport(kind string, r *Result) *Report {
 	}
 	o := r.Overview
 	out.Summary = []SummaryItem{
-		{"Média", fmtScore(o.Average)}, {"Alunos com nota", strconv.Itoa(o.Students)},
-		{"Em atenção", strconv.Itoa(o.Attention)}, {"Avaliações", strconv.Itoa(o.Assessments)},
-		{"Correção", fmtRate(o.CorrectionRate)}, {"Sem nota", strconv.Itoa(o.WithoutGrade)},
+		{Key: "average", Label: "Média", Value: fmtScore(o.Average), Base: withGrade(o.Students), SmallSample: isSmall(o.Students)}, {Key: "graded_students", Label: "Alunos com nota", Value: strconv.Itoa(o.Students)},
+		{Key: "attention", Label: LabelBelowMin, Value: strconv.Itoa(o.Attention), Base: "de " + withGrade(o.Students), SmallSample: isSmall(o.Students)}, {Key: "assessments", Label: "Avaliações", Value: strconv.Itoa(o.Assessments)},
+		{Key: "rate", Label: "Correção", Value: fmtRate(o.CorrectionRate), Base: fmt.Sprintf("%d de %d envios", o.Graded, o.Graded+o.Pending)}, {Key: "without_grade", Label: "Sem nota", Value: strconv.Itoa(o.WithoutGrade)},
 	}
 	below := func(v *float64) bool { return v != nil && *v < r.MinGrade }
 	groupCols := func(first string) []ReportColumn {
 		return []ReportColumn{{Label: first, Weight: 3}, {Label: "Com nota", Numeric: true}, {Label: "Média", Numeric: true},
-			{Label: "Em atenção", Numeric: true}, {Label: "Avaliações", Numeric: true}, {Label: "Corrigidas", Numeric: true}, {Label: "Pendentes", Numeric: true}}
+			{Label: belowCut(r.MinGrade), Numeric: true}, {Label: "Avaliações", Numeric: true}, {Label: "Corrigidas", Numeric: true}, {Label: "Pendentes", Numeric: true}}
 	}
 	groupRow := func(g Group, ref *Ref) ReportRow {
-		return ReportRow{Key: g.Key, Ref: ref, Alert: below(g.Average), Cells: []string{
+		return ReportRow{Key: g.Key, Ref: ref, Alert: below(g.Average), SmallSample: isSmall(g.Students), Cells: []string{
 			g.Label, strconv.Itoa(g.Students), fmtScore(g.Average), strconv.Itoa(g.Attention),
 			strconv.Itoa(g.Assessments), strconv.Itoa(g.Graded), strconv.Itoa(g.Pending)}}
 	}
@@ -156,7 +197,7 @@ func BuildReport(kind string, r *Result) *Report {
 		for _, st := range r.Students {
 			status := "—"
 			if st.Attention {
-				status = "Em atenção"
+				status = belowCut(r.MinGrade)
 			}
 			avg := st.Average
 			out.Rows = append(out.Rows, ReportRow{Key: st.ID, Ref: &Ref{Type: "student", ID: st.ID}, Alert: st.Attention,
@@ -171,15 +212,15 @@ func BuildReport(kind string, r *Result) *Report {
 			if !a.Counts {
 				counts = "Não"
 			}
-			out.Rows = append(out.Rows, ReportRow{Key: a.ID, Ref: &Ref{Type: "assessment", ID: a.ID}, Alert: below(a.Average),
+			out.Rows = append(out.Rows, ReportRow{Key: a.ID, Ref: &Ref{Type: "assessment", ID: a.ID}, Alert: below(a.Average), SmallSample: isSmall(a.Students),
 				Cells: []string{a.Title, a.ID, kindLabel(a.Kind), nonEmpty(a.Subject, "—"), strings.Join(a.Classes, ", "), counts,
 					strconv.Itoa(a.Students), fmtScore(a.Average), strconv.Itoa(a.Pending)}})
 		}
 	case ReportEvolution:
 		out.Columns = []ReportColumn{{Label: "Período", Weight: 3}, {Label: "Média", Numeric: true},
-			{Label: "Alunos com nota", Numeric: true}, {Label: "Em atenção", Numeric: true}}
+			{Label: "Alunos com nota", Numeric: true}, {Label: belowCut(r.MinGrade), Numeric: true}}
 		for _, p := range r.Evolution {
-			out.Rows = append(out.Rows, ReportRow{Key: p.PeriodID, Alert: below(p.Average),
+			out.Rows = append(out.Rows, ReportRow{Key: p.PeriodID, Alert: below(p.Average), SmallSample: isSmall(p.Students),
 				Cells: []string{p.Name, fmtScore(p.Average), strconv.Itoa(p.Students), strconv.Itoa(p.Attention)}})
 		}
 	}
@@ -189,8 +230,9 @@ func BuildReport(kind string, r *Result) *Report {
 	case r.Empty:
 		out.Note = "Sem dados suficientes: nenhum aluno tem nota corrigida neste recorte."
 	default:
-		out.Note = fmt.Sprintf("Média do grupo = média das médias dos alunos, ponderadas pelos pontos de cada avaliação. Em atenção = média abaixo de %s, a média mínima do ano letivo.", fmtScore(&r.MinGrade))
+		out.Note = fmt.Sprintf("Média do grupo = média das médias dos alunos, ponderadas pelos pontos de cada avaliação. Abaixo da média mínima = média do aluno abaixo de %s, o corte do ano letivo.", fmtScore(&r.MinGrade))
 	}
+	out.Note += smallNote(out)
 	return out
 }
 

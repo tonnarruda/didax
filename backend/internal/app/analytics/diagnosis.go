@@ -86,6 +86,8 @@ type DiagnosisResult struct {
 	Period    PeriodRef          `json:"period"`
 	Periods   []PeriodRef        `json:"periods"`
 	Criteria  diagnosis.Criteria `json:"criteria"`
+	// SmallSample é o corte de amostra pequena (F04-5), para a tela marcar.
+	SmallSample int `json:"small_sample"`
 	// Skills junta o recorte inteiro: a evidência conta questões e
 	// avaliações distintas do recorte, não respostas.
 	Skills []SkillDiagnosis `json:"skills"`
@@ -124,7 +126,7 @@ func (s *Service) Diagnose(ctx context.Context, actor lessonplan.Actor, q Diagno
 // q é a consulta já aparada por loadDiagnosis.
 func (s *Service) diagnoseFrom(d *diagLoad, q DiagnosisQuery) *DiagnosisResult {
 	sc, criteria, facts, periodOf, used := d.sc, d.criteria, d.facts, d.periodOf, d.used
-	res := &DiagnosisResult{UpdatedAt: s.now().UTC(), Year: sc.year, Period: sc.selected, Periods: d.periods, Criteria: criteria,
+	res := &DiagnosisResult{UpdatedAt: s.now().UTC(), Year: sc.year, Period: sc.selected, Periods: d.periods, Criteria: criteria, SmallSample: SmallSample,
 		Skills: []SkillDiagnosis{}, Classes: []ClassDiagnosis{}, Students: []StudentDiagnosis{}, Assessments: []EvidenceAssessment{},
 		Options: d.options, FactsConsidered: len(facts)}
 	if len(facts) == 0 {
@@ -365,7 +367,9 @@ type AttentionResult struct {
 	Period    PeriodRef          `json:"period"`
 	Periods   []PeriodRef        `json:"periods"`
 	Criteria  diagnosis.Criteria `json:"criteria"`
-	Options   Options            `json:"options"`
+	// SmallSample é o corte de amostra pequena (F04-5), para a tela marcar.
+	SmallSample int     `json:"small_sample"`
+	Options     Options `json:"options"`
 	// Groups vem da habilidade com mais alunos em dificuldade para a com menos.
 	Groups []AttentionGroup `json:"groups"`
 	// Students são os alunos sinalizados, do que tem mais habilidades em
@@ -396,7 +400,7 @@ func (s *Service) Attention(ctx context.Context, actor lessonplan.Actor, q Atten
 // filtro de habilidade que Attention tira da consulta antes da carga.
 func (s *Service) attentionFrom(d *diagLoad, q AttentionQuery, skill string) *AttentionResult {
 	res := &AttentionResult{UpdatedAt: s.now().UTC(), Year: d.sc.year, Period: d.sc.selected, Periods: d.periods,
-		Criteria: d.criteria, Options: d.options, Groups: []AttentionGroup{}, Students: []AttentionSummary{}}
+		Criteria: d.criteria, SmallSample: SmallSample, Options: d.options, Groups: []AttentionGroup{}, Students: []AttentionSummary{}}
 	type key struct{ student, class string }
 	byStudent := map[key][]correction.SkillFact{}
 	for _, f := range d.facts {

@@ -92,7 +92,7 @@ func New(id, tenantID string, baseline *diagnosis.Snapshot, students []string, t
 	}
 	for _, id := range students {
 		if !flagged[id] {
-			return nil, lessonplan.Invalid("aluno fora da lista de atenção destas habilidades",
+			return nil, lessonplan.Invalid("aluno sem dificuldade nem hipótese nestas habilidades",
 				lessonplan.FieldError{Field: "student_ids", Reason: "not_flagged"})
 		}
 	}

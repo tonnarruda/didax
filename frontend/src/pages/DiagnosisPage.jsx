@@ -3,6 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom'
 
 import { listClasses } from '../api/classes.js'
 import { getAttention, getDiagnosis } from '../api/diagnosis.js'
+import InfoTip from '../components/InfoTip.jsx'
+import SmallSample from '../components/SmallSample.jsx'
 import { PanelEmpty, PanelError, PanelLoading } from '../components/PanelState.jsx'
 import ObservationsPanel from '../components/ObservationsPanel.jsx'
 import RecoveryDialog from '../components/RecoveryDialog.jsx'
@@ -11,6 +13,7 @@ import { listInterventions } from '../api/interventions.js'
 import { activeForSkill } from '../lib/interventions.js'
 import { IconChevronDown, IconSparkles } from '../components/icons/Icons.jsx'
 import { FilterSelect, Modal, Spinner } from '../components/ui.jsx'
+import { SKILL_FLAGGED, explain } from '../lib/indicatorTerms.js'
 import { useAsync } from '../hooks/useAsync.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
@@ -274,17 +277,17 @@ function SkillName({ skill, onSkill }) {
   )
 }
 
-function Counts({ skills, noun }) {
+function Counts({ data, skills, noun }) {
   const c = statusCounts(skills)
   return (
     <dl className="reports-summary diag-counts">
       {['difficulty', 'hypothesis', 'insufficient_evidence', 'adequate'].map((k) => (
         <div key={k} data-status={k}>
-          <dt>{statusInfo(k).label}</dt>
+          <dt>{statusInfo(k).label}<InfoTip label={statusInfo(k).label} text={explain(k, { criteria: data.criteria })} /></dt>
           <dd className={k === 'difficulty' && c[k] > 0 ? 'diag-neg' : ''}>{c[k]}</dd>
         </div>
       ))}
-      <p className="diag-counts__foot">{noun}</p>
+      <p className="diag-counts__foot">{data.period.name}. {noun}</p>
     </dl>
   )
 }
@@ -293,7 +296,7 @@ function SchoolView({ data, onClass, onSkill }) {
   const rows = useMemo(() => sharedDifficulties(data), [data])
   return (
     <>
-      <Counts skills={data.skills} noun={`Habilidades no recorte inteiro (${data.skills.length}), somando as turmas.`} />
+      <Counts data={data} skills={data.skills} noun={`Habilidades no recorte inteiro (${data.skills.length}), somando as turmas.`} />
       <h2 className="class-panel__title diag-title">Turmas com a mesma dificuldade</h2>
       {rows.length === 0 ? (
         <PanelEmpty message="Nenhuma dificuldade confirmada nas turmas neste recorte." />
@@ -315,6 +318,7 @@ function SchoolView({ data, onClass, onSkill }) {
                   <td data-label="No recorte">
                     <StatusPill skill={r.skill} short />
                     <span className="diag-sub">{pct(r.skill.percent)}{SEP}{evidenceLabel(r.skill)}</span>
+                    <SmallSample students={r.skill.students} cut={data.small_sample} />
                   </td>
                   <td data-label="Turmas em dificuldade"><ClassChips list={r.difficulty} tone="neg" onClass={onClass} /></td>
                   <td data-label="Turmas em hipótese"><ClassChips list={r.hypothesis} tone="warn" onClass={onClass} /></td>
@@ -326,7 +330,7 @@ function SchoolView({ data, onClass, onSkill }) {
       )}
       <details className="diag-all">
         <summary>{data.skills.length === 1 ? 'A habilidade do recorte' : `Todas as ${data.skills.length} habilidades do recorte`}</summary>
-        <SkillTable skills={data.skills} onSkill={onSkill} />
+        <SkillTable skills={data.skills} cut={data.small_sample} onSkill={onSkill} />
       </details>
     </>
   )
@@ -347,7 +351,7 @@ function ClassChips({ list, tone, onClass }) {
   )
 }
 
-function SkillTable({ skills, onSkill }) {
+function SkillTable({ skills, cut, onSkill }) {
   return (
     <div className="reports-table__wrap">
       <table className="reports-table diag-table">
@@ -366,7 +370,7 @@ function SkillTable({ skills, onSkill }) {
               <th scope="row"><SkillName skill={s} onSkill={onSkill} /></th>
               <td data-label="Situação"><StatusPill skill={s} /></td>
               <td data-label="Acerto" className="num">{pct(s.percent)}</td>
-              <td data-label="Evidência">{evidenceLabel(s)}</td>
+              <td data-label="Evidência">{evidenceLabel(s)}<SmallSample students={s.students} cut={cut} /></td>
               <td data-label="Confiança">{CONFIDENCE[s.confidence] ?? '—'}</td>
             </tr>
           ))}
@@ -382,7 +386,7 @@ function ClassView({ data, onStudent, onSkill, actions }) {
   const others = rows.filter((r) => !flagged.includes(r))
   return (
     <>
-      <Counts skills={data.skills} noun={`Habilidades da turma (${data.skills.length}). Um aluno pode estar em dificuldade numa habilidade em que a turma vai bem.`} />
+      <Counts data={data} skills={data.skills} noun={`Habilidades da turma (${data.skills.length}). Um aluno pode estar em dificuldade numa habilidade em que a turma vai bem.`} />
       <h2 className="class-panel__title diag-title">Habilidades abaixo do critério</h2>
       {flagged.length === 0 ? (
         <PanelEmpty message="Nenhuma dificuldade confirmada nesta turma, nem na turma nem em algum aluno." />
@@ -392,7 +396,7 @@ function ClassView({ data, onStudent, onSkill, actions }) {
       {others.length > 0 && (
         <details className="diag-all">
           <summary>{others.length === 1 ? 'A outra habilidade da turma' : `As outras ${others.length} habilidades da turma`}</summary>
-          <ClassTable rows={others} onStudent={onStudent} onSkill={onSkill} />
+          <ClassTable rows={others} data={data} onStudent={onStudent} onSkill={onSkill} />
         </details>
       )}
     </>
@@ -437,6 +441,7 @@ function ClassTable({ rows, onStudent, onSkill, testid, data, actions }) {
                 <td data-label="Turma">
                   <StatusPill skill={r.skill} short />
                   <span className="diag-sub">{pct(r.skill.percent)}{SEP}{evidenceLabel(r.skill)}{SEP}confiança {CONFIDENCE[r.skill.confidence] ?? '—'}</span>
+                  <SmallSample students={r.skill.students} cut={data.small_sample} />
                 </td>
                 <td data-label="Alunos em dificuldade"><StudentLinks list={r.difficulty} onStudent={onStudent} /></td>
                 <td data-label="Alunos em hipótese"><StudentLinks list={r.hypothesis} onStudent={onStudent} /></td>
@@ -509,7 +514,7 @@ function StudentView({ data, onSkill }) {
   if (!student) return <PanelEmpty message="Este aluno não tem correção com habilidade BNCC neste recorte." />
   return (
     <>
-      <Counts skills={student.skills} noun={`${student.student_name || 'Aluno'} · ${student.class_name}. Cada bimestre sozinho costuma ter pouca evidência; o ano junta o que eles têm.`} />
+      <Counts data={data} skills={student.skills} noun={`${student.student_name || 'Aluno'} · ${student.class_name}. Cada bimestre sozinho costuma ter pouca evidência; o ano junta o que eles têm.`} />
       <h2 className="class-panel__title diag-title">Histórico de cada habilidade</h2>
       <div className="reports-table__wrap">
         <table className="reports-table diag-table" data-testid="diag-history">
@@ -557,7 +562,7 @@ function AttentionView({ data, onlyDifficulty, recovery, onStudent, onEvidence }
   }
   return (
     <>
-      <p className="diag-attention__summary" data-testid="diag-attention-summary">{attentionSummary(data)}</p>
+      <p className="diag-attention__summary" data-testid="diag-attention-summary">{data.period.name}: {attentionSummary(data, onlyDifficulty)}<InfoTip label={SKILL_FLAGGED} text={explain(onlyDifficulty ? 'difficulty' : 'skill_flagged', { criteria: data.criteria })} /><SmallSample students={data.students_considered} cut={data.small_sample} /></p>
       {data.students.length > 0 && (
         <>
           <h2 className="class-panel__title diag-title">Dificuldades recorrentes</h2>
