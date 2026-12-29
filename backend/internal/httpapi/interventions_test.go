@@ -90,3 +90,73 @@ func TestInterventionRoutes(t *testing.T) {
 		t.Fatalf("inexistente = %d", rec.Code)
 	}
 }
+
+// F-02 (2.7): quem lê os alunos sem intervenção, e o que a rota recusa. O
+// recurso não contratado está em TestModuleRoutesBlockedPerModule.
+func TestPendingInterventionsRoute(t *testing.T) {
+	const path = "/v1/interventions/pending"
+	a := newAPI(t)
+	classID := decode(t, a.do(http.MethodPost, "/v1/classes", map[string]any{"name": "7º A", "grade": "7º ano", "subject": "Ciências"}))["id"].(string)
+	st := decode(t, a.do(http.MethodPost, "/v1/classes/"+classID+"/students", map[string]any{"name": "Lucas"}))
+	lucas := st["students"].([]any)[0].(map[string]any)["id"].(string)
+	// Duas provas de duas questões, tudo errado: dificuldade.
+	for _, title := range []string{"P1", "P2"} {
+		items := []map[string]any{}
+		for range 2 {
+			items = append(items, map[string]any{"prompt": "x", "type": "open", "points": 1, "skill_codes": []string{"EF07CI02"}})
+		}
+		asm := decode(t, a.do(http.MethodPost, "/v1/assessments", map[string]any{"title": title, "subject": "Ciências", "class_ids": []string{classID}, "items": items}))["id"].(string)
+		if rec := a.do(http.MethodPost, "/v1/assessments/"+asm+"/publish", nil); rec.Code != http.StatusOK {
+			t.Fatalf("publicar = %d %s", rec.Code, rec.Body)
+		}
+		sub := decode(t, a.do(http.MethodPost, "/v1/corrections", map[string]any{"assessment_id": asm, "class_id": classID, "student_id": lucas, "student_name": "Lucas"}))["id"].(string)
+		rec := a.do(http.MethodPost, "/v1/corrections/"+sub+"/grade", map[string]any{"open_points": []map[string]any{
+			{"item_index": 0, "points": 0}, {"item_index": 1, "points": 0}}})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("corrigir = %d %s", rec.Code, rec.Body)
+		}
+	}
+
+	headers := func(user, role, tenant string) map[string]string {
+		return map[string]string{httpapi.HeaderUser: user, httpapi.HeaderName: "X", httpapi.HeaderRole: role, httpapi.HeaderTenant: tenant}
+	}
+	rec := a.do(http.MethodGet, path, nil)
+	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("professora = %d %q %s", rec.Code, rec.Header().Get("Cache-Control"), rec.Body)
+	}
+	got := decode(t, rec)
+	if got["state"] != "pending" || got["students"] != 1.0 || got["can_create"] != true || !strings.Contains(rec.Body.String(), "Lucas") {
+		t.Fatalf("professora = %s", rec.Body)
+	}
+	for name, h := range map[string]map[string]string{"coordenação": coordHeaders(), "direção": directorHeaders()} {
+		r := a.doAs(http.MethodGet, path+"?class_id="+classID, nil, h)
+		if r.Code != http.StatusOK {
+			t.Fatalf("%s = %d %s", name, r.Code, r.Body)
+		}
+		if got := decode(t, r); got["students"] != 1.0 || got["can_create"] != (name == "coordenação") {
+			t.Errorf("%s = %s", name, r.Body)
+		}
+	}
+
+	for _, c := range []struct {
+		name, query string
+		h           map[string]string
+		want        int
+	}{
+		{"aluno", "", headers(lucas, "aluno", "sch_a"), http.StatusForbidden},
+		{"responsável", "", headers("usr_resp", "responsavel", "sch_a"), http.StatusForbidden},
+		{"administração", "", adminHeaders(), http.StatusForbidden},
+		{"professor de outra turma, sem filtro", "", headers("usr_beto", "professor", "sch_a"), http.StatusOK},
+		{"professor de outra turma, pela turma", "?class_id=" + classID, headers("usr_beto", "professor", "sch_a"), http.StatusNotFound},
+		{"direção de outra escola, sem filtro", "", headers("usr_dir_b", "diretor", "sch_b"), http.StatusOK},
+		{"direção de outra escola, pela turma", "?class_id=" + classID, headers("usr_dir_b", "diretor", "sch_b"), http.StatusNotFound},
+	} {
+		r := a.doAs(http.MethodGet, path+c.query, nil, c.h)
+		if r.Code != c.want || strings.Contains(r.Body.String(), "Lucas") || strings.Contains(r.Body.String(), lucas) {
+			t.Errorf("%s = %d, quer %d (%s)", c.name, r.Code, c.want, r.Body)
+		}
+		if c.want == http.StatusOK && decode(t, r)["state"] != "insufficient_data" {
+			t.Errorf("%s: %s", c.name, r.Body)
+		}
+	}
+}

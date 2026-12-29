@@ -2,7 +2,7 @@
 
 Ordem de implementação do [PRD](prd-acessos-e-gestao-da-aprendizagem.md). As regras (F02-1, F03-2 etc.) estão lá e não são repetidas aqui.
 
-**Criado em:** 28/12/2026 · **Andamento:** bloco 1 concluído
+**Criado em:** 28/12/2026 · **Andamento:** blocos 1 e 2 concluídos
 
 ## Como usar
 
@@ -59,15 +59,17 @@ Tamanho é relativo: M cabe em um PR revisável; G provavelmente precisa ser div
 
 ### 2. Cálculo de alunos sem intervenção (F-02, servidor)
 
-- [ ] 2.1 Escrever a regra como função pura, sem banco: recebe os alunos em dificuldade e as intervenções, devolve os pares pendentes.
-- [ ] 2.2 Testar a regra: outra habilidade, outra turma, intervenção cancelada, concluída com dificuldade persistente ("já teve intervenção"), hipótese e aluno anonimizado.
-- [ ] 2.3 Montar o serviço com `Attention` (`backend/internal/app/analytics/diagnosis.go:383`) e `ListInterventions` (`backend/internal/ports/interventions.go`).
-- [ ] 2.4 Criar a consulta com total de alunos e lista por habilidade, exigindo o recurso `intervencoes`.
-- [ ] 2.5 Aplicar o alcance de cada perfil (F02-7), incluindo o coordenador que só vê as próprias turmas.
-- [ ] 2.6 Diferenciar "sem pendência" de "sem dados suficientes" na resposta.
-- [ ] 2.7 Testar a recusa: aluno, responsável, professor de outra turma, outra escola e recurso não contratado.
+- [x] 2.1 Escrever a regra como função pura, sem banco: recebe os alunos em dificuldade e as intervenções, devolve os pares pendentes.
+- [x] 2.2 Testar a regra: outra habilidade, outra turma, intervenção cancelada, concluída com dificuldade persistente ("já teve intervenção"), hipótese e aluno anonimizado.
+- [x] 2.3 Montar o serviço com `Attention` (`backend/internal/app/analytics/diagnosis.go:383`) e `ListInterventions` (`backend/internal/ports/interventions.go`).
+- [x] 2.4 Criar a consulta com total de alunos e lista por habilidade, exigindo o recurso `intervencoes`.
+- [x] 2.5 Aplicar o alcance de cada perfil (F02-7), incluindo o coordenador que só vê as próprias turmas.
+- [x] 2.6 Diferenciar "sem pendência" de "sem dados suficientes" na resposta.
+- [x] 2.7 Testar a recusa: aluno, responsável, professor de outra turma, outra escola e recurso não contratado.
 
 **Pronto quando:** os cenários da F-02 no PRD passam em teste de servidor.
+
+**Entregue:** `GET /v1/interventions/pending`, com os filtros `class_id` e `subject`. Regra em `backend/internal/domain/intervention/pending.go`, serviço em `backend/internal/app/interventions/pending.go`. O cenário "criar a partir da lista" está testado só no servidor; o formulário preenchido é do bloco 3.
 
 **Referência:** o Letramento já faz esse cruzamento em `backend/internal/app/literacy/management.go`. Reaproveite a ideia, mas não misture os dois resultados.
 

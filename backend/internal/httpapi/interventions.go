@@ -95,6 +95,24 @@ func (s *Server) listInterventions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": out})
 }
 
+// listPendingInterventions lista os alunos com dificuldade sem intervenção em
+// andamento (F-02), no recorte de quem pede.
+func (s *Server) listPendingInterventions(w http.ResponseWriter, r *http.Request) {
+	if !s.requireInterventions(w, r) {
+		return
+	}
+	q := r.URL.Query()
+	res, err := s.interventions.Pending(r.Context(), actorFrom(r.Context()), appinterventions.PendingFilter{
+		ClassID: q.Get("class_id"), Subject: q.Get("subject"),
+	})
+	if err != nil {
+		s.writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, res)
+}
+
 func (s *Server) createIntervention(w http.ResponseWriter, r *http.Request) {
 	if !s.requireInterventions(w, r) {
 		return

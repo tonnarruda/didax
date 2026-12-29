@@ -477,6 +477,7 @@ func (s *Server) Handler() http.Handler {
 	s.route(authed, "POST /v1/diagnosis/recovery", ownIntervencoes, s.limitAIDeferred(usage.FeatureRecovery, s.generateRecovery))
 	s.route(authed, "GET /v1/interventions", ownIntervencoes, s.listInterventions)
 	s.route(authed, "POST /v1/interventions", ownIntervencoes, s.createIntervention)
+	s.route(authed, "GET /v1/interventions/pending", ownIntervencoes, s.listPendingInterventions)
 	s.route(authed, "GET /v1/interventions/{id}", ownIntervencoes, s.getIntervention)
 	s.route(authed, "PATCH /v1/interventions/{id}", ownIntervencoes, s.updateIntervention)
 	s.route(authed, "POST /v1/interventions/{id}/activities", ownIntervencoes, s.linkInterventionActivity)

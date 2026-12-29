@@ -85,6 +85,10 @@ Continuam valendo as permissões atuais: a direção só lê os dados pedagógic
 | F02-7 | Cada perfil vê o seu alcance: o professor, suas turmas; a coordenação, as turmas que acompanha; a direção, a escola. |
 | F02-8 | Usa os critérios de diagnóstico da escola, sem criar um corte novo. |
 | F02-9 | Exige o recurso `intervencoes` (que já depende de `diagnostico`). Sem ele, o bloco não aparece. |
+| F02-10 | O período é sempre o ano letivo atual, sem filtro de bimestre: a pendência é sobre o que fazer agora. |
+| F02-11 | Entram só os alunos matriculados hoje em turma ativa. Quem saiu, turma encerrada e aluno anonimizado ficam fora da lista e dos totais. |
+| F02-12 | Vale a intervenção de qualquer professor da turma, mesmo de outra disciplina, se tiver o aluno e a habilidade. |
+| F02-13 | "Sem dados suficientes" é quando nenhum aluno do recorte tem evidência para concluir. A resposta sempre traz a base: quantos alunos têm evidência suficiente, de quantos matriculados. Com parte da base sem evidência, a tela mostra essa proporção junto da mensagem "sem pendências". |
 
 **Telas**
 

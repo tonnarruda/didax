@@ -337,6 +337,20 @@ type AttentionStudent struct {
 	// cada situação: a recorrência (PRD §7.2, "dificuldades recorrentes").
 	Difficulties int `json:"difficulties"`
 	Hypotheses   int `json:"hypotheses"`
+	// Subject é a disciplina das avaliações que mostram a habilidade, e
+	// Current diz se o aluno continua numa turma ativa. São do servidor: o
+	// acompanhamento (F-02) usa os dois.
+	Subject string `json:"-"`
+	Current bool   `json:"-"`
+}
+
+// AttentionCoverage diz sobre quantos alunos a lista consegue falar. Conta só
+// quem continua matriculado em turma ativa, uma vez cada.
+type AttentionCoverage struct {
+	// Enrolled são os alunos do recorte; Conclusive, os que têm evidência
+	// suficiente em alguma habilidade.
+	Enrolled   int
+	Conclusive int
 }
 
 // AttentionGroup são os alunos sinalizados numa habilidade.
@@ -377,6 +391,8 @@ type AttentionResult struct {
 	Students []AttentionSummary `json:"students"`
 	// StudentsConsidered são os alunos com alguma correção no recorte.
 	StudentsConsidered int `json:"students_considered"`
+	// Coverage é do servidor (F-02): separa "sem pendência" de "sem dados".
+	Coverage AttentionCoverage `json:"-"`
 }
 
 // Attention lista, por habilidade, os alunos em dificuldade e em hipótese no
@@ -408,6 +424,17 @@ func (s *Service) attentionFrom(d *diagLoad, q AttentionQuery, skill string) *At
 		byStudent[k] = append(byStudent[k], f)
 	}
 	groups := map[string]*AttentionGroup{}
+	enrolled, conclusive := map[string]bool{}, map[string]bool{}
+	for _, c := range d.sc.classes {
+		if q.ClassID != "" && c.ID != q.ClassID {
+			continue
+		}
+		for _, st := range c.Students {
+			if c.IsActive() && !st.Anonymized() {
+				enrolled[st.ID] = true
+			}
+		}
+	}
 	for k, fs := range byStudent {
 		c := d.sc.classes[k.class]
 		// Anonimizado (F4-03) não é aluno a acompanhar: sai da lista de
@@ -417,8 +444,24 @@ func (s *Service) attentionFrom(d *diagLoad, q AttentionQuery, skill string) *At
 		}
 		res.StudentsConsidered++
 		results := diagnosis.Summarize(fs, d.criteria)
+		current := c.IsActive() && c.HasStudent(k.student)
+		subjects := map[string]string{}
+		for _, f := range fs {
+			u := d.sc.units[f.AssessmentID+"|"+f.ClassID]
+			if u == nil || u.subject == "" {
+				continue
+			}
+			// Mais de uma disciplina na mesma habilidade: a primeira em ordem
+			// alfabética, para a resposta não mudar de uma leitura para outra.
+			if was := subjects[f.SkillCode]; was == "" || u.subject < was {
+				subjects[f.SkillCode] = u.subject
+			}
+		}
 		sum := AttentionSummary{StudentID: k.student, StudentName: studentName(c, k.student), ClassID: k.class, ClassName: c.Name, Skills: []string{}}
 		for _, r := range results {
+			if current && r.Status != diagnosis.StatusInsufficient {
+				conclusive[k.student] = true
+			}
 			switch r.Status {
 			case diagnosis.StatusDifficulty:
 				sum.Difficulties++
@@ -446,12 +489,14 @@ func (s *Service) attentionFrom(d *diagLoad, q AttentionQuery, skill string) *At
 			}
 			g.Students = append(g.Students, AttentionStudent{StudentID: k.student, StudentName: sum.StudentName, ClassID: k.class,
 				ClassName: c.Name, Status: r.Status, Confidence: r.Confidence, Percent: r.Percent, Points: r.Points, Max: r.Max, Questions: r.Questions,
-				Assessments: r.Assessments, Difficulties: sum.Difficulties, Hypotheses: sum.Hypotheses})
+				Assessments: r.Assessments, Difficulties: sum.Difficulties, Hypotheses: sum.Hypotheses,
+				Subject: subjects[r.SkillCode], Current: current})
 		}
 		if len(sum.Skills) > 0 {
 			res.Students = append(res.Students, sum)
 		}
 	}
+	res.Coverage = AttentionCoverage{Enrolled: len(enrolled), Conclusive: len(conclusive)}
 	for _, g := range groups {
 		if s.catalog != nil {
 			if _, desc, ok := s.catalog.SkillDescription(g.SkillCode); ok {
