@@ -2,7 +2,7 @@
 
 Ordem de implementação do [PRD](prd-acessos-e-gestao-da-aprendizagem.md). As regras (F02-1, F03-2 etc.) estão lá e não são repetidas aqui.
 
-**Criado em:** 28/12/2026 · **Andamento:** blocos 1 e 2 concluídos
+**Criado em:** 28/12/2026 · **Andamento:** blocos 1 e 2 concluídos; bloco 3 falta só o leitor de tela (3.7)
 
 ## Como usar
 
@@ -75,16 +75,16 @@ Tamanho é relativo: M cabe em um PR revisável; G provavelmente precisa ser div
 
 ### 3. Alunos sem intervenção nas telas da gestão (F-02, tela)
 
-**Antes de começar:** decidir a D-2 (o plano Core mostra o total?). Sem resposta, segue a regra F02-9: só aparece com `intervencoes`.
+**D-2 decidida em 29/12/2026:** o Core mostra só o total (F02-9). No mesmo dia, a F02-5 mudou: intervenção concluída espera uma nova avaliação antes de o aluno voltar ao número.
 
-- [ ] 3.1 Criar o bloco com total, três turmas e três habilidades com mais pendências.
-- [ ] 3.2 Colocar o bloco no alto da tela da coordenação e da direção.
-- [ ] 3.3 Criar a lista completa por habilidade, com turma, alunos e percentual.
-- [ ] 3.4 Abrir `InterventionDialog` com habilidade e alunos já preenchidos.
-- [ ] 3.5 Direção consulta, mas não vê o botão de criar.
-- [ ] 3.6 Fazer os estados: carregando, erro, sem dados, sem pendência e "já teve intervenção".
-- [ ] 3.7 Verificar em 375, 768 e 1440 px, por teclado e com leitor de tela.
-- [ ] 3.8 Escrever o teste de ponta a ponta: ver a pendência, criar a intervenção e ver o aluno sair da lista.
+- [x] 3.1 Criar o bloco com total, três turmas e três habilidades com mais pendências.
+- [x] 3.2 Colocar o bloco no alto da tela da coordenação e da direção.
+- [x] 3.3 Criar a lista completa por habilidade, com turma, alunos e percentual.
+- [x] 3.4 Abrir `InterventionDialog` com habilidade e alunos já preenchidos.
+- [x] 3.5 Direção consulta, mas não vê o botão de criar.
+- [x] 3.6 Fazer os estados: carregando, erro, sem dados, sem pendência e "já teve intervenção".
+- [ ] 3.7 Verificar em 375, 768 e 1440 px, por teclado e com leitor de tela. Feito nas três larguras e por teclado; falta o leitor de tela.
+- [x] 3.8 Escrever o teste de ponta a ponta: ver a pendência, criar a intervenção e ver o aluno sair da lista.
 
 **Pronto quando:** 3.8 passa e o total da tela é igual ao da lista.
 
