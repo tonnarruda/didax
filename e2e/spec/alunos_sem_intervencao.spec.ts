@@ -75,6 +75,29 @@ describe('Alunos com dificuldade sem intervenção (F-02)', () => {
     await expect(card.locator('.pend__number')).toHaveText('1')
   })
 
+  it('o formulário prende o foco e o devolve ao botão que o abriu @critical', async ({ actor, page }) => {
+    const api = new DidaxApi()
+    api.seedSession('celia@escola.didax')
+    await api.install(page)
+    await mockPending(page)
+    await actor.attemptsTo(Authenticate.asCoordinatorSeeded())
+    await page.goto('/coordenador/intervencoes/sem-intervencao')
+
+    const button = page.getByRole('button', { name: `Criar intervenção em ${SKILL} para 6º ano A` })
+    await button.focus()
+    await page.keyboard.press('Enter')
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeFocused()
+    // Mais Tabs do que controles: dá a volta sem sair do diálogo.
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press(i < 6 ? 'Shift+Tab' : 'Tab')
+      expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+    }
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(button).toBeFocused()
+  })
+
   it('sem o Gestão, só o total: nem nomes, nem link, nem lista @critical', async ({ actor, page }) => {
     const api = new DidaxApi()
     api.setModules([])

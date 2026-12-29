@@ -276,6 +276,12 @@ button.chip:hover {
   background: rgba(16, 23, 56, 0.42);
   backdrop-filter: blur(2px);
 }
+/* Recebe o foco ao abrir, para o leitor de tela anunciar o título; o contorno
+   fica só nos controles. */
+.modal:focus {
+  outline: none;
+}
+
 .modal {
   width: 100%;
   max-width: 520px;
