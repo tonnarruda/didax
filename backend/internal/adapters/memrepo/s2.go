@@ -165,6 +165,9 @@ func (r *Repo) ListAssessments(_ context.Context, tenantID, ownerID string, filt
 		if filter.Status != "" && value.Status != filter.Status {
 			continue
 		}
+		if filter.IDs != nil && !slices.Contains(filter.IDs, value.ID) {
+			continue
+		}
 		if filter.Text != "" && !strings.Contains(strings.ToLower(value.Title), strings.ToLower(filter.Text)) {
 			continue
 		}

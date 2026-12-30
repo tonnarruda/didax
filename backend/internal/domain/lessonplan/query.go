@@ -27,9 +27,12 @@ type Query struct {
 	// AwaitingReview restringe à fila de aprovação: rascunhos enviados para
 	// revisão e ainda não devolvidos nem aprovados.
 	AwaitingReview bool
-	Text           string
-	Limit          int
-	Cursor         *Cursor
+	// Returned restringe aos rascunhos do próprio ator que a coordenação
+	// devolveu e que ele ainda não reenviou.
+	Returned bool
+	Text     string
+	Limit    int
+	Cursor   *Cursor
 }
 
 // Normalize apara os campos e aplica os padrões.

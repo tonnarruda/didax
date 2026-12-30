@@ -121,29 +121,16 @@ func (s *Service) Pending(ctx context.Context, actor lessonplan.Actor, f Pending
 		Conclusive: att.Coverage.Conclusive, Enrolled: att.Coverage.Enrolled,
 		Skills: []PendingSkill{}, Classes: []PendingClass{}, AwaitingEvaluation: []PendingSkill{}, Hypotheses: []PendingSkill{}, CanCreate: s.canCreate(actor) == nil}
 
-	type key struct{ class, student, skill string }
-	var flags []intervention.Flag
-	rows := map[key]analytics.AttentionStudent{}
-	descriptions := map[string]string{}
+	flags, rows, descriptions := flagsOf(att)
 	inDifficulty, classSeen := map[string]bool{}, map[string]bool{}
 	classIDs := []string{}
-	for _, g := range att.Groups {
-		descriptions[g.SkillCode] = g.Description
-		for _, st := range g.Students {
-			// Quem saiu da turma, ou é de turma encerrada, não tem mais como
-			// ser acompanhado ali.
-			if !st.Current {
-				continue
-			}
-			flags = append(flags, intervention.Flag{StudentID: st.StudentID, ClassID: st.ClassID, SkillCode: g.SkillCode, Status: st.Status, LastGraded: st.LastGraded})
-			rows[key{st.ClassID, st.StudentID, g.SkillCode}] = st
-			if st.Status == diagnosis.StatusDifficulty {
-				inDifficulty[st.StudentID] = true
-			}
-			if !classSeen[st.ClassID] {
-				classSeen[st.ClassID] = true
-				classIDs = append(classIDs, st.ClassID)
-			}
+	for _, f := range flags {
+		if f.Status == diagnosis.StatusDifficulty {
+			inDifficulty[f.StudentID] = true
+		}
+		if !classSeen[f.ClassID] {
+			classSeen[f.ClassID] = true
+			classIDs = append(classIDs, f.ClassID)
 		}
 	}
 	res.InDifficulty = len(inDifficulty)
@@ -163,7 +150,7 @@ func (s *Service) Pending(ctx context.Context, actor lessonplan.Actor, f Pending
 	classNames := map[string]string{}
 	skills, awaiting, hypotheses := map[string]*PendingSkill{}, map[string]*PendingSkill{}, map[string]*PendingSkill{}
 	for _, p := range intervention.Pending(flags, list) {
-		st := rows[key{p.ClassID, p.StudentID, p.SkillCode}]
+		st := rows[flagKey{p.ClassID, p.StudentID, p.SkillCode}]
 		into := hypotheses
 		switch {
 		case p.Status != diagnosis.StatusDifficulty:
@@ -185,14 +172,7 @@ func (s *Service) Pending(ctx context.Context, actor lessonplan.Actor, f Pending
 			into[p.SkillCode] = g
 		}
 		// A ordem dos alunos é a do diagnóstico: menor acerto primeiro.
-		var closed *time.Time
-		if !p.ClosedAt.IsZero() {
-			t := p.ClosedAt
-			closed = &t
-		}
-		g.Students = append(g.Students, PendingStudent{StudentID: st.StudentID, StudentName: st.StudentName,
-			ClassID: st.ClassID, ClassName: st.ClassName, Subject: st.Subject, Percent: st.Percent, Questions: st.Questions,
-			Assessments: st.Assessments, Confidence: st.Confidence, HadIntervention: p.Returned || p.Waiting, ClosedAt: closed})
+		g.Students = append(g.Students, pendingStudent(st, p))
 	}
 	res.Students, res.Waiting = len(students), len(waiting)
 	res.Skills, res.AwaitingEvaluation, res.Hypotheses = sortedSkills(skills), sortedSkills(awaiting), sortedSkills(hypotheses)
@@ -220,6 +200,40 @@ func (s *Service) Pending(ctx context.Context, actor lessonplan.Actor, f Pending
 		res.State = PendingClear
 	}
 	return res, nil
+}
+
+// flagKey é o par aluno e habilidade, dentro da turma.
+type flagKey struct{ class, student, skill string }
+
+// flagsOf tira da lista de atenção os pares sinalizados, a linha de cada um e
+// a descrição das habilidades. Quem saiu da turma, ou é de turma encerrada,
+// não tem mais como ser acompanhado ali e fica fora.
+func flagsOf(att *analytics.AttentionResult) ([]intervention.Flag, map[flagKey]analytics.AttentionStudent, map[string]string) {
+	var flags []intervention.Flag
+	rows := map[flagKey]analytics.AttentionStudent{}
+	descriptions := map[string]string{}
+	for _, g := range att.Groups {
+		descriptions[g.SkillCode] = g.Description
+		for _, st := range g.Students {
+			if !st.Current {
+				continue
+			}
+			flags = append(flags, intervention.Flag{StudentID: st.StudentID, ClassID: st.ClassID, SkillCode: g.SkillCode, Status: st.Status, LastGraded: st.LastGraded})
+			rows[flagKey{st.ClassID, st.StudentID, g.SkillCode}] = st
+		}
+	}
+	return flags, rows, descriptions
+}
+
+func pendingStudent(st analytics.AttentionStudent, p intervention.PendingFlag) PendingStudent {
+	out := PendingStudent{StudentID: st.StudentID, StudentName: st.StudentName,
+		ClassID: st.ClassID, ClassName: st.ClassName, Subject: st.Subject, Percent: st.Percent, Questions: st.Questions,
+		Assessments: st.Assessments, Confidence: st.Confidence, HadIntervention: p.Returned || p.Waiting}
+	if !p.ClosedAt.IsZero() {
+		t := p.ClosedAt
+		out.ClosedAt = &t
+	}
+	return out
 }
 
 // PendingTotal é só o número, sem aluno, turma nem habilidade: é o que a

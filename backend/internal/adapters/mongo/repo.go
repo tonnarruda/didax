@@ -43,6 +43,7 @@ type Repo struct {
 	submissions       *mongo.Collection
 	observations      *mongo.Collection
 	interventions     *mongo.Collection
+	snoozes           *mongo.Collection
 	quizzes           *mongo.Collection
 	quizImages        *mongo.Collection
 	answerSheets      *mongo.Collection
@@ -99,6 +100,7 @@ func NewRepo(db *mongo.Database) *Repo {
 		submissions:       db.Collection(CollSubmissions),
 		observations:      db.Collection(CollObservations),
 		interventions:     db.Collection(CollInterventions),
+		snoozes:           db.Collection(CollNextStepSnoozes),
 		lit:               newLiteracyColls(db),
 		flu:               newFluencyColls(db),
 		quizzes:           db.Collection(CollQuizzes),
@@ -323,6 +325,9 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	}
 	if err := r.ensureInterventionIndexes(ctx); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollInterventions, err)
+	}
+	if err := r.ensureNextStepIndexes(ctx); err != nil {
+		return fmt.Errorf("mongo: índices de %s: %w", CollNextStepSnoozes, err)
 	}
 	if err := r.ensureSkillFactIndexes(ctx); err != nil {
 		return fmt.Errorf("mongo: índices de %s (desempenho por habilidade): %w", CollSubmissions, err)
@@ -635,6 +640,9 @@ func (r *Repo) listFilter(actor lessonplan.Actor, q lessonplan.Query) bson.M {
 	}
 	if q.AwaitingReview {
 		and = append(and, bson.M{"awaiting_review": true})
+	}
+	if q.Returned {
+		and = append(and, bson.M{"owner_id": actor.UserID, "awaiting_review": bson.M{"$ne": true}, "review_comment": bson.M{"$nin": bson.A{nil, ""}}})
 	}
 	if q.FavoriteOnly {
 		and = append(and, bson.M{"favorite": true})

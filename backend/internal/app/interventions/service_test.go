@@ -109,7 +109,7 @@ func newFixture(t *testing.T) *fixture {
 	names := func(context.Context, ...*classroom.Class) map[string]string {
 		return map[string]string{"usr_ana": "Prof. Ana", "usr_beto": "Prof. Beto"}
 	}
-	svc := interventions.New(mem, mem, mem, diag, clock, &sys.SeqIDGen{}).WithSubmissions(mem).WithTeacherNames(names).WithAudit(hist).WithFacts(mem)
+	svc := interventions.New(mem, mem, mem, diag, clock, &sys.SeqIDGen{}).WithSubmissions(mem).WithTeacherNames(names).WithAudit(hist).WithFacts(mem).WithSnoozes(mem)
 	return &fixture{svc: svc, mem: mem, hist: hist, clock: clock}
 }
 

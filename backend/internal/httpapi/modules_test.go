@@ -108,6 +108,10 @@ var moduleRoutes = map[string]string{
 	// planejamento|avaliacoes
 	"GET /v1/ai/threads/current/messages":  "planejamento|avaliacoes",
 	"POST /v1/ai/threads/current/messages": "planejamento|avaliacoes",
+	// correcao|intervencoes
+	"DELETE /v1/next-steps/snooze": "correcao|intervencoes",
+	"GET /v1/next-steps":           "correcao|intervencoes",
+	"POST /v1/next-steps/snooze":   "correcao|intervencoes",
 	// diagnostico
 	"GET /v1/diagnosis":           "diagnostico",
 	"GET /v1/diagnosis/attention": "diagnostico",

@@ -684,6 +684,10 @@ func runWithContext(rootCtx context.Context) error {
 			interventionsSvc.WithFacts(fr)
 		}
 		interventionsSvc.WithNotifier(notificationsSvc)
+		// Passos adiados pelo professor (F-03).
+		if sr, ok := repo.(ports.NextStepSnoozeRepository); ok {
+			interventionsSvc.WithSnoozes(sr)
+		}
 		recoverySvc = apprecovery.New(interventionsSvc, assessmentsSvc)
 		if bnccCatalog != nil && bnccCatalog.Len() > 0 {
 			recoverySvc.WithCatalog(bnccCatalog)

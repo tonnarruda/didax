@@ -140,6 +140,7 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 	}
 	itvSvc := appinterventions.New(repo, repo, repo, reportsSvc.Analytics(), clock, &sys.SeqIDGen{}).
 		WithSubmissions(repo).WithTeacherNames(classesSvc.TeacherNames).WithAudit(historySvc).WithFacts(repo)
+	itvSvc.WithSnoozes(repo)
 	deps.Interventions = itvSvc
 	deps.Recovery = apprecovery.New(itvSvc, assessmentsSvc)
 	if extra != nil {

@@ -35,6 +35,7 @@ import (
 // Diagnoser é a lista de alunos em atenção (analytics.Service).
 type Diagnoser interface {
 	Attention(ctx context.Context, actor lessonplan.Actor, q analytics.AttentionQuery) (*analytics.AttentionResult, error)
+	Cycle(ctx context.Context, actor lessonplan.Actor, skills bool) (*analytics.Cycle, error)
 }
 
 // Service lê e grava intervenções.
@@ -50,6 +51,7 @@ type Service struct {
 	names       func(context.Context, ...*classroom.Class) map[string]string
 	audit       ports.AuditRecorder
 	notifier    DoneNotifier
+	snoozes     ports.NextStepSnoozeRepository
 }
 
 // New monta o serviço.

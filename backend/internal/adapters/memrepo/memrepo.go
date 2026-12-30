@@ -14,6 +14,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/domain/guardian"
 	"github.com/tonnarruda/didax/backend/internal/domain/modelprice"
+	"github.com/tonnarruda/didax/backend/internal/domain/nextstep"
 	"github.com/tonnarruda/didax/backend/internal/domain/notification"
 	"github.com/tonnarruda/didax/backend/internal/domain/proposal"
 	"github.com/tonnarruda/didax/backend/internal/domain/term"
@@ -75,6 +76,7 @@ type Repo struct {
 	submissions       map[string]*correction.Submission
 	observations      map[string]*observation.Observation
 	interventions     map[string]*intervention.Intervention
+	snoozes           map[string]nextstep.Snooze
 	quizzes           *quizMem
 	live              *liveMem
 	scans             *scanMem
@@ -139,6 +141,7 @@ func New() *Repo {
 		submissions:       map[string]*correction.Submission{},
 		observations:      map[string]*observation.Observation{},
 		interventions:     map[string]*intervention.Intervention{},
+		snoozes:           map[string]nextstep.Snooze{},
 		quizzes:           newQuizMem(),
 		live:              newLiveMem(),
 		scans:             newScanMem(),
@@ -332,6 +335,9 @@ func matchesQuery(p *lessonplan.Plan, actor lessonplan.Actor, q lessonplan.Query
 		return false
 	}
 	if q.AwaitingReview && !p.AwaitingReview {
+		return false
+	}
+	if q.Returned && (p.OwnerID != actor.UserID || p.AwaitingReview || p.ReviewComment == "") {
 		return false
 	}
 	if q.SharedOnly {
