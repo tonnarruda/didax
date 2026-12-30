@@ -146,9 +146,10 @@ describe('Módulos por escola · Portal, frequência e boletim (SPEC-022 PR 6)',
   })
 
   it('ninguém da escola vê os módulos contratados: não há aba de módulos @regression', async ({ actor, page }) => {
-    for (const [email, path, login] of [
-      ['celia@escola.didax', '/coordenador/configuracoes', Authenticate.asCoordinatorSeeded()],
-      ['ana@escola.didax', '/configuracoes', Authenticate.asProfessorSeeded()],
+    // O professor só tem a seção Perfil, e com uma seção só a barra de abas some.
+    for (const [email, path, login, hasTabs] of [
+      ['celia@escola.didax', '/coordenador/configuracoes', Authenticate.asCoordinatorSeeded(), true],
+      ['ana@escola.didax', '/configuracoes', Authenticate.asProfessorSeeded(), false],
     ] as const) {
       const api = new DidaxApi()
       api.setModules(['gestao'])
@@ -156,7 +157,8 @@ describe('Módulos por escola · Portal, frequência e boletim (SPEC-022 PR 6)',
       await api.install(page)
       await actor.attemptsTo(login)
       await page.goto(path)
-      await expect(page.getByRole('tab', { name: 'Perfil' })).toBeVisible()
+      await expect(page.getByText('Seu nome no Didax, o idioma e os avisos que você recebe.')).toBeVisible()
+      await expect(page.getByRole('tab', { name: 'Perfil' })).toHaveCount(hasTabs ? 1 : 0)
       await expect(page.getByRole('tab', { name: /módulo|plano/i })).toHaveCount(0)
       await page.context().unrouteAll({ behavior: 'ignoreErrors' })
     }
