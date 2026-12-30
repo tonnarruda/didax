@@ -10,6 +10,7 @@ import RecentContent from '../components/RecentContent.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import { Banner, Field, Modal } from '../components/ui.jsx'
 import LetramentoShortcut from '../components/LetramentoShortcut.jsx'
+import PendingInterventions from '../components/PendingInterventions.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useModules } from '../hooks/useModules.js'
 import { Module } from '../lib/modules.js'
@@ -77,6 +78,8 @@ export default function HomeCoordinatorPage() {
 
       {/* Franquia de IA do mês secando (DIDAX-COM-003 §6); some sem franquia. */}
       <AIBudgetCard />
+
+      <PendingInterventions />
 
       {(plansOn || assessmentsOn || stats.materials !== undefined) && (
         <section className="coord-stats" aria-label="Conteúdo da escola">

@@ -108,12 +108,18 @@ var moduleRoutes = map[string]string{
 	// planejamento|avaliacoes
 	"GET /v1/ai/threads/current/messages":  "planejamento|avaliacoes",
 	"POST /v1/ai/threads/current/messages": "planejamento|avaliacoes",
+	// correcao|intervencoes
+	"DELETE /v1/next-steps/snooze": "correcao|intervencoes",
+	"GET /v1/next-steps":           "correcao|intervencoes",
+	"POST /v1/next-steps/snooze":   "correcao|intervencoes",
 	// diagnostico
 	"GET /v1/diagnosis":           "diagnostico",
 	"GET /v1/diagnosis/attention": "diagnostico",
 	// intervencoes
 	"DELETE /v1/interventions/{id}/activities/{assessmentId}": "intervencoes",
 	"GET /v1/interventions":                                   "intervencoes",
+	"GET /v1/interventions/pending":                           "intervencoes",
+	"GET /v1/interventions/pending/total":                     "paineis",
 	"GET /v1/interventions/{id}":                              "intervencoes",
 	"PATCH /v1/interventions/{id}":                            "intervencoes",
 	"POST /v1/diagnosis/recovery":                             "intervencoes",
@@ -377,6 +383,7 @@ var probes = []struct {
 	{school.ModuleQuizAoVivo, http.MethodGet, "/v1/quizzes", nil},
 	{school.ModuleDiagnostico, http.MethodGet, "/v1/diagnosis", nil},
 	{school.ModuleIntervencoes, http.MethodGet, "/v1/interventions", nil},
+	{school.ModuleIntervencoes, http.MethodGet, "/v1/interventions/pending", nil},
 	{school.ModuleFamiliaBoletim, http.MethodGet, "/v1/school/guardians", schoolAdminHeaders},
 	{school.ModuleFamiliaBoletim, http.MethodGet, "/v1/guardian/portal", guardianHeaders},
 	{school.ModuleFamiliaBoletim, http.MethodGet, "/v1/classes/cls_9a/attendance", nil},

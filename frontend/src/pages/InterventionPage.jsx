@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import * as assessments from '../api/assessments.js'
 import { getIntervention, linkActivity, unlinkActivity, updateIntervention } from '../api/interventions.js'
@@ -47,6 +47,7 @@ export default function InterventionPage() {
   const [feedback, setFeedback] = useState(null)
   const [recovering, setRecovering] = useState(false)
   const [linkId, setLinkId] = useState('')
+  const [params, setParams] = useSearchParams()
   useEffect(() => {
     if (data) {
       setIt(data)
@@ -55,6 +56,14 @@ export default function InterventionPage() {
   }, [data])
   const manage = Boolean(it?.can_manage)
   const active = it?.status === 'active'
+  // ?atividade=1: veio de "Criar atividade" do início (F-03), e a recuperação
+  // já abre. O parâmetro sai da URL para não abrir de novo ao voltar.
+  const wantsActivity = params.get('atividade') === '1'
+  useEffect(() => {
+    if (!it || !wantsActivity) return
+    if (manage && active && user?.role === 'professor' && nextStep(it) === 'activity') setRecovering(true)
+    setParams({}, { replace: true })
+  }, [it, wantsActivity, manage, active, user?.role, setParams])
   // Avaliações da turma que podem entrar (do próprio professor; a coordenação, as do recorte).
   const linkable = useAsync(
     (signal) => (manage && active ? assessments.list({}, signal) : Promise.resolve(null)),

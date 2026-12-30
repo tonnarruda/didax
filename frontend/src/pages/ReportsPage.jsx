@@ -6,10 +6,15 @@ import { listClasses } from '../api/classes.js'
 import { getBNCCCoverage } from '../api/reports.js'
 import { IconChevronDown, IconDownload, IconReports } from '../components/icons/Icons.jsx'
 import { SectionCard, Tag } from '../components/planEditor/PlanEditorParts.jsx'
+import ClassAnalysis from '../components/ClassAnalysis.jsx'
+import InfoTip from '../components/InfoTip.jsx'
+import SmallSample from '../components/SmallSample.jsx'
 import { Tabs } from '../components/Tabs.jsx'
 import { Banner, FilterSelect, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
+import { belowCut, explain } from '../lib/indicatorTerms.js'
 import { REPORTS, compareAfterPeriodChange, filtersFor, isReport, refTarget } from '../lib/reports.js'
 import './ModulePages.css'
 import './PlanEditorPage.css'
@@ -32,6 +37,8 @@ import './ReportsPage.css'
  */
 
 const COVERAGE = { id: 'bncc', label: 'Cobertura BNCC' }
+// Só do professor: ficava no início dele até a F-03.
+const ANALYSIS = { id: 'analise', label: 'Análise da turma' }
 // Recortes em que linha sem nota no período é ruído (turma, disciplina e
 // professor sem nenhuma avaliação corrigida).
 const COLLAPSE_EMPTY = new Set(['turma', 'disciplina', 'professor'])
@@ -42,15 +49,19 @@ const ALERT_COLUMNS = new Set(['Média', 'Situação'])
 
 export default function ReportsPage() {
   const { href } = useRole()
+  const { user } = useAuth()
+  const isTeacher = user?.role === 'professor'
   const [params, setParams] = useSearchParams()
   const raw = params.get('relatorio')
   const coverageTab = raw === COVERAGE.id
+  const analysisTab = raw === ANALYSIS.id && isTeacher
+  const ownTab = coverageTab || analysisTab
   const kind = isReport(raw) ? raw : 'turma'
   const f = {
     period: params.get('periodo') ?? '', classId: params.get('turma') ?? '', subject: params.get('disciplina') ?? '',
     teacherId: params.get('professor') ?? '', studentId: params.get('aluno') ?? '',
     compare: params.get('comparar') ?? '',
-    // Só alunos em atenção (filtro da tela: o PDF continua com a lista toda).
+    // Só alunos abaixo da média mínima (filtro da tela: o PDF continua com a lista toda).
     attention: params.get('atencao') === '1',
   }
   const comparing = kind === 'comparativo'
@@ -64,8 +75,8 @@ export default function ReportsPage() {
   }
   const query = filtersFor(kind, f)
   const { data, error, loading, reload } = useAsync(
-    (signal) => (coverageTab ? Promise.resolve(null) : getReport(kind, query, signal)),
-    { deps: [coverageTab, kind, query.period, query.compare, f.classId, f.subject, f.teacherId, f.studentId] },
+    (signal) => (ownTab ? Promise.resolve(null) : getReport(kind, query, signal)),
+    { deps: [ownTab, kind, query.period, query.compare, f.classId, f.subject, f.teacherId, f.studentId] },
   )
   // Entre anos as turmas são outras (F1-18): sem filtro de turma.
   // A API omite same_year quando é falso: ausente também é entre anos.
@@ -81,11 +92,11 @@ export default function ReportsPage() {
     }
   }
   const studentName = data?.student_name || 'aluno'
-  const tabs = [...REPORTS, COVERAGE]
-  const activeTab = coverageTab ? COVERAGE.id : kind
+  const tabs = [...REPORTS, COVERAGE, ...(isTeacher ? [ANALYSIS] : [])]
+  const activeTab = coverageTab ? COVERAGE.id : analysisTab ? ANALYSIS.id : kind
   const hint = coverageTab
     ? 'Habilidades da BNCC que já apareceram em planos publicados no bimestre.'
-    : REPORTS.find((r) => r.id === kind)?.hint
+    : analysisTab ? 'Média, alunos abaixo da média mínima, conteúdo com mais erro e evolução de uma turma no período atual.' : REPORTS.find((r) => r.id === kind)?.hint
 
   return (
     <div className="pe pl rp">
@@ -94,7 +105,7 @@ export default function ReportsPage() {
           <h1 className="pl-head__title">Relatórios</h1>
           <p className="pl-head__sub">Desempenho por turma, disciplina, aluno, avaliação e professor, ao longo do ano, e cobertura da BNCC.</p>
         </div>
-        {!coverageTab && (
+        {!ownTab && (
           <button type="button" className="pe-btn pe-btn--secondary" onClick={onPdf} disabled={!data || pdf.busy}>
             {pdf.busy ? <Spinner /> : <IconDownload />} {pdf.busy ? 'Gerando PDF…' : 'Baixar PDF'}
           </button>
@@ -121,7 +132,9 @@ export default function ReportsPage() {
       </div>
       {hint && <p className="rp-hint">{hint}</p>}
 
-      {coverageTab ? (
+      {analysisTab ? (
+        <ClassAnalysis classId={f.classId} onClass={(id) => set({ turma: id })} />
+      ) : coverageTab ? (
         <CoverageSection classId={f.classId} onClass={(id) => set({ turma: id })} />
       ) : (
         <>
@@ -227,18 +240,20 @@ export default function ReportsPage() {
 }
 
 /**
- * Indicadores do recorte, uma vez só e acima do relatório. "Em atenção" leva
+ * Indicadores do recorte, uma vez só e acima do relatório. Alunos abaixo da média mínima leva
  * à lista de alunos: é o número que pede ação.
  */
 function Summary({ report, onAttention }) {
   return (
     <dl className="rp-kpis">
       {report.summary.map((s) => {
-        const attention = onAttention && s.label === 'Em atenção' && String(s.value) !== '0'
+        const attention = onAttention && s.key === 'attention' && String(s.value) !== '0'
         return (
           <div key={s.label} className={`rp-kpi${attention ? ' rp-kpi--alert' : ''}`}>
-            <dt>{s.label}</dt>
+            <dt>{s.label}<InfoTip label={s.label} text={explain(s.key, { minGrade: report.min_grade })} /></dt>
             <dd>{s.value}</dd>
+            {s.base && <span className="rp-kpi__base">{s.base}</span>}
+            {s.small_sample && <SmallSample cut={report.small_sample} block />}
             {attention && (
               <button type="button" className="rp-kpi__go" onClick={onAttention}>Ver os alunos</button>
             )}
@@ -275,7 +290,7 @@ function ReportTable({ report, kind, href, onStudent, attention, onAttention }) 
     <>
       {kind === 'aluno' && alertCount > 0 && (
         <div className="rp-seg" role="radiogroup" aria-label="Quais alunos mostrar">
-          {[[false, `Todos (${report.rows.length})`], [true, `Em atenção (${alertCount})`]].map(([on, label]) => (
+          {[[false, `Todos (${report.rows.length})`], [true, `${belowCut(report.min_grade)} (${alertCount})`]].map(([on, label]) => (
             <button key={label} type="button" role="radio" aria-checked={attention === on} className={`rp-seg__opt${attention === on ? ' is-on' : ''}`} onClick={() => onAttention(on)}>
               {label}
             </button>
@@ -302,7 +317,10 @@ function ReportTable({ report, kind, href, onStudent, attention, onAttention }) 
                 <tr key={row.key} className={[row.alert ? 'reports-table__alert' : '', isEmptyRow(row) ? 'rp-row--empty' : ''].filter(Boolean).join(' ')}>
                   {row.cells.map((cell, i) => {
                     const col = report.columns[i]
-                    const content = i === 0 ? <FirstCell row={row} cell={cell} href={href} onStudent={onStudent} /> : cell
+                    // No comparativo a primeira coluna é o recorte; o nome é a segunda.
+                    const small = row.small_sample && i === (report.kind === 'comparativo' ? 1 : 0)
+                    const value = i === 0 ? <FirstCell row={row} cell={cell} href={href} onStudent={onStudent} /> : cell
+                    const content = small ? <>{value}<SmallSample cut={report.small_sample} /></> : value
                     return i === 0
                       ? <th key={col.label} scope="row">{content}</th>
                       : <td key={col.label} data-label={col.label} className={[col.numeric ? 'num' : '', row.alert && (col.alert || ALERT_COLUMNS.has(col.label)) ? 'reports-table__neg' : ''].filter(Boolean).join(' ')}>{content}</td>

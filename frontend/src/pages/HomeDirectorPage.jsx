@@ -2,6 +2,7 @@ import AIBudgetCard from '../components/AIBudgetCard.jsx'
 import GreetingPanel from '../components/GreetingPanel.jsx'
 import IndicatorsDashboard from '../components/IndicatorsDashboard.jsx'
 import LetramentoShortcut from '../components/LetramentoShortcut.jsx'
+import PendingInterventions from '../components/PendingInterventions.jsx'
 import { useModules } from '../hooks/useModules.js'
 import { Module } from '../lib/modules.js'
 import './HomePage.css'
@@ -18,8 +19,9 @@ export default function HomeDirectorPage() {
   const panelsOn = useModules().hasModule(Module.paineis)
   return (
     <div className="home home--coordinator">
-      <GreetingPanel actions={[]} subtitle="A escola em números: evolução no ano, séries, disciplinas e turmas que precisam de atenção." />
+      <GreetingPanel actions={[]} subtitle="A escola em números: evolução no ano, séries, disciplinas e turmas com mais alunos abaixo da média mínima." />
       <AIBudgetCard />
+      <PendingInterventions />
       {panelsOn && <IndicatorsDashboard variant="director" title="Visão da escola" />}
       <LetramentoShortcut />
     </div>

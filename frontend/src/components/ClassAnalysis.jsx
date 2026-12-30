@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 
 import { getAnalytics } from '../api/analytics.js'
@@ -10,14 +10,13 @@ import { analysisCards, defaultClassId } from '../lib/classAnalysis.js'
 import './ClassAnalysis.css'
 
 /**
- * "Análise da turma" da Home do professor: quatro cartões de uma turma
+ * "Análise da turma", aba de Relatórios do professor: quatro cartões de uma turma
  * (desempenho, atenção, conteúdo com mais erro, evolução). Lê o mesmo
  * GET /v1/analytics do painel de indicadores, filtrado pela turma; abre na
  * turma com mais alunos com nota no período, com seletor no título.
  */
-export default function ClassAnalysis() {
+export default function ClassAnalysis({ classId = '', onClass }) {
   const { href } = useRole()
-  const [classId, setClassId] = useState('')
   const { data, error, loading, reload } = useAsync(
     (signal) => getAnalytics({ classId }, signal),
     { deps: [classId] },
@@ -26,9 +25,11 @@ export default function ClassAnalysis() {
   const classes = data?.options?.classes ?? []
   // Sem turma escolhida, o primeiro pedido traz as turmas; abre na que tem
   // mais alunos com nota no período (a primeira da lista pode estar vazia).
-  if (!classId && classes.length > 0) {
-    setClassId(defaultClassId(data))
-  }
+  const first = !classId && classes.length > 0 ? defaultClassId(data) : ''
+  useEffect(() => {
+    if (first) onClass(first)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [first])
   const current = classes.find((c) => c.id === classId)
   const reportsPath = href(classId ? `/relatorios?turma=${encodeURIComponent(classId)}` : '/relatorios')
   const waitingFirstClass = !classId && classes.length > 0
@@ -43,7 +44,7 @@ export default function ClassAnalysis() {
               className="class-analysis__select"
               aria-label="Turma"
               value={classId}
-              onChange={(e) => setClassId(e.target.value)}
+              onChange={(e) => onClass(e.target.value)}
             >
               {classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>

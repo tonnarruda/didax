@@ -90,12 +90,13 @@ export default function InterventionsPage() {
           <h1 className="pl-head__title">Intervenções</h1>
           <p className="pl-head__sub">{lead}</p>
         </div>
-        {!isDirector && (withDiag || withLit) && (
+        {(withDiag || (withLit && !isDirector)) && (
           <div className="iv-head-actions">
-            {withLit && (
+            {withDiag && <Link className="pe-btn pe-btn--ghost" to={href('/intervencoes/sem-intervencao')}>Alunos sem intervenção</Link>}
+            {withLit && !isDirector && (
               <Link className={`pe-btn ${withDiag ? 'pe-btn--ghost' : 'pe-btn--primary'}`} to={href('/letramento/evolucao')}>Registrar no Letramento</Link>
             )}
-            {withDiag && <Link className="pe-btn pe-btn--primary" to={href('/diagnostico?visao=turma')}>Registrar pelo diagnóstico</Link>}
+            {withDiag && !isDirector && <Link className="pe-btn pe-btn--primary" to={href('/diagnostico?visao=turma')}>Registrar pelo diagnóstico</Link>}
           </div>
         )}
       </div>

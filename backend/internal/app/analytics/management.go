@@ -513,7 +513,7 @@ func (s *Service) risks(res *ManagementResult, sc *scoped, facts []fact, units m
 			r.Signals = append(r.Signals, RiskSignal{Kind: RiskBelowMin,
 				Text:       fmt.Sprintf("Média %s no %s, abaixo da média mínima de %s.", fmtScore(g.Average), strings.ToLower(period.Name), fmtScore(&res.MinGrade)),
 				Evidence:   []Evidence{{"Média da turma", fmtScore(g.Average)}, {"Média mínima", fmtScore(&res.MinGrade)}, studentsEv, assessEv},
-				Suggestion: "Sugestão: rever com o professor as avaliações do período e os alunos em atenção.",
+				Suggestion: "Sugestão: rever com o professor as avaliações do período e os alunos abaixo da média mínima.",
 				Link:       report(id), Caveat: small})
 		}
 		if t, ok := trends[id]; ok && t.Delta != nil && *t.Delta <= -RiskDrop {
@@ -530,9 +530,9 @@ func (s *Service) risks(res *ManagementResult, sc *scoped, facts []fact, units m
 		if g.Students > 0 && float64(g.Attention) >= RiskAttentionShare*float64(g.Students) {
 			share := float64(g.Attention) * 100 / float64(g.Students)
 			r.Signals = append(r.Signals, RiskSignal{Kind: RiskAttention,
-				Text:       fmt.Sprintf("%d de %d alunos (%s) em atenção, com média abaixo de %s.", g.Attention, g.Students, pct(share), fmtScore(&res.MinGrade)),
-				Evidence:   []Evidence{{"Alunos em atenção", strconv.Itoa(g.Attention)}, studentsEv, {"Corte do alerta", pct(RiskAttentionShare*100) + " dos alunos"}},
-				Suggestion: "Sugestão: avaliar uma recuperação para os alunos em atenção.",
+				Text:       fmt.Sprintf("%d de %d alunos (%s) com média abaixo de %s, a média mínima.", g.Attention, g.Students, pct(share), fmtScore(&res.MinGrade)),
+				Evidence:   []Evidence{{LabelBelowMin, strconv.Itoa(g.Attention)}, studentsEv, {"Corte do alerta", pct(RiskAttentionShare*100) + " dos alunos"}},
+				Suggestion: "Sugestão: avaliar uma recuperação para os alunos abaixo da média mínima.",
 				Link:       report(id), Caveat: small})
 		}
 		if n := recurrent[id]; n > 0 {

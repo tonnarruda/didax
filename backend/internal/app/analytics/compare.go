@@ -162,13 +162,14 @@ func defaultCompare(aID string, whole bool, year int, periods []PeriodRef, optio
 // compareCell é um lado de uma linha.
 type compareCell struct {
 	avg       *float64
+	students  int
 	attention int
 	asm       int
 	ok        bool
 }
 
 func cellOf(st Stats) compareCell {
-	return compareCell{avg: st.Average, attention: st.Attention, asm: st.Assessments, ok: true}
+	return compareCell{avg: st.Average, students: st.Students, attention: st.Attention, asm: st.Assessments, ok: true}
 }
 
 func buildCompare(ra *Result, before, after compareSide, sameYear bool, a, b PeriodRef, options []PeriodRef) *Report {
@@ -184,7 +185,7 @@ func buildCompare(ra *Result, before, after compareSide, sameYear bool, a, b Per
 	lb, la := label(before), label(after)
 	out := &Report{
 		Kind: ReportCompare, Title: reportTitles[ReportCompare], UpdatedAt: ra.UpdatedAt,
-		Period: a, Periods: ra.Periods, MinGrade: ra.MinGrade, Filters: ra.Filters, Options: ra.Options,
+		Period: a, Periods: ra.Periods, MinGrade: ra.MinGrade, SmallSample: SmallSample, Filters: ra.Filters, Options: ra.Options,
 		Empty: before.res.Empty && after.res.Empty, Rows: []ReportRow{},
 		Compare: &b, CompareOptions: options, SameYear: sameYear,
 	}
@@ -195,7 +196,7 @@ func buildCompare(ra *Result, before, after compareSide, sameYear bool, a, b Per
 	out.Columns = []ReportColumn{
 		{Label: "Recorte", Weight: 1.3}, {Label: "Grupo", Weight: 2.4},
 		{Label: "Média · " + lb, Numeric: true}, {Label: "Média · " + la, Numeric: true}, {Label: "Diferença", Numeric: true},
-		{Label: "Em atenção · " + lb, Numeric: true}, {Label: "Em atenção · " + la, Numeric: true},
+		{Label: belowCut(before.res.MinGrade) + " · " + lb, Numeric: true}, {Label: belowCut(after.res.MinGrade) + " · " + la, Numeric: true},
 		{Label: "Avaliações · " + lb, Numeric: true, Alert: true}, {Label: "Avaliações · " + la, Numeric: true, Alert: true},
 	}
 	differ := 0
@@ -204,7 +205,7 @@ func buildCompare(ra *Result, before, after compareSide, sameYear bool, a, b Per
 		if alert {
 			differ++
 		}
-		out.Rows = append(out.Rows, ReportRow{Key: section + "|" + key, Alert: alert, Cells: []string{
+		out.Rows = append(out.Rows, ReportRow{Key: section + "|" + key, Alert: alert, SmallSample: isSmall(x.students) || isSmall(y.students), Cells: []string{
 			section, name, fmtScore(x.avg), fmtScore(y.avg), fmtDelta(x.avg, y.avg),
 			strconv.Itoa(x.attention), strconv.Itoa(y.attention), strconv.Itoa(x.asm), strconv.Itoa(y.asm),
 		}})
@@ -254,10 +255,10 @@ func buildCompare(ra *Result, before, after compareSide, sameYear bool, a, b Per
 		groups("Turma", func(r *Result) []Group { return r.ByClass })
 	}
 	out.Summary = []SummaryItem{
-		{"Média · " + lb, fmtScore(bo.Average)}, {"Média · " + la, fmtScore(ao.Average)},
-		{"Diferença", fmtDelta(bo.Average, ao.Average)},
-		{"Avaliações · " + lb, strconv.Itoa(bo.Assessments)}, {"Avaliações · " + la, strconv.Itoa(ao.Assessments)},
-		{"Linhas com avaliações diferentes", strconv.Itoa(differ)},
+		{Key: "average", Label: "Média · " + lb, Value: fmtScore(bo.Average), Base: withGrade(bo.Students), SmallSample: isSmall(bo.Students)}, {Key: "average", Label: "Média · " + la, Value: fmtScore(ao.Average), Base: withGrade(ao.Students), SmallSample: isSmall(ao.Students)},
+		{Key: "difference", Label: "Diferença", Value: fmtDelta(bo.Average, ao.Average)},
+		{Key: "assessments", Label: "Avaliações · " + lb, Value: strconv.Itoa(bo.Assessments)}, {Key: "assessments", Label: "Avaliações · " + la, Value: strconv.Itoa(ao.Assessments)},
+		{Key: "unequal_assessments", Label: "Linhas com avaliações diferentes", Value: strconv.Itoa(differ)},
 	}
 	note := "Diferença = média do período mais recente menos a do mais antigo, em pontos. Média do grupo = média das médias dos alunos, ponderadas pelos pontos de cada avaliação."
 	if !sameYear {
@@ -268,9 +269,9 @@ func buildCompare(ra *Result, before, after compareSide, sameYear bool, a, b Per
 			differ, plural(differ, "linha", "linhas")) + note
 	}
 	if before.res.MinGrade != after.res.MinGrade {
-		note += fmt.Sprintf(" O corte de \"em atenção\" mudou de %s para %s entre os dois anos.", fmtScore(&before.res.MinGrade), fmtScore(&after.res.MinGrade))
+		note += fmt.Sprintf(" A média mínima mudou de %s para %s entre os dois anos.", fmtScore(&before.res.MinGrade), fmtScore(&after.res.MinGrade))
 	}
-	out.Note = note
+	out.Note = note + smallNote(out)
 	return out
 }
 

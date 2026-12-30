@@ -59,7 +59,7 @@ var catalog = []CatalogItem{
 	{ModuleAvaliacoes, GroupCore, "Questões e avaliações", "Banco de questões e avaliações com IA.", nil},
 	{ModuleCorrecao, GroupCore, "Correção de provas", "Caderno com QR, bolhas e discursivas corrigidas pela IA.", []Module{ModuleAvaliacoes}},
 	{ModulePaineis, GroupCore, "Painéis e relatórios", "Painéis da coordenação e da direção, relatórios e cobertura BNCC.", nil},
-	{ModuleDiagnostico, GroupGestao, "Diagnóstico BNCC", "Diagnóstico por habilidade BNCC e alunos em atenção.", []Module{ModuleCorrecao}},
+	{ModuleDiagnostico, GroupGestao, "Diagnóstico BNCC", "Diagnóstico por habilidade BNCC e alunos com dificuldade ou hipótese.", []Module{ModuleCorrecao}},
 	{ModuleIntervencoes, GroupGestao, "Intervenções e recuperação", "Intervenções pedagógicas e atividade de recuperação com IA.", []Module{ModuleDiagnostico}},
 	{ModuleMateriais, GroupGestao, "Materiais", "Slides e fichas com IA.", nil},
 	{ModuleQuizAoVivo, GroupGestao, "Quiz ao vivo", "Quiz ao vivo com telão.", nil},

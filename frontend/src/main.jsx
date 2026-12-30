@@ -49,6 +49,7 @@ import DiagnosisPage from './pages/DiagnosisPage.jsx'
 import ManagementPage from './pages/ManagementPage.jsx'
 import GuardianPortalPage from './pages/GuardianPortalPage.jsx'
 import InterventionsPage from './pages/InterventionsPage.jsx'
+import PendingInterventionsPage from './pages/PendingInterventionsPage.jsx'
 import InterventionPage from './pages/InterventionPage.jsx'
 import LiteracyInterventionPage from './pages/LiteracyInterventionPage.jsx'
 import HistoryPage from './pages/HistoryPage.jsx'
@@ -163,6 +164,7 @@ const professorRoutes = [
   { path: 'gestao', element: <RequireModule module={Module.paineis}><ManagementPage /></RequireModule> },
   { path: 'intervencoes', element: <RequireModule when={interventionsOn}><InterventionsPage /></RequireModule> },
   { path: 'intervencoes/letramento/:id', element: gateLetramento(<LiteracyInterventionPage />) },
+  { path: 'intervencoes/sem-intervencao', element: <RequireModule module={Module.intervencoes}><PendingInterventionsPage /></RequireModule> },
   { path: 'intervencoes/:id', element: <RequireModule module={Module.intervencoes}><InterventionPage /></RequireModule> },
   { path: 'biblioteca', element: <LibraryPage /> },
   { path: 'calendario', element: <CalendarPage /> },
@@ -200,6 +202,7 @@ const coordinatorRoutes = [
   { path: 'gestao', element: <RequireModule module={Module.paineis}><ManagementPage /></RequireModule> },
   { path: 'intervencoes', element: <RequireModule when={interventionsOn}><InterventionsPage /></RequireModule> },
   { path: 'intervencoes/letramento/:id', element: gateLetramento(<LiteracyInterventionPage />) },
+  { path: 'intervencoes/sem-intervencao', element: <RequireModule module={Module.intervencoes}><PendingInterventionsPage /></RequireModule> },
   { path: 'intervencoes/:id', element: <RequireModule module={Module.intervencoes}><InterventionPage /></RequireModule> },
   { path: 'biblioteca', element: <LibraryPage /> },
   { path: 'calendario', element: <CalendarPage /> },
@@ -230,6 +233,7 @@ const directorRoutes = [
   { path: 'gestao', element: <RequireModule module={Module.paineis}><ManagementPage /></RequireModule> },
   { path: 'intervencoes', element: <RequireModule when={interventionsOn}><InterventionsPage /></RequireModule> },
   { path: 'intervencoes/letramento/:id', element: gateLetramento(<LiteracyInterventionPage />) },
+  { path: 'intervencoes/sem-intervencao', element: <RequireModule module={Module.intervencoes}><PendingInterventionsPage /></RequireModule> },
   { path: 'intervencoes/:id', element: <RequireModule module={Module.intervencoes}><InterventionPage /></RequireModule> },
   { path: 'calendario', element: <CalendarPage /> },
   { path: 'historico', element: <HistoryPage /> },

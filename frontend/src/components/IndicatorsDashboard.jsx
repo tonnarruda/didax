@@ -6,6 +6,9 @@ import { PanelEmpty, PanelError, PanelLoading } from './PanelState.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { distributionBars, evolutionColumns, kpis, rankGroups, score, sections, updatedLabel } from '../lib/indicators.js'
+import { BELOW_MIN, belowCut, explain, isSmallSample, withGrade } from '../lib/indicatorTerms.js'
+import InfoTip from './InfoTip.jsx'
+import SmallSample from './SmallSample.jsx'
 import './IndicatorsDashboard.css'
 
 /**
@@ -54,8 +57,9 @@ function Body({ variant, data, href, loading }) {
         {kpis(variant, data).map((k) => (
           <div key={k.id} className="indicators__kpi" data-kpi={k.id}>
             <span className={`indicators__kpi-value${k.tone === 'warn' ? ' indicators__neg' : ''}`}>{k.value}</span>
-            <span className="indicators__kpi-label">{k.label}</span>
+            <span className="indicators__kpi-label">{k.label}<InfoTip label={k.label} text={explain(k.id, { minGrade: data.min_grade })} /></span>
             {k.sub && <span className="indicators__kpi-sub">{k.sub}</span>}
+            {k.small && <SmallSample cut={data.small_sample} block />}
           </div>
         ))}
       </div>
@@ -74,13 +78,13 @@ function Section({ id, data, href }) {
   switch (id) {
     case 'classes':
       return (
-        <GroupTable title="Por turma" first="Turma" groups={rankGroups(data.by_class)} min={data.min_grade}
+        <GroupTable title="Por turma" first="Turma" groups={rankGroups(data.by_class)} min={data.min_grade} small={data.small_sample}
           link={(g) => href(`/turmas/${g.key}`)} testid="by-class" />
       )
     case 'subjects':
-      return <GroupTable title="Por disciplina" first="Disciplina" groups={rankGroups(data.by_subject)} min={data.min_grade} testid="by-subject" />
+      return <GroupTable title="Por disciplina" first="Disciplina" groups={rankGroups(data.by_subject)} min={data.min_grade} small={data.small_sample} testid="by-subject" />
     case 'grades':
-      return <GroupTable title="Por série" first="Série" groups={data.by_grade} min={data.min_grade} testid="by-grade" />
+      return <GroupTable title="Por série" first="Série" groups={data.by_grade} min={data.min_grade} small={data.small_sample} testid="by-grade" />
     case 'attention':
       return <AttentionList data={data} href={href} />
     case 'distribution':
@@ -94,7 +98,7 @@ function Section({ id, data, href }) {
   }
 }
 
-function GroupTable({ title, first, groups, min, link, testid }) {
+function GroupTable({ title, first, groups, min, small, link, testid }) {
   return (
     <div className="indicators__block" data-testid={testid}>
       <h3 className="indicators__block-title">{title}</h3>
@@ -108,16 +112,16 @@ function GroupTable({ title, first, groups, min, link, testid }) {
                 <th scope="col">{first}</th>
                 <th scope="col" className="num">Com nota</th>
                 <th scope="col" className="num">Média</th>
-                <th scope="col" className="num">Em atenção</th>
+                <th scope="col" className="num">{belowCut(min)}</th>
               </tr>
             </thead>
             <tbody>
               {groups.map((g) => (
                 <tr key={g.key}>
-                  <th scope="row">{link ? <Link to={link(g)}>{g.label}</Link> : g.label}</th>
+                  <th scope="row">{link ? <Link to={link(g)}>{g.label}</Link> : g.label}<SmallSample students={g.students} cut={small} /></th>
                   <td data-label="Com nota" className="num">{g.students}</td>
                   <td data-label="Média" className={`num${g.average != null && g.average < min ? ' indicators__neg' : ''}`}>{score(g.average)}</td>
-                  <td data-label="Em atenção" className={`num${g.attention > 0 ? ' indicators__neg' : ''}`}>{g.attention}</td>
+                  <td data-label={belowCut(min)} className={`num${g.attention > 0 ? ' indicators__neg' : ''}`}>{g.attention}</td>
                 </tr>
               ))}
             </tbody>
@@ -132,8 +136,8 @@ function AttentionList({ data, href }) {
   const list = data.attention ?? []
   return (
     <div className="indicators__block" data-testid="attention">
-      <h3 className="indicators__block-title">Alunos em atenção <span className="indicators__count">{list.length}</span></h3>
-      <p className="indicators__hint">Média abaixo de {score(data.min_grade)}, a média mínima do ano letivo.</p>
+      <h3 className="indicators__block-title">{BELOW_MIN} <span className="indicators__count">{list.length}</span></h3>
+      <p className="indicators__hint">De {withGrade(data.overview?.students)}. Média abaixo de {score(data.min_grade)}, a média mínima do ano letivo.</p>
       {list.length === 0 ? (
         <p className="indicators__none">Nenhum aluno abaixo da média mínima.</p>
       ) : (
@@ -157,6 +161,7 @@ function Distribution({ data }) {
   return (
     <div className="indicators__block" data-testid="distribution">
       <h3 className="indicators__block-title">Distribuição das médias</h3>
+      <p className="indicators__hint">{withGrade(data.overview?.students)}, pela média de cada um.</p>
       <ul className="indicators__bars">
         {distributionBars(data).map((b) => (
           <li key={b.label}>
@@ -172,6 +177,7 @@ function Distribution({ data }) {
 
 function Evolution({ data }) {
   const cols = evolutionColumns(data)
+  const thin = (data.evolution ?? []).filter((p) => isSmallSample(p.students, data.small_sample))
   return (
     <div className="indicators__block indicators__block--wide" data-testid="evolution">
       <h3 className="indicators__block-title">Evolução da média no ano</h3>
@@ -187,7 +193,7 @@ function Evolution({ data }) {
           </div>
         ))}
       </div>
-      <p className="indicators__hint">A evolução mostra sempre o ano inteiro; abaixo de {score(data.min_grade)} em vermelho.</p>
+      <p className="indicators__hint">A evolução mostra sempre o ano inteiro; abaixo de {score(data.min_grade)} em vermelho.{thin.length > 0 && ` Amostra pequena (menos de ${data.small_sample} alunos com nota): ${thin.map((p) => p.name).join(', ')}.`}</p>
     </div>
   )
 }

@@ -212,8 +212,10 @@ type Result struct {
 	Period    PeriodRef   `json:"period"`
 	Periods   []PeriodRef `json:"periods"`
 	MinGrade  float64     `json:"min_grade"`
-	Filters   Filters     `json:"filters"`
-	Options   Options     `json:"options"`
+	// SmallSample é o corte de amostra pequena (F04-5), para a tela marcar.
+	SmallSample int     `json:"small_sample"`
+	Filters     Filters `json:"filters"`
+	Options     Options `json:"options"`
 	// Empty é verdadeiro quando nenhum aluno tem nota válida no recorte.
 	Empty        bool             `json:"empty"`
 	Overview     Overview         `json:"overview"`
@@ -303,7 +305,7 @@ func (s *Service) Compute(ctx context.Context, actor lessonplan.Actor, q Query) 
 
 	inPeriod := func(u *unit) bool { return whole || u.period == selected.ID }
 	res := &Result{
-		UpdatedAt: s.now().UTC(), Year: year, Period: selected, MinGrade: tm.MinGrade,
+		UpdatedAt: s.now().UTC(), Year: year, Period: selected, MinGrade: tm.MinGrade, SmallSample: SmallSample,
 		Filters: Filters{ClassID: q.ClassID, Subject: q.Subject, Grade: q.Grade, TeacherID: q.TeacherID, StudentID: q.StudentID, AssessmentID: q.AssessmentID},
 		Options: options(visible, classes, scope, actor.UserID),
 	}

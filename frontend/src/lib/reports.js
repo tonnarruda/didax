@@ -4,7 +4,7 @@
  */
 
 export const REPORTS = [
-  { id: 'turma', label: 'Por turma', hint: 'Média, alunos em atenção e correções de cada turma.' },
+  { id: 'turma', label: 'Por turma', hint: 'Média, alunos abaixo da média mínima e correções de cada turma.' },
   { id: 'disciplina', label: 'Por disciplina', hint: 'Desempenho de cada disciplina das turmas.' },
   { id: 'aluno', label: 'Por aluno', hint: 'Média de cada aluno. Clique num aluno para ver as notas dele por avaliação.' },
   { id: 'avaliacao', label: 'Por avaliação', hint: 'Cada avaliação que entrou na conta, com o ID.' },

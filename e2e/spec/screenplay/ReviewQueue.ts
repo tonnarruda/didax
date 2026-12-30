@@ -1,6 +1,6 @@
-import { Ensure, includes, not } from '@serenity-js/assertions'
+import { Ensure, includes, isPresent, not } from '@serenity-js/assertions'
 import { Duration, Task, Wait } from '@serenity-js/core'
-import { By, Click, Enter, isVisible, Navigate, PageElement, Text } from '@serenity-js/web'
+import { By, Click, Enter, isVisible, Navigate, PageElement, Scroll, Text } from '@serenity-js/web'
 
 const queue = () =>
   PageElement.located(By.css('[aria-label="Fila de aprovação"]')).describedAs('fila de aprovação')
@@ -65,7 +65,10 @@ export const ReviewQueue = {
     Task.where(
       '#actor abre a visão da escola',
       Navigate.to('/coordenador'),
-      Wait.upTo(Duration.ofSeconds(10)).until(queue(), isVisible()),
+      // isVisible exige estar na janela; a fila fica abaixo dos blocos da escola.
+      Wait.upTo(Duration.ofSeconds(10)).until(queue(), isPresent()),
+      Scroll.to(queue()),
+      Ensure.that(queue(), isVisible()),
     ),
 
   returnDraft: (title: string, comment: string) =>

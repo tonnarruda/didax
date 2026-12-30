@@ -4,6 +4,7 @@ package home
 import (
 	"context"
 	"sort"
+	"time"
 
 	"github.com/tonnarruda/didax/backend/internal/app/aichat"
 	"github.com/tonnarruda/didax/backend/internal/app/calendar"
@@ -28,6 +29,17 @@ type Result struct {
 	UpcomingEvents []*calevent.Event `json:"upcoming_events"`
 	Tip            domainchat.Tip    `json:"tip"`
 	QuickActions   []string          `json:"quick_actions"`
+	// ReturnedPlans são os planos do professor que a coordenação devolveu e
+	// que ele ainda não reenviou, do mais recente para o mais antigo.
+	ReturnedPlans []ReturnedPlan `json:"returned_plans"`
+}
+
+// ReturnedPlan é um plano devolvido, com o comentário da coordenação.
+type ReturnedPlan struct {
+	ID         string    `json:"id"`
+	Title      string    `json:"title"`
+	Comment    string    `json:"comment"`
+	ReturnedAt time.Time `json:"returned_at"`
 }
 
 // Service é a fachada da página inicial.
@@ -75,7 +87,29 @@ func (s *Service) GetHome(ctx context.Context, actor lessonplan.Actor) (*Result,
 	if err != nil {
 		return nil, err
 	}
-	return &Result{ContinueItems: drafts, Recent: recent, UpcomingEvents: events, Tip: tip, QuickActions: append([]string{}, prefs.QuickActions...)}, nil
+	returned, err := s.returnedPlans(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	return &Result{ContinueItems: drafts, Recent: recent, UpcomingEvents: events, Tip: tip, QuickActions: append([]string{}, prefs.QuickActions...),
+		ReturnedPlans: returned}, nil
+}
+
+// returnedPlans só vale para o professor da escola com planos de aula.
+func (s *Service) returnedPlans(ctx context.Context, actor lessonplan.Actor) ([]ReturnedPlan, error) {
+	out := []ReturnedPlan{}
+	if actor.Role != lessonplan.RoleProfessor || !school.ModuleEnabled(ctx, school.ModulePlanejamento) {
+		return out, nil
+	}
+	page, err := s.plans.List(ctx, actor, lessonplan.Query{Statuses: []lessonplan.Status{lessonplan.StatusDraft}, Returned: true}.Normalize())
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range page.Items {
+		out = append(out, ReturnedPlan{ID: p.ID, Title: p.Info.Title, Comment: p.ReviewComment, ReturnedAt: p.ReviewedAt})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].ReturnedAt.After(out[j].ReturnedAt) })
+	return out, nil
 }
 
 func (s *Service) mixed(ctx context.Context, actor lessonplan.Actor, draftsOnly bool) ([]library.Item, error) {

@@ -78,7 +78,7 @@ export function interventionDates(it) {
  */
 export const OUTCOME = {
   reached: { label: 'Atingiu o critério', tone: 'ok' },
-  improving: { label: 'Melhorou, ainda em atenção', tone: 'info' },
+  improving: { label: 'Melhorou, ainda com dificuldade ou hipótese', tone: 'info' },
   unchanged: { label: 'Sem mudança', tone: 'warn' },
   worse: { label: 'Piorou', tone: 'neg' },
   isolated_gain: { label: 'Melhora isolada (ainda não conta)', tone: 'info' },

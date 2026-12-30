@@ -1,3 +1,5 @@
+import { SKILL_FLAGGED } from './indicatorTerms.js'
+
 /**
  * Diagnóstico por habilidade (F2-03): rótulos e agrupamentos das telas. As
  * contas e a classificação vêm prontas da API (F2-02); aqui só se arruma.
@@ -14,7 +16,7 @@ export const CONFIDENCE = { low: 'baixa', medium: 'média', high: 'alta' }
 
 export const VIEWS = [
   { id: 'escola', label: 'Escola' },
-  { id: 'atencao', label: 'Alunos em atenção' },
+  { id: 'atencao', label: SKILL_FLAGGED },
   { id: 'turma', label: 'Turma' },
   { id: 'aluno', label: 'Aluno' },
 ]
@@ -23,7 +25,7 @@ export function isView(v) {
   return VIEWS.some((x) => x.id === v)
 }
 
-/** Situação sinalizada: entra nas listas de atenção. */
+/** Situação sinalizada: dificuldade ou hipótese. */
 export function isFlagged(status) {
   return status === 'difficulty' || status === 'hypothesis'
 }
@@ -163,14 +165,15 @@ export function skillsPreview(skills = [], n = 4) {
   return { shown: skills.slice(0, n), more: Math.max(0, skills.length - n) }
 }
 
-/** Resumo da lista: "12 de 30 alunos com correção estão em atenção." */
-export function attentionSummary(data) {
+/** Resumo da lista: "12 de 30 alunos com correção têm dificuldade ou hipótese." */
+export function attentionSummary(data, onlyDifficulty = false) {
   if (!data) return ''
   const flagged = data.students?.length ?? 0
   const total = data.students_considered ?? 0
   if (total === 0) return 'Nenhum aluno com correção neste recorte.'
-  if (flagged === 0) return `Nenhum dos ${plural(total, 'aluno', 'alunos')} com correção está em atenção neste recorte.`
-  return `${flagged} de ${plural(total, 'aluno', 'alunos')} com correção ${flagged === 1 ? 'está' : 'estão'} em atenção neste recorte.`
+  const what = onlyDifficulty ? 'dificuldade identificada' : 'dificuldade ou hipótese'
+  if (flagged === 0) return `Nenhum dos ${plural(total, 'aluno', 'alunos')} com correção tem ${what} neste recorte.`
+  return `${flagged} de ${plural(total, 'aluno', 'alunos')} com correção ${flagged === 1 ? 'tem' : 'têm'} ${what} neste recorte.`
 }
 
 /**

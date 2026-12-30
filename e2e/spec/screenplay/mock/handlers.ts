@@ -130,6 +130,18 @@ export function handleAuth(state: MockState, method: string, path: string, paylo
 }
 
 export function handleHomes(state: MockState, method: string, path: string): JsonResult | null {
+  // Alunos sem intervenção (F-02): escola sem correção nenhuma. O ciclo com
+  // pendência é de alunos_sem_intervencao.spec.ts.
+  if (method === 'GET' && /^\/v1\/interventions\/pending(\/total)?$/.test(path)) {
+    return json(200, {
+      state: 'insufficient_data', students: 0, students_in_difficulty: 0, students_waiting: 0, students_conclusive: 0, students_enrolled: 0,
+      skills: [], classes: [], awaiting_evaluation: [], hypotheses: [], can_create: true,
+    })
+  }
+  // Próximo passo (F-03): professor sem turma. O ciclo é de proximo_passo.spec.ts.
+  if (method === 'GET' && path === '/v1/next-steps') {
+    return json(200, { updated_at: '2026-12-30T12:00:00Z', period: { id: '2026-4', name: '4º bimestre' }, items: [] })
+  }
   if (method === 'GET' && path === '/v1/coordenador/home') {
     const pending = [...state.plans.values()]
       .filter((plan) => plan.status === 'draft' && plan.awaiting_review)
@@ -196,6 +208,7 @@ export function handleHomes(state: MockState, method: string, path: string): Jso
       upcoming_events: [],
       analytics: null,
       tip: { message: 'Dica mockada.' },
+      returned_plans: [],
       quick_actions: [],
     })
   }
@@ -411,6 +424,7 @@ export function dispatchMock(state: MockState, request: Request): JsonResult {
 export function moduleOf(method: string, path: string): string | null {
   // DIDAX Gestão: materiais, quiz ao vivo, diagnóstico, intervenções, portal,
   // frequência e boletim (um módulo só desde dez/2026).
+  if (path === '/v1/interventions/pending/total') return null
   if (/^\/v1\/(materials|quizzes|quiz-images|live|diagnosis|interventions)(\/|$)/.test(path) || path === '/v1/handoffs/slides') return 'gestao'
   if (/\/ai\/generate_slides$/.test(path)) return 'gestao'
   if (path.startsWith('/v1/school/guardians') || path.startsWith('/v1/guardian/')) return 'gestao'

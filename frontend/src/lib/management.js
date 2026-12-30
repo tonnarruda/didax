@@ -17,7 +17,7 @@ export function directionInfo(d) {
 const SIGNALS = {
   abaixo_media: 'Abaixo da média mínima',
   queda: 'Queda de desempenho',
-  atencao: 'Muitos alunos em atenção',
+  atencao: 'Muitos alunos abaixo da média mínima',
   recorrente: 'Dificuldade recorrente',
 }
 
@@ -77,7 +77,7 @@ export function ofTotal(n, total, one, many) {
 const LEVEL_RANK = { alto: 0, moderado: 1 }
 
 /**
- * "O que pede atenção" (Gestão): uma entrada por turma, juntando o que a API
+ * Turmas com alerta ou dificuldade (Gestão): uma entrada por turma, juntando o que a API
  * manda espalhado em três listas (alertas da turma, habilidades críticas e
  * hipóteses, cada habilidade com as turmas dela). Ordem: risco alto, risco
  * moderado, só habilidades; no empate, mais habilidades em dificuldade

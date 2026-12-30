@@ -304,6 +304,9 @@ func (r *Repo) ListAssessments(ctx context.Context, tenantID, ownerID string, fi
 	if filter.ClassID != "" {
 		query["class_ids"] = filter.ClassID
 	}
+	if filter.IDs != nil {
+		query["_id"] = bson.M{"$in": filter.IDs}
+	}
 	opts := options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}})
 	if filter.ForAnalytics {
 		// Com o Atlas longe da API, o volume pesa: o texto das questões é o

@@ -314,3 +314,17 @@
     min-width: 0;
   }
 }
+
+/* No celular a última coluna (abaixo do corte) ficava fora da tela: a célula
+   perde respiro e o cabeçalho quebra linha. */
+@media (max-width: 480px) {
+  .indicators__table th,
+  .indicators__table td {
+    padding-right: 4px;
+    padding-left: 4px;
+  }
+
+  .indicators__table thead th {
+    white-space: normal;
+  }
+}

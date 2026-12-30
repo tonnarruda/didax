@@ -151,6 +151,9 @@ var (
 
 	ownDiagnostico    = owner(school.ModuleDiagnostico)
 	ownIntervencoes   = owner(school.ModuleIntervencoes)
+	// ownProximoPasso: sem correção nem intervenções, nenhuma situação do
+	// próximo passo existe (F03-4), e "em dia" seria falso.
+	ownProximoPasso = owner(school.ModuleCorrecao, school.ModuleIntervencoes)
 	ownMateriais      = owner(school.ModuleMateriais)
 	ownQuizAoVivo     = owner(school.ModuleQuizAoVivo)
 	ownFamiliaBoletim = owner(school.ModuleFamiliaBoletim)

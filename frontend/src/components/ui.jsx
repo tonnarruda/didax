@@ -230,9 +230,38 @@ export function FilterSelect({ label, options, value, onChange, multiple = false
   )
 }
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
+
+/** Tab depois do último volta ao primeiro, e Shift+Tab ao contrário. */
+function keepTabInside(e) {
+  if (e.key !== 'Tab') return
+  const box = e.currentTarget
+  const items = [...box.querySelectorAll(FOCUSABLE)].filter((el) => el.getClientRects().length > 0)
+  if (items.length === 0) return
+  const at = document.activeElement
+  const edge = e.shiftKey ? at === items[0] || at === box : at === items[items.length - 1]
+  if (!edge) return
+  e.preventDefault()
+  items[e.shiftKey ? items.length - 1 : 0].focus()
+}
+
 /** Diálogo modal. */
 export function Modal({ title, children, onClose, footer, wide = false }) {
   const titleId = useId()
+  const boxRef = useRef(null)
+  // Lido na primeira renderização, antes de um campo com autoFocus tomar o foco.
+  const [opener] = useState(() => document.activeElement)
+
+  // O foco entra no diálogo ao abrir e volta a quem abriu ao fechar. Sem isto,
+  // quem usa teclado ou leitor de tela continuava na página de trás. Campo com
+  // autoFocus já está focado aqui e fica como está.
+  useEffect(() => {
+    const box = boxRef.current
+    if (!box.contains(document.activeElement)) box.focus()
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+    }
+  }, [opener])
 
   useEffect(() => {
     const onKey = (e) => {
@@ -255,6 +284,9 @@ export function Modal({ title, children, onClose, footer, wide = false }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        ref={boxRef}
+        tabIndex={-1}
+        onKeyDown={keepTabInside}
       >
         <header className="modal__head">
           <h2 className="modal__title" id={titleId}>
