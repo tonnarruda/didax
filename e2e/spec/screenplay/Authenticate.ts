@@ -6,7 +6,7 @@ const emailField = () => PageElement.located(By.id('login-email')).describedAs('
 const passwordField = () => PageElement.located(By.id('login-password')).describedAs('senha')
 const submit = () => PageElement.located(By.css('button.login__submit')).describedAs('Entrar')
 const signOut = () =>
-  PageElement.located(By.css('button.profile__link')).describedAs('Sair')
+  PageElement.located(By.css('button[aria-label="Sair"]')).describedAs('Sair')
 const loggedIn = () =>
   PageElement.located(By.css('button[aria-label="Notificações"]')).describedAs('Notificações')
 const loginTitle = () =>
