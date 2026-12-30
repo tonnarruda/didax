@@ -62,15 +62,15 @@ export default function HomePage() {
   }
 
   return (
-    <div className="home home--teacher">
-      {/* Os eventos vêm depois das turmas: no celular, elas ficam logo abaixo
-          da saudação (F-03); no computador, o CSS os põe ao lado dela. */}
+    <div className={`home home--teacher${stepsOn && contentOn ? ' home--pair' : ''}`}>
+      {/* A ordem aqui é a do computador, que é a do Tab. No celular, o CSS põe
+          as turmas logo abaixo da saudação (F-03). */}
       <GreetingPanel onAction={onQuickAction} />
+      <UpcomingEvents events={data?.upcoming_events ?? []} />
       {/* A análise de uma turma, que ficava aqui, é uma aba de Relatórios (F-03). */}
       <ReturnedPlans plans={data?.returned_plans} />
+      {contentOn && <RecentContent items={data?.recent ?? data?.continue_items ?? []} />}
       {stepsOn && <NextSteps />}
-      <UpcomingEvents events={data?.upcoming_events ?? []} />
-      {contentOn && <RecentContent items={(data?.recent ?? data?.continue_items ?? []).slice(0, 3)} />}
 
       <LetramentoShortcut />
 

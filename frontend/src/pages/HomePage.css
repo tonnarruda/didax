@@ -23,11 +23,12 @@
   }
 }
 
-/* Início do professor: saudação e eventos lado a lado, o resto na largura toda. */
+/* Início do professor. Computador: saudação e eventos; abaixo, Recentes e
+   Próximo passo com a mesma altura, e o que passa dela rola dentro do quadro. */
 @media (min-width: 1181px) {
   .home--teacher {
     display: grid;
-    grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
     gap: 16px 14px;
   }
 
@@ -36,11 +37,68 @@
   }
 
   .home--teacher > .greeting {
-    grid-column: 1;
+    grid-column: 1 / 3;
   }
 
   .home--teacher > .events {
-    grid-column: 2;
-    grid-row: 1;
+    grid-column: 3;
+  }
+
+  /* Só com os dois: sozinho, o quadro usa a largura toda. */
+  .home--pair > .recents {
+    grid-column: 1;
+  }
+
+  .home--pair > .nxt {
+    grid-column: 2 / -1;
+  }
+
+  .home--pair > .recents,
+  .home--pair > .nxt {
+    display: flex;
+    flex-direction: column;
+    max-height: 440px;
+  }
+
+  /* A barra (8px) e a folga até ela ficam no respiro do quadro, e o conteúdo
+     continua alinhado ao título. A folga também não corta o contorno do foco. */
+  .home--pair .recents__list,
+  .home--pair .nxt__body {
+    min-height: 0;
+    margin-inline: -4px -16px;
+    padding-inline: 4px 8px;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  /* Sempre visível: no macOS a barra padrão some, e a lista parece acabar ali. */
+  .home--pair .recents__list::-webkit-scrollbar,
+  .home--pair .nxt__body::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .home--pair .recents__list::-webkit-scrollbar-thumb,
+  .home--pair .nxt__body::-webkit-scrollbar-thumb {
+    border-radius: var(--r-pill);
+    background: var(--text-placeholder);
+  }
+}
+
+/* Empilhado: as turmas logo abaixo da saudação e do aviso, sem rolagem interna. */
+@media (max-width: 1180px) {
+  .home--teacher > .events {
+    order: 1;
+  }
+
+  .home--teacher > .recents {
+    order: 2;
+  }
+
+  .home--teacher > :not(.greeting, .returned, .nxt, .events, .recents) {
+    order: 3;
+  }
+
+  .home--teacher .recents__list > :nth-child(n + 4) {
+    display: none;
   }
 }

@@ -79,7 +79,7 @@ export default function NextSteps() {
         <PanelEmpty message="Você ainda não tem turma com disciplina atribuída. Quem organiza as turmas é a gestão da escola." />
       )}
       {data && !error && data.items.length > 0 && (
-        <div aria-busy={loading || busy}>
+        <div className="nxt__body" aria-busy={loading || busy}>
           {pending.length > 0
             ? <ul className="nxt__list" data-testid="next-steps-pending">{pending.map(row)}</ul>
             : <p className="nxt__calm">{snoozed.length > 0 ? 'Nada pendente agora, fora o que você adiou.' : 'Nada pendente nas suas turmas.'}</p>}
