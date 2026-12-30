@@ -4,7 +4,8 @@ import { getHome } from '../api/home.js'
 import GreetingPanel from '../components/GreetingPanel.jsx'
 import UpcomingEvents from '../components/UpcomingEvents.jsx'
 import RecentContent from '../components/RecentContent.jsx'
-import ClassAnalysis from '../components/ClassAnalysis.jsx'
+import NextSteps from '../components/NextSteps.jsx'
+import ReturnedPlans from '../components/ReturnedPlans.jsx'
 import TucoTipBanner from '../components/TucoTip.jsx'
 import { PanelError, PanelLoading } from '../components/PanelState.jsx'
 import LetramentoShortcut from '../components/LetramentoShortcut.jsx'
@@ -20,10 +21,10 @@ import './HomePage.css'
 export default function HomePage() {
   const navigate = useNavigate()
   // Cada bloco é de um recurso (DIDAX-COM-004): recentes são planos e
-  // avaliações; a análise da turma vem dos painéis; a dica leva a planos.
+  // avaliações; o próximo passo, de correção ou intervenções; a dica leva a planos.
   const { hasModule } = useModules()
   const contentOn = hasModule([Module.planejamento, Module.avaliacoes])
-  const panelsOn = hasModule(Module.paineis)
+  const stepsOn = hasModule([Module.correcao, Module.intervencoes])
   const tipOn = hasModule(Module.planejamento)
   const { data, error, loading, reload } = useAsync((signal) => getHome(signal))
 
@@ -61,19 +62,15 @@ export default function HomePage() {
   }
 
   return (
-    <div className="home">
-      <div className="home__row home__row--top">
-        <GreetingPanel onAction={onQuickAction} />
-        <UpcomingEvents events={data?.upcoming_events ?? []} />
-      </div>
-
-      {/* Recentes | Análise de uma turma (desempenho, atenção, conteúdo com mais erro, evolução). */}
-      {(contentOn || panelsOn) && (
-        <div className="home__row home__row--mid">
-          {contentOn && <RecentContent items={(data?.recent ?? data?.continue_items ?? []).slice(0, 3)} />}
-          {panelsOn && <ClassAnalysis />}
-        </div>
-      )}
+    <div className="home home--teacher">
+      {/* Os eventos vêm depois das turmas: no celular, elas ficam logo abaixo
+          da saudação (F-03); no computador, o CSS os põe ao lado dela. */}
+      <GreetingPanel onAction={onQuickAction} />
+      {/* A análise de uma turma, que ficava aqui, é uma aba de Relatórios (F-03). */}
+      <ReturnedPlans plans={data?.returned_plans} />
+      {stepsOn && <NextSteps />}
+      <UpcomingEvents events={data?.upcoming_events ?? []} />
+      {contentOn && <RecentContent items={(data?.recent ?? data?.continue_items ?? []).slice(0, 3)} />}
 
       <LetramentoShortcut />
 

@@ -2,7 +2,7 @@
 
 Ordem de implementação do [PRD](prd-acessos-e-gestao-da-aprendizagem.md). As regras (F02-1, F03-2 etc.) estão lá e não são repetidas aqui.
 
-**Criado em:** 28/12/2026 · **Andamento:** blocos 1 e 2 concluídos; bloco 3 falta só o leitor de tela (3.7)
+**Criado em:** 28/12/2026 · **Andamento:** blocos 1, 2 e 4 concluídos; nos blocos 3 e 5 falta só o leitor de tela (3.7 e 5.7) e, no 5, a comparação de originalidade com a tela do concorrente (5.8)
 
 ## Como usar
 
@@ -90,27 +90,35 @@ Tamanho é relativo: M cabe em um PR revisável; G provavelmente precisa ser div
 
 ### 4. Próximo passo de cada turma: regras no servidor (F-03)
 
-- [ ] 4.1 Escrever a escolha do passo como função pura, na ordem da tabela do PRD.
-- [ ] 4.2 Testar as seis situações, turma com várias pendências e recurso não contratado.
-- [ ] 4.3 Reunir os dados por turma e disciplina: entregas pendentes, pares sem intervenção (bloco 2), intervenções e avaliações do período.
-- [ ] 4.4 Ler os dados em lote. O número de consultas ao banco não pode crescer com o número de turmas.
-- [ ] 4.5 Devolver o motivo, com os números usados (F03-2), e a quantidade de outras pendências.
-- [ ] 4.6 Criar o adiamento por sete dias, por professor e turma, recusando correção pendente (F03-5).
-- [ ] 4.7 Testar que o professor só recebe as próprias turmas e disciplinas.
+- [x] 4.1 Escrever a escolha do passo como função pura, na ordem da tabela do PRD.
+- [x] 4.2 Testar as seis situações, turma com várias pendências e recurso não contratado.
+- [x] 4.3 Reunir os dados por turma e disciplina: entregas pendentes, pares sem intervenção (bloco 2), intervenções e avaliações do período.
+- [x] 4.4 Ler os dados em lote. O número de consultas ao banco não pode crescer com o número de turmas.
+- [x] 4.5 Devolver o motivo, com os números usados (F03-2), e a quantidade de outras pendências.
+- [x] 4.6 Criar o adiamento por sete dias, por professor e turma, recusando correção pendente (F03-5).
+- [x] 4.7 Testar que o professor só recebe as próprias turmas e disciplinas.
 
 **Pronto quando:** um professor com dez turmas recebe um passo por turma e disciplina, sem consulta por turma.
 
 ### 5. Próximo passo de cada turma: tela do professor (F-03)
 
-- [ ] 5.1 Criar a lista de turmas com passo, ação, "por quê?" e "mais N pendências".
-- [ ] 5.2 Recolher as turmas em dia.
-- [ ] 5.3 Fazer cada ação abrir a tela de destino com turma, disciplina, habilidade e alunos preenchidos.
-- [ ] 5.4 Em `HomePage.jsx`, pôr a lista abaixo da saudação e mover `ClassAnalysis` para Relatórios.
-- [ ] 5.5 Mostrar plano devolvido pela coordenação como aviso acima da lista.
-- [ ] 5.6 Fazer os estados: professor sem turma, tudo em dia, erro e adiado.
-- [ ] 5.7 Verificar em 375, 768 e 1440 px, por teclado e com leitor de tela.
-- [ ] 5.8 Fazer a revisão de originalidade (seção 2 do PRD).
-- [ ] 5.9 Escrever o teste de ponta a ponta: corrigir a última prova e ver o passo mudar.
+- [x] 5.1 Criar a lista de turmas com passo, ação, "por quê?" e "mais N pendências".
+- [x] 5.2 Recolher as turmas em dia.
+- [x] 5.3 Fazer cada ação abrir a tela de destino com turma, disciplina, habilidade e alunos preenchidos.
+- [x] 5.4 Em `HomePage.jsx`, pôr a lista abaixo da saudação e mover `ClassAnalysis` para Relatórios.
+- [x] 5.5 Mostrar plano devolvido pela coordenação como aviso acima da lista.
+- [x] 5.6 Fazer os estados: professor sem turma, tudo em dia, erro e adiado.
+- [ ] 5.7 Verificar em 375, 768 e 1440 px, por teclado e com leitor de tela. Feito nas três larguras e por teclado; falta o leitor de tela.
+- [ ] 5.8 Fazer a revisão de originalidade (seção 2 do PRD). Textos e nomes são os do PRD e os componentes são do Didax; falta comparar lado a lado com a tela do concorrente, que não está no repositório.
+- [x] 5.9 Escrever o teste de ponta a ponta: corrigir a última prova e ver o passo mudar.
+
+**Decisões na implementação (30/12/2026), a confirmar com o Ton:**
+
+- "Mais N pendências" conta situações, e não alunos nem provas.
+- Intervenção cuja única atividade está em rascunho conta como sem atividade, e a ação é "Publicar atividade".
+- Só vira "para corrigir" o que o professor consegue corrigir: prova publicada e dele. Arquivada e de professor anterior ficam fora.
+- Prova ou simulado publicado no período e sem nenhuma entrega: a ação é "Enviar fotos das provas", na correção dela, e não "Criar avaliação" (decidido pelo Ton em 30/12/2026).
+- Turma sem disciplina informada não aparece.
 
 **Pronto quando:** 5.9 passa e a pessoa chega à ação com um toque.
 

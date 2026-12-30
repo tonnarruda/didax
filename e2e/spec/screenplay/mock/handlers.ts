@@ -138,6 +138,10 @@ export function handleHomes(state: MockState, method: string, path: string): Jso
       skills: [], classes: [], awaiting_evaluation: [], hypotheses: [], can_create: true,
     })
   }
+  // Próximo passo (F-03): professor sem turma. O ciclo é de proximo_passo.spec.ts.
+  if (method === 'GET' && path === '/v1/next-steps') {
+    return json(200, { updated_at: '2026-12-30T12:00:00Z', period: { id: '2026-4', name: '4º bimestre' }, items: [] })
+  }
   if (method === 'GET' && path === '/v1/coordenador/home') {
     const pending = [...state.plans.values()]
       .filter((plan) => plan.status === 'draft' && plan.awaiting_review)
@@ -204,6 +208,7 @@ export function handleHomes(state: MockState, method: string, path: string): Jso
       upcoming_events: [],
       analytics: null,
       tip: { message: 'Dica mockada.' },
+      returned_plans: [],
       quick_actions: [],
     })
   }

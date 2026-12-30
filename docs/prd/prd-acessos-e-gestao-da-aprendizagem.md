@@ -154,7 +154,7 @@ Cenário: escola sem evidência
 | 2 | Há alunos com dificuldade sem intervenção (F-02) | "7 alunos com dificuldade em EF05MA03" | Criar intervenção |
 | 3 | Intervenção com atividade corrigida, ainda não concluída | "Já dá para ver se funcionou" | Conferir resultado |
 | 4 | Intervenção sem atividade | "Intervenção sem atividade" | Criar atividade |
-| 5 | Nenhuma avaliação corrigida no período | "Ainda sem diagnóstico neste bimestre" | Criar avaliação |
+| 5 | Nenhuma avaliação corrigida no período | "Ainda sem diagnóstico neste bimestre" | Criar avaliação; com prova publicada e sem entrega, Enviar fotos das provas |
 | 6 | Nada pendente | "Em dia" | Ver diagnóstico |
 
 **O que muda na tela**

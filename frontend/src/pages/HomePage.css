@@ -12,20 +12,35 @@
   align-items: stretch;
 }
 
-/* Saudação + ações rápidas | Próximos eventos  (≈ 68% / 31% no mockup) */
-.home__row--top {
-  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr);
-}
-
-/* Recentes | Análise da turma  (≈ 44% / 56% no mockup) */
+/* Duas colunas do início da coordenação e do aluno (≈ 44% / 56%) */
 .home__row--mid {
   grid-template-columns: minmax(0, 0.79fr) minmax(0, 1fr);
 }
 
-
 @media (max-width: 1180px) {
-  .home__row--top,
   .home__row--mid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Início do professor: saudação e eventos lado a lado, o resto na largura toda. */
+@media (min-width: 1181px) {
+  .home--teacher {
+    display: grid;
+    grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr);
+    gap: 16px 14px;
+  }
+
+  .home--teacher > * {
+    grid-column: 1 / -1;
+  }
+
+  .home--teacher > .greeting {
+    grid-column: 1;
+  }
+
+  .home--teacher > .events {
+    grid-column: 2;
+    grid-row: 1;
   }
 }

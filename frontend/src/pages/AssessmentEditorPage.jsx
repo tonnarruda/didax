@@ -67,7 +67,7 @@ export default function AssessmentEditorPage() {
   const confirm = useConfirm()
   // Intervenções são um recurso do Gestão (DIDAX-COM-004).
   const interventionsOn = useModules().hasModule(Module.intervencoes)
-  const [form, setForm] = useState(isNew ? blank : null)
+  const [form, setForm] = useState(isNew ? { ...blank, subject: params.get('disciplina') ?? '' } : null)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
   // Resultado de ação feita dentro de um modal (gerar, exportar): aparece no
@@ -93,6 +93,17 @@ export default function AssessmentEditorPage() {
     { deps: [id], immediate: !isNew },
   )
   const { data: classes, loading: classesLoading } = useAsync((signal) => listClasses(signal))
+  // ?turma=&disciplina=: a avaliação nova já vem da turma escolhida (F-03), no
+  // formulário e no gerador. Só enquanto a pessoa não escolheu outra.
+  const fromClass = isNew ? (classes?.items ?? []).find((c) => c.id === params.get('turma')) : null
+  useEffect(() => {
+    if (!fromClass) return
+    const subject = params.get('disciplina') ?? ''
+    const fill = (f) => (f.class_ids.length > 0 ? f : { ...f, class_ids: [fromClass.id], grade: fromClass.grade || f.grade, subject: f.subject || subject })
+    setForm(fill)
+    setGenerateForm(fill)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromClass?.id])
   // Com envio, o servidor recusa mudar o que afeta a correção (A7): a tela
   // trava antes, em vez de deixar editar e recusar no Salvar.
   const submissions = Number(data?.submission_count ?? 0)

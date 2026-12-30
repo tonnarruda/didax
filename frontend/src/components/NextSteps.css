@@ -1,0 +1,211 @@
+/* Próximo passo das turmas (F-03): uma linha por turma e disciplina. */
+.nxt {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+}
+
+.nxt__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.nxt__head h2:focus {
+  outline: none;
+}
+
+.nxt__muted {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.nxt__calm {
+  margin: 0;
+  padding: 8px 0 12px;
+  font-size: 14px;
+}
+
+.nxt__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nxt__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 16px;
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.nxt__main {
+  min-width: 0;
+}
+
+.nxt__name {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: var(--w-medium);
+  overflow-wrap: anywhere;
+}
+
+.nxt__step {
+  margin: 4px 0 0;
+  color: var(--text-strong);
+  font-size: 15px;
+  font-weight: var(--w-semibold);
+  overflow-wrap: anywhere;
+}
+
+.nxt__toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+
+.nxt__toggle {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--didax-link);
+  font: inherit;
+  font-size: 13px;
+  font-weight: var(--w-semibold);
+  cursor: pointer;
+}
+
+.nxt__toggle:hover,
+.nxt__toggle[aria-expanded='true'] {
+  text-decoration: underline;
+}
+
+.nxt__toggle:focus-visible,
+.nxt__quiet > summary:focus-visible {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+.nxt__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.nxt__extra {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0 0 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.nxt__extra[hidden] {
+  display: none;
+}
+
+.nxt__extra > p {
+  margin: 0;
+}
+
+.nxt__extra > p + p {
+  margin-top: 4px;
+}
+
+.nxt__others {
+  padding: 0;
+  list-style: none;
+}
+
+.nxt__others > li,
+.nxt__later {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+
+.nxt__later {
+  color: var(--text-muted);
+}
+
+.nxt__quiet {
+  border-top: 1px solid var(--border-soft);
+}
+
+.nxt__quiet > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  list-style: none;
+  cursor: pointer;
+}
+
+.nxt__quiet > summary::-webkit-details-marker {
+  display: none;
+}
+
+.nxt__quiet > summary svg {
+  width: 16px;
+  height: 16px;
+  transform: rotate(-90deg);
+}
+
+.nxt__quiet[open] > summary svg {
+  transform: none;
+}
+
+@media (max-width: 760px) {
+  .nxt {
+    padding: 16px;
+  }
+
+  .nxt__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .nxt__row > .nxt__actions {
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    margin-bottom: 8px;
+  }
+
+  .nxt__row > .nxt__actions .pe-btn--secondary {
+    flex: 1 1 auto;
+  }
+}
+
+/* Planos devolvidos pela coordenação, acima das turmas. */
+.returned {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.returned p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.returned__comment {
+  display: -webkit-box;
+  margin-top: 4px;
+  font-weight: var(--w-regular);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
