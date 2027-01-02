@@ -12,6 +12,8 @@
 //     palavras com o gabarito (determinístico). A correção por questão
 //     simula o cache de prompt: o prefixo (sistema + bloco da questão) visto
 //     nos últimos 5 minutos volta em cache_read_input_tokens;
+//   - emitir_questoes, emitir_intervencao e emitir_prerequisitos: Radar
+//     (radar.go), com "(mock)" no texto;
 //   - fila de lote (/v1/messages/batches): termina depois de MOCK_BATCH_DELAY
 //     (padrão 20s); as partes cujo custom_id termina num sufixo de
 //     MOCK_BATCH_FAIL (ex.: "-p1") voltam como expiradas.
@@ -94,6 +96,12 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		usage = cacheUsage(req)
 	case "emitir_transcricao_discursiva":
 		input = transcribeDiscursive(text, imageSeed(req))
+	case "emitir_questoes":
+		input = questions(text)
+	case "emitir_intervencao":
+		input = interventionPlan(text)
+	case "emitir_prerequisitos":
+		input = prerequisites(text)
 	case "emitir_perguntas":
 		// Etapa de perguntas do plano de aula: uma pergunta fixa, com o uso de
 		// tokens de um briefing típico (o custo entra no painel e na franquia).

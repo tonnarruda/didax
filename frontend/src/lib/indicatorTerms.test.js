@@ -16,7 +16,7 @@ test('nenhum texto de indicador diz só "em atenção"', () => {
   const src = new URL('../', import.meta.url)
   const skip = /(^|\/)(literacy\/|Literacy|Writing|Fluency|studentWork|fluency)|\.test\.js$/
   const files = readdirSync(src, { recursive: true }).map(String).filter((f) => /\.jsx?$/.test(f) && !skip.test(f))
-  assert.ok(files.includes('pages/ManagementPage.jsx') && files.length > 100)
+  assert.ok(files.includes('pages/RadarOverviewPage.jsx') && files.length > 100)
   const bad = []
   for (const f of files) {
     const code = readFileSync(new URL(f, src), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '')

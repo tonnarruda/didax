@@ -87,7 +87,7 @@ func TestNextStepsModules(t *testing.T) {
 		want int
 	}{
 		{[]school.Module{school.ModuleCorrecao}, http.StatusOK},
-		{[]school.Module{school.ModuleIntervencoes}, http.StatusOK},
+		{[]school.Module{school.ModuleRadar}, http.StatusOK},
 		{[]school.Module{school.ModulePlanejamento, school.ModuleAvaliacoes, school.ModulePaineis}, http.StatusForbidden},
 	} {
 		if status, code, _ := newGatedAPI(t, c.mods).call(http.MethodGet, "/v1/next-steps", nil); status != c.want {

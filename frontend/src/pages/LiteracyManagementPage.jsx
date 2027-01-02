@@ -73,7 +73,7 @@ export default function LiteracyManagementPage() {
       count: d.interventions.length,
       title: `Intervenções paradas há ${th.intervention_days}+ dias`,
       ok: 'intervenções andando',
-      items: d.interventions.map((i) => ({ key: i.id, main: i.student_name || 'Aluno', meta: `${i.class_name} · ${i.skill} · sem atualização ${daysAgo(i.days)}` })),
+      items: d.interventions.map((i) => ({ key: i.id, to: href(`/letramento/intervencoes/${i.id}`), main: i.student_name || 'Aluno', meta: `${i.class_name} · ${i.skill} · sem atualização ${daysAgo(i.days)}` })),
     },
     {
       key: 'idle',

@@ -234,7 +234,7 @@ func (s *Service) AIConsumption(ctx context.Context, f ConsumptionFilter) (*AICo
 		}
 		return orNameOr(orgNames[k], k), ""
 	}, false)
-	out.BySchool = flat(bySchool, func(k string) (string, string) { return orNameOr(schoolNames[k], k), orgNames[orgOf[k]] }, false)
+	out.BySchool = flat(bySchool, func(k string) (string, string) { return schoolLabel(schoolNames, k), orgNames[orgOf[k]] }, false)
 	out.ByTeacher = flat(byTeacher, func(k string) (string, string) {
 		return orNameOr(userNames[k], k), schoolNames[userSchool[k]]
 	}, false)
@@ -572,4 +572,13 @@ func (s *Service) AIPolicyStatus(ctx context.Context) ([]PolicyStatus, error) {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Percent > out[j].Percent })
 	return out, nil
+}
+
+// schoolLabel é o nome da escola; sem escola, a chamada foi da equipe Didax
+// (sugestão de pré-requisitos).
+func schoolLabel(names map[string]string, id string) string {
+	if id == "" {
+		return "Didax (backoffice)"
+	}
+	return orNameOr(names[id], id)
 }

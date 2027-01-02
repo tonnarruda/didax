@@ -19,6 +19,9 @@ export const FEATURE_LABELS: Record<string, string> = {
   correcao_aberta_lote: 'Correção discursiva em lote',
   correcao_transcricao: 'Transcrição de respostas',
   feedback: 'Análise de desempenho',
+  investigacao_questoes: 'Questões de investigação',
+  intervencao_sugestao: 'Sugestão de intervenção',
+  prerequisitos_sugestao: 'Sugestão de pré-requisitos',
   chat: 'Assistente',
   quiz: 'Quiz',
   quiz_editar: 'Edição de quiz',
@@ -55,6 +58,9 @@ export const TASK_LABELS: Record<string, string> = {
   'letramento-correcao': 'Correção de redações',
   'letramento-enem': 'Redação ENEM',
   'letramento-enem-tema': 'Redação ENEM: tema',
+  'investigacao-questoes': 'Radar: questões de investigação',
+  'intervencao-sugestao': 'Radar: sugestão de intervenção',
+  'prerequisitos-sugestao': 'Radar: sugestão de pré-requisitos',
 }
 
 export const taskLabel = (key: string) => TASK_LABELS[key] ?? key

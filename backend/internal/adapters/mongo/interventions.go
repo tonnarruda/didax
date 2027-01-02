@@ -18,24 +18,33 @@ import (
 const CollInterventions = "interventions"
 
 type interventionDoc struct {
-	ID              string              `bson:"_id"`
-	TenantID        string              `bson:"tenant_id"`
-	ClassID         string              `bson:"class_id"`
-	Subject         string              `bson:"subject"`
-	Title           string              `bson:"title"`
-	SkillCodes      []string            `bson:"skill_codes"`
-	StudentIDs      []string            `bson:"student_ids"`
-	Baseline        *recoveryDoc        `bson:"baseline"`
-	Final           *recoveryDoc        `bson:"final,omitempty"`
-	ActivityIDs     []string            `bson:"activity_ids"`
-	Notes           string              `bson:"notes,omitempty"`
-	ResponsibleID   string              `bson:"responsible_id"`
-	ResponsibleName string              `bson:"responsible_name"`
-	CreatedBy       string              `bson:"created_by"`
-	Status          intervention.Status `bson:"status"`
-	ClosedAt        *time.Time          `bson:"closed_at,omitempty"`
-	CreatedAt       time.Time           `bson:"created_at"`
-	UpdatedAt       time.Time           `bson:"updated_at"`
+	ID              string               `bson:"_id"`
+	TenantID        string               `bson:"tenant_id"`
+	ClassID         string               `bson:"class_id"`
+	Subject         string               `bson:"subject"`
+	Title           string               `bson:"title"`
+	SkillCodes      []string             `bson:"skill_codes"`
+	StudentIDs      []string             `bson:"student_ids"`
+	Baseline        *recoveryDoc         `bson:"baseline"`
+	Final           *recoveryDoc         `bson:"final,omitempty"`
+	ActivityIDs     []string             `bson:"activity_ids"`
+	Notes           string               `bson:"notes,omitempty"`
+	Plan            *interventionPlanDoc `bson:"plan,omitempty"`
+	SuggestionID    string               `bson:"suggestion_id,omitempty"`
+	ResponsibleID   string               `bson:"responsible_id"`
+	ResponsibleName string               `bson:"responsible_name"`
+	CreatedBy       string               `bson:"created_by"`
+	Status          intervention.Status  `bson:"status"`
+	ClosedAt        *time.Time           `bson:"closed_at,omitempty"`
+	CreatedAt       time.Time            `bson:"created_at"`
+	UpdatedAt       time.Time            `bson:"updated_at"`
+}
+
+type interventionPlanDoc struct {
+	Objective       string   `bson:"objective"`
+	Strategies      []string `bson:"strategies"`
+	Activities      []string `bson:"activities"`
+	SuccessCriteria string   `bson:"success_criteria"`
 }
 
 func toInterventionDoc(it *intervention.Intervention) interventionDoc {
@@ -44,6 +53,7 @@ func toInterventionDoc(it *intervention.Intervention) interventionDoc {
 		SkillCodes: nonNil(it.SkillCodes), StudentIDs: nonNil(it.StudentIDs), Baseline: toRecoveryDoc(it.Baseline), Final: toRecoveryDoc(it.Final),
 		ActivityIDs: nonNil(it.ActivityIDs), Notes: it.Notes, ResponsibleID: it.ResponsibleID, ResponsibleName: it.ResponsibleName,
 		CreatedBy: it.CreatedBy, Status: it.Status, ClosedAt: it.ClosedAt, CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt,
+		Plan: (*interventionPlanDoc)(it.Plan), SuggestionID: it.SuggestionID,
 	}
 }
 
@@ -53,6 +63,7 @@ func fromInterventionDoc(d interventionDoc) *intervention.Intervention {
 		SkillCodes: d.SkillCodes, StudentIDs: d.StudentIDs, Baseline: fromRecoveryDoc(d.Baseline), Final: fromRecoveryDoc(d.Final),
 		ActivityIDs: d.ActivityIDs, Notes: d.Notes, ResponsibleID: d.ResponsibleID, ResponsibleName: d.ResponsibleName,
 		CreatedBy: d.CreatedBy, Status: d.Status, CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(),
+		Plan: (*intervention.Plan)(d.Plan), SuggestionID: d.SuggestionID,
 	}
 	if d.ClosedAt != nil {
 		t := d.ClosedAt.UTC()

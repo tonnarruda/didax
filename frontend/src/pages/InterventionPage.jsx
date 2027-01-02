@@ -1,17 +1,22 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 
+import { listInvestigations } from '../api/radar.js'
+import { investigationStatus } from '../lib/radar.js'
 import * as assessments from '../api/assessments.js'
 import { getIntervention, linkActivity, unlinkActivity, updateIntervention } from '../api/interventions.js'
 import { useConfirm } from '../components/Confirm.jsx'
 import { IconChevronDown, IconSparkles } from '../components/icons/Icons.jsx'
 import { Button, SectionCard, Tag } from '../components/planEditor/PlanEditorParts.jsx'
+import PlanCard from '../components/radar/PlanCard.jsx'
+import StartInvestigationDialog from '../components/radar/StartInvestigationDialog.jsx'
+import InfoTip from '../components/InfoTip.jsx'
 import RecoveryDialog from '../components/RecoveryDialog.jsx'
 import { Banner, Menu, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
-import { CONFIDENCE } from '../lib/diagnosis.js'
+import { boardStep, boardTitle } from '../lib/interventionBoard.js'
 import { assessmentStatus } from '../lib/planStatus.js'
 import {
   activityEvidenceNote, activityProgress, baselineRows, comparisonRows, interventionDates, interventionStatus, nextStep, outcomeInfo,
@@ -46,6 +51,8 @@ export default function InterventionPage() {
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
   const [recovering, setRecovering] = useState(false)
+  const [investigating, setInvestigating] = useState('')
+  const investigations = useAsync((signal) => listInvestigations({ interventionId: id }, signal), { deps: [id] })
   const [linkId, setLinkId] = useState('')
   const [params, setParams] = useSearchParams()
   useEffect(() => {
@@ -61,7 +68,7 @@ export default function InterventionPage() {
   const wantsActivity = params.get('atividade') === '1'
   useEffect(() => {
     if (!it || !wantsActivity) return
-    if (manage && active && user?.role === 'professor' && nextStep(it) === 'activity') setRecovering(true)
+    if (manage && active && user?.role === 'professor' && ['activity', 'more'].includes(boardStep(it))) setRecovering(true)
     setParams({}, { replace: true })
   }, [it, wantsActivity, manage, active, user?.role, setParams])
   // Avaliações da turma que podem entrar (do próprio professor; a coordenação, as do recorte).
@@ -82,7 +89,7 @@ export default function InterventionPage() {
           <h1 className="pe-fail__title">Não foi possível abrir a intervenção</h1>
           <p className="pe-fail__text">{error.userMessage || 'Ela pode ter sido removida ou o link está incompleto.'}</p>
           <div className="pe-head__actions">
-            <Link className="pe-btn pe-btn--secondary" to={href('/intervencoes')}>Voltar às intervenções</Link>
+            <Link className="pe-btn pe-btn--secondary" to={href('/radar/intervencoes')}>Voltar às intervenções</Link>
             <Button onClick={reload}>Tentar de novo</Button>
           </div>
         </div>
@@ -97,8 +104,10 @@ export default function InterventionPage() {
     try {
       setIt(await fn())
       if (ok) setFeedback({ tone: 'success', text: ok })
+      return true
     } catch (err) {
       setFeedback({ tone: 'error', text: err.userMessage || err.message })
+      return false
     } finally {
       setBusy(false)
     }
@@ -122,18 +131,17 @@ export default function InterventionPage() {
   return (
     <div className="pe iv">
       <nav aria-label="Caminho" className="pe-crumbs">
-        <Link to={href('/intervencoes')}>Intervenções</Link> /{' '}
+        <Link to={href('/radar/intervencoes')}>Intervenções</Link> /{' '}
         <span className="pe-crumbs__here">{(it.skill_codes ?? []).join(', ') || 'Intervenção'}</span>
       </nav>
 
       <header className="pe-head">
         <div className="pe-head__main">
-          <h1 className="iv-title">{it.title}</h1>
+          <h1 className="iv-title">{boardTitle(it)}</h1>
           <div className="pe-head__meta" data-testid="itv-summary">
-            <span>{[it.class_name, it.subject, (it.skill_codes ?? []).join(', '), it.responsible_name ? `Responsável: ${it.responsible_name}` : ''].filter(Boolean).join(' · ')}</span>
+            <span>{[it.class_name, it.subject, it.responsible_name, interventionDates(it)].filter(Boolean).join(' · ')}</span>
             <Tag tone={tagTone(st.tone)}><span data-testid="itv-status">{st.label}</span></Tag>
           </div>
-          <p className="iv-dates">{interventionDates(it)}</p>
         </div>
         {manage && (
           <div className="pe-head__actions">
@@ -152,13 +160,15 @@ export default function InterventionPage() {
         )}
       </header>
       {feedback && <Banner tone={feedback.tone} onClose={() => setFeedback(null)}>{feedback.text}</Banner>}
-      {!manage && <p className="iv-dates">Você acompanha esta intervenção. Quem conduz é o responsável, quem registrou e a coordenação.</p>}
+      {!manage && <p className="iv-dates">Você só acompanha esta intervenção.</p>}
 
       <NextStep it={it} step={step} manage={manage} canRecover={canRecover} busy={busy}
         onRecover={() => setRecovering(true)} options={options} linkId={linkId} setLinkId={setLinkId} onLink={linkAct} linkLoading={linkable.loading} />
 
       <div className="iv-workspace">
         <div className="iv-main">
+          <PlanCard it={it} manage={manage && active} busy={busy}
+            onSave={(patch) => run(() => updateIntervention(it.id, patch), 'Plano salvo.')} />
           <Students it={it} />
         </div>
 
@@ -203,12 +213,14 @@ export default function InterventionPage() {
             </div>
           </SectionCard>
 
-          <SectionCard title="O que está sendo feito">
+          <Reassess it={it} list={investigations.data?.items ?? []} canStart={canRecover} busy={busy} href={href} onStart={setInvestigating} />
+
+          <SectionCard title="Anotações">
             {manage ? (
               <div className="iv-notes">
-                <textarea className="pe-textarea" rows="5" maxLength={MAX_NOTES} value={notes} onChange={(e) => setNotes(e.target.value)} disabled={busy}
+                <textarea className="pe-textarea" rows="3" maxLength={MAX_NOTES} value={notes} onChange={(e) => setNotes(e.target.value)} disabled={busy}
                   aria-label="Anotações da intervenção" placeholder="Ex.: reforço às terças; agrupamento por mesas; retomar em 3 semanas." />
-                <p className="iv-muted">{notes.length}/{MAX_NOTES}. Não registre saúde, família ou religião sem necessidade pedagógica.</p>
+                <p className="iv-muted">Não registre saúde, família ou religião sem necessidade pedagógica.</p>
                 <Button variant="secondary" disabled={busy || notes === (it.notes ?? '')}
                   onClick={() => run(() => updateIntervention(it.id, { notes }), 'Anotações salvas.')}>
                   {busy ? <Spinner /> : null} Salvar anotações
@@ -221,11 +233,52 @@ export default function InterventionPage() {
         </aside>
       </div>
 
+      {investigating && (
+        <StartInvestigationDialog skillCode={investigating} subject={it.subject} klass={{ id: it.class_id, name: it.class_name }}
+          studentIds={(it.students ?? []).map((s) => s.id)} interventionId={it.id} onClose={() => setInvestigating('')}
+          onStarted={(res) => { setInvestigating(''); setFeedback(res); investigations.reload(); reload() }} />
+      )}
       {recovering && (
         <RecoveryDialog skillCodes={it.skill_codes} candidates={[]} klass={{ id: it.class_id, name: it.class_name }}
           fixedIntervention={it} onClose={() => setRecovering(false)} />
       )}
     </div>
+  )
+}
+
+/**
+ * Reavaliar por investigação: poucas questões para cada aluno, em vez de uma
+ * prova para todos. A conclusão entra no "depois" da intervenção.
+ */
+function Reassess({ it, list, canStart, busy, href, onStart }) {
+  if (!canStart && list.length === 0) return null
+  return (
+    <SectionCard title={list.length > 0 ? `Investigações (${list.length})` : 'Investigações'}>
+      {list.length === 0 ? (
+        <p className="iv-muted">Outra forma de ver se avançou: até 8 questões para cada aluno, escolhidas pelas respostas dele.</p>
+      ) : (
+        <ul className="rd-rows" data-testid="itv-investigations">
+          {list.map((x) => {
+            const st = investigationStatus(x)
+            return (
+              <li key={x.id} className="rd-row">
+                <span className="rd-row__main"><Link to={href(`/radar/investigacoes/${x.id}`)}>{x.student_name}</Link><span>{x.skill_code}</span></span>
+                <Tag tone={st.tone}>{st.label}</Tag>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {canStart && (
+        <div className="rd-actions">
+          {it.skill_codes.map((code) => (
+            <Button key={code} variant="secondary" disabled={busy} onClick={() => onStart(code)}>
+              {it.skill_codes.length > 1 ? `Reavaliar em ${code}` : 'Reavaliar com investigação'}
+            </Button>
+          ))}
+        </div>
+      )}
+    </SectionCard>
   )
 }
 
@@ -331,17 +384,19 @@ function Students({ it }) {
   const manySkills = new Set(rows.map((r) => r.skill)).size > 1
   const when = it.compared_at ? new Date(it.compared_at).toLocaleDateString('pt-BR') : ''
 
+  const opened = it.baseline?.diagnosed_at ? new Date(it.baseline.diagnosed_at).toLocaleDateString('pt-BR') : ''
+  const help = !hasResult
+    ? `Como cada aluno estava quando a intervenção foi aberta${opened ? ` (${opened})` : ''}. Esta foto não muda.`
+    : [
+      it.frozen ? `Resultado registrado na conclusão (${when}). Notas corrigidas depois não mudam este registro.` : 'Calculado com as atividades da intervenção corrigidas depois da abertura.',
+      crit && `Só atinge o critério com pelo menos ${crit.min_questions} questões em ${crit.min_assessments} avaliações depois.`,
+    ].filter(Boolean).join(' ')
+
   return (
-    <SectionCard title={hasResult ? 'Antes e depois' : `Alunos (${base.length})`}>
+    <SectionCard title={<>{hasResult ? 'Antes e depois' : `Alunos (${base.length})`} <InfoTip label="De onde vêm estes números" text={help} /></>}>
       <div data-testid={hasResult ? 'itv-comparison' : 'itv-baseline'}>
         {hasResult ? (
           <>
-            <p className="iv-muted">
-              {it.frozen
-                ? `Resultado registrado na conclusão (${when}). Notas corrigidas depois não mudam este registro.`
-                : 'Calculado agora com as atividades da intervenção corrigidas depois da abertura.'}
-              {crit && ` Só conta como superada com pelo menos ${crit.min_questions} questões em ${crit.min_assessments} avaliações depois; uma melhora isolada não basta.`}
-            </p>
             {cmp?.skills?.map((s) => (
               <p key={s.skill_code} className="iv-summary" data-testid="itv-skill-summary"><strong>{s.skill_code}</strong> · {skillSummaryText(s)}</p>
             ))}
@@ -364,9 +419,8 @@ function Students({ it }) {
                         <th scope="row">{r.name}</th>
                         {manySkills && <td data-label="Habilidade">{r.skill}</td>}
                         <td data-label="Antes">{r.before}</td>
-                        <td data-label="Depois">
+                        <td data-label="Depois" title={r.afterEvidence || undefined}>
                           {r.after}{r.delta && <span className="iv-muted"> ({r.delta})</span>}
-                          {r.afterEvidence && <span className="iv-muted iv-block">{r.afterEvidence}</span>}
                         </td>
                         <td data-label="Resultado">
                           <Tag tone={tagTone(o.tone)}>{o.label}</Tag>
@@ -380,11 +434,6 @@ function Students({ it }) {
             </div>
           </>
         ) : (
-          <>
-            <p className="iv-muted">
-              Como cada aluno estava quando a intervenção foi aberta{it.baseline?.diagnosed_at ? ` (${new Date(it.baseline.diagnosed_at).toLocaleDateString('pt-BR')})` : ''}. Esta foto não muda.
-              {it.baseline?.students?.[0]?.confidence && ` Confiança do diagnóstico: ${[...new Set(it.baseline.students.map((s) => CONFIDENCE[s.confidence] ?? s.confidence))].join(', ')}.`}
-            </p>
             <ul className="iv-rows">
               {(all ? base : base.slice(0, STUDENTS_FIRST)).map((r) => (
                 <li key={r.id}>
@@ -393,7 +442,6 @@ function Students({ it }) {
                 </li>
               ))}
             </ul>
-          </>
         )}
         {total > STUDENTS_FIRST && (
           <button type="button" className="rp-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>

@@ -109,18 +109,18 @@ export function stepAction(step, item, { hasDiagnosis = true } = {}) {
     case 'intervene':
       return { label: 'Criar intervenção', dialog: true }
     case 'check_result':
-      return { label: 'Conferir resultado', to: `/intervencoes/${q(step.intervention.id)}` }
+      return { label: 'Conferir resultado', to: `/radar/intervencoes/${q(step.intervention.id)}` }
     case 'create_activity':
       return step.intervention.draft_id
         ? { label: 'Publicar atividade', to: `/avaliacoes/${q(step.intervention.draft_id)}` }
-        : { label: 'Criar atividade', to: `/intervencoes/${q(step.intervention.id)}?atividade=1` }
+        : { label: 'Criar atividade', to: `/radar/intervencoes/${q(step.intervention.id)}?atividade=1` }
     case 'assess':
       // Já há prova publicada: criar outra seria repetir. As fotos entram na
       // tela de correção dela.
       if (step.assessments?.length > 0) return { label: 'Enviar fotos das provas', to: `/correcoes/${q(step.assessments[0].id)}?turma=${q(item.class_id)}` }
       return { label: 'Criar avaliação', to: `/avaliacoes/novo?${scope}` }
     case 'clear':
-      return hasDiagnosis && item.students > 0 ? { label: 'Ver diagnóstico', to: `/diagnostico?${scope}` } : null
+      return hasDiagnosis && item.students > 0 ? { label: 'Ver diagnóstico', to: `/radar/diagnostico?${scope}` } : null
     default:
       return null
   }

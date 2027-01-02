@@ -55,6 +55,9 @@ const (
 	InterventionEdit     = "intervencao.alterar"
 	InterventionStatus   = "intervencao.situacao"
 	InterventionActivity = "intervencao.atividade"
+	InvestigationStart   = "investigacao.iniciar"
+	InvestigationClose   = "investigacao.encerrar"
+	InvestigationKit     = "investigacao.questoes"
 	// Relatório executivo da gestão (F4-05): quem gerou, de qual período.
 	ExecutiveReport = "gestao.relatorio_executivo"
 	// Portal dos responsáveis (F4-02): o que a escola libera e cada vínculo

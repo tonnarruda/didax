@@ -45,7 +45,7 @@ type Category struct {
 }
 
 // CatalogVersion muda quando o catálogo muda; vai em toda exportação.
-const CatalogVersion = "2026-12-04.2"
+const CatalogVersion = "2026-12-30.2"
 
 // LegalReviewPending marca o catálogo como rascunho técnico.
 const LegalReviewPending = true
@@ -84,6 +84,21 @@ func Catalog() []Category {
 			LegalBase: "Execução do contrato (art. 7º, V)." + minors,
 			Retention: "Enquanto a escola mantiver o registro da vida escolar. As anotações ficam como o professor escreveu: revise-as se citarem o aluno pelo nome.",
 			OnErasure: FateAliased},
+		{ID: "investigations", Name: "Investigações de aprendizagem", Data: "Respostas do aluno às questões da atividade individual, a conclusão da regra e a habilidade anterior apontada como possível causa.",
+			Purpose:   "Confirmar uma dificuldade antes de planejar a intervenção. O aluno e a família não veem a conclusão na tela.",
+			LegalBase: "Execução do contrato (art. 7º, V)." + minors,
+			Retention: "Enquanto a escola mantiver o registro da vida escolar.",
+			OnErasure: FateAliased},
+		{ID: "writings", Name: "Produções de texto", Data: "Textos do Letramento, fotos de manuscrito, transcrição, trechos citados e comentários da correção.",
+			Purpose:   "Corrigir a produção textual e orientar a reescrita. O nível e a nota ficam no registro escolar, sob o código.",
+			LegalBase: "Execução do contrato (art. 7º, V)." + minors,
+			Retention: "Enquanto a escola mantiver a atividade.",
+			OnErasure: FateErased},
+		{ID: "readings", Name: "Leituras em voz alta", Data: "Áudio da leitura do aluno e palavras reconhecidas. A voz identifica a criança.",
+			Purpose:   "Avaliar a fluência leitora. Os indicadores e a faixa ficam no registro escolar, sob o código.",
+			LegalBase: "Execução do contrato (art. 7º, V), a confirmar para o áudio." + minors,
+			Retention: "O áudio, até o prazo de retenção da escola; depois é apagado automaticamente.",
+			OnErasure: FateErased},
 		{ID: "school_record", Name: "Notas, frequência e boletim", Data: "Notas por avaliação e por questão, presenças, médias e boletins fechados.",
 			Purpose:   "Registrar a vida escolar e acompanhar a aprendizagem.",
 			LegalBase: "Cumprimento de obrigação legal da escola (art. 7º, II) e execução do contrato (art. 7º, V)." + minors,

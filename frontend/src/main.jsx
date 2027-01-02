@@ -46,12 +46,19 @@ import MyLiteracyProgressPage from './pages/MyLiteracyProgressPage.jsx'
 import LetramentoLayout, { LetramentoIndex, LetramentoRedirect } from './components/literacy/LetramentoLayout.jsx'
 import ReportsPage from './pages/ReportsPage.jsx'
 import DiagnosisPage from './pages/DiagnosisPage.jsx'
-import ManagementPage from './pages/ManagementPage.jsx'
+import RadarLayout, { RadarRedirect } from './components/radar/RadarLayout.jsx'
+import RadarOverviewPage from './pages/RadarOverviewPage.jsx'
+import RadarHistoryPage from './pages/RadarHistoryPage.jsx'
+import InvestigationsPage from './pages/InvestigationsPage.jsx'
+import InvestigationPage from './pages/InvestigationPage.jsx'
+import InvestigationKitPage from './pages/InvestigationKitPage.jsx'
+import StudentActivityPage from './pages/StudentActivityPage.jsx'
 import GuardianPortalPage from './pages/GuardianPortalPage.jsx'
 import InterventionsPage from './pages/InterventionsPage.jsx'
 import PendingInterventionsPage from './pages/PendingInterventionsPage.jsx'
 import InterventionPage from './pages/InterventionPage.jsx'
 import LiteracyInterventionPage from './pages/LiteracyInterventionPage.jsx'
+import LiteracyInterventionsPage from './pages/LiteracyInterventionsPage.jsx'
 import HistoryPage from './pages/HistoryPage.jsx'
 import LibraryPage from './pages/LibraryPage.jsx'
 // Chat do Tuco escondido (decisão do Ton, 2026-12-16): a página e o backend
@@ -71,7 +78,8 @@ import FluencyCuratePage from './pages/FluencyCuratePage.jsx'
 
 import { ConfirmProvider } from './components/Confirm.jsx'
 import RequireModule from './components/RequireModule.jsx'
-import { interventionsOn, LETRAMENTO, Module } from './lib/modules.js'
+import { LETRAMENTO, Module } from './lib/modules.js'
+import { canRadar, radarOn } from './lib/radar.js'
 import RequireFeature from './components/RequireFeature.jsx'
 import { AuthProvider } from './hooks/useAuth.jsx'
 import { isAdminHost } from './lib/adminSession.js'
@@ -116,8 +124,31 @@ const letramentoStaff = {
     { path: 'redacao-enem/correcoes/:id', element: <LiteracyReviewPage /> },
     { path: 'evolucao', element: <LiteracyProgressPage /> },
     { path: 'evolucao/alunos/:studentId', element: <LiteracyProgressPage /> },
+    { path: 'intervencoes', element: <LiteracyInterventionsPage /> },
+    { path: 'intervencoes/:id', element: <LiteracyInterventionPage /> },
   ],
 }
+
+// Radar: um item no menu no lugar de Gestão, Diagnóstico e Intervenções. Cada
+// seção vale para quem tem o recurso e o papel (lib/radar.js).
+const gateRadar = (section, el) => <RequireModule when={(user) => canRadar(user, section)}>{el}</RequireModule>
+const radarStaff = {
+  path: 'radar',
+  element: <RequireModule when={radarOn}><RadarLayout /></RequireModule>,
+  children: [
+    { index: true, element: <RadarOverviewPage /> },
+    { path: 'diagnostico', element: gateRadar('diagnostico', <DiagnosisPage />) },
+    { path: 'investigacoes', element: gateRadar('investigacoes', <InvestigationsPage />) },
+    { path: 'investigacoes/questoes/:id', element: gateRadar('investigacoes', <InvestigationKitPage />) },
+    { path: 'investigacoes/:id', element: gateRadar('investigacoes', <InvestigationPage />) },
+    { path: 'intervencoes', element: gateRadar('intervencoes', <InterventionsPage />) },
+    { path: 'intervencoes/sem-intervencao', element: gateRadar('intervencoes', <PendingInterventionsPage />) },
+    { path: 'intervencoes/:id', element: gateRadar('intervencoes', <InterventionPage />) },
+    { path: 'evolucao', element: gateRadar('evolucao', <RadarHistoryPage />) },
+  ],
+}
+// Endereços de antes do módulo único (avisos e links salvos), com os filtros.
+const radarLegacy = ['gestao', 'diagnostico', 'intervencoes/*'].map((path) => ({ path, element: <RadarRedirect /> }))
 const letramentoStudent = {
   path: 'letramento',
   element: gateLetramento(<LetramentoLayout />),
@@ -160,12 +191,8 @@ const professorRoutes = [
   { path: 'correcoes/:id', element: <RequireModule module={Module.correcao}><AssessmentCorrectionPage /></RequireModule> },
   { path: 'correcoes/lotes/:id', element: <RequireModule module={Module.correcao}><ScanBatchPage /></RequireModule> },
   { path: 'relatorios', element: <RequireModule module={Module.paineis}><ReportsPage /></RequireModule> },
-  { path: 'diagnostico', element: <RequireModule module={Module.diagnostico}><DiagnosisPage /></RequireModule> },
-  { path: 'gestao', element: <RequireModule module={Module.paineis}><ManagementPage /></RequireModule> },
-  { path: 'intervencoes', element: <RequireModule when={interventionsOn}><InterventionsPage /></RequireModule> },
-  { path: 'intervencoes/letramento/:id', element: gateLetramento(<LiteracyInterventionPage />) },
-  { path: 'intervencoes/sem-intervencao', element: <RequireModule module={Module.intervencoes}><PendingInterventionsPage /></RequireModule> },
-  { path: 'intervencoes/:id', element: <RequireModule module={Module.intervencoes}><InterventionPage /></RequireModule> },
+  radarStaff,
+  ...radarLegacy,
   { path: 'biblioteca', element: <LibraryPage /> },
   { path: 'calendario', element: <CalendarPage /> },
   { path: 'historico', element: <HistoryPage /> },
@@ -198,12 +225,8 @@ const coordinatorRoutes = [
   { path: 'correcoes/por-questao', element: <RequireModule module={Module.correcao}><OpenGradingPage /></RequireModule> },
   { path: 'correcoes/:id', element: <RequireModule module={Module.correcao}><AssessmentCorrectionPage /></RequireModule> },
   { path: 'relatorios', element: <RequireModule module={Module.paineis}><ReportsPage /></RequireModule> },
-  { path: 'diagnostico', element: <RequireModule module={Module.diagnostico}><DiagnosisPage /></RequireModule> },
-  { path: 'gestao', element: <RequireModule module={Module.paineis}><ManagementPage /></RequireModule> },
-  { path: 'intervencoes', element: <RequireModule when={interventionsOn}><InterventionsPage /></RequireModule> },
-  { path: 'intervencoes/letramento/:id', element: gateLetramento(<LiteracyInterventionPage />) },
-  { path: 'intervencoes/sem-intervencao', element: <RequireModule module={Module.intervencoes}><PendingInterventionsPage /></RequireModule> },
-  { path: 'intervencoes/:id', element: <RequireModule module={Module.intervencoes}><InterventionPage /></RequireModule> },
+  radarStaff,
+  ...radarLegacy,
   { path: 'biblioteca', element: <LibraryPage /> },
   { path: 'calendario', element: <CalendarPage /> },
   { path: 'historico', element: <HistoryPage /> },
@@ -229,12 +252,8 @@ const directorRoutes = [
   { path: 'planos', element: <RequireModule module={Module.planejamento}><PlansListPage /></RequireModule> },
   { path: 'planos/:id', element: <RequireModule module={Module.planejamento}><PlanEditorPage /></RequireModule> },
   { path: 'relatorios', element: <RequireModule module={Module.paineis}><ReportsPage /></RequireModule> },
-  { path: 'diagnostico', element: <RequireModule module={Module.diagnostico}><DiagnosisPage /></RequireModule> },
-  { path: 'gestao', element: <RequireModule module={Module.paineis}><ManagementPage /></RequireModule> },
-  { path: 'intervencoes', element: <RequireModule when={interventionsOn}><InterventionsPage /></RequireModule> },
-  { path: 'intervencoes/letramento/:id', element: gateLetramento(<LiteracyInterventionPage />) },
-  { path: 'intervencoes/sem-intervencao', element: <RequireModule module={Module.intervencoes}><PendingInterventionsPage /></RequireModule> },
-  { path: 'intervencoes/:id', element: <RequireModule module={Module.intervencoes}><InterventionPage /></RequireModule> },
+  radarStaff,
+  ...radarLegacy,
   { path: 'calendario', element: <CalendarPage /> },
   { path: 'historico', element: <HistoryPage /> },
   { path: 'configuracoes', element: <SettingsPage /> },
@@ -251,6 +270,7 @@ const studentRoutes = [
   { path: 'turmas/:id', element: <ClassDetailPage /> },
   { path: 'avaliacoes', element: <RequireModule module={Module.avaliacoes}><AssessmentsListPage /></RequireModule> },
   { path: 'avaliacoes/:id', element: <RequireModule module={Module.avaliacoes}><StudentAssessmentPage /></RequireModule> },
+  { path: 'atividades/:id', element: <RequireModule module={Module.radar}><StudentActivityPage /></RequireModule> },
   { path: 'materiais/:id', element: <RequireModule module={Module.materiais}><StudentMaterialPage /></RequireModule> },
   { path: 'correcoes', element: <RequireModule module={Module.correcao}><CorrectionsPage /></RequireModule> },
   { path: 'boletim', element: <RequireModule module={Module.familiaBoletim}><StudentReportCardPage /></RequireModule> },

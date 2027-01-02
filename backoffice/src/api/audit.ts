@@ -48,5 +48,6 @@ export const AUDIT_RESOURCES: { value: string; label: string }[] = [
   { value: 'modulos.', label: 'Módulos' },
   { value: 'chamado.', label: 'Chamados' },
   { value: 'configuracao.', label: 'Configurações globais' },
+  { value: 'pedagogico.', label: 'Pré-requisitos BNCC' },
   { value: 'feature_flag.', label: 'Feature flags' },
 ]

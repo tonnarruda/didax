@@ -12,6 +12,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/diagnosis"
+	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/intervention"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	domain "github.com/tonnarruda/didax/backend/internal/domain/privacy"
@@ -38,7 +39,8 @@ func (f *fakeStore) StudentFootprint(_ context.Context, tenantID, id string) (*p
 
 func (f *fakeStore) AnonymizeStudent(_ context.Context, tenantID, id, name, alias string) (ports.ErasureReport, error) {
 	f.anonymized = append(f.anonymized, id+"|"+name+"|"+alias)
-	return ports.ErasureReport{Submissions: 1, ScanFiles: []string{"scan/1", "scan/2", "scan/3"}}, nil
+	return ports.ErasureReport{Submissions: 1, ScanFiles: []string{"scan/1", "scan/2", "scan/3"},
+		WritingFiles: []string{"foto/1"}, ReadingFiles: []string{"voz/1"}}, nil
 }
 
 func (f *fakeStore) DeleteStudent(_ context.Context, tenantID, id string) (ports.ErasureReport, error) {
@@ -149,6 +151,8 @@ func TestExport(t *testing.T) {
 
 func TestAnonymize(t *testing.T) {
 	svc, store, scans, rec := fixture()
+	writings, readings := &fakeBlobs{}, &fakeBlobs{}
+	svc.WithFiles(writings, readings)
 	ctx := context.Background()
 	if _, err := svc.Anonymize(ctx, admin, "stu_ana", "Ana"); lessonplan.CodeOf(err) != lessonplan.CodeValidation {
 		t.Fatalf("confirmação errada: %v", err)
@@ -164,11 +168,14 @@ func TestAnonymize(t *testing.T) {
 	if got.Alias != alias || store.anonymized[0] != "stu_ana|Ana Souza|"+alias {
 		t.Fatalf("anonimização = %+v, loja %v", got, store.anonymized)
 	}
-	// Um arquivo falhou: os outros dois foram apagados e o relatório diz 2.
-	if got.Report.FilesDeleted != 2 || strings.Join(scans.deleted, ",") != "scan/1,scan/3" {
+	// Um arquivo falhou: os outros quatro foram apagados, cada um no armazenamento dele.
+	if got.Report.FilesDeleted != 4 || strings.Join(scans.deleted, ",") != "scan/1,scan/3" {
 		t.Fatalf("arquivos: relatório %d, scans %v", got.Report.FilesDeleted, scans.deleted)
 	}
-	if strings.Join(got.Kept, ",") != "Identificação,Intervenções pedagógicas,Notas, frequência e boletim,Desempenho por habilidade,Histórico de alterações" {
+	if strings.Join(writings.deleted, ",") != "foto/1" || strings.Join(readings.deleted, ",") != "voz/1" {
+		t.Fatalf("fotos %v, áudios %v", writings.deleted, readings.deleted)
+	}
+	if strings.Join(got.Kept, ",") != "Identificação,Intervenções pedagógicas,Investigações de aprendizagem,Notas, frequência e boletim,Desempenho por habilidade,Histórico de alterações" {
 		t.Fatalf("mantidos = %v", got.Kept)
 	}
 	// O histórico da anonimização leva o código, nunca o nome.
@@ -204,5 +211,23 @@ func TestInterventionCountsAsSchoolRecord(t *testing.T) {
 	_, err := svc.Delete(context.Background(), admin, "stu_itv", "Iara Torres")
 	if lessonplan.CodeOf(err) != lessonplan.CodeConflict || len(store.deleted) != 0 {
 		t.Fatalf("exclusão de aluno com intervenção: %v, apagados %v", err, store.deleted)
+	}
+}
+
+// Só escreveu um texto ou só leu em voz alta: também é registro escolar.
+func TestWritingsAndReadingsCountAsSchoolRecord(t *testing.T) {
+	svc, store, _, _ := fixture()
+	store.footprints[tenant+"/stu_txt"] = &ports.StudentFootprint{StudentID: "stu_txt", Name: "Téo Lins", Writings: 1}
+	store.footprints[tenant+"/stu_voz"] = &ports.StudentFootprint{StudentID: "stu_voz", Name: "Vera Paz",
+		Readings: []*fluency.Session{{MaterialTitle: "O gato", State: fluency.StateConsolidated, FinalSnapshot: &fluency.Analysis{Metrics: fluency.Metrics{PCPM: 80}},
+			AIDraft: &fluency.Analysis{Tokens: []fluency.Token{{Spoken: "gatu"}}}}}}
+	for id, name := range map[string]string{"stu_txt": "Téo Lins", "stu_voz": "Vera Paz"} {
+		if _, err := svc.Delete(context.Background(), admin, id, name); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
+			t.Fatalf("%s: %v", id, err)
+		}
+	}
+	got, err := svc.Export(context.Background(), admin, "stu_voz")
+	if err != nil || len(got.Readings) != 1 || got.Readings[0].PCPM == nil || *got.Readings[0].PCPM != 80 {
+		t.Fatalf("leituras = %+v, %v", got, err)
 	}
 }

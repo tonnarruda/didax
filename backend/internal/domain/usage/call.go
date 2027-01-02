@@ -45,6 +45,11 @@ const (
 	FeatureLiteracyEnem Feature = "letramento_enem"
 	// FeatureFluencyMaterial gera texto ou lista de palavras da Fluência Leitora.
 	FeatureFluencyMaterial Feature = "fluencia_material"
+	// Radar: questões do conjunto de investigação e plano de intervenção, da
+	// escola; pré-requisitos entre habilidades, da equipe Didax (sem escola).
+	FeatureInvestigation     Feature = "investigacao_questoes"
+	FeatureInterventionPlan  Feature = "intervencao_sugestao"
+	FeatureSkillPrerequisite Feature = "prerequisitos_sugestao"
 	// FeatureUnknown marca chamada feita fora de uma rota marcada (não deveria
 	// acontecer; aparece no painel para ser investigada).
 	FeatureUnknown Feature = "desconhecida"
@@ -57,7 +62,7 @@ func Features() []Feature {
 		FeaturePlanGenerate, FeaturePlanTransform, FeaturePlanAnnual, FeaturePlanSequence,
 		FeaturePlanClarify, FeatureQuestions, FeatureAssessment, FeatureMaterial, FeatureRecovery,
 		FeatureScanGrade, FeatureOpenGrade, FeatureOpenGradeBatch, FeatureTranscription, FeatureFeedback, FeatureChat,
-		FeatureQuiz, FeatureQuizEdit, FeatureFluencyMaterial,
+		FeatureQuiz, FeatureQuizEdit, FeatureFluencyMaterial, FeatureInvestigation, FeatureInterventionPlan, FeatureSkillPrerequisite,
 	}
 }
 

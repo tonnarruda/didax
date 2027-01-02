@@ -25,12 +25,13 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/classes"
 	"github.com/tonnarruda/didax/backend/internal/app/correctionpacks"
 	"github.com/tonnarruda/didax/backend/internal/app/corrections"
+	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	appguardians "github.com/tonnarruda/didax/backend/internal/app/guardians"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
-	appfluency "github.com/tonnarruda/didax/backend/internal/app/fluency"
+	appinvestigations "github.com/tonnarruda/didax/backend/internal/app/investigations"
 	"github.com/tonnarruda/didax/backend/internal/app/letramento"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	appliteracy "github.com/tonnarruda/didax/backend/internal/app/literacy"
@@ -47,9 +48,11 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	"github.com/tonnarruda/didax/backend/internal/app/scans"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
+	"github.com/tonnarruda/didax/backend/internal/app/skilllinks"
 	"github.com/tonnarruda/didax/backend/internal/app/terms"
 	"github.com/tonnarruda/didax/backend/internal/domain/access"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
+	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	"github.com/tonnarruda/didax/backend/internal/domain/usage"
 	"github.com/tonnarruda/didax/backend/internal/pkg/dbstats"
 	"github.com/tonnarruda/didax/backend/internal/pkg/reqid"
@@ -118,6 +121,8 @@ type Server struct {
 	observations         *appobservations.Service
 	recovery             *apprecovery.Service
 	interventions        *appinterventions.Service
+	investigations       *appinvestigations.Service
+	skillLinks           *skilllinks.Service
 	opsRecorder          *appops.Recorder
 	ping                 func(ctx context.Context) error
 	// rootMux e authedMux dão o padrão da rota fora dos handlers (contagem
@@ -175,6 +180,9 @@ type Deps struct {
 	Recovery *apprecovery.Service
 	// Interventions são as intervenções pedagógicas (F2-08); opcional.
 	Interventions *appinterventions.Service
+	// Investigations e SkillLinks são do Radar (R2 e R3); opcionais.
+	Investigations *appinvestigations.Service
+	SkillLinks     *skilllinks.Service
 	// Ops, OpsRecorder e Ping são a observabilidade do backoffice (F0-07);
 	// opcionais: sem eles, nada é gravado e o healthz não confere o banco.
 	Ops         *appops.Service
@@ -196,7 +204,7 @@ func NewServer(deps Deps, auth Authenticator, log *slog.Logger, catalog *bncc.Ca
 		reports: deps.Reports, library: deps.Library, aichat: deps.AIChat,
 		home: deps.Home, notifications: deps.Notifications, identity: deps.Identity,
 		backoffice: deps.Backoffice, terms: deps.Terms, gradebook: deps.Gradebook,
-		packs: deps.Packs, history: deps.History, privacy: deps.Privacy, guardians: deps.Guardians, observations: deps.Observations, recovery: deps.Recovery, interventions: deps.Interventions,
+		packs: deps.Packs, history: deps.History, privacy: deps.Privacy, guardians: deps.Guardians, observations: deps.Observations, recovery: deps.Recovery, interventions: deps.Interventions, investigations: deps.Investigations, skillLinks: deps.SkillLinks,
 		ops: deps.Ops, opsRecorder: deps.OpsRecorder, ping: deps.Ping, schoolGate: deps.SchoolGate,
 		auth: auth, bncc: catalog, log: log,
 		exposeDocs: true,
@@ -472,20 +480,21 @@ func (s *Server) Handler() http.Handler {
 	s.route(authed, "GET /v1/reports/summary", ownPaineis, s.reportSummary)
 	s.route(authed, "GET /v1/analytics", ownPaineis, s.getAnalytics)
 	// Diagnóstico e intervenções são do Gestão (MD-03, 09/12/2026).
-	s.route(authed, "GET /v1/diagnosis", ownDiagnostico, s.getDiagnosis)
-	s.route(authed, "GET /v1/diagnosis/attention", ownDiagnostico, s.getDiagnosisAttention)
-	s.route(authed, "POST /v1/diagnosis/recovery", ownIntervencoes, s.limitAIDeferred(usage.FeatureRecovery, s.generateRecovery))
+	s.route(authed, "GET /v1/diagnosis", ownRadar, s.getDiagnosis)
+	s.route(authed, "GET /v1/diagnosis/attention", ownRadar, s.getDiagnosisAttention)
+	s.route(authed, "POST /v1/diagnosis/recovery", ownRadar, s.limitAIDeferred(usage.FeatureRecovery, s.generateRecovery))
 	s.route(authed, "GET /v1/next-steps", ownProximoPasso, s.listNextSteps)
 	s.route(authed, "POST /v1/next-steps/snooze", ownProximoPasso, s.snoozeNextStep)
 	s.route(authed, "DELETE /v1/next-steps/snooze", ownProximoPasso, s.resumeNextStep)
-	s.route(authed, "GET /v1/interventions", ownIntervencoes, s.listInterventions)
-	s.route(authed, "POST /v1/interventions", ownIntervencoes, s.createIntervention)
-	s.route(authed, "GET /v1/interventions/pending", ownIntervencoes, s.listPendingInterventions)
+	s.registerRadarRoutes(authed)
+	s.route(authed, "GET /v1/interventions", ownRadar, s.listInterventions)
+	s.route(authed, "POST /v1/interventions", ownRadar, s.createIntervention)
+	s.route(authed, "GET /v1/interventions/pending", ownRadar, s.listPendingInterventions)
 	s.route(authed, "GET /v1/interventions/pending/total", ownPaineis, s.pendingInterventionsTotal)
-	s.route(authed, "GET /v1/interventions/{id}", ownIntervencoes, s.getIntervention)
-	s.route(authed, "PATCH /v1/interventions/{id}", ownIntervencoes, s.updateIntervention)
-	s.route(authed, "POST /v1/interventions/{id}/activities", ownIntervencoes, s.linkInterventionActivity)
-	s.route(authed, "DELETE /v1/interventions/{id}/activities/{assessmentId}", ownIntervencoes, s.unlinkInterventionActivity)
+	s.route(authed, "GET /v1/interventions/{id}", ownRadar, s.getIntervention)
+	s.route(authed, "PATCH /v1/interventions/{id}", ownRadar, s.updateIntervention)
+	s.route(authed, "POST /v1/interventions/{id}/activities", ownRadar, s.linkInterventionActivity)
+	s.route(authed, "DELETE /v1/interventions/{id}/activities/{assessmentId}", ownRadar, s.unlinkInterventionActivity)
 	s.route(authed, "GET /v1/classes/{id}/students/{studentId}/observations", ownBase, s.listObservations)
 	s.route(authed, "POST /v1/classes/{id}/students/{studentId}/observations", ownBase, s.createObservation)
 	s.route(authed, "PATCH /v1/observations/{id}", ownBase, s.updateObservation)
@@ -1262,7 +1271,27 @@ func (s *Server) getManagementPDF(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, lessonplan.Internal("serviço de indicadores indisponível", nil))
 		return
 	}
-	out, err := s.reports.Analytics().ExecutivePDF(r.Context(), actorFrom(r.Context()), r.URL.Query().Get("period"))
+	period := r.URL.Query().Get("period")
+	if period == "" {
+		// O período padrão do efeito é o ano; aqui vale o do relatório.
+		m, err := s.reports.Analytics().Management(r.Context(), actorFrom(r.Context()), "")
+		if err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+		period = m.Period.ID
+	}
+	extra := []appanalytics.ExecutiveSection{}
+	if sc, ok := s.sessionSchool(r, actorFrom(r.Context()).TenantID); s.interventions != nil && (!ok || sc.HasModule(school.ModuleRadar)) {
+		// Quem não vê intervenções recebe o relatório sem a seção.
+		if e, err := s.interventions.Effect(r.Context(), actorFrom(r.Context()), appinterventions.EffectFilter{Period: period}); err == nil {
+			extra = append(extra, e.Section())
+		} else if lessonplan.CodeOf(err) != lessonplan.CodeForbidden {
+			s.writeError(w, r, err)
+			return
+		}
+	}
+	out, err := s.reports.Analytics().ExecutivePDF(r.Context(), actorFrom(r.Context()), period, extra...)
 	if err != nil {
 		s.writeError(w, r, err)
 		return
@@ -1308,6 +1337,7 @@ func (s *Server) getDiagnosisAttention(w http.ResponseWriter, r *http.Request) {
 	result, err := s.reports.Analytics().Attention(r.Context(), actorFrom(r.Context()), appanalytics.AttentionQuery{
 		DiagnosisQuery: appanalytics.DiagnosisQuery{Period: q.Get("period"), ClassID: q.Get("class_id"), Subject: q.Get("subject"), SkillCode: q.Get("skill")},
 		OnlyDifficulty: status == "difficulty",
+		Roster:         q.Get("roster") == "1",
 	})
 	if err != nil {
 		s.writeError(w, r, err)

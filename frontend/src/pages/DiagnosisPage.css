@@ -1,489 +1,992 @@
-/* Diagnóstico por habilidade (F2-03). Usa a tabela e o resumo dos relatórios. */
-
-.diag-criteria {
-  margin: 0;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: var(--surface-tuco, #f1effb);
-  color: var(--text);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.diag-title {
-  margin: 18px 0 8px;
-}
-
-.diag-counts {
-  grid-template-columns: repeat(4, minmax(120px, 1fr));
-}
-
-.diag-counts__foot {
-  grid-column: 1 / -1;
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--text-muted);
-}
-
-.diag-neg {
-  color: var(--negative-strong, #b01818);
-}
-
-/* Habilidade: código (abre as evidências) e descrição oficial. */
-.diag-skill {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 220px;
-  max-width: 460px;
-}
-
-.diag-skill__code {
-  font-weight: var(--w-bold);
-}
-
-.diag-skill__desc {
-  font-size: 12.5px;
-  font-weight: var(--w-regular);
-  color: var(--text-muted);
-  line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.diag-table td {
-  vertical-align: top;
-}
-
-.diag-sub {
-  display: block;
-  margin-top: 3px;
-  font-size: 12.5px;
-  color: var(--text-muted);
-  white-space: normal;
-}
-
-/* Situação: a cor reforça o texto, nunca o substitui. */
+/* Diagnóstico por habilidade: uma lista, com o detalhe no painel. O selo de
+   situação (.diag-pill) também é usado no portal da família. */
 .diag-pill {
   display: inline-block;
-  padding: 2px 9px;
-  border-radius: 999px;
+  padding: 4px 8px;
+  border-radius: var(--r-pill);
   font-size: 12px;
   font-weight: var(--w-semibold);
+  line-height: 16px;
   white-space: nowrap;
 }
 
 .diag-pill--neg {
-  background: #fde8e8;
-  color: #9f1515;
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
 }
 
 .diag-pill--warn {
-  background: #fef2de;
-  color: #8a5300;
+  background: var(--status-warn-bg);
+  color: var(--status-warn-fg);
 }
 
-.diag-pill--muted,
-.diag-pill--none {
-  background: #f0f0f4;
+.diag-pill--muted {
+  background: var(--border-soft);
   color: var(--text-muted);
 }
 
 .diag-pill--ok {
-  background: #e7f6ec;
-  color: #1f7a3f;
+  background: var(--status-ok-bg);
+  color: var(--status-ok-fg);
 }
 
-.diag-cell {
-  display: block;
-  margin-bottom: 3px;
-  font-variant-numeric: tabular-nums;
-}
-
-.diag-chips,
-.diag-names {
+.dg-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.dg-name {
+  margin: 8px 0 0;
+  font-size: 24px;
+  font-weight: var(--w-bold);
+  line-height: 32px;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.dg-card {
+  gap: 8px;
+}
+
+.dg-calm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.dg-calm p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+/* Lista: a linha inteira abre o detalhe. */
+.dg-list {
+  display: flex;
+  flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
-  white-space: normal;
 }
 
-.diag-names {
-  gap: 4px 10px;
-  max-width: 320px;
+.dg-list > li + li {
+  border-top: 1px solid var(--border-soft);
 }
 
-.diag-chip {
-  display: inline-flex;
+.dg-item {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  border: 1px solid transparent;
-  border-radius: 999px;
+  gap: 16px;
+}
+
+.dg-row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 56px;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
   font: inherit;
-  font-size: 12.5px;
-  font-weight: var(--w-semibold);
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+}
+
+button.dg-row {
   cursor: pointer;
 }
 
-.diag-chip span {
-  font-weight: var(--w-regular);
+.dg-row__main {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+}
+
+.dg-row__main strong {
+  font-size: 16px;
+  font-weight: var(--w-semibold);
+  line-height: 24px;
+  color: var(--text-strong);
+}
+
+button.dg-row:hover strong {
+  color: var(--didax-primary);
+}
+
+.dg-row__desc {
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dg-row__tags {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dg-row__chev {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.dg-row:focus-visible,
+.dg-person:focus-visible,
+.dg-more > summary:focus-visible {
+  border-radius: var(--r-sm);
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 2px;
+}
+
+.dg-more > summary {
+  min-height: 44px;
+  padding: 12px 0;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  line-height: 20px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+/* Barra: a leitura à esquerda, os filtros à direita, abaixo de um fio. */
+.dg-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.radar .dg-toolbar .radar-tools {
+  width: auto;
+  padding-top: 0;
+}
+
+.dg-seg {
+  display: flex;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+}
+
+.dg-seg button {
+  position: relative;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--w-medium);
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dg-seg button span {
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
-.diag-chip--neg {
-  background: #fde8e8;
-  color: #9f1515;
+.dg-seg button[aria-pressed='true'] span {
+  color: inherit;
 }
 
-.diag-chip--warn {
-  background: #fef2de;
-  color: #8a5300;
+.dg-seg button::after {
+  position: absolute;
+  inset: -4px 0;
+  content: '';
 }
 
-.diag-chip:hover {
-  border-color: currentColor;
+.dg-seg button:hover {
+  color: var(--didax-primary);
 }
 
-.diag-all {
-  margin-top: 18px;
+.dg-seg button[aria-pressed='true'] {
+  background: var(--didax-navy);
+  color: var(--surface);
+  font-weight: var(--w-semibold);
 }
 
-.diag-all > summary {
+.dg-seg button:focus-visible,
+.dg-skill:focus-visible,
+.dg-quick__link:focus-visible {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 2px;
+}
+
+.dg-body,
+.dg-side {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dg-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+/* Cartões: a etiqueta fica ao lado do título e, sem espaço, no pé. */
+.dg-kpi {
+  container-type: inline-size;
+}
+
+.dg-kpi .dg-chip {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+@container (min-width: 332px) {
+  .dg-kpi .dg-chip {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+  }
+}
+
+.ov-kpi .dg-kpi__value strong {
+  font-size: 24px;
+  line-height: 32px;
+}
+
+.dg-kpi__value button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
+}
+
+.ov-kpi .dg-kpi__value .ov-kpi__unit {
+  font-size: 24px;
+  line-height: 32px;
+}
+
+.dg-chip--plain {
+  background: var(--chart-track);
+  color: var(--text);
+}
+
+.dg-chip--bad {
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+}
+
+.dg-chip--warn {
+  background: var(--status-warn-bg);
+  color: var(--status-warn-fg);
+}
+
+.dg-chip--good {
+  background: var(--status-ok-bg);
+  color: var(--status-ok-fg);
+}
+
+.dg-ring {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 auto;
+}
+
+.dg-ring circle {
+  fill: none;
+  stroke-width: 6;
+}
+
+.dg-ring__bad {
+  stroke: var(--status-danger-fg);
+}
+
+.dg-ring__warn {
+  stroke: var(--pe-warning);
+}
+
+.dg-panel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.dg-panel__head .ov-tag {
+  flex: 0 0 auto;
+}
+
+/* Mapa de habilidades: o cartão inteiro abre a habilidade. */
+.dg-skills,
+.dg-dist,
+.dg-levels,
+.dg-roster ul {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dg-skills {
+  gap: 12px;
+}
+
+.dg-skill {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dg-skill:hover {
+  border-color: var(--didax-primary);
+}
+
+.dg-skill__main {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dg-skill__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.dg-skill__title strong {
+  font-size: 16px;
+  font-weight: var(--w-semibold);
+  line-height: 24px;
+  color: var(--text-strong);
+}
+
+.dg-code {
+  font-size: 12px;
+  font-weight: var(--w-bold);
+  line-height: 16px;
+  color: var(--text-strong);
+}
+
+.dg-bar {
+  display: flex;
+  width: 100%;
+  height: 8px;
+  gap: 2px;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--border);
+}
+
+.dg-fill--bad {
+  background: var(--status-danger-fg);
+}
+
+.dg-fill--warn {
+  background: var(--pe-warning);
+}
+
+.dg-fill--good {
+  background: var(--pe-positive);
+}
+
+.dg-sub {
+  margin: 0;
   font-size: 14px;
   font-weight: var(--w-semibold);
+  line-height: 20px;
   color: var(--text-strong);
-  margin-bottom: 8px;
 }
 
+.dg-dist {
+  gap: 8px;
+}
+
+.dg-dist li {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.dg-dist__bar {
+  display: flex;
+  gap: 2px;
+}
+
+.dg-dist__bar > span {
+  min-width: 20px;
+  height: 20px;
+  color: var(--surface);
+  font-weight: var(--w-semibold);
+  line-height: 20px;
+  text-align: center;
+}
+
+.dg-dist__bar > span:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.dg-key {
+  justify-content: center;
+}
+
+.dg-levels {
+  gap: 12px;
+}
+
+.dg-levels li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 8px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text);
+}
+
+.dg-levels strong {
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.dg-levels .dg-bar {
+  grid-column: 1 / -1;
+}
+
+.dg-quick__body {
+  display: flex;
+  gap: 12px;
+}
+
+.dg-quick__icon {
+  display: flex;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-md);
+  background: var(--status-info-bg);
+  color: var(--status-info-fg);
+}
+
+.dg-quick__icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.dg-quick h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  line-height: 20px;
+  color: var(--text-strong);
+}
+
+.dg-quick p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+.dg-quick .dg-quick__hint {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.dg-quick .dg-quick__tag {
+  align-self: flex-start;
+  border-radius: var(--r-sm);
+}
+
+.dg-quick .pe-btn {
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  white-space: normal;
+  justify-content: center;
+}
+
+.dg-quick__link {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--didax-link);
+  font-size: 14px;
+  font-weight: var(--w-medium);
+  line-height: 20px;
+  text-decoration: none;
+}
+
+.dg-quick__link:hover {
+  text-decoration: underline;
+}
+
+.dg-quick__link svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+/* Lista de alunos: a faixa de busca vai de borda a borda. */
+.pe .dg-roster {
+  gap: 0;
+  padding: 0;
+}
+
+.dg-roster > .rd-title {
+  padding: 16px 20px;
+}
+
+.dg-roster__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-page);
+}
+
+.dg-roster__bar h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: var(--w-bold);
+  line-height: 20px;
+  color: var(--text-strong);
+}
+
+.dg-roster__bar p {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.dg-roster__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.dg-roster .pl-search {
+  width: 200px;
+  flex: 1 1 200px;
+}
+
+.dg-roster__none {
+  margin: 0;
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+}
+
+.dg-roster > .rd-more {
+  margin: 8px 20px;
+}
+
+.dg-student {
+  display: grid;
+  grid-template-columns: 40px 124px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+}
+
+.dg-face {
+  display: flex;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+}
+
+.dg-face--neg {
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+}
+
+.dg-face--warn {
+  background: var(--status-warn-bg);
+  color: var(--status-warn-fg);
+}
+
+.dg-face--ok {
+  background: var(--status-ok-bg);
+  color: var(--status-ok-fg);
+}
+
+.dg-face--muted {
+  background: var(--border-soft);
+  color: var(--text-muted);
+}
+
+.dg-student__name {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.dg-student__name strong {
+  font-size: 14px;
+  font-weight: var(--w-semibold);
+  line-height: 20px;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.dg-student__level,
+.dg-student__skills,
+.dg-student__actions {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.dg-student__level {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.dg-student__note {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.dg-student__actions {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
+.dg-student__actions .pe-btn {
+  gap: 4px;
+  padding: 0 8px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.dg-student__actions svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 1279px) {
+  .dg-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1023px) {
+  .dg-student {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+  }
+
+  .dg-student__level {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+}
+
+/* Painel da habilidade: um bloco por turma */
+.dg-class {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.dg-class__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 18px;
+  font-weight: var(--w-bold);
+  line-height: 24px;
+  color: var(--text-strong);
+}
+
+.dg-class__head small {
+  font-size: 14px;
+  font-weight: var(--w-regular);
+  color: var(--text-muted);
+}
+
+.dg-people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dg-people li + li {
+  border-top: 1px solid var(--border-soft);
+}
+
+.dg-person {
+  display: grid;
+  width: 100%;
+  min-height: 44px;
+  grid-template-columns: minmax(0, 1fr) auto 104px;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dg-person .diag-pill {
+  justify-self: start;
+}
+
+.dg-person__name {
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.dg-person:hover .dg-person__name {
+  color: var(--didax-primary);
+}
+
+.dg-person__pct {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.dg-person__note {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+/* O alvo do menu acompanha os botões ao lado. */
+.dg-class .menu__trigger {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Questões que deram a situação */
 .diag-evidence {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .diag-evidence__desc {
   margin: 0;
   color: var(--text);
-  line-height: 1.5;
+  line-height: 24px;
 }
 
 .diag-evidence__head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
-  font-size: 13.5px;
-}
-
-@media (max-width: 768px) {
-  .diag-counts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .diag-skill {
-    min-width: 180px;
-  }
-}
-
-/* Alunos em atenção (F2-04). */
-.diag-attention__summary {
-  margin: 0 0 4px;
   font-size: 14px;
-  color: var(--text);
+  line-height: 20px;
 }
 
-.diag-codes {
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  white-space: normal;
-}
-
-.diag-more {
-  margin-top: 10px;
-}
-
-.diag-groups {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
-
-.diag-group + .diag-group {
-  border-top: 1px solid var(--border-soft);
-}
-
-.diag-group > summary {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 14px;
-  cursor: pointer;
-}
-
-.diag-group[open] > summary {
-  border-bottom: 1px solid var(--border-soft);
-}
-
-/* Com display: flex o navegador some com o triângulo do <summary>: a seta
-   mostra que o grupo abre. */
-.diag-group > summary {
-  list-style: none;
-}
-
-.diag-group > summary::-webkit-details-marker {
-  display: none;
-}
-
-.diag-group > summary::before {
-  content: '';
-  flex: 0 0 auto;
-  width: 7px;
-  height: 7px;
-  margin-top: 6px;
-  border-right: 2px solid var(--text-muted);
-  border-bottom: 2px solid var(--text-muted);
-  transform: rotate(-45deg);
-  transition: transform 0.15s ease;
-}
-
-.diag-group[open] > summary::before {
-  transform: rotate(45deg);
-}
-
-.diag-group > summary .diag-skill {
-  flex: 1 1 auto;
-}
-
-.diag-group__counts {
-  flex: 0 0 auto;
-  font-size: 13px;
-  font-weight: var(--w-semibold);
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.diag-group .reports-table__wrap {
-  padding: 4px 14px 10px;
-}
-
-/* Em tela estreita a tabela rola dentro do grupo em vez de espremer as
-   colunas (a recorrência virava uma palavra por linha a 768 px). */
-.diag-group .reports-table {
-  min-width: 760px;
-}
-
-/* Item de flex encolhe até o pai: sem isso o <details> cresce até a largura
-   mínima da tabela e a página inteira passa a rolar na horizontal. */
-.diag-group {
-  min-width: 0;
-}
-
-.diag-group tbody th[scope='row'] {
-  min-width: 150px;
-}
-
-.diag-group td[data-label='Situação'] .diag-sub {
-  white-space: nowrap;
-}
-
-.diag-recurrence {
+.diag-sub {
   display: block;
-  min-width: 190px;
-  max-width: 260px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
 }
 
-.diag-sub--flush {
-  margin-top: 0;
+.diag-table td {
+  vertical-align: top;
 }
 
-.diag-ev-btn {
-  padding: 4px 10px;
-  font-size: 12.5px;
-}
-
-@media (max-width: 768px) {
-  /* Código e contagens em duas linhas, com a seta ao lado do código. */
-  .diag-group > summary {
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    gap: 6px 12px;
-  }
-
-  .diag-group > summary .diag-skill {
-    flex: 1 1 calc(100% - 40px);
-  }
-
-  .diag-group__counts {
-    flex-basis: 100%;
-    padding-left: 19px;
-  }
-}
-
-/* Recuperação da habilidade (F2-07): acima da tabela do grupo aberto, com o
-   mesmo recuo horizontal da tabela. */
-.diag-recovery {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin: 4px 0 12px;
-}
-
-/* Abas de disciplina no topo do cartão: o mesmo respiro do cartão (20px)
-   entre a linha das abas e os números. */
-.diag-subject-tabs {
-  margin-bottom: 20px;
-}
-
-/* ===== Diagnóstico no padrão das listas (`.pe .pl`), escopo `.dg` ===== */
-
-.dg-card {
-  gap: 16px;
-}
-
-.dg .diag-title {
-  font-size: 18px;
-  line-height: 28px;
-}
-
-.dg .diag-groups {
-  border-radius: var(--r-md);
-}
-
-/* Resumo de cada habilidade: a habilidade ocupa o meio e os números ficam à
-   direita. Com space-between e três itens, o código ia para o centro, longe
-   da seta. */
-.dg .diag-group > summary {
-  justify-content: flex-start;
-  min-height: 44px;
-  padding: 12px 16px;
-}
-
-.dg .diag-group > summary .diag-skill {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.dg .diag-group__counts {
-  flex-shrink: 0;
-}
-
-.dg-undecided strong {
-  color: var(--text-strong);
-}
-
-/* Celular: tabelas viram cartões (nome em cima, cada coluna como rótulo e
-   valor), o mesmo padrão dos Relatórios. Espremidas, as colunas ficavam com
-   uma letra de largura. */
 @media (max-width: 639px) {
-  .dg .diag-table thead {
+  .radar .dg-toolbar .radar-tools,
+  .dg-seg {
+    width: 100%;
+  }
+
+  .dg-seg button {
+    flex: 1 1 0;
+  }
+
+  .dg-skill {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+
+  .dg-skill__main {
+    flex-basis: calc(100% - 28px);
+  }
+
+  .dg-panel__head {
+    flex-direction: column;
+  }
+
+  .dg-roster__tools {
+    width: 100%;
+  }
+
+  .dg-roster__bar p {
+    text-align: left;
+  }
+
+  .dg-student {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+
+  .dg-student__level,
+  .dg-student__actions {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+
+  .dg-student__actions {
+    justify-content: stretch;
+  }
+
+  .dg-student__actions .pe-btn {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+
+  /* A descrição ganha a largura toda e os selos descem. */
+  .dg-row {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+
+  .dg-row__main {
+    flex-basis: calc(100% - 28px);
+  }
+
+  .dg-row__chev {
+    order: 1;
+  }
+
+  .dg-row__tags {
+    order: 2;
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+
+  .dg-item {
+    flex-wrap: wrap;
+    gap: 0;
+    padding-bottom: 12px;
+  }
+
+  .dg-item .pe-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Tabela vira cartões, o padrão dos Relatórios. */
+  .diag-table thead {
     display: none;
   }
-  .dg .diag-table,
-  .dg .diag-table tbody {
+
+  .diag-table,
+  .diag-table tbody {
     display: block;
     width: 100%;
   }
-  .dg .diag-table tr {
-    display: flex;
-    flex-direction: column;
+
+  .diag-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     margin-bottom: 8px;
     padding: 12px;
     border: 1px solid var(--border);
     border-radius: var(--r-md);
-    background: var(--surface);
   }
-  .dg .diag-table th,
-  .dg .diag-table td {
+
+  .diag-table th,
+  .diag-table td {
     display: block;
     padding: 0;
     border: 0;
     text-align: left;
+    white-space: normal;
   }
-  .dg .diag-table td::before {
-    content: attr(data-label);
+
+  .diag-table th {
+    grid-column: 1 / -1;
+  }
+
+  .diag-table td::before {
     display: block;
+    color: var(--text-muted);
+    content: attr(data-label);
     font-size: 12px;
     line-height: 16px;
-    color: var(--text-muted);
-  }
-  .dg .diag-group > summary {
-    flex-wrap: wrap;
-  }
-  .dg .diag-group__counts {
-    flex-basis: 100%;
-    padding-left: 20px;
-  }
-}
-
-.dg-names-count {
-  margin-bottom: 4px;
-  font-size: 12px;
-  font-weight: var(--w-semibold);
-  line-height: 16px;
-  color: var(--text-muted);
-}
-
-.dg-names-more {
-  min-height: 32px;
-  margin-top: 4px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--didax-primary);
-  font: inherit;
-  font-size: 14px;
-  font-weight: var(--w-semibold);
-  cursor: pointer;
-}
-
-/* Falta de evidência é alerta, não informação: os zeros enganam. */
-.dg .dg-undecided {
-  border-color: var(--pe-warning);
-  background: var(--pe-warning-soft);
-}
-
-.dg .diag-group__counts {
-  margin-left: auto;
-  text-align: right;
-}
-
-@media (max-width: 639px) {
-  .dg .diag-group__counts {
-    margin-left: 0;
-    text-align: left;
-  }
-}
-
-/* Turma: a ação na própria habilidade (antes só existia na visão Alunos em
-   atenção, depois de abrir o grupo e escolher a turma de novo). */
-.dg-act {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.dg-act__btn {
-  padding: 0 12px;
-  font-size: 14px;
-  white-space: nowrap;
-}
-
-@media (max-width: 639px) {
-  .dg-act__btn {
-    width: 100%;
-    justify-content: center;
   }
 }

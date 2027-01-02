@@ -15,6 +15,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
 	"github.com/tonnarruda/didax/backend/internal/domain/diagnosis"
+	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/intervention"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
@@ -286,5 +287,93 @@ func TestPrivacyServiceExportAfterAnonymize(t *testing.T) {
 	}
 	if _, err := svc.Delete(ctx, admin, "usr_ana_aluna", after.Student.Name); lessonplan.CodeOf(err) != lessonplan.CodeConflict {
 		t.Fatalf("excluir aluno com histórico: %v", err)
+	}
+}
+
+// Letramento e Fluência: o texto, a foto e a voz da Ana saem; a nota, o nível
+// e os indicadores ficam. O que é da Bia não muda.
+func TestAnonymizeWritingsAndReadings(t *testing.T) {
+	repo := setup(t)
+	seedPrivacyStudent(t, repo)
+	ctx := context.Background()
+	_, raw, err := mongoadapter.Connect(ctx, os.Getenv("MONGO_URI"), "didax_test_"+t.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	eval := bson.M{"strengths": bson.A{"cita segredo"}, "difficulties": bson.A{}, "next_steps": bson.A{}, "rewrite_guidance": "segredo",
+		"criteria": bson.A{bson.M{"key": "c1", "level_code": "N2", "points": 2, "evidence": bson.A{bson.M{"quote": "segredo", "comment": "x"}}, "justification": "segredo", "feedback": "segredo"}}}
+	for _, st := range []struct{ id, name string }{{"usr_ana_aluna", "Ana Souza"}, {"stu_bia", "Bia Lima"}} {
+		for coll, v := range map[string]bson.M{
+			mongoadapter.CollWritingSubmissions: {"_id": "wsub_" + st.id, "tenant_id": tenant, "activity_id": "act_1", "student_id": st.id, "student_name": st.name, "class_id": "cls_7a",
+				"draft_content": "segredo", "transcription": "segredo", "file_keys": bson.A{"foto/" + st.id}, "file_types": bson.A{"image/png"}, "status": "completed"},
+			mongoadapter.CollWritingVersions:       {"_id": "wver_" + st.id, "tenant_id": tenant, "submission_id": "wsub_" + st.id, "number": 1, "content": "segredo", "word_count": 1},
+			mongoadapter.CollProcessingJobs:        {"_id": "job_" + st.id, "tenant_id": tenant, "submission_id": "wsub_" + st.id, "idempotency_key": st.id, "status": "queued"},
+			mongoadapter.CollAssessmentResults:     {"_id": "res_" + st.id, "tenant_id": tenant, "student_id": st.id, "submission_id": "wsub_" + st.id, "version_id": "wver_" + st.id, "ai_output": eval, "final": eval, "overall_score": 7.5, "teacher_comment": "segredo"},
+			mongoadapter.CollLiteracyInterventions: {"_id": "lit_" + st.id, "tenant_id": tenant, "student_ids": bson.A{st.id}, "class_id": "cls_7a", "evidence": "segredo", "justification": "segredo", "goal": "pontuar"},
+		} {
+			if _, err := raw.Collection(coll).InsertOne(ctx, v); err != nil {
+				t.Fatal(coll, err)
+			}
+		}
+		an := func() *fluency.Analysis {
+			return &fluency.Analysis{Metrics: fluency.Metrics{PCPM: 80}, Tokens: []fluency.Token{{Expected: "gato", Spoken: "segredo"}}}
+		}
+		if err := repo.InsertFluencySession(ctx, &fluency.Session{ID: "flu_" + st.id, TenantID: tenant, ClassID: "cls_7a", StudentRef: st.id, IdempotencyKey: st.id,
+			State: fluency.StateConsolidated, AudioMeta: fluency.AudioMeta{ObjectKey: "voz/" + st.id, Checksum: "abc", DurationS: 60},
+			AIDraft: an(), Current: an(), FinalSnapshot: an(), CreatedAt: t0}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := repo.StudentFootprint(ctx, tenant, "usr_ana_aluna")
+	if err != nil || f.Writings != 1 || len(f.Readings) != 1 {
+		t.Fatalf("pegada = %+v, %v", f, err)
+	}
+	alias := privacy.Alias(tenant, "usr_ana_aluna")
+	rep, err := repo.AnonymizeStudent(ctx, tenant, "usr_ana_aluna", "Ana Souza", alias)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Writings != 1 || rep.Readings != 1 || strings.Join(rep.WritingFiles, ",") != "foto/usr_ana_aluna" || strings.Join(rep.ReadingFiles, ",") != "voz/usr_ana_aluna" {
+		t.Fatalf("relatório = %+v", rep)
+	}
+	for _, coll := range []string{mongoadapter.CollWritingSubmissions, mongoadapter.CollWritingVersions, mongoadapter.CollProcessingJobs,
+		mongoadapter.CollAssessmentResults, mongoadapter.CollLiteracyInterventions, mongoadapter.CollFluencySessions} {
+		cur, err := raw.Collection(coll).Find(ctx, bson.M{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var docs []bson.M
+		if err := cur.All(ctx, &docs); err != nil {
+			t.Fatal(err)
+		}
+		bia := false
+		for _, d := range docs {
+			b, _ := bson.MarshalExtJSON(d, false, false)
+			s := string(b)
+			if strings.Contains(s, "stu_bia") {
+				bia = bia || strings.Contains(s, "segredo") || coll == mongoadapter.CollProcessingJobs
+				continue
+			}
+			for _, leak := range []string{"segredo", "Ana Souza", "foto/", "voz/"} {
+				if strings.Contains(s, leak) {
+					t.Errorf("%s ainda guarda %q: %s", coll, leak, s)
+				}
+			}
+		}
+		if !bia {
+			t.Errorf("%s: o dado da Bia mudou", coll)
+		}
+	}
+	var res bson.M
+	if err := raw.Collection(mongoadapter.CollAssessmentResults).FindOne(ctx, bson.M{"_id": "res_usr_ana_aluna"}).Decode(&res); err != nil || res["overall_score"] != 7.5 {
+		t.Fatalf("a nota saiu junto: %v %v", res, err)
+	}
+	s, err := repo.FindFluencySession(ctx, tenant, "flu_usr_ana_aluna")
+	if err != nil || s.State != fluency.StateAudioPurged || s.FinalSnapshot == nil || s.FinalSnapshot.Metrics.PCPM != 80 {
+		t.Fatalf("leitura = %+v, %v", s, err)
+	}
+	again, err := repo.AnonymizeStudent(ctx, tenant, "usr_ana_aluna", alias, alias)
+	if err != nil || len(again.WritingFiles)+len(again.ReadingFiles) != 0 {
+		t.Fatalf("segunda anonimização = %+v, %v", again, err)
 	}
 }

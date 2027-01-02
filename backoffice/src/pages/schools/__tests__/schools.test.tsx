@@ -9,7 +9,7 @@ const school = (over: Partial<School> = {}): School => ({
   address: { cep: '01001000', street: 'Praça da Sé', number: '1', complement: '', district: 'Sé', city: 'São Paulo', uf: 'SP' },
   contact: { name: 'Ana Diretora', email: 'ana@escola.com', phone: '11999998888' },
   status: 'active', created_at: '2026-01-01T00:00:00Z', users: 30, pending: 2, active: 27, disabled: 1, students: 400, classes: 12,
-  modules: ['planejamento', 'avaliacoes', 'correcao', 'paineis', 'diagnostico', 'intervencoes', 'materiais', 'quiz_ao_vivo', 'familia_boletim'], teachers_active: 18, teachers_pending: 2, teacher_limit: 25, onboarding: 'em_uso', stalled_days: 0,
+  modules: ['planejamento', 'avaliacoes', 'correcao', 'paineis', 'radar', 'materiais', 'quiz_ao_vivo', 'familia_boletim'], teachers_active: 18, teachers_pending: 2, teacher_limit: 25, onboarding: 'em_uso', stalled_days: 0,
   finance: 'em_dia', contract: null, organization_id: 'org_1', organization_name: 'Rede Alfa', ...over,
 })
 

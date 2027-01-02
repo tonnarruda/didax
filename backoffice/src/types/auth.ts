@@ -21,6 +21,8 @@ export type Permission =
   | 'analytics.ler'
   | 'monitoramento.ler'
   | 'auditoria.ler'
+  | 'pedagogico.ler'
+  | 'pedagogico.editar'
   | 'administradores'
   | 'configuracoes.ler'
   | 'configuracoes.tecnicas'

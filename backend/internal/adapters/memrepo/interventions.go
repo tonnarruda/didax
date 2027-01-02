@@ -16,6 +16,7 @@ func cloneIntervention(it *intervention.Intervention) *intervention.Intervention
 	c.ActivityIDs = append([]string(nil), it.ActivityIDs...)
 	c.Baseline = it.Baseline.Clone()
 	c.Final = it.Final.Clone()
+	c.Plan = it.Plan.Clone()
 	if it.ClosedAt != nil {
 		t := *it.ClosedAt
 		c.ClosedAt = &t

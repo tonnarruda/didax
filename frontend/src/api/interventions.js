@@ -13,17 +13,18 @@ export function getIntervention(id, signal) {
  * Registra a intervenção a partir do diagnóstico. O servidor recalcula quem
  * está em atenção; studentIds vazio são todos os sinalizados.
  */
-export function createIntervention({ classId, subject, period, skillCodes, studentIds, title, notes, responsibleId }) {
+export function createIntervention({ classId, subject, period, skillCodes, studentIds, title, notes, responsibleId, plan, suggestionId }) {
   return request('/interventions', {
     method: 'POST',
     body: {
       class_id: classId, subject: subject || undefined, period: period || undefined, skill_codes: skillCodes,
       student_ids: studentIds, title, notes, responsible_id: responsibleId || undefined,
+      plan: plan ?? undefined, suggestion_id: suggestionId || undefined,
     },
   })
 }
 
-/** Muda título, anotações ou situação (só os campos enviados). */
+/** Muda título, anotações, plano ou situação (só os campos enviados). */
 export function updateIntervention(id, patch) {
   return request(`/interventions/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch })
 }
@@ -40,8 +41,8 @@ export function unlinkActivity(id, assessmentId) {
  * Alunos com dificuldade sem intervenção (F-02), no recorte de quem pede:
  * total, habilidades, turmas e quem aguarda nova avaliação.
  */
-export function getPendingInterventions({ classId } = {}, signal) {
-  return request('/interventions/pending', { signal, query: { class_id: classId || undefined } })
+export function getPendingInterventions({ classId, period, subject } = {}, signal) {
+  return request('/interventions/pending', { signal, query: { class_id: classId || undefined, period: period || undefined, subject: subject || undefined } })
 }
 
 /** Só o total, para a escola sem o recurso de intervenções (F02-9). */

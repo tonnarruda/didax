@@ -160,7 +160,7 @@ func TestClassAlerts(t *testing.T) {
 		t.Fatalf("turma abaixo: %+v", below)
 	}
 	rec := find(items, "recurrent:cls_7a:2026")
-	if rec == nil || rec.Body != "2 alunos da 7º A com dificuldade em 2 ou mais habilidades em 2026." || rec.Link != "/diagnostico?visao=atencao&turma=cls_7a" {
+	if rec == nil || rec.Body != "2 alunos da 7º A com dificuldade em 2 ou mais habilidades em 2026." || rec.Link != "/radar/diagnostico?visao=atencao&turma=cls_7a" {
 		t.Fatalf("recorrente: %+v", rec)
 	}
 	// Abrir de novo não repete.
@@ -250,7 +250,7 @@ func TestInterventionDone(t *testing.T) {
 	for _, a := range []lessonplan.Actor{ana, coord, coord2, who("usr_off", lessonplan.RoleCoordinator), who("usr_coord8", lessonplan.RoleCoordinator)} {
 		got[a.UserID] = find(w.list(t, a), "intervention-done:"+it.ID)
 	}
-	if got["usr_ana"] == nil || got["usr_ana"].Reason != "Você registrou esta intervenção." || got["usr_ana"].Link != "/intervencoes/"+it.ID ||
+	if got["usr_ana"] == nil || got["usr_ana"].Reason != "Você registrou esta intervenção." || got["usr_ana"].Link != "/radar/intervencoes/"+it.ID ||
 		!strings.Contains(got["usr_ana"].Body, "Concluída por Pessoa usr_coord") {
 		t.Fatalf("quem registrou: %+v", got["usr_ana"])
 	}

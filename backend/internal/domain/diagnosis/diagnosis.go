@@ -139,6 +139,16 @@ type Result struct {
 	Students    int        `json:"students"`
 	Status      Status     `json:"status"`
 	Confidence  Confidence `json:"confidence"`
+	// Conflicting: o aluno foi bem numa avaliação e mal em outra na mesma
+	// habilidade. NeedsInvestigation: há sinal, mas não dá para concluir.
+	// São marcas ao lado da situação, e só do resultado de um aluno.
+	Conflicting        bool `json:"conflicting,omitempty"`
+	NeedsInvestigation bool `json:"needs_investigation,omitempty"`
+	// Recurrence é em quantas avaliações o acerto do aluno ficou abaixo do
+	// corte de dificuldade.
+	Recurrence int `json:"recurrence,omitempty"`
+	// Investigation é a investigação encerrada mais recente (WithFinding).
+	Investigation *Finding `json:"investigation,omitempty"`
 	// Evidence são as questões usadas, na ordem da avaliação e da questão.
 	// Quem monta uma lista longa pode omiti-las (nil não vai no JSON).
 	Evidence []Evidence `json:"evidence,omitempty"`
@@ -194,6 +204,16 @@ func Summarize(facts []correction.SkillFact, c Criteria) []Result {
 			questions = 0
 		}
 		r.Status, r.Confidence = c.Classify(r.Percent, questions, r.Assessments)
+		tallies := map[string]*Tally{}
+		for _, it := range a.items {
+			t := tallies[it.ev.AssessmentID]
+			if t == nil {
+				t = &Tally{}
+				tallies[it.ev.AssessmentID] = t
+			}
+			t.Points, t.Max, t.Questions = t.Points+it.ev.Points, t.Max+it.ev.Max, t.Questions+1
+		}
+		c.markStudent(&r, tallies)
 		r.Evidence = make([]Evidence, 0, len(a.items))
 		for _, it := range a.items {
 			ev := *it.ev
@@ -208,6 +228,12 @@ func Summarize(facts []correction.SkillFact, c Criteria) []Result {
 		})
 		out = append(out, r)
 	}
+	SortResults(out)
+	return out
+}
+
+// SortResults ordena por gravidade, menor acerto e código.
+func SortResults(out []Result) {
 	sort.Slice(out, func(i, j int) bool {
 		if gi, gj := gravity(out[i].Status), gravity(out[j].Status); gi != gj {
 			return gi < gj
@@ -217,7 +243,6 @@ func Summarize(facts []correction.SkillFact, c Criteria) []Result {
 		}
 		return out[i].SkillCode < out[j].SkillCode
 	})
-	return out
 }
 
 func gravity(s Status) int {

@@ -154,29 +154,21 @@
   scroll-margin-top: calc(var(--header-h) + 12px);
 }
 
-.pendl__skill-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
 .pendl__skill-head h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: var(--w-semibold);
+  line-height: 24px;
 }
 
 .pendl__skill-head p {
-  margin: 4px 0 0;
+  margin: 0;
+  overflow: hidden;
   color: var(--text-muted);
-  font-size: 13px;
-}
-
-.pendl__count {
-  flex: 0 0 auto;
-  font-size: 13px;
-  font-weight: var(--w-semibold);
+  font-size: 14px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pendl__class {
@@ -205,12 +197,19 @@
 }
 
 .pendl__students li {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) 72px minmax(0, 1.2fr) minmax(0, 1.6fr);
+  display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px 16px;
-  padding: 9px 0;
+  gap: 4px 16px;
+  padding: 8px 0;
   font-size: 14px;
+  line-height: 20px;
+}
+
+.pendl__class-head h4 span {
+  margin-left: 4px;
+  color: var(--text-muted);
+  font-weight: var(--w-regular);
 }
 
 .pendl__students li + li {
@@ -223,6 +222,7 @@
 }
 
 .pendl__pct {
+  margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
 
@@ -245,18 +245,6 @@
 }
 
 @media (max-width: 760px) {
-  .pendl__students li {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .pendl__students .pendl__muted {
-    grid-column: 1 / -1;
-  }
-
-  .pendl__muted:empty {
-    display: none;
-  }
-
   .pendl__class-head .pe-btn {
     width: 100%;
   }

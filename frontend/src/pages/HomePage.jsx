@@ -24,7 +24,7 @@ export default function HomePage() {
   // avaliações; o próximo passo, de correção ou intervenções; a dica leva a planos.
   const { hasModule } = useModules()
   const contentOn = hasModule([Module.planejamento, Module.avaliacoes])
-  const stepsOn = hasModule([Module.correcao, Module.intervencoes])
+  const stepsOn = hasModule([Module.correcao, Module.radar])
   const tipOn = hasModule(Module.planejamento)
   const { data, error, loading, reload } = useAsync((signal) => getHome(signal))
 

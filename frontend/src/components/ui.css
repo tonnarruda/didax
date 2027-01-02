@@ -295,6 +295,16 @@ button.chip:hover {
 .modal--wide {
   max-width: 780px;
 }
+.overlay--side {
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0;
+}
+.modal--side {
+  max-width: 640px;
+  max-height: none;
+  border-radius: 0;
+}
 .modal__head {
   display: flex;
   align-items: center;

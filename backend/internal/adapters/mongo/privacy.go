@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -136,6 +137,12 @@ func (r *Repo) StudentFootprint(ctx context.Context, tenantID, studentID string)
 		f.Results = append(f.Results, ports.PeriodResultRow{ClassID: d.ClassID, Subject: d.Subject, PeriodID: d.PeriodID,
 			Average: d.Average, Attendance: d.Attendance, Present: d.Present, Sessions: d.Sessions, Version: d.Version})
 	}
+	if err := r.letramentoFootprint(ctx, tenantID, studentID, f); err != nil {
+		return fail("o Letramento", err)
+	}
+	if f.Investigations, err = r.ListInvestigations(ctx, tenantID, ports.InvestigationFilter{StudentID: studentID}); err != nil {
+		return fail("as investigações", err)
+	}
 	return f, nil
 }
 
@@ -208,6 +215,17 @@ func (r *Repo) AnonymizeStudent(ctx context.Context, tenantID, studentID, name, 
 		return fail("as observações", err)
 	}
 	rep.Observations = int(del.DeletedCount)
+
+	if err := r.eraseWritings(ctx, tenantID, studentID, alias, &rep); err != nil {
+		return rep, err
+	}
+	if err := r.eraseReadings(ctx, tenantID, studentID, &rep); err != nil {
+		return rep, err
+	}
+
+	if rep.Investigations, err = r.eraseInvestigations(ctx, tenantID, studentID, time.Now().UTC()); err != nil {
+		return rep, err
+	}
 
 	// Histórico: o nome no rótulo das notas do aluno e das operações sobre ele.
 	if name = strings.TrimSpace(name); name != "" && name != alias {

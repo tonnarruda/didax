@@ -103,7 +103,7 @@ func (s *Service) NextSteps(ctx context.Context, actor lessonplan.Actor) (*NextS
 	res := nextstep.Resources{
 		Assessments:   school.ModuleEnabled(ctx, school.ModuleAvaliacoes),
 		Correction:    school.ModuleEnabled(ctx, school.ModuleCorrecao),
-		Interventions: school.ModuleEnabled(ctx, school.ModuleIntervencoes),
+		Interventions: school.ModuleEnabled(ctx, school.ModuleRadar),
 	}
 	cy, err := s.diag.Cycle(ctx, actor, res.Interventions)
 	if err != nil {
@@ -295,6 +295,10 @@ func (s *Service) openByRow(ctx context.Context, actor lessonplan.Actor, cy *ana
 	for _, f := range cy.Facts {
 		facts[f.AssessmentID] = append(facts[f.AssessmentID], f)
 	}
+	rounds, err := s.rounds(ctx, actor.TenantID, mine)
+	if err != nil {
+		return nil, err
+	}
 	sort.SliceStable(mine, func(i, j int) bool { return mine[i].CreatedAt.Before(mine[j].CreatedAt) })
 
 	out := map[rowKey]openInterventions{}
@@ -326,6 +330,15 @@ func (s *Service) openByRow(ctx context.Context, actor lessonplan.Actor, cy *ana
 				}
 			}
 			acts = append(acts, ev)
+		}
+		// A investigação feita como reavaliação também é uma atividade: em
+		// andamento, espera; concluída, tem resultado.
+		for _, x := range rounds[it.ID] {
+			f := x.Finding()
+			if f.Conclusive() && !c.IsAnonymized(x.StudentID) {
+				withResult[x.StudentID] = true
+			}
+			acts = append(acts, intervention.ActivityEvidence{ID: x.ID, After: f.Conclusive()})
 		}
 		ref.WithResult = len(withResult)
 		stage, draft := intervention.StageOf(acts)

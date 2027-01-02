@@ -4,7 +4,7 @@ import { missingRequirements, modulesSummary, normalize, requiredBy, toggleModul
 describe('recursos (DIDAX-COM-004)', () => {
   it('marcar traz o que o recurso precisa, em cadeia', () => {
     expect(toggleModule(CATALOG, [], 'correcao', true)).toEqual(['avaliacoes', 'correcao'])
-    expect(toggleModule(CATALOG, [], 'intervencoes', true)).toEqual(['avaliacoes', 'correcao', 'diagnostico', 'intervencoes'])
+    expect(toggleModule(CATALOG, [], 'radar', true)).toEqual(['avaliacoes', 'correcao', 'radar'])
     expect(toggleModule(CATALOG, [], 'redacao_enem', true)).toEqual(['redacao_enem'])
   })
 
@@ -19,14 +19,14 @@ describe('recursos (DIDAX-COM-004)', () => {
   })
 
   it('aponta o que falta na lista (o backend aceita, a tela evita ao marcar)', () => {
-    expect(missingRequirements(CATALOG, ['correcao', 'intervencoes'])).toEqual({ correcao: ['avaliacoes'], intervencoes: ['diagnostico'] })
+    expect(missingRequirements(CATALOG, ['radar'])).toEqual({ radar: ['correcao'] })
     expect(missingRequirements(CATALOG, CORE)).toEqual({})
   })
 
   it('resume pelos recursos, sem nome de grupo', () => {
     expect(modulesSummary(CATALOG, ['redacao_enem', 'planejamento'])).toBe('Planos de aula, Redação ENEM')
     expect(modulesSummary(CATALOG, ['redacao_enem'])).toBe('Redação ENEM')
-    expect(modulesSummary(CATALOG, [...CORE, ...GESTAO, ...LETRAMENTO]).split(', ')).toHaveLength(11)
+    expect(modulesSummary(CATALOG, [...CORE, ...GESTAO, ...LETRAMENTO]).split(', ')).toHaveLength(10)
     expect(modulesSummary(CATALOG, [])).toBe('Nenhum recurso')
   })
 

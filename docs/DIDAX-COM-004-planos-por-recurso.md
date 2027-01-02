@@ -12,7 +12,7 @@ O backoffice monta qualquer plano ligando e desligando recursos de um catálogo 
 | R-02 | Uma escola pode ter um plano avulso, sem o Core (por exemplo, só Redação ENEM). |
 | R-03 | O contrato congela a lista de recursos do dia da assinatura, como já faz com o preço. Mudar o plano vale só para contratos novos. |
 | R-04 | O saldo de correções segue a venda. Pacote vendido para uma parte tem saldo só dela. Pacote vendido para mais de uma parte tem saldo único. |
-| R-05 | Marcar um recurso marca junto, em cadeia, o que ele precisa: Correção → Questões; Diagnóstico → Correção; Intervenções → Diagnóstico. A dependência marcada fica desabilitada, com "Necessário para …", enquanto o recurso que precisa dela estiver marcado: para soltar Questões, desmarca-se antes a Correção. Não há aviso amarelo. O backend aceita qualquer lista com pelo menos um recurso. |
+| R-05 | Marcar um recurso marca junto, em cadeia, o que ele precisa: Correção → Questões; Radar → Correção. A dependência marcada fica desabilitada, com "Necessário para …", enquanto o recurso que precisa dela estiver marcado: para soltar Questões, desmarca-se antes a Correção. Não há aviso amarelo. O backend aceita qualquer lista com pelo menos um recurso. |
 | R-06 | A escolha dos recursos fica na aba **Planos**, no painel que abre ao clicar no plano, com o botão "Salvar recursos". A aba "Acessos por plano" (a matriz) foi removida. |
 | R-08 | A proposta (e o contrato direto) aceita vários planos. Cada plano tem um tipo, **Principal** ou **Adicional**, e a proposta leva no máximo um principal (Core e Gestão não vão juntos). Plano antigo, sem tipo, é principal. Os preços somam: o preço por aluno e o mínimo dos planos por aluno se somam, e os planos de valor fixo entram como valor fixo mensal a mais. Os recursos são a união. O contrato guarda o valor fixo, para recalcular o mensal quando os alunos mudam. |
 | R-09 | A proposta tem a opção "Cobrar implantação", marcada por padrão. Desmarcada, a implantação não entra na primeira mensalidade nem no total. |
@@ -28,8 +28,7 @@ O catálogo fica no código, porque cada bloqueio é código. O backoffice só c
 | Core | `avaliacoes` | Banco de questões e avaliações com IA | — |
 | Core | `correcao` | Correção: caderno com QR, bolhas, discursivas com IA | `avaliacoes` |
 | Core | `paineis` | Painéis e relatórios da coordenação e da direção | — |
-| Gestão | `diagnostico` | Diagnóstico por habilidade BNCC e alunos em atenção | `correcao` |
-| Gestão | `intervencoes` | Intervenções e recuperação com IA | `diagnostico` |
+| Gestão | `radar` | Radar: diagnóstico por habilidade BNCC, investigações e intervenções. Substituiu `diagnostico` e `intervencoes` em 30/12/2026; contrato com um dos nomes antigos vale como Radar | `correcao` |
 | Gestão | `materiais` | Materiais (slides e fichas) com IA | — |
 | Gestão | `quiz_ao_vivo` | Quiz ao vivo com telão | — |
 | Gestão | `familia_boletim` | Portal dos responsáveis, frequência e boletim | — |

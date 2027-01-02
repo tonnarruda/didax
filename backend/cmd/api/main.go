@@ -39,6 +39,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	appidentity "github.com/tonnarruda/didax/backend/internal/app/identity"
 	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
+	appinvestigations "github.com/tonnarruda/didax/backend/internal/app/investigations"
 	appletramento "github.com/tonnarruda/didax/backend/internal/app/letramento"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	appliteracy "github.com/tonnarruda/didax/backend/internal/app/literacy"
@@ -55,6 +56,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/reports"
 	appscans "github.com/tonnarruda/didax/backend/internal/app/scans"
 	appsettings "github.com/tonnarruda/didax/backend/internal/app/settings"
+	"github.com/tonnarruda/didax/backend/internal/app/skilllinks"
 	"github.com/tonnarruda/didax/backend/internal/app/terms"
 	"github.com/tonnarruda/didax/backend/internal/config"
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
@@ -319,6 +321,16 @@ func runWithContext(rootCtx context.Context) error {
 		analyticsSvc.WithAudit(historySvc) // relatório executivo no histórico (F4-05)
 	}
 	reportsSvc.WithAnalytics(analyticsSvc)
+	// Radar: habilidades trabalhadas em aula, investigações e pré-requisitos.
+	analyticsSvc.WithWorkedSkills(reportsSvc.WorkedSkills)
+	investigationRepo, _ := repo.(ports.InvestigationRepository)
+	skillLinkRepo, _ := repo.(ports.SkillLinkRepository)
+	if investigationRepo != nil {
+		analyticsSvc.WithInvestigations(investigationRepo)
+	}
+	if skillLinkRepo != nil {
+		analyticsSvc.WithSkillLinks(skillLinkRepo)
+	}
 	if bnccCatalog != nil && bnccCatalog.Len() > 0 {
 		reportsSvc.WithCatalog(bnccCatalog) // descrição oficial no resultado por habilidade (F1-14)
 		analyticsSvc.WithCatalog(bnccCatalog)
@@ -416,11 +428,13 @@ func runWithContext(rootCtx context.Context) error {
 		}
 	}
 	var fluencySvc *appfluency.Service
+	var readingFiles ports.BlobStorage // áudio da Fluência, para a anonimização
 	if fluRepo, ok := repo.(ports.FluencyRepository); ok {
 		fluStore, err := newBlobStore(cfg, "fluency-audio", "data/fluency-audio")
 		if err != nil {
 			return fmt.Errorf("storage de áudio da Fluência Leitora: %w", err)
 		}
+		readingFiles = fluStore
 		analyzer := fluencyAnalyzer(cfg, log)
 		fluencySvc = appfluency.New(appfluency.Deps{
 			Repo: fluRepo, Blobs: fluStore, Analyzer: analyzer,
@@ -662,7 +676,7 @@ func runWithContext(rootCtx context.Context) error {
 	// Direitos do titular sobre dados de alunos (F4-03).
 	var privacySvc *appprivacy.Service
 	if ps, ok := repo.(ports.PrivacyStore); ok {
-		privacySvc = appprivacy.New(ps, assessmentRepo, scanStore, clock)
+		privacySvc = appprivacy.New(ps, assessmentRepo, scanStore, clock).WithFiles(handwritingStore, readingFiles)
 		if historySvc != nil {
 			privacySvc.WithAudit(historySvc)
 		}
@@ -688,9 +702,56 @@ func runWithContext(rootCtx context.Context) error {
 		if sr, ok := repo.(ports.NextStepSnoozeRepository); ok {
 			interventionsSvc.WithSnoozes(sr)
 		}
+		if investigationRepo != nil {
+			interventionsSvc.WithInvestigations(investigationRepo)
+		}
+		if bnccCatalog != nil && bnccCatalog.Len() > 0 {
+			interventionsSvc.WithCatalog(bnccCatalog)
+		}
+		if sr, ok := repo.(ports.InterventionSuggestionRepository); ok {
+			planAI, _ := contentAI.(ports.InterventionAI)
+			interventionsSvc.WithSuggestions(sr, planAI)
+		}
 		recoverySvc = apprecovery.New(interventionsSvc, assessmentsSvc)
 		if bnccCatalog != nil && bnccCatalog.Len() > 0 {
 			recoverySvc.WithCatalog(bnccCatalog)
+		}
+	}
+	// Radar: investigação adaptativa (R3) e pré-requisitos entre habilidades (R2).
+	var investigationsSvc *appinvestigations.Service
+	if investigationRepo != nil {
+		investigationsSvc = appinvestigations.New(investigationRepo, classRepo, questionsSvc, clock, ids)
+		if skillLinkRepo != nil {
+			investigationsSvc.WithSkillLinks(skillLinkRepo)
+		}
+		if fr, ok := repo.(ports.SkillFactReader); ok {
+			investigationsSvc.WithFacts(fr)
+		}
+		if bnccCatalog != nil && bnccCatalog.Len() > 0 {
+			investigationsSvc.WithCatalog(bnccCatalog)
+		}
+		if interventionsSvc != nil {
+			investigationsSvc.WithInterventions(interventionsSvc)
+		}
+		if idsvc != nil {
+			investigationsSvc.WithStudentAccess(classesSvc.StudentsWhoEnter)
+		}
+		if historySvc != nil {
+			investigationsSvc.WithAudit(historySvc)
+		}
+	}
+	var skillLinksSvc *skilllinks.Service
+	if skillLinkRepo != nil && bnccCatalog != nil && bnccCatalog.Len() > 0 {
+		linkAI, _ := contentAI.(ports.SkillLinkAI)
+		skillLinksSvc = skilllinks.New(skillLinkRepo, bnccCatalog, linkAI, clock)
+		seedCtx, cancelLinks := context.WithTimeout(rootCtx, 30*time.Second)
+		n, err := skillLinksSvc.Seed(seedCtx)
+		cancelLinks()
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			log.Info("pré-requisitos sugeridos gravados; valem só depois de revisados no backoffice", slog.Int("total", n))
 		}
 	}
 	// Portal dos responsáveis (F4-02): vínculos e o que a escola libera.
@@ -713,7 +774,7 @@ func runWithContext(rootCtx context.Context) error {
 		Home: homeSvc, Notifications: notificationsSvc, Identity: idsvc,
 		Backoffice: backofficeSvc, Terms: termsSvc, Gradebook: gradebookSvc,
 		Packs: packsSvc, History: historySvc, Privacy: privacySvc, Observations: observationsSvc,
-		Recovery: recoverySvc, Interventions: interventionsSvc, Guardians: guardiansSvc,
+		Recovery: recoverySvc, Interventions: interventionsSvc, Investigations: investigationsSvc, SkillLinks: skillLinksSvc, Guardians: guardiansSvc,
 		Ops: opsSvc, OpsRecorder: opsRecorder, Ping: ping,
 	}, auth, log, bnccCatalog)
 	apiHandler.ConfigureSecurity(!prod, prod)

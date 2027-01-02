@@ -44,6 +44,10 @@ type Repo struct {
 	observations      *mongo.Collection
 	interventions     *mongo.Collection
 	snoozes           *mongo.Collection
+	kits              *mongo.Collection
+	investigations    *mongo.Collection
+	suggestions       *mongo.Collection
+	skillLinks        *mongo.Collection
 	quizzes           *mongo.Collection
 	quizImages        *mongo.Collection
 	answerSheets      *mongo.Collection
@@ -101,6 +105,10 @@ func NewRepo(db *mongo.Database) *Repo {
 		observations:      db.Collection(CollObservations),
 		interventions:     db.Collection(CollInterventions),
 		snoozes:           db.Collection(CollNextStepSnoozes),
+		kits:              db.Collection(CollInvestigationKits),
+		investigations:    db.Collection(CollInvestigations),
+		suggestions:       db.Collection(CollInterventionSuggestions),
+		skillLinks:        db.Collection(CollSkillLinks),
 		lit:               newLiteracyColls(db),
 		flu:               newFluencyColls(db),
 		quizzes:           db.Collection(CollQuizzes),
@@ -325,6 +333,9 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	}
 	if err := r.ensureInterventionIndexes(ctx); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollInterventions, err)
+	}
+	if err := r.ensureRadarIndexes(ctx); err != nil {
+		return fmt.Errorf("mongo: índices do Radar: %w", err)
 	}
 	if err := r.ensureNextStepIndexes(ctx); err != nil {
 		return fmt.Errorf("mongo: índices de %s: %w", CollNextStepSnoozes, err)

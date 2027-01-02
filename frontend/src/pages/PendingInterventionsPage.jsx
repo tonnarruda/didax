@@ -25,10 +25,13 @@ export default function PendingInterventionsPage() {
   const { href } = useRole()
   const [params, setParams] = useSearchParams()
   const classId = params.get('turma') ?? ''
+  // Vindos da Visão geral: a lista tem que bater com o número clicado.
+  const period = params.get('periodo') ?? ''
+  const subject = params.get('disciplina') ?? ''
   const [target, setTarget] = useState(null)
   const [created, setCreated] = useState(null)
   const classes = useAsync((signal) => listClasses(signal), { deps: [] })
-  const { data, error, loading, reload } = useAsync((signal) => getPendingInterventions({ classId }, signal), { deps: [classId] })
+  const { data, error, loading, reload } = useAsync((signal) => getPendingInterventions({ classId, period, subject }, signal), { deps: [classId, period, subject] })
   const items = classes.data?.items ?? []
   const klass = target ? items.find((c) => c.id === target.classId) : null
 
@@ -48,19 +51,25 @@ export default function PendingInterventionsPage() {
 
   return (
     <div className="pe pl">
+      <nav aria-label="Caminho" className="pe-crumbs">
+        <Link to={href('/radar/intervencoes')}>Intervenções</Link> / <span className="pe-crumbs__here">Sem intervenção</span>
+      </nav>
       <div className="pl-head">
         <div className="pl-head__text">
           <h1 className="pl-head__title">{PENDING_TITLE}</h1>
-          <p className="pl-head__sub">Quem está com dificuldade identificada e ainda não tem uma intervenção em andamento, por habilidade e turma.</p>
         </div>
-        <Link className="pe-btn pe-btn--secondary" to={href('/intervencoes')}>Ver intervenções</Link>
       </div>
 
       {items.length > 1 && (
         <div className="pl-tools">
           <div className="pl-filters">
-            <FilterSelect label="Turma" value={classId} options={items.map((c) => ({ value: c.id, label: c.name }))}
-              onChange={(v) => setParams(v ? { turma: v } : {}, { replace: true })} />
+            <FilterSelect label="Todas as turmas" value={classId} options={items.map((c) => ({ value: c.id, label: c.name }))}
+              onChange={(v) => setParams((old) => {
+                const next = new URLSearchParams(old)
+                if (v) next.set('turma', v)
+                else next.delete('turma')
+                return next
+              }, { replace: true })} />
           </div>
         </div>
       )}
@@ -68,7 +77,7 @@ export default function PendingInterventionsPage() {
       {created && (
         <Banner tone="success" onClose={() => setCreated(null)}>
           Intervenção registrada em {created.skill} para {studentsCount(created.students)} de {created.className}.{' '}
-          <Link className="banner__inline" to={href(`/intervencoes/${created.id}`)}>Abrir a intervenção</Link>
+          <Link className="banner__inline" to={href(`/radar/intervencoes/${created.id}`)}>Abrir a intervenção</Link>
         </Banner>
       )}
       {error && (
@@ -82,20 +91,26 @@ export default function PendingInterventionsPage() {
       {data && !error && (
         <div className="pendl__section" aria-busy={loading} data-testid="pending-list" data-state={data.state}>
           <p className="pendl__note" data-testid="pending-summary">
-            {data.students > 0 && <><strong>{studentsCount(data.students)}</strong> sem intervenção, de {data.students_in_difficulty} com dificuldade identificada<InfoTip label={PENDING_TITLE} text={pendingHelp(data.criteria)} />{' · '}</>}
-            {baseText(data)}
+            {data.students > 0
+              ? <><strong>{studentsCount(data.students)}</strong> sem intervenção, de {data.students_in_difficulty} com dificuldade</>
+              : baseText(data)}
+            <InfoTip label={PENDING_TITLE} text={`${pendingHelp(data.criteria)} ${baseText(data)}.`} />
           </p>
+          {(period || subject) && (
+            <p className="pendl__note">
+              Mostrando {[data.period.name, subject].filter(Boolean).join(' · ')}.{' '}
+              <button type="button" className="rd-link rd-link--btn" onClick={() => setParams(classId ? { turma: classId } : {}, { replace: true })}>Ver o ano todo</button>
+            </p>
+          )}
           {calm && <p className="card pendl__skill">{calm}</p>}
           {list(data.skills, true)}
 
           {data.awaiting_evaluation.length > 0 && (
-            <section className="pendl__section" data-testid="pending-waiting" aria-labelledby="pendl-waiting">
-              <h2 id="pendl-waiting">Aguardando nova avaliação</h2>
-              <p className="pendl__note">
-                A intervenção foi concluída e ainda não há correção depois dela nesta habilidade. O percentual é o de antes. Aplique uma avaliação com a habilidade para saber se a dificuldade continua.
-              </p>
+            <details className="pendl__more" data-testid="pending-waiting">
+              <summary>Já tiveram intervenção e aguardam nova avaliação ({new Set(data.awaiting_evaluation.flatMap((s) => s.students.map((st) => st.student_id))).size})</summary>
+              <p className="pendl__note">O percentual é o de antes. Aplique uma avaliação com a habilidade para saber se a dificuldade continua.</p>
               {list(data.awaiting_evaluation, false)}
-            </section>
+            </details>
           )}
 
           {data.hypotheses.length > 0 && (
@@ -111,7 +126,7 @@ export default function PendingInterventionsPage() {
       {target && klass && (
         <InterventionDialog skillCode={target.skill.skill_code} description={target.skill.description}
           candidates={target.students.map((st) => ({ ...st, status: 'difficulty' }))} klass={klass}
-          subject={target.subject} subjects={klass.my_subjects ?? klass.subjects ?? []} teachers={klass.teachers ?? []}
+          period={period} subject={target.subject} subjects={klass.my_subjects ?? klass.subjects ?? []} teachers={klass.teachers ?? []}
           onClose={() => setTarget(null)}
           onCreated={(it) => {
             setCreated({ id: it.id, skill: target.skill.skill_code, students: it.students?.length ?? 0, className: klass.name })
@@ -127,16 +142,13 @@ function Skill({ skill, anchor, onCreate }) {
   return (
     <article className="card pendl__skill" id={anchor ? skill.skill_code : undefined} data-skill={skill.skill_code}>
       <header className="pendl__skill-head">
-        <div>
-          <h3>{skill.skill_code}</h3>
-          {skill.description && <p>{skill.description}</p>}
-        </div>
-        <span className="pendl__count">{studentsCount(skill.students.length)}</span>
+        <h3>{skill.skill_code}</h3>
+        {skill.description && <p title={skill.description}>{skill.description}</p>}
       </header>
       {byClass(skill).map((g) => (
         <div className="pendl__class" key={g.key} data-class={g.classId}>
           <div className="pendl__class-head">
-            <h4>{[g.className, g.subject].filter(Boolean).join(' · ')}</h4>
+            <h4>{[g.className, g.subject].filter(Boolean).join(' · ')} <span>{studentsCount(g.students.length)}</span></h4>
             {onCreate && (
               <button type="button" className="pe-btn pe-btn--secondary" onClick={() => onCreate(g)}
                 aria-label={`Criar intervenção em ${skill.skill_code} para ${g.className}`}>
@@ -148,9 +160,8 @@ function Skill({ skill, anchor, onCreate }) {
             {g.students.map((st) => (
               <li key={st.student_id}>
                 <b>{st.student_name || 'Aluno sem nome'}</b>
-                <span className="pendl__pct"><span className="sr-only">Acerto: </span>{pct(st.percent)}</span>
-                <span className="pendl__muted">{evidenceLabel(st)}</span>
-                <span className="pendl__muted">{historyText(st)}</span>
+                {historyText(st) && <span className="pendl__muted">{historyText(st)}</span>}
+                <span className="pendl__pct" title={evidenceLabel(st)}>{pct(st.percent)}<span className="sr-only"> de acerto</span></span>
               </li>
             ))}
           </ul>

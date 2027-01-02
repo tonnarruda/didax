@@ -31,7 +31,7 @@ export default function NextSteps() {
   const [busy, setBusy] = useState(false)
   const titleRef = useRef(null)
 
-  const ctx = { period: data?.period, criteria: data?.criteria, hasDiagnosis: hasModule(Module.diagnostico) }
+  const ctx = { period: data?.period, criteria: data?.criteria, hasDiagnosis: hasModule(Module.radar) }
   const { pending, snoozed, clear } = splitItems(data?.items)
 
   // A linha muda de lugar ou some: o foco vai para o título, e não se perde.
@@ -95,7 +95,7 @@ export default function NextSteps() {
           onClose={() => setTarget(null)}
           onCreated={(it) => {
             setTarget(null)
-            setNotice({ tone: 'success', text: `Intervenção registrada em ${target.step.skill.skill_code} para ${rowName(target.item)}.`, to: `/intervencoes/${it.id}` })
+            setNotice({ tone: 'success', text: `Intervenção registrada em ${target.step.skill.skill_code} para ${rowName(target.item)}.`, to: `/radar/intervencoes/${it.id}` })
             reload().then(() => titleRef.current?.focus({ preventScroll: true }))
           }} />
       )}

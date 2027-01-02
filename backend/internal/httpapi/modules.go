@@ -149,11 +149,10 @@ var (
 	// ownAssistente: o chat de IA gera plano e prova.
 	ownAssistente = owner(school.ModulePlanejamento, school.ModuleAvaliacoes)
 
-	ownDiagnostico    = owner(school.ModuleDiagnostico)
-	ownIntervencoes   = owner(school.ModuleIntervencoes)
-	// ownProximoPasso: sem correção nem intervenções, nenhuma situação do
+	ownRadar = owner(school.ModuleRadar)
+	// ownProximoPasso: sem correção nem Radar, nenhuma situação do
 	// próximo passo existe (F03-4), e "em dia" seria falso.
-	ownProximoPasso = owner(school.ModuleCorrecao, school.ModuleIntervencoes)
+	ownProximoPasso   = owner(school.ModuleCorrecao, school.ModuleRadar)
 	ownMateriais      = owner(school.ModuleMateriais)
 	ownQuizAoVivo     = owner(school.ModuleQuizAoVivo)
 	ownFamiliaBoletim = owner(school.ModuleFamiliaBoletim)

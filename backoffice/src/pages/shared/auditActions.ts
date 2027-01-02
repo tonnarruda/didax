@@ -65,6 +65,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'chamado.criar': 'Abriu chamado',
   'chamado.alterar': 'Alterou chamado',
   'chamado.observacao': 'Registrou observação em chamado',
+  'pedagogico.prerequisito': 'Mudou pré-requisito entre habilidades',
   'configuracao.alterar': 'Alterou configuração global',
   'feature_flag.alterar': 'Alterou feature flag',
 }

@@ -13,7 +13,7 @@ import './RecoveryDialog.css'
 export default function RecoveryOrigin({ recovery, classes, draft = false, counts = false, interventionId = '' }) {
   const { href } = useRole()
   // Intervenções são um recurso do Gestão (DIDAX-COM-004).
-  const interventionsOn = useModules().hasModule(Module.intervencoes)
+  const interventionsOn = useModules().hasModule(Module.radar)
   const klass = (classes ?? []).find((c) => c.id === recovery?.class_id)
   const nameOf = (id) => klass?.students?.find((s) => s.id === id)?.name
   const o = recoveryOrigin(recovery, nameOf)
@@ -25,7 +25,7 @@ export default function RecoveryOrigin({ recovery, classes, draft = false, count
       </p>
       {interventionId && interventionsOn && (
         <p className="recovery-origin__note" data-testid="recovery-intervention-link">
-          Faz parte de uma <Link to={href(`/intervencoes/${interventionId}`)}>intervenção pedagógica</Link>: o andamento fica lá.
+          Faz parte de uma <Link to={href(`/radar/intervencoes/${interventionId}`)}>intervenção pedagógica</Link>: o andamento fica lá.
         </p>
       )}
       <ul className="recovery-origin__list">

@@ -43,6 +43,11 @@ type Service struct {
 	// facts e catalog servem o diagnóstico por habilidade (F2-02).
 	facts   ports.SkillFactReader
 	catalog ports.SkillCatalog
+	// Radar: conclusões das investigações, pré-requisitos aprovados e o que foi
+	// trabalhado em aula.
+	investigations ports.InvestigationRepository
+	links          ports.SkillLinkRepository
+	worked         WorkedSkills
 	// audit registra o relatório executivo (F4-05).
 	audit ports.AuditRecorder
 }

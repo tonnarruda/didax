@@ -390,7 +390,7 @@ func (s *Service) Management(ctx context.Context, actor lessonplan.Actor, period
 				continue
 			}
 			cs := CriticalSkill{SkillDiagnosis: sk, Classes: classesOf[sk.SkillCode], StudentsInDifficulty: inDifficulty[sk.SkillCode],
-				Link: "/diagnostico?habilidade=" + url.QueryEscape(sk.SkillCode) + "&periodo=" + strconv.Itoa(sc.year)}
+				Link: "/radar/diagnostico?habilidade=" + url.QueryEscape(sk.SkillCode) + "&periodo=" + strconv.Itoa(sc.year)}
 			if cs.Classes == nil {
 				cs.Classes = []SkillClass{}
 			}
@@ -541,7 +541,7 @@ func (s *Service) risks(res *ManagementResult, sc *scoped, facts []fact, units m
 				Evidence: []Evidence{{"Alunos com dificuldade recorrente", strconv.Itoa(n)},
 					{"Critério", fmt.Sprintf("dificuldade identificada em %d ou mais habilidades, com evidência suficiente", RecurrentMin)}},
 				Suggestion: "Sugestão: registrar uma intervenção para esses alunos.",
-				Link:       "/diagnostico?visao=atencao&turma=" + url.QueryEscape(id) + "&mostrar=dificuldade"})
+				Link:       "/radar/diagnostico?visao=atencao&turma=" + url.QueryEscape(id) + "&mostrar=dificuldade"})
 		}
 		if len(r.Signals) == 0 {
 			continue

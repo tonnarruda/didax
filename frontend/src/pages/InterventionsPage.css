@@ -1,10 +1,6 @@
 /* Intervenções pedagógicas (F2-08). Lista e detalhe seguem o padrão das
    outras telas de módulo (ModulePages.css); aqui só o que é próprio. */
 
-.itv-filter select {
-  min-width: 180px;
-}
-
 /* Situação: mesmo formato do selo de avaliação (.badge). */
 .itv-status {
   display: inline-flex;
@@ -16,149 +12,7 @@
   white-space: nowrap;
 }
 
-.itv-status--info {
-  background: #eef2ff;
-  color: #4338ca;
-}
-
-.itv-status--ok {
-  background: #e3f7ec;
-  color: #0f8a4d;
-}
-
-.itv-status--muted {
-  background: #f0f0f4;
-  color: var(--text-muted);
-}
-
-/* Detalhe */
-.itv-sections {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-}
-
-.itv-sections > .itv-wide {
-  grid-column: 1 / -1;
-}
-
-@media (max-width: 900px) {
-  .itv-sections {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.itv-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-
-.itv-card h2 {
-  margin: 0;
-}
-
-.itv-sub {
-  margin: 0;
-  font-size: 13px;
-  color: var(--text-muted);
-}
-
-.itv-rows {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.itv-rows > li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 12px;
-  padding: 10px 0;
-  border-top: 1px solid var(--border);
-  font-size: 13.5px;
-  overflow-wrap: anywhere;
-}
-
-.itv-rows > li:first-child {
-  border-top: 0;
-}
-
-.itv-rows__name {
-  font-weight: var(--w-semibold);
-  color: var(--text);
-}
-
-.itv-rows__detail {
-  color: var(--text-muted);
-}
-
-.itv-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.itv-notes textarea {
-  width: 100%;
-  min-height: 120px;
-}
-
-.itv-notes__text {
-  margin: 0;
-  font-size: 13.5px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.itv-link {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.itv-link .module-select {
-  flex: 1 1 240px;
-  min-width: 0;
-}
-
-/* Anotações: contador à esquerda, Salvar à direita (como no painel de
-   observações da F2-05). */
-.itv-notes .itv-actions {
-  justify-content: space-between;
-}
-
-/* Atividade: título e andamento empilhados à esquerda, Desligar à direita,
-   igual em todas as linhas. */
-.itv-rows > li.itv-act {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-}
-
-.itv-act__main {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
 /* Antes e depois (F2-09). Os tons seguem o selo de situação do diagnóstico. */
-.itv-status--warn {
-  background: var(--tile-amber-bg);
-  color: #8a5300;
-}
-
-.itv-status--neg {
-  background: #fdeaea;
-  color: #b91c1c;
-}
 
 .itv-summary {
   margin: 0;
@@ -169,13 +23,6 @@
 .itv-table td,
 .itv-table th {
   vertical-align: top;
-}
-
-.itv-missing,
-.itv-evidence {
-  display: block;
-  margin-top: 4px;
-  font-size: 12px;
 }
 
 .itv-result {
@@ -398,6 +245,10 @@
   font-weight: var(--w-semibold);
 }
 
+.iv-act__name a {
+  color: var(--didax-link);
+}
+
 .iv-unlink {
   align-self: flex-start;
   min-height: 32px;
@@ -526,13 +377,6 @@
   flex-basis: 14rem;
 }
 
-/* Dois caminhos de registro: Letramento e Diagnóstico. */
-.iv-head-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 /* Intervenção do Letramento: só o que fazer. */
 .iv-lit {
   display: flex;
@@ -615,4 +459,362 @@
 .iv-lit__table td,
 .iv-lit__table th {
   white-space: nowrap;
+}
+
+/* ===== Tela de Intervenções do Radar ===== */
+.ib-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Contagem das outras situações em âmbar, para chamar a atenção. */
+.ib-seg button span {
+  color: var(--status-warn-fg);
+}
+
+.radar .ib-tools .pl-search {
+  width: 240px;
+  flex: 1 1 240px;
+}
+
+.radar .ib-tools .pl-search__icon {
+  width: 20px;
+  height: 20px;
+}
+
+.ib-list,
+.ib-aside ul {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ib-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.ib-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+}
+
+.ib-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.ib-card__chip {
+  margin-left: auto;
+}
+
+.ib-tag {
+  border-radius: var(--r-sm);
+}
+
+.ib-code {
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  background: var(--didax-navy);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: var(--w-semibold);
+  line-height: 16px;
+}
+
+.ib-card h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: var(--w-bold);
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.ib-card h3 a {
+  color: var(--text-strong);
+  text-decoration: none;
+}
+
+.ib-card h3 a:hover {
+  color: var(--didax-primary);
+}
+
+.ib-card__desc,
+.ib-card__meta {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text);
+}
+
+.ib-card__desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ib-card__meta {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.ib-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-page);
+}
+
+.ib-card__state {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ib-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ib-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.ib-steps li > span {
+  display: inline-flex;
+}
+
+.ib-steps .is-done {
+  color: var(--text);
+}
+
+.ib-steps .is-done > span {
+  color: var(--pe-positive);
+  font-weight: var(--w-bold);
+}
+
+.ib-steps .is-now {
+  color: var(--text-strong);
+  font-weight: var(--w-semibold);
+}
+
+.ib-steps svg,
+.ib-hint svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.ib-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text);
+}
+
+.ib-hint--warn svg {
+  color: var(--pe-warning);
+}
+
+.ib-hint--tip svg {
+  color: var(--didax-primary);
+}
+
+.ib-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ib-card__actions .pe-btn {
+  position: relative;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.ib-dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--surface);
+  border-radius: var(--r-pill);
+  background: var(--status-danger-fg);
+}
+
+.ib-aside li {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text);
+}
+
+.ib-aside li + li:not(.ib-materials li) {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.ib-aside li strong {
+  font-weight: var(--w-semibold);
+  color: var(--text-strong);
+}
+
+.ib-aside .ib-aside__title {
+  font-size: 16px;
+  font-weight: var(--w-bold);
+  line-height: 24px;
+}
+
+.ib-aside > .pe-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.ib-done__top,
+.ib-done__result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.ib-done__result {
+  color: var(--text);
+}
+
+.ib-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  color: var(--didax-link);
+  font-weight: var(--w-medium);
+  text-decoration: none;
+}
+
+.ib-link:hover {
+  text-decoration: underline;
+}
+
+.ib-link svg {
+  width: 16px;
+  height: 16px;
+}
+
+.pe .ib-aside .ib-materials {
+  gap: 0;
+}
+
+.ib-aside .ib-materials li {
+  min-height: 44px;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.ib-materials svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+
+.ib-materials a {
+  padding: 12px 0;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 641px) {
+  .radar .ib-tools .pl-search__input {
+    height: 36px;
+    min-height: 36px;
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 639px) {
+  .ib-seg {
+    gap: 0;
+  }
+
+  .ib-seg button {
+    padding: 0 8px;
+    font-size: 13px;
+  }
+
+  .radar .ib-tools {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .radar .ib-tools .pl-search {
+    width: 100%;
+    flex: 0 0 auto;
+  }
+
+  .ib-card__chip {
+    margin-left: 0;
+  }
+
+  .ib-card__desc {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+
+  .ib-card__state {
+    flex-basis: 100%;
+  }
+
+  .ib-card__actions,
+  .ib-card__actions .pe-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .ib-steps {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

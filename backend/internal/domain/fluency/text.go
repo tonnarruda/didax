@@ -34,33 +34,33 @@ func NormalizeKind(kind MaterialKind) MaterialKind {
 
 // Text é o banco versionado (PRD §7.3 fluency_texts).
 type Text struct {
-	ID               string     `json:"id" bson:"_id"`
-	TenantID         string     `json:"tenant_id" bson:"tenant_id"`
-	Grade            int        `json:"grade" bson:"grade"`
-	BNCCCodes        []string   `json:"bncc_codes" bson:"bncc_codes"`
-	Version          int        `json:"version" bson:"version"`
-	Status           TextStatus `json:"status" bson:"status"`
+	ID               string       `json:"id" bson:"_id"`
+	TenantID         string       `json:"tenant_id" bson:"tenant_id"`
+	Grade            int          `json:"grade" bson:"grade"`
+	BNCCCodes        []string     `json:"bncc_codes" bson:"bncc_codes"`
+	Version          int          `json:"version" bson:"version"`
+	Status           TextStatus   `json:"status" bson:"status"`
 	Title            string       `json:"title,omitempty" bson:"title,omitempty"`
 	Kind             MaterialKind `json:"kind,omitempty" bson:"kind,omitempty"`
 	Body             string       `json:"body" bson:"body"`
-	WordCount        int        `json:"word_count" bson:"word_count"`
-	CurrentVersionID string     `json:"current_version_id,omitempty" bson:"current_version_id,omitempty"`
-	CreatedAt        time.Time  `json:"created_at" bson:"created_at"`
+	WordCount        int          `json:"word_count" bson:"word_count"`
+	CurrentVersionID string       `json:"current_version_id,omitempty" bson:"current_version_id,omitempty"`
+	CreatedAt        time.Time    `json:"created_at" bson:"created_at"`
 }
 
 // TextVersion é o recorte imutável usado numa sessão.
 type TextVersion struct {
-	TextVersionID string    `json:"text_version_id" bson:"_id"`
-	TextID        string    `json:"text_id" bson:"text_id"`
-	TenantID      string    `json:"tenant_id" bson:"tenant_id"`
-	Grade         int       `json:"grade" bson:"grade"`
-	BNCCCodes     []string  `json:"bncc_codes" bson:"bncc_codes"`
-	Version       int       `json:"version" bson:"version"`
+	TextVersionID string       `json:"text_version_id" bson:"_id"`
+	TextID        string       `json:"text_id" bson:"text_id"`
+	TenantID      string       `json:"tenant_id" bson:"tenant_id"`
+	Grade         int          `json:"grade" bson:"grade"`
+	BNCCCodes     []string     `json:"bncc_codes" bson:"bncc_codes"`
+	Version       int          `json:"version" bson:"version"`
 	Title         string       `json:"title,omitempty" bson:"title,omitempty"`
 	Kind          MaterialKind `json:"kind,omitempty" bson:"kind,omitempty"`
 	Body          string       `json:"body" bson:"body"`
-	WordCount     int       `json:"word_count" bson:"word_count"`
-	PublishedAt   time.Time `json:"published_at" bson:"published_at"`
+	WordCount     int          `json:"word_count" bson:"word_count"`
+	PublishedAt   time.Time    `json:"published_at" bson:"published_at"`
 }
 
 // TextInput cria um rascunho.

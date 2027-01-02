@@ -422,10 +422,10 @@ export function dispatchMock(state: MockState, request: Request): JsonResult {
 
 /** Módulo dono da rota, ou null se for do núcleo (SPEC-022 MD-12). */
 export function moduleOf(method: string, path: string): string | null {
-  // DIDAX Gestão: materiais, quiz ao vivo, diagnóstico, intervenções, portal,
-  // frequência e boletim (um módulo só desde dez/2026).
+  // O mock usa o nome antigo `gestao` para o grupo: materiais, quiz ao vivo,
+  // Radar (diagnóstico, investigações, intervenções), portal e boletim.
   if (path === '/v1/interventions/pending/total') return null
-  if (/^\/v1\/(materials|quizzes|quiz-images|live|diagnosis|interventions)(\/|$)/.test(path) || path === '/v1/handoffs/slides') return 'gestao'
+  if (/^\/v1\/(materials|quizzes|quiz-images|live|diagnosis|interventions|radar|my-activities)(\/|$)/.test(path) || path === '/v1/handoffs/slides') return 'gestao'
   if (/\/ai\/generate_slides$/.test(path)) return 'gestao'
   if (path.startsWith('/v1/school/guardians') || path.startsWith('/v1/guardian/')) return 'gestao'
   if (/^\/v1\/classes\/[^/]+\/(attendance|gradebook)/.test(path) || path === '/v1/aluno/boletim') return 'gestao'

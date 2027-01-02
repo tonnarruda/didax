@@ -1,4 +1,5 @@
-import { interventionsOn, LETRAMENTO, Module } from '../lib/modules.js'
+import { LETRAMENTO, Module } from '../lib/modules.js'
+import { radarOn } from '../lib/radar.js'
 import {
   IconAssessment,
   IconBrain,
@@ -20,7 +21,6 @@ import {
   IconTeachers,
   IconSlidesRecent,
   IconTarget,
-  IconTrendUp,
   IconTypeAssessment,
   IconTypeMaterial,
   IconTypePlan,
@@ -65,10 +65,8 @@ export const menu = [
   { id: 'professores', to: '/professores', label: 'Professores', Icon: IconTeachers, roles: ['administrador'] },
   { id: 'correcoes', to: '/correcoes', label: 'Correções', Icon: IconCorrections, module: Module.correcao },
   { id: 'relatorios', to: '/relatorios', label: 'Relatórios', Icon: IconReports, module: Module.paineis },
-  { id: 'diagnostico', to: '/diagnostico', label: 'Diagnóstico', Icon: IconTarget, module: Module.diagnostico },
-  // Gestão (F4-05): no menu do professor, só a administração.
-  { id: 'gestao', to: '/gestao', label: 'Gestão', Icon: IconReports, roles: ['administrador'], module: Module.paineis },
-  { id: 'intervencoes', to: '/intervencoes', label: 'Intervenções', Icon: IconTrendUp, when: interventionsOn },
+  // Diagnóstico, investigações, intervenções e a visão da gestão num item só.
+  { id: 'radar', to: '/radar', label: 'Radar', Icon: IconTarget, when: radarOn },
   { id: 'biblioteca', to: '/biblioteca', label: 'Biblioteca', Icon: IconLibrary, module: [Module.planejamento, Module.avaliacoes, Module.materiais] },
   { id: 'calendario', to: '/calendario', label: 'Calendário', Icon: IconCalendar },
   // Só a direção (administrador) vê no menu do professor (F0-06).
@@ -88,9 +86,8 @@ export const coordinatorMenu = [
   { id: 'letramento', to: '/coordenador/letramento', label: 'Letramento', Icon: IconBookText, module: LETRAMENTO },
   { id: 'fluencia', to: '/coordenador/fluencia', label: 'Fluência Leitora', Icon: IconBookText, module: Module.fluenciaLeitora },
   { id: 'relatorios', to: '/coordenador/relatorios', label: 'Relatórios', Icon: IconReports, module: Module.paineis },
-  { id: 'diagnostico', to: '/coordenador/diagnostico', label: 'Diagnóstico', Icon: IconTarget, module: Module.diagnostico },
-  { id: 'gestao', to: '/coordenador/gestao', label: 'Gestão', Icon: IconReports, module: Module.paineis },
-  { id: 'intervencoes', to: '/coordenador/intervencoes', label: 'Intervenções', Icon: IconTrendUp, when: interventionsOn },
+  // Diagnóstico, investigações, intervenções e a visão da gestão num item só.
+  { id: 'radar', to: '/coordenador/radar', label: 'Radar', Icon: IconTarget, when: radarOn },
   { id: 'biblioteca', to: '/coordenador/biblioteca', label: 'Biblioteca', Icon: IconLibrary, module: [Module.planejamento, Module.avaliacoes, Module.materiais] },
   { id: 'calendario', to: '/coordenador/calendario', label: 'Calendário', Icon: IconCalendar },
   { id: 'historico', to: '/coordenador/historico', label: 'Histórico', Icon: IconHistory },
@@ -107,9 +104,8 @@ export const directorMenu = [
   { id: 'letramento', to: '/diretor/letramento', label: 'Letramento', Icon: IconBookText, module: LETRAMENTO },
   { id: 'fluencia', to: '/diretor/fluencia', label: 'Fluência Leitora', Icon: IconBookText, module: Module.fluenciaLeitora },
   { id: 'relatorios', to: '/diretor/relatorios', label: 'Relatórios', Icon: IconReports, module: Module.paineis },
-  { id: 'diagnostico', to: '/diretor/diagnostico', label: 'Diagnóstico', Icon: IconTarget, module: Module.diagnostico },
-  { id: 'gestao', to: '/diretor/gestao', label: 'Gestão', Icon: IconReports, module: Module.paineis },
-  { id: 'intervencoes', to: '/diretor/intervencoes', label: 'Intervenções', Icon: IconTrendUp, when: interventionsOn },
+  // Diagnóstico, investigações, intervenções e a visão da gestão num item só.
+  { id: 'radar', to: '/diretor/radar', label: 'Radar', Icon: IconTarget, when: radarOn },
   { id: 'calendario', to: '/diretor/calendario', label: 'Calendário', Icon: IconCalendar },
   { id: 'historico', to: '/diretor/historico', label: 'Histórico', Icon: IconHistory },
   { id: 'configuracoes', to: '/diretor/configuracoes', label: 'Configurações', Icon: IconSettings },

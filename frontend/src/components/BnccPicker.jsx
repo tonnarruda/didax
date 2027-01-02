@@ -14,9 +14,10 @@ import './BnccPicker.css'
  * conferido no catálogo inteiro e pode ser vinculado mesmo assim.
  *
  * `codes` é a lista de códigos da questão; `descriptions` ({ código: texto })
- * preenche o texto das que já estavam vinculadas.
+ * preenche o texto das que já estavam vinculadas. `single` aceita uma só: a
+ * escolha troca a anterior e fecha a busca.
  */
-export default function BnccPicker({ codes = [], descriptions = {}, onChange, subject = '', grade = '', labelledBy }) {
+export default function BnccPicker({ codes = [], descriptions = {}, onChange, subject = '', grade = '', labelledBy, single = false }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState([])
@@ -26,6 +27,7 @@ export default function BnccPicker({ codes = [], descriptions = {}, onChange, su
   // Código digitado fora do recorte: { code, skill } (skill null = não existe na BNCC).
   const [outside, setOutside] = useState(null)
   const ref = useRef(null)
+  const addRef = useRef(null)
   const listId = useId()
   const ready = Boolean(subject.trim() && grade.trim())
 
@@ -80,6 +82,12 @@ export default function BnccPicker({ codes = [], descriptions = {}, onChange, su
   const toggle = (hit) => {
     if (!hit?.code) return
     setKnown((k) => ({ ...k, [hit.code]: hit.description || '' }))
+    if (single) {
+      onChange([hit.code])
+      setOpen(false)
+      addRef.current?.focus()
+      return
+    }
     onChange(toggleCode(codes, hit.code))
   }
 
@@ -111,6 +119,7 @@ export default function BnccPicker({ codes = [], descriptions = {}, onChange, su
         </ul>
         <button
           type="button"
+          ref={addRef}
           className="bncc-picker__add"
           aria-label="Adicionar habilidade BNCC"
           aria-expanded={open}

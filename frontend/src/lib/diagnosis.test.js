@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
-  attentionSummary, classSkillRows, criteriaNote, recurrenceLabel, skillsPreview, evidenceLabel, evidenceRows, historyRows, isFlagged, pct, sharedDifficulties, statusCounts, statusInfo,
+  boardTags, classNames, criteriaNote, evidenceLabel, evidenceRows, historyText, isFlagged, pct, skillBoard, statusInfo,
 } from './diagnosis.js'
 
 const sk = (code, status, percent, extra = {}) => ({ skill_code: code, status, percent, questions: 3, assessments: 2, ...extra })
@@ -22,59 +22,51 @@ test('rótulos', () => {
     /^Evidência suficiente: 3 questões em 2 avaliações\. .*abaixo de 50% .*abaixo de 70% .*nunca sinaliza/)
 })
 
-test('contagem por situação', () => {
-  assert.deepEqual(statusCounts([sk('A', 'difficulty'), sk('B', 'difficulty'), sk('C', 'adequate')]),
-    { difficulty: 2, hypothesis: 0, insufficient_evidence: 0, adequate: 1 })
-})
+const st = (id, cls, status, percent) => ({ student_id: id, student_name: id, class_id: cls, class_name: `7º ${cls}`, status, percent })
 
-test('escola: turmas com a mesma dificuldade, da mais espalhada', () => {
-  const data = {
-    skills: [sk('CI01', 'hypothesis', 55), sk('CI02', 'difficulty', 40), sk('CI03', 'adequate', 90)],
+test('quadro: alunos sinalizados, dúvidas e turmas numa linha por habilidade', () => {
+  const diagnosis = {
+    skills: [sk('CI02', 'adequate', 80), sk('CI01', 'hypothesis', 55), sk('CI03', 'insufficient_evidence', 20), sk('CI04', 'adequate', 90)],
     classes: [
-      { class_id: 'b', class_name: '7º B', skills: [sk('CI01', 'difficulty', 30), sk('CI02', 'difficulty', 40), sk('CI03', 'adequate', 90)] },
-      { class_id: 'a', class_name: '7º A', skills: [sk('CI01', 'difficulty', 20), sk('CI02', 'insufficient_evidence', 10)] },
-      { class_id: 'c', class_name: '7º C', skills: [sk('CI01', 'hypothesis', 60)] },
+      { class_id: 'A', class_name: '7º A', skills: [sk('CI01', 'adequate', 75, { students: 20 }), sk('CI04', 'adequate', 90)] },
+      { class_id: 'B', class_name: '7º B', skills: [sk('CI01', 'difficulty', 30, { students: 3 })] },
     ],
   }
-  const rows = sharedDifficulties(data)
-  assert.deepEqual(rows.map((r) => r.skill.skill_code), ['CI01', 'CI02'])
-  assert.deepEqual(rows[0].difficulty.map((c) => c.name), ['7º A', '7º B'])
-  assert.deepEqual(rows[0].hypothesis.map((c) => c.name), ['7º C'])
-  // Insuficiente numa turma não conta como dificuldade dela.
-  assert.deepEqual(rows[1].difficulty.map((c) => c.name), ['7º B'])
-  assert.deepEqual(sharedDifficulties(null), [])
+  const attention = {
+    groups: [{ skill_code: 'CI01', description: 'd', difficulty: 2, hypothesis: 1, students: [st('ana', 'A', 'hypothesis', 60), st('bia', 'B', 'difficulty', 10), st('leo', 'B', 'difficulty', 20)] }],
+    investigate: [{ skill_code: 'CI01', students: [st('ana', 'A', 'hypothesis', 60)] }, { skill_code: 'CI03', students: [st('leo', 'B', 'insufficient_evidence', 20)] }],
+  }
+  const { flagged, others } = skillBoard(diagnosis, attention)
+  assert.deepEqual(flagged.map((x) => x.skill_code), ['CI01', 'CI03'])
+  // A turma com mais alunos em dificuldade primeiro, com o acerto dela.
+  assert.deepEqual(flagged[0].classes.map((c) => [c.id, c.percent, c.size, c.students.length, c.doubts.length]), [['B', 30, 3, 2, 0], ['A', 75, 20, 1, 1]])
+  assert.deepEqual(boardTags(flagged[0]).map((t) => t.text), ['2 com dificuldade', '1 em hipótese'])
+  assert.deepEqual(boardTags(flagged[1]).map((t) => t.text), ['1 a investigar'])
+  assert.deepEqual(others.map((x) => x.skill_code), ['CI02', 'CI04'])
 })
 
-test('turma: alunos sinalizados por habilidade, na ordem da API', () => {
-  const data = {
-    skills: [sk('CI01', 'hypothesis', 50), sk('CI02', 'adequate', 80)],
-    students: [
-      { student_id: 's2', student_name: 'Bia', skills: [sk('CI01', 'difficulty', 0), sk('CI02', 'adequate', 100)] },
-      { student_id: 's1', student_name: 'Ana', skills: [sk('CI01', 'difficulty', 10)] },
-      { student_id: 's3', student_name: '', skills: [sk('CI01', 'hypothesis', 60)] },
-    ],
+test('quadro sem alunos (administração): vale a situação das turmas', () => {
+  const diagnosis = {
+    skills: [sk('CI01', 'adequate', 75), sk('CI02', 'adequate', 90)],
+    classes: [{ class_id: 'A', class_name: '7º A', skills: [sk('CI01', 'difficulty', 30), sk('CI02', 'adequate', 90)] }],
   }
-  const rows = classSkillRows(data)
-  assert.deepEqual(rows.map((r) => r.skill.skill_code), ['CI01', 'CI02'])
-  assert.deepEqual(rows[0].difficulty.map((s) => s.name), ['Ana', 'Bia'])
-  assert.deepEqual(rows[0].hypothesis.map((s) => s.name), ['Aluno sem nome'])
-  assert.deepEqual(rows[1].difficulty, [])
+  const { flagged, others } = skillBoard(diagnosis, null)
+  assert.deepEqual(boardTags(flagged[0]).map((t) => t.text), ['1 turma com dificuldade'])
+  assert.deepEqual(others.map((x) => x.skill_code), ['CI02'])
+  assert.deepEqual(skillBoard(null, null), { flagged: [], others: [] })
 })
 
-test('aluno: histórico por período, com buraco onde a habilidade não foi avaliada', () => {
-  const student = {
-    skills: [sk('CI01', 'difficulty', 0), sk('MA01', 'insufficient_evidence', 50)],
-    history: [
-      { period: { id: '2026-1', name: '1º bimestre' }, skills: [sk('CI01', 'insufficient_evidence', 0)] },
-      { period: { id: '2026-2', name: '2º bimestre' }, skills: [sk('CI01', 'insufficient_evidence', 0), sk('MA01', 'insufficient_evidence', 50)] },
-    ],
-  }
-  const { periods, rows } = historyRows(student)
-  assert.deepEqual(periods.map((p) => p.name), ['1º bimestre', '2º bimestre'])
-  assert.equal(rows[1].skill.skill_code, 'MA01')
-  assert.equal(rows[1].cells[0], null)
-  assert.equal(rows[1].cells[1].percent, 50)
-  assert.deepEqual(historyRows(null), { periods: [], rows: [] })
+test('textos das linhas', () => {
+  const cls = ['6º A', '6º B', '7º A', '7º B'].map((name) => ({ name }))
+  assert.equal(classNames(cls.slice(0, 2)), '6º A e 6º B')
+  assert.equal(classNames(cls), '6º A, 6º B e mais 2')
+  const student = { history: [
+    { period: { name: '1º bimestre' }, skills: [sk('CI01', 'difficulty', 40)] },
+    { period: { name: '2º bimestre' }, skills: [sk('CI01', 'hypothesis', 62.5), sk('MA01', 'adequate', 90)] },
+  ] }
+  assert.equal(historyText(student, 'CI01'), '1º bimestre 40% → 2º bimestre 62,5%')
+  assert.equal(historyText(student, 'MA01'), '')
+  assert.equal(historyText(null, 'CI01'), '')
 })
 
 test('evidências com o título da avaliação e a questão na posição da prova', () => {
@@ -90,21 +82,6 @@ test('evidências com o título da avaliação e a questão na posição da prov
   assert.equal(rows[1].question, 'Questão 3')
   assert.equal(rows[1].percent, null)
   assert.deepEqual(evidenceRows(null), [])
-})
-
-test('alunos com dificuldade ou hipótese: recorrência, prévia das habilidades e resumo', () => {
-  assert.equal(recurrenceLabel(3, 1), 'em dificuldade em 3 habilidades e em hipótese em 1 habilidade')
-  assert.equal(recurrenceLabel(0, 2), 'em hipótese em 2 habilidades')
-  assert.equal(recurrenceLabel(1, 0), 'em dificuldade em 1 habilidade')
-  assert.equal(recurrenceLabel(), '')
-  assert.deepEqual(skillsPreview(['A', 'B', 'C', 'D', 'E', 'F'], 4), { shown: ['A', 'B', 'C', 'D'], more: 2 })
-  assert.deepEqual(skillsPreview(['A']), { shown: ['A'], more: 0 })
-  assert.equal(attentionSummary({ students: [{}, {}], students_considered: 30 }), '2 de 30 alunos com correção têm dificuldade ou hipótese neste recorte.')
-  assert.equal(attentionSummary({ students: [{}], students_considered: 1 }), '1 de 1 aluno com correção tem dificuldade ou hipótese neste recorte.')
-  assert.equal(attentionSummary({ students: [], students_considered: 5 }), 'Nenhum dos 5 alunos com correção tem dificuldade ou hipótese neste recorte.')
-  assert.equal(attentionSummary({ students: [], students_considered: 0 }), 'Nenhum aluno com correção neste recorte.')
-  // Com o filtro "Só dificuldade identificada", a frase não fala em hipótese.
-  assert.equal(attentionSummary({ students: [{}], students_considered: 30 }, true), '1 de 30 alunos com correção tem dificuldade identificada neste recorte.')
 })
 
 test('abas de disciplina do diagnóstico', async () => {
@@ -128,4 +105,11 @@ test('abas de disciplina do diagnóstico', async () => {
   assert.equal(activeSubject(tabs, 'Artes'), 'Ciências')
   assert.equal(activeSubject(tabs, ''), 'Ciências')
   assert.equal(activeSubject([], 'Artes'), '')
+
+  const { nextSubjectToTry } = await import('./diagnosis.js')
+  assert.equal(nextSubjectToTry(['A', 'B'], 'A', { facts_considered: 0 }), 'B')
+  assert.equal(nextSubjectToTry(['A', 'B'], 'B', { facts_considered: 0 }), '')
+  assert.equal(nextSubjectToTry(['A', 'B'], 'A', { facts_considered: 3 }), '')
+  assert.equal(nextSubjectToTry(['A', 'B'], 'A', { groups: [], students: [{}] }), '')
+  assert.equal(nextSubjectToTry(['A', 'B'], 'A', null), '')
 })

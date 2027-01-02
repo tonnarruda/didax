@@ -11,8 +11,7 @@ export const Module = {
   correcao: 'correcao',
   paineis: 'paineis',
   // Gestão
-  diagnostico: 'diagnostico',
-  intervencoes: 'intervencoes',
+  radar: 'radar',
   materiais: 'materiais',
   quizAoVivo: 'quiz_ao_vivo',
   familiaBoletim: 'familia_boletim',
@@ -23,7 +22,7 @@ export const Module = {
 }
 
 const CORE = [Module.planejamento, Module.avaliacoes, Module.correcao, Module.paineis]
-const GESTAO = [Module.diagnostico, Module.intervencoes, Module.materiais, Module.quizAoVivo, Module.familiaBoletim]
+const GESTAO = [Module.radar, Module.materiais, Module.quizAoVivo, Module.familiaBoletim]
 
 /** As partes do Letramento: qualquer uma liga o item do menu. */
 export const LETRAMENTO = [Module.producaoTextual, Module.redacaoEnem]
@@ -31,12 +30,15 @@ export const LETRAMENTO = [Module.producaoTextual, Module.redacaoEnem]
 /** Nomes de antes dos recursos (sessão gravada antes da troca). */
 const LEGACY = { gestao: GESTAO, engajamento: GESTAO, familia: GESTAO, vida_escolar: GESTAO, fluencia: LETRAMENTO }
 
+/** Recursos que mudaram de nome: não são formato antigo e não dão o Core. */
+const RENAMED = { diagnostico: Module.radar, intervencoes: Module.radar }
+
 /**
  * Sessão no formato antigo (só nomes de módulo, ou vazia = só o Core): vira
  * os recursos, como o backend faz ao ler o banco (school.ModulesFromStored).
  */
 function sessionModules(mods) {
-  if (!mods.every((m) => m in LEGACY)) return mods
+  if (!mods.every((m) => m in LEGACY)) return mods.map((m) => RENAMED[m] ?? m)
   return [...CORE, ...mods.flatMap((m) => LEGACY[m])]
 }
 
@@ -47,7 +49,7 @@ export const MODULE_DISABLED_MESSAGE = 'Este recurso não faz parte do plano da 
  * O módulo está ligado para a sessão? Sessão sem o campo (anterior à
  * SPEC-022, ou sem usuário) vale "todos": esconder sem o backend bloquear só
  * criaria tela faltando. Uma lista vale se qualquer um estiver ligado (tela
- * que serve a dois módulos, como Intervenções).
+ * que serve a mais de um recurso, como a Biblioteca).
  */
 export function hasModule(user, module) {
   if (!Array.isArray(user?.modules)) return true
@@ -58,7 +60,7 @@ export function hasModule(user, module) {
 /**
  * Itens de menu visíveis: item com `module` só aparece com o módulo ligado
  * (MD-32); item com `when`, só se a regra valer para a sessão (tela que
- * depende de módulo e feature flag, como Intervenções).
+ * depende do papel, como o Radar).
  */
 export function filterByModule(items, user) {
   return items.filter((item) => (!item.module || hasModule(user, item.module)) && (!item.when || item.when(user)))
@@ -102,13 +104,4 @@ export function hasFeature(user, feature) {
  */
 export function letramentoOn(user) {
   return hasModule(user, LETRAMENTO) && hasFeature(user, Feature.literacyWriting)
-}
-
-/**
- * Intervenções servem ao Diagnóstico (Gestão) e ao Letramento: a tela
- * existe se qualquer um dos dois vale. Só a parte do Letramento, sem a flag
- * da escola, não basta.
- */
-export function interventionsOn(user) {
-  return hasModule(user, Module.intervencoes) || letramentoOn(user)
 }

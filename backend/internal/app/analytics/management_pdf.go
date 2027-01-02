@@ -11,19 +11,28 @@ import (
 )
 
 // ExecutivePDF é o relatório executivo (F4-05): o mesmo ManagementResult da
-// tela, em seções. Gerar entra no histórico da escola.
-func (s *Service) ExecutivePDF(ctx context.Context, actor lessonplan.Actor, period string) (*Export, error) {
+// tela, em seções. extra são seções de outros módulos (efeito das
+// intervenções). Gerar entra no histórico da escola.
+func (s *Service) ExecutivePDF(ctx context.Context, actor lessonplan.Actor, period string, extra ...ExecutiveSection) (*Export, error) {
 	res, err := s.Management(ctx, actor, period)
 	if err != nil {
 		return nil, err
 	}
-	body, err := RenderExecutivePDF(res).Bytes()
+	body, err := RenderExecutivePDF(res, extra...).Bytes()
 	if err != nil {
 		return nil, lessonplan.Internal("falha ao gerar o relatório executivo", err)
 	}
 	s.recordExecutive(ctx, actor, res, res.classIDs)
 	return &Export{Filename: "relatorio-executivo-" + strings.ReplaceAll(res.Period.ID, "/", "-") + ".pdf",
 		ContentType: "application/pdf", Body: body}, nil
+}
+
+// ExecutiveSection é uma seção que outro módulo põe no relatório: uma frase e
+// uma tabela com a primeira coluna de texto e as demais de número.
+type ExecutiveSection struct {
+	Title, Lead, Empty string
+	Columns            []string
+	Rows               [][]string
 }
 
 // ExecutiveTables são as tabelas do relatório executivo, célula por célula.
@@ -114,7 +123,7 @@ func BuildExecutive(res *ManagementResult) ExecutiveTables {
 }
 
 // RenderExecutivePDF desenha o relatório executivo.
-func RenderExecutivePDF(res *ManagementResult) *pdfdoc.Doc {
+func RenderExecutivePDF(res *ManagementResult, extra ...ExecutiveSection) *pdfdoc.Doc {
 	t := BuildExecutive(res)
 	d := pdfdoc.New(pdfdoc.Options{Title: "Relatório executivo · Didax", Landscape: true})
 	sub := res.Period.Name + " de " + strconv.Itoa(res.Year)
@@ -154,6 +163,16 @@ func RenderExecutivePDF(res *ManagementResult) *pdfdoc.Doc {
 		{Label: "Recorte", Weight: 1}, {Label: "Grupo", Weight: 2.2}, {Label: "Antes", Weight: 0.8, Right: true}, {Label: "Agora", Weight: 0.8, Right: true},
 		{Label: "Diferença", Weight: 0.9, Right: true}, {Label: "Tendência", Weight: 0.9}, {Label: "Cuidado", Weight: 2},
 	}, t.Trends)
+	for _, x := range extra {
+		cols := []pdfdoc.TableColumn{}
+		for i, label := range x.Columns {
+			cols = append(cols, pdfdoc.TableColumn{Label: label, Weight: 1.2, Right: i > 0})
+		}
+		section(x.Title, x.Empty, cols, x.Rows)
+		if x.Lead != "" {
+			d.Add(pdfdoc.Block{After: 2, Items: []pdfdoc.Item{pdfdoc.Para{Text: x.Lead, Size: 9.5}}})
+		}
+	}
 	d.Add(pdfdoc.Block{Items: []pdfdoc.Item{pdfdoc.Para{Before: 4, Text: ManagementNote, Size: 8.5, Color: pdfdoc.Ptr(pdfdoc.Muted)}}})
 	return d
 }

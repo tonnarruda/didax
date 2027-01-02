@@ -210,12 +210,14 @@ Não depende da conta única. Pode ir antes, se o portal for usado por uma escol
 
 ### 8. Efeito das intervenções (F-06)
 
-- [ ] 8.1 Somar os resultados de `diagnosis.Compare`, usando o resultado congelado das concluídas.
-- [ ] 8.2 Identificar intervenções sem atividade há mais de 21 dias. O Letramento já usa esse prazo.
-- [ ] 8.3 Incluir a quebra por turma, disciplina e habilidade, sem ranking de professor.
-- [ ] 8.4 Criar o bloco no painel de Gestão e no PDF.
-- [ ] 8.5 Fazer cada número abrir a lista que o compõe.
-- [ ] 8.6 Testar que a soma das situações é igual ao total de pares.
+- [x] 8.1 Somar os resultados de `diagnosis.Compare`, usando o resultado congelado das concluídas.
+- [x] 8.2 Identificar intervenções sem atividade há mais de 21 dias. O Letramento já usa esse prazo.
+- [x] 8.3 Incluir a quebra por turma, disciplina e habilidade, sem ranking de professor.
+- [x] 8.4 Criar o bloco na Visão geral do Radar (antes, painel de Gestão) e no PDF.
+- [x] 8.5 Fazer cada número abrir a lista que o compõe.
+- [x] 8.6 Testar que a soma das situações é igual ao total de pares.
+
+**Feito em 30/12/2026** junto com o [Radar](plano-radar.md), que reúne Gestão, Diagnóstico e Intervenções. Os blocos 3 e 5 agora abrem dentro dele.
 
 **Pronto quando:** 8.6 passa e "sem evidência suficiente" está visível.
 

@@ -24,7 +24,7 @@ func strs(v ...string) []any {
 
 var (
 	coreJSON       = strs("planejamento", "avaliacoes", "correcao", "paineis")
-	gestaoJSON     = strs("diagnostico", "intervencoes", "materiais", "quiz_ao_vivo", "familia_boletim")
+	gestaoJSON     = strs("radar", "materiais", "quiz_ao_vivo", "familia_boletim")
 	letramentoJSON = strs("producao_textual", "redacao_enem")
 )
 
@@ -86,14 +86,14 @@ func TestBackofficeSchoolModules(t *testing.T) {
 	if rec.Code != http.StatusOK || view["version"] != float64(0) || view["cache_seconds"] != float64(60) {
 		t.Fatalf("aba = %d %v", rec.Code, view)
 	}
-	if pk, _ := view["packages"].(map[string]any); len(pk) != 2 || len(listOf(pk["gestao"])) != 9 || len(listOf(pk["core"])) != 4 {
+	if pk, _ := view["packages"].(map[string]any); len(pk) != 2 || len(listOf(pk["gestao"])) != 8 || len(listOf(pk["core"])) != 4 {
 		t.Fatalf("pacotes = %v", view["packages"])
 	}
-	if len(listOf(view["catalog"])) != 12 {
+	if len(listOf(view["catalog"])) != 11 {
 		t.Fatalf("catálogo = %v", view["catalog"])
 	}
 	cat := decodeMap(t, doJSON(h.handler, http.MethodGet, "/v1/backoffice/module-catalog", nil, nil, op))
-	if len(listOf(cat["catalog"])) != 12 || len(listOf(cat["groups"])) != 4 {
+	if len(listOf(cat["catalog"])) != 11 || len(listOf(cat["groups"])) != 4 {
 		t.Fatalf("catálogo avulso = %v", cat)
 	}
 
@@ -158,7 +158,7 @@ func TestBackofficeSchoolModules(t *testing.T) {
 		}
 	}
 	// A auditoria vem da mais recente para a mais antiga.
-	if len(details) != 3 || details[2] != "módulos: Planos de aula, Questões e avaliações, Correção de provas, Painéis e relatórios, Diagnóstico BNCC, Intervenções e recuperação, Materiais, Quiz ao vivo, Família e boletim → Produção textual, Redação ENEM" {
+	if len(details) != 3 || details[2] != "módulos: Planos de aula, Questões e avaliações, Correção de provas, Painéis e relatórios, Radar pedagógico, Materiais, Quiz ao vivo, Família e boletim → Produção textual, Redação ENEM" {
 		t.Fatalf("auditoria = %v", details)
 	}
 

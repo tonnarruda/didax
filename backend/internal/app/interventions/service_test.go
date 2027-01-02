@@ -539,3 +539,75 @@ func TestBeforeAndAfter(t *testing.T) {
 		t.Fatalf("reaberta: %s", got)
 	}
 }
+
+// A lista dizia "aguardando a correção" com o resultado pronto: a em
+// andamento também traz o antes e depois.
+func TestListKnowsTheResultIsReady(t *testing.T) {
+	f := newFixture(t)
+	it := create(t, f, ana, nil)
+	gradedActivity(t, f, it.ID, "asm_pos", it.CreatedAt.Add(time.Hour), map[string][]float64{"s1": {1, 1, 1}, "s2": {0, 0, 0}})
+	list, err := f.svc.List(context.Background(), ana, interventions.Filter{})
+	if err != nil || len(list) != 1 {
+		t.Fatalf("lista = %d %v", len(list), err)
+	}
+	if list[0].Comparison == nil || list[0].Activities[0].EvidenceAfter != 2 {
+		t.Fatalf("sem andamento na lista: %+v", list[0].Activities)
+	}
+}
+
+type fakeCatalog map[string]string
+
+func (c fakeCatalog) SkillDescription(code string) (string, string, bool) {
+	d, ok := c[code]
+	return code, d, ok
+}
+
+// A lista diz o que falta em cada intervenção: entregas, quantos alunos dela
+// esperam correção e a atividade que saiu.
+func TestListActivityProgress(t *testing.T) {
+	f := newFixture(t)
+	f.svc.WithCatalog(fakeCatalog{"EF07CI02": "Diferenciar temperatura, calor e sensação térmica."})
+	ctx := context.Background()
+	it := create(t, f, ana, nil)
+	now := f.clock.Now()
+	for _, id := range []string{"asm_p", "asm_gone"} {
+		a := &assessment.Assessment{ID: id, TenantID: tenant, OwnerID: "usr_ana", Title: "Atividade " + id, Subject: "Ciências", ClassIDs: []string{"cls_7a"},
+			Status: assessment.StatusPublished, Kind: assessment.KindActivity, CreatedAt: now, UpdatedAt: now,
+			Items: []assessment.AssessmentItem{{Prompt: "q", Points: 1, SkillCodes: []string{"EF07CI02"}}}}
+		if err := f.mem.InsertAssessment(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.svc.LinkActivity(ctx, ana, it.ID, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Um aluno da intervenção e um da turma, fora dela, entregaram.
+	for _, st := range []string{it.StudentIDs[0], "fora"} {
+		sub := &correction.Submission{ID: "sub_p_" + st, TenantID: tenant, OwnerID: "usr_ana", AssessmentID: "asm_p", ClassID: "cls_7a",
+			StudentID: st, Status: correction.StatusPending, CreatedAt: now, UpdatedAt: now}
+		if err := f.mem.InsertSubmission(ctx, sub); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gone, err := f.mem.FindAssessmentByID(ctx, tenant, "asm_gone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone.Status = assessment.StatusTrashed
+	if err := f.mem.UpdateAssessment(ctx, gone); err != nil {
+		t.Fatal(err)
+	}
+	list, err := f.svc.List(ctx, ana, interventions.Filter{})
+	if err != nil || len(list) != 1 || len(list[0].Activities) != 2 {
+		t.Fatalf("lista = %+v %v", list, err)
+	}
+	if a := list[0].Activities[0]; a.Title != "Atividade asm_p" || a.Recipients != 4 || a.Submitted != 2 || a.ToGrade != 1 || a.Missing {
+		t.Fatalf("andamento = %+v", a)
+	}
+	if !list[0].Activities[1].Missing {
+		t.Fatalf("atividade na lixeira = %+v", list[0].Activities[1])
+	}
+	if s := list[0].Skills; len(s) != 1 || s[0].Code != "EF07CI02" || !strings.HasPrefix(s[0].Description, "Diferenciar") {
+		t.Fatalf("habilidades = %+v", s)
+	}
+}

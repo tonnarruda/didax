@@ -1,0 +1,437 @@
+[
+ {
+  "skill": "EF05MA01",
+  "requires": "EF04MA01",
+  "justification": "Ler e ordenar até centenas de milhar amplia o que já se faz até dezenas de milhar."
+ },
+ {
+  "skill": "EF05MA02",
+  "requires": "EF04MA10",
+  "justification": "Ler decimais depende de entender que décimos e centésimos seguem a regra do sistema decimal."
+ },
+ {
+  "skill": "EF05MA02",
+  "requires": "EF05MA01",
+  "justification": "O valor posicional dos decimais estende o dos números naturais."
+ },
+ {
+  "skill": "EF05MA03",
+  "requires": "EF04MA09",
+  "justification": "Representar frações parte do reconhecimento das frações unitárias mais usuais."
+ },
+ {
+  "skill": "EF05MA03",
+  "requires": "EF04MA07",
+  "justification": "A fração como resultado de divisão exige compreender a divisão."
+ },
+ {
+  "skill": "EF05MA04",
+  "requires": "EF05MA03",
+  "justification": "Só dá para reconhecer frações equivalentes depois de identificar e representar frações."
+ },
+ {
+  "skill": "EF05MA04",
+  "requires": "EF04MA06",
+  "justification": "Obter frações equivalentes usa multiplicação e divisão dos dois termos."
+ },
+ {
+  "skill": "EF05MA05",
+  "requires": "EF05MA02",
+  "justification": "Comparar decimais exige ler e representar números decimais."
+ },
+ {
+  "skill": "EF05MA05",
+  "requires": "EF05MA04",
+  "justification": "Comparar frações de denominadores diferentes se apoia na equivalência."
+ },
+ {
+  "skill": "EF05MA06",
+  "requires": "EF05MA03",
+  "justification": "A porcentagem é associada à décima parte, à quarta parte e à metade."
+ },
+ {
+  "skill": "EF05MA07",
+  "requires": "EF04MA03",
+  "justification": "Os problemas ampliam a adição e a subtração já feitas com números naturais."
+ },
+ {
+  "skill": "EF05MA07",
+  "requires": "EF05MA02",
+  "justification": "Somar e subtrair decimais exige alinhar as ordens pelo valor posicional."
+ },
+ {
+  "skill": "EF05MA08",
+  "requires": "EF04MA06",
+  "justification": "Multiplicar números maiores e decimais depende dos significados da multiplicação."
+ },
+ {
+  "skill": "EF05MA08",
+  "requires": "EF04MA07",
+  "justification": "Dividir com decimais amplia a divisão com números naturais."
+ },
+ {
+  "skill": "EF05MA08",
+  "requires": "EF05MA02",
+  "justification": "Operar com decimais exige compreender o valor posicional deles."
+ },
+ {
+  "skill": "EF05MA09",
+  "requires": "EF04MA08",
+  "justification": "O princípio multiplicativo generaliza a contagem de agrupamentos feita com apoio de imagem."
+ },
+ {
+  "skill": "EF05MA09",
+  "requires": "EF04MA06",
+  "justification": "Contar combinações usa a multiplicação em organização retangular."
+ },
+ {
+  "skill": "EF05MA10",
+  "requires": "EF04MA14",
+  "justification": "Amplia para as quatro operações a igualdade já observada com adição e subtração."
+ },
+ {
+  "skill": "EF05MA11",
+  "requires": "EF04MA15",
+  "justification": "Achar o termo desconhecido de uma sentença amplia o que já se faz em igualdades simples."
+ },
+ {
+  "skill": "EF05MA11",
+  "requires": "EF04MA13",
+  "justification": "Encontrar o termo desconhecido usa a operação inversa."
+ },
+ {
+  "skill": "EF05MA12",
+  "requires": "EF04MA06",
+  "justification": "A variação proporcional se apoia no significado de proporcionalidade da multiplicação."
+ },
+ {
+  "skill": "EF05MA13",
+  "requires": "EF05MA12",
+  "justification": "Partilhar em partes desiguais usa a relação proporcional entre as partes."
+ },
+ {
+  "skill": "EF05MA13",
+  "requires": "EF04MA07",
+  "justification": "A partilha desigual parte da divisão em partes iguais."
+ },
+ {
+  "skill": "EF05MA14",
+  "requires": "EF04MA16",
+  "justification": "As coordenadas partem da localização em malhas e mapas."
+ },
+ {
+  "skill": "EF05MA15",
+  "requires": "EF05MA14",
+  "justification": "Localizar no plano cartesiano exige as primeiras noções de coordenadas."
+ },
+ {
+  "skill": "EF05MA16",
+  "requires": "EF04MA17",
+  "justification": "Amplia para cilindros e cones as planificações de prismas e pirâmides."
+ },
+ {
+  "skill": "EF05MA17",
+  "requires": "EF04MA18",
+  "justification": "Comparar polígonos pelos ângulos exige reconhecer ângulos retos e não retos."
+ },
+ {
+  "skill": "EF05MA18",
+  "requires": "EF05MA17",
+  "justification": "Ampliar e reduzir figuras exige identificar lados e ângulos dos polígonos."
+ },
+ {
+  "skill": "EF05MA18",
+  "requires": "EF05MA12",
+  "justification": "Os lados correspondentes variam em proporção direta."
+ },
+ {
+  "skill": "EF05MA19",
+  "requires": "EF04MA20",
+  "justification": "Transformar unidades exige saber medir com as unidades mais usuais."
+ },
+ {
+  "skill": "EF05MA19",
+  "requires": "EF05MA08",
+  "justification": "A conversão entre unidades usa multiplicação e divisão, inclusive com decimais."
+ },
+ {
+  "skill": "EF05MA20",
+  "requires": "EF04MA21",
+  "justification": "Comparar área e perímetro exige medir área em malha quadriculada."
+ },
+ {
+  "skill": "EF05MA20",
+  "requires": "EF04MA20",
+  "justification": "Comparar área e perímetro exige medir o perímetro."
+ },
+ {
+  "skill": "EF05MA21",
+  "requires": "EF04MA06",
+  "justification": "Contar cubos empilhados usa a multiplicação em organização retangular."
+ },
+ {
+  "skill": "EF05MA22",
+  "requires": "EF04MA26",
+  "justification": "Listar resultados possíveis amplia a noção de eventos mais e menos prováveis."
+ },
+ {
+  "skill": "EF05MA23",
+  "requires": "EF05MA22",
+  "justification": "Calcular a probabilidade exige listar todos os resultados possíveis."
+ },
+ {
+  "skill": "EF05MA23",
+  "requires": "EF05MA03",
+  "justification": "A probabilidade é expressa como fração."
+ },
+ {
+  "skill": "EF05MA24",
+  "requires": "EF04MA27",
+  "justification": "Interpretar gráficos de linhas amplia a leitura de tabelas e gráficos de colunas."
+ },
+ {
+  "skill": "EF05MA25",
+  "requires": "EF04MA28",
+  "justification": "A pesquisa amplia a coleta e a organização de dados já feitas no 4º ano."
+ },
+ {
+  "skill": "EF06MA01",
+  "requires": "EF05MA01",
+  "justification": "Comparar na reta numérica exige ler e ordenar números naturais."
+ },
+ {
+  "skill": "EF06MA01",
+  "requires": "EF05MA02",
+  "justification": "Comparar decimais na reta exige ler e representar decimais."
+ },
+ {
+  "skill": "EF06MA02",
+  "requires": "EF05MA01",
+  "justification": "Comparar sistemas de numeração exige dominar o valor posicional no sistema decimal."
+ },
+ {
+  "skill": "EF06MA03",
+  "requires": "EF05MA07",
+  "justification": "Os cálculos variados retomam os problemas de adição e subtração."
+ },
+ {
+  "skill": "EF06MA03",
+  "requires": "EF05MA08",
+  "justification": "Os cálculos variados retomam os problemas de multiplicação e divisão."
+ },
+ {
+  "skill": "EF06MA04",
+  "requires": "EF06MA05",
+  "justification": "O exemplo usual de fluxograma decide se um número é par ou múltiplo."
+ },
+ {
+  "skill": "EF06MA05",
+  "requires": "EF04MA11",
+  "justification": "Múltiplos e divisores partem das sequências de múltiplos."
+ },
+ {
+  "skill": "EF06MA05",
+  "requires": "EF04MA12",
+  "justification": "Os critérios de divisibilidade se apoiam na regularidade dos restos da divisão."
+ },
+ {
+  "skill": "EF06MA06",
+  "requires": "EF06MA05",
+  "justification": "Resolver problemas exige reconhecer múltiplos e divisores."
+ },
+ {
+  "skill": "EF06MA07",
+  "requires": "EF05MA03",
+  "justification": "Comparar frações exige identificá-las como parte do todo e como divisão."
+ },
+ {
+  "skill": "EF06MA07",
+  "requires": "EF05MA04",
+  "justification": "A comparação e a ordenação usam frações equivalentes."
+ },
+ {
+  "skill": "EF06MA08",
+  "requires": "EF05MA05",
+  "justification": "Passar de fração a decimal exige relacionar as duas formas na reta numérica."
+ },
+ {
+  "skill": "EF06MA08",
+  "requires": "EF06MA07",
+  "justification": "A conversão usa a fração como resultado de divisão."
+ },
+ {
+  "skill": "EF06MA09",
+  "requires": "EF05MA03",
+  "justification": "Calcular a fração de uma quantidade parte da fração como parte do todo."
+ },
+ {
+  "skill": "EF06MA09",
+  "requires": "EF05MA08",
+  "justification": "O cálculo usa divisão e multiplicação."
+ },
+ {
+  "skill": "EF06MA10",
+  "requires": "EF06MA07",
+  "justification": "Somar frações de denominadores diferentes usa frações equivalentes."
+ },
+ {
+  "skill": "EF06MA11",
+  "requires": "EF05MA07",
+  "justification": "Amplia a adição e a subtração com decimais."
+ },
+ {
+  "skill": "EF06MA11",
+  "requires": "EF05MA08",
+  "justification": "Amplia a multiplicação e a divisão com decimais."
+ },
+ {
+  "skill": "EF06MA12",
+  "requires": "EF05MA01",
+  "justification": "Aproximar para potências de 10 exige valor posicional."
+ },
+ {
+  "skill": "EF06MA13",
+  "requires": "EF05MA06",
+  "justification": "Amplia o cálculo das porcentagens mais usuais."
+ },
+ {
+  "skill": "EF06MA13",
+  "requires": "EF05MA12",
+  "justification": "O cálculo se apoia na proporcionalidade direta."
+ },
+ {
+  "skill": "EF06MA14",
+  "requires": "EF05MA10",
+  "justification": "Determinar valores desconhecidos usa a igualdade que se mantém nas quatro operações."
+ },
+ {
+  "skill": "EF06MA14",
+  "requires": "EF05MA11",
+  "justification": "Amplia as sentenças com um termo desconhecido."
+ },
+ {
+  "skill": "EF06MA15",
+  "requires": "EF05MA13",
+  "justification": "Amplia a partilha em duas partes desiguais."
+ },
+ {
+  "skill": "EF06MA16",
+  "requires": "EF05MA15",
+  "justification": "Associar pares ordenados a vértices exige localizar pontos no 1º quadrante."
+ },
+ {
+  "skill": "EF06MA17",
+  "requires": "EF05MA16",
+  "justification": "Contar vértices, faces e arestas exige conhecer prismas e pirâmides."
+ },
+ {
+  "skill": "EF06MA18",
+  "requires": "EF05MA17",
+  "justification": "Classificar polígonos em regulares exige compará-los por lados e ângulos."
+ },
+ {
+  "skill": "EF06MA19",
+  "requires": "EF06MA18",
+  "justification": "Classificar triângulos parte da classificação de polígonos por lados e ângulos."
+ },
+ {
+  "skill": "EF06MA19",
+  "requires": "EF06MA25",
+  "justification": "A classificação pelos ângulos exige entender a abertura do ângulo como grandeza."
+ },
+ {
+  "skill": "EF06MA20",
+  "requires": "EF06MA18",
+  "justification": "Classificar quadriláteros parte da classificação de polígonos por lados e ângulos."
+ },
+ {
+  "skill": "EF06MA21",
+  "requires": "EF05MA18",
+  "justification": "Construir figuras semelhantes exige reconhecer lados proporcionais e ângulos congruentes."
+ },
+ {
+  "skill": "EF06MA22",
+  "requires": "EF05MA17",
+  "justification": "Construir quadriláteros exige conhecer seus lados e ângulos."
+ },
+ {
+  "skill": "EF06MA23",
+  "requires": "EF06MA04",
+  "justification": "Amplia a construção de algoritmos simples."
+ },
+ {
+  "skill": "EF06MA23",
+  "requires": "EF05MA15",
+  "justification": "Descrever deslocamentos por pontos de referência usa coordenadas e mudanças de direção."
+ },
+ {
+  "skill": "EF06MA24",
+  "requires": "EF05MA19",
+  "justification": "Amplia os problemas com medidas e transformações de unidades."
+ },
+ {
+  "skill": "EF06MA24",
+  "requires": "EF05MA21",
+  "justification": "O volume de blocos retangulares parte do empilhamento de cubos."
+ },
+ {
+  "skill": "EF06MA25",
+  "requires": "EF04MA18",
+  "justification": "A abertura do ângulo amplia a noção de ângulo reto e não reto."
+ },
+ {
+  "skill": "EF06MA26",
+  "requires": "EF06MA25",
+  "justification": "Resolver problemas com ângulos exige entender o ângulo como grandeza."
+ },
+ {
+  "skill": "EF06MA27",
+  "requires": "EF06MA25",
+  "justification": "Medir com transferidor exige entender o ângulo como grandeza."
+ },
+ {
+  "skill": "EF06MA28",
+  "requires": "EF04MA16",
+  "justification": "Plantas baixas ampliam as representações de localização em malhas e croquis."
+ },
+ {
+  "skill": "EF06MA29",
+  "requires": "EF05MA20",
+  "justification": "Analisar a mudança de área e perímetro parte da diferença entre as duas medidas."
+ },
+ {
+  "skill": "EF06MA29",
+  "requires": "EF05MA12",
+  "justification": "Afirmar que o perímetro é proporcional ao lado exige proporcionalidade direta."
+ },
+ {
+  "skill": "EF06MA30",
+  "requires": "EF05MA23",
+  "justification": "Amplia o cálculo da probabilidade em eventos equiprováveis."
+ },
+ {
+  "skill": "EF06MA30",
+  "requires": "EF06MA08",
+  "justification": "A probabilidade é expressa em fração, decimal e porcentagem."
+ },
+ {
+  "skill": "EF06MA31",
+  "requires": "EF05MA24",
+  "justification": "Identificar os elementos dos gráficos parte da leitura de gráficos de colunas e linhas."
+ },
+ {
+  "skill": "EF06MA32",
+  "requires": "EF06MA31",
+  "justification": "Interpretar dados da mídia exige reconhecer variáveis, eixos e legendas."
+ },
+ {
+  "skill": "EF06MA33",
+  "requires": "EF05MA25",
+  "justification": "Amplia a pesquisa com coleta e organização de dados."
+ },
+ {
+  "skill": "EF06MA34",
+  "requires": "EF06MA04",
+  "justification": "Interpretar fluxogramas se apoia na construção de fluxogramas simples."
+ }
+]

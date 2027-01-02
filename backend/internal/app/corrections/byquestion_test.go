@@ -148,18 +148,18 @@ func (f *batchAIFake) answersSent() int {
 // classFixture é uma prova com uma objetiva e duas discursivas (Q1 e Q2,
 // 2 pontos cada) aplicada em duas turmas.
 type classFixture struct {
-	svc      *corrections.Service
-	repo     *memrepo.Repo
-	ai       *batchAIFake
-	prof     lessonplan.Actor
-	asm      *assessment.Assessment
-	classA   string
-	classB   string
-	subsA    map[string]*correction.Submission // por nome do aluno
-	subsB    map[string]*correction.Submission
-	asmSvc   *assessments.Service
-	clsSvc   *classes.Service
-	clock    *sys.FixedClock
+	svc    *corrections.Service
+	repo   *memrepo.Repo
+	ai     *batchAIFake
+	prof   lessonplan.Actor
+	asm    *assessment.Assessment
+	classA string
+	classB string
+	subsA  map[string]*correction.Submission // por nome do aluno
+	subsB  map[string]*correction.Submission
+	asmSvc *assessments.Service
+	clsSvc *classes.Service
+	clock  *sys.FixedClock
 }
 
 func openItems() []assessment.AssessmentItem {

@@ -3,28 +3,6 @@
  * calculados; aqui ficam só rótulos e agrupamentos da tela.
  */
 
-const DIRECTIONS = {
-  queda: { label: 'Queda', tone: 'bad', arrow: '↓' },
-  alta: { label: 'Alta', tone: 'good', arrow: '↑' },
-  estavel: { label: 'Estável', tone: 'muted', arrow: '→' },
-  sem_dados: { label: 'Sem comparação', tone: 'muted', arrow: '·' },
-}
-
-export function directionInfo(d) {
-  return DIRECTIONS[d] ?? DIRECTIONS.sem_dados
-}
-
-const SIGNALS = {
-  abaixo_media: 'Abaixo da média mínima',
-  queda: 'Queda de desempenho',
-  atencao: 'Muitos alunos abaixo da média mínima',
-  recorrente: 'Dificuldade recorrente',
-}
-
-export function signalLabel(kind) {
-  return SIGNALS[kind] ?? kind
-}
-
 export function levelInfo(level) {
   return level === 'alto' ? { label: 'Risco alto', tone: 'bad' } : { label: 'Risco moderado', tone: 'warn' }
 }
@@ -33,40 +11,6 @@ export function levelInfo(level) {
 export function score(v) {
   if (v === null || v === undefined) return '—'
   return (Math.round(v * 10) / 10).toFixed(1).replace('.', ',')
-}
-
-/** Diferença com sinal ("+1,2", "−7,0", "0,0"); "—" sem valor. */
-export function delta(v) {
-  if (v === null || v === undefined) return '—'
-  const r = Math.round(v * 10) / 10
-  if (r > 0) return `+${score(r)}`
-  if (r < 0) return `−${score(-r)}`
-  return '0,0'
-}
-
-/** Tendências por seção, na ordem da API; "sem dados" vai para o fim de cada seção. */
-export function trendSections(trends = []) {
-  const order = []
-  const by = {}
-  for (const t of trends) {
-    if (!by[t.section]) {
-      by[t.section] = []
-      order.push(t.section)
-    }
-    by[t.section].push(t)
-  }
-  return order.map((section) => ({
-    section,
-    items: [...by[section]].sort((a, b) => (a.direction === 'sem_dados') - (b.direction === 'sem_dados')),
-  }))
-}
-
-/** Cuidados de leitura de uma tendência. */
-export function trendCaveats(t) {
-  const out = []
-  if (t.unequal_assessments) out.push('Quantidades diferentes de avaliações nos dois períodos')
-  if (t.small_sample) out.push('Amostra pequena')
-  return out
 }
 
 /** "3 de 5 turmas" para o resumo. */
@@ -104,7 +48,35 @@ export function attentionByClass(data) {
   }
   const rank = (e) => (e.level in LEVEL_RANK ? LEVEL_RANK[e.level] : e.level ? 1 : 2)
   return [...by.values()].sort((a, b) =>
-    rank(a) - rank(b) || b.critical.length - a.critical.length || a.className.localeCompare(b.className, 'pt-BR'))
+    rank(a) - rank(b) || b.critical.length - a.critical.length || a.className.localeCompare(b.className, 'pt-BR', { numeric: true }))
+}
+
+/**
+ * As linhas do painel: cada turma com um motivo só, o mais grave, já com o
+ * número que o sustenta. Turma sem alerta mas com aluno esperando intervenção
+ * também entra. `note` junta o que muda a leitura.
+ */
+export function classRows(data, pending = []) {
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+  const waiting = new Map((pending ?? []).map((c) => [c.class_id, c]))
+  const rows = attentionByClass(data).map((e) => {
+    const n = waiting.get(e.classId)?.students ?? 0
+    waiting.delete(e.classId)
+    const reason = e.signals[0]?.text
+      ?? (e.critical.length > 0 ? `${plural(e.critical.length, 'habilidade', 'habilidades')} em dificuldade.`
+        : `${plural(e.hypothesis.length, 'habilidade', 'habilidades')} em hipótese: pode ser dificuldade, falta confirmar.`)
+    const more = e.signals.length - 1
+    const note = [
+      n > 0 ? `${plural(n, 'aluno', 'alunos')} sem intervenção` : '',
+      more > 0 ? `mais ${plural(more, 'alerta', 'alertas')}` : '',
+      e.signals[0]?.caveat ? 'amostra pequena' : '',
+    ].filter(Boolean).join(' · ')
+    return { classId: e.classId, className: e.className, level: e.level, reason, note }
+  })
+  const extra = [...waiting.values()].map((c) => ({
+    classId: c.class_id, className: c.class_name, level: null, reason: `${plural(c.students, 'aluno', 'alunos')} com dificuldade sem intervenção.`, note: '',
+  }))
+  return [...rows, ...extra]
 }
 
 /** Pouca avaliação no período: zero alerta não quer dizer turma bem. */

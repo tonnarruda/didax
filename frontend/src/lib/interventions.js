@@ -10,30 +10,11 @@ export const INTERVENTION_STATUS = {
   canceled: { label: 'Cancelada', tone: 'muted' },
 }
 
-export const STATUS_FILTERS = [
-  { value: '', label: 'Todas' },
-  { value: 'active', label: 'Em andamento' },
-  { value: 'done', label: 'Concluídas' },
-  { value: 'canceled', label: 'Canceladas' },
-]
-
 export function interventionStatus(status) {
   return INTERVENTION_STATUS[status] ?? { label: status || '—', tone: 'muted' }
 }
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
-
-/** "7º A • Ciências • EF07CI02 • 3 alunos • 1 atividade • Resp.: Prof. Ana". */
-export function interventionMeta(it) {
-  return [
-    it.class_name,
-    it.subject,
-    (it.skill_codes ?? []).join(', '),
-    plural(it.students?.length ?? 0, 'aluno', 'alunos'),
-    plural(it.activities?.length ?? 0, 'atividade', 'atividades'),
-    it.responsible_name ? `Resp.: ${it.responsible_name}` : '',
-  ].filter(Boolean).join(' • ')
-}
 
 /** "2 de 3 enviaram"; atividade apagada: "Atividade removida". */
 export function activityProgress(a) {
@@ -131,15 +112,6 @@ export function skillSummaryText(s) {
   return `${head} · média ${s.compared === 1 ? 'do aluno' : `dos ${s.compared}`} com resultado depois: ${pct(s.before_avg)} → ${pct(s.after_avg)}`
 }
 
-/** Resumo de uma linha para a lista (só com a comparação congelada). */
-export function resultLine(it) {
-  const skills = it.comparison?.skills ?? []
-  if (!it.frozen || skills.length === 0) return ''
-  const reached = skills.reduce((n, s) => n + (s.counts?.reached ?? 0), 0)
-  const total = skills.reduce((n, s) => n + s.students, 0)
-  return `Resultado: ${reached} de ${total} ${reached === 1 ? 'atingiu' : 'atingiram'} o critério`
-}
-
 /** Atividade corrigida antes da abertura não entra no "depois". */
 export function activityEvidenceNote(a) {
   if (a.missing || a.status === 'draft') return ''
@@ -198,18 +170,21 @@ export function measuresAfter(a) {
 
 const LIT_STATUS = { planejada: 'active', em_andamento: 'active', concluida: 'done', cancelada: 'canceled' }
 
+const same = (a, b) => (a ?? '').toLocaleLowerCase('pt-BR') === (b ?? '').toLocaleLowerCase('pt-BR')
+
 /**
  * Junta as intervenções do Diagnóstico às do Letramento numa lista só, da mais
  * nova para a mais antiga. status: active | done | canceled | todas; origin:
- * '' | diagnostico | letramento; classId filtra a turma.
+ * '' | diagnostico | letramento; classId filtra a turma e
+ * subject a disciplina (a do Letramento não tem: sai quando há uma escolhida).
  */
-export function mergeInterventions(diag = [], lit = [], { status = 'active', origin = '', classId = '' } = {}) {
+export function mergeInterventions(diag = [], lit = [], { status = 'active', origin = '', classId = '', subject = '' } = {}) {
   const a = origin === 'letramento' ? [] : diag.map((it) => ({ ...it, origin: 'diagnostico', group: it.status }))
   const b =
     origin === 'diagnostico'
       ? []
       : lit.map((it) => ({ ...it, origin: 'letramento', group: LIT_STATUS[it.status] ?? 'active' }))
   return [...a, ...b]
-    .filter((it) => (status === 'todas' || it.group === status) && (!classId || it.class_id === classId))
+    .filter((it) => (status === 'todas' || it.group === status) && (!classId || it.class_id === classId) && (!subject || same(it.subject, subject)))
     .sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)))
 }

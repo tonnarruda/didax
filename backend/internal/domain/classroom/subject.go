@@ -43,3 +43,6 @@ func TeacherSubjects(classes []*Class, teacherID string) map[string]bool {
 	}
 	return out
 }
+
+// SameSubject compara duas disciplinas sem ligar para caixa, acento e espaço.
+func SameSubject(a, b string) bool { return SubjectKey(a) == SubjectKey(b) }
