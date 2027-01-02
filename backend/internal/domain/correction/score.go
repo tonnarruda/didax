@@ -90,6 +90,37 @@ func answersMatchChoices(kind, expected, got string, choices []string) bool {
 	return chosen == a && (rest == "" || rest == chosen)
 }
 
+// ChoiceIndex é a posição da alternativa certa, com o gabarito em qualquer das
+// formas que a correção aceita (letra, letra e texto, ou só o texto). -1 quando
+// nenhuma ou mais de uma alternativa casa: o gabarito é ambíguo.
+func ChoiceIndex(answer string, choices []string) int {
+	a := normalizeAnswer("mcq", answer)
+	if a == "" {
+		return -1
+	}
+	found := -1
+	for i, c := range choices {
+		if normalizeAnswer("mcq", c) != a {
+			continue
+		}
+		if found >= 0 {
+			return -1
+		}
+		found = i
+	}
+	if found >= 0 {
+		return found
+	}
+	letter, rest := splitChoiceLetter(a)
+	if letter < 0 || letter >= len(choices) {
+		return -1
+	}
+	if _, text := splitChoiceLetter(normalizeAnswer("mcq", choices[letter])); rest == "" || rest == text || rest == normalizeAnswer("mcq", choices[letter]) {
+		return letter
+	}
+	return -1
+}
+
 // splitChoiceLetter separa "c) 24" em (2, "24"); "c" em (2, ""). Sem letra de
 // alternativa no começo, devolve (-1, s).
 func splitChoiceLetter(s string) (int, string) {

@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/domain/investigation"
 	domain "github.com/tonnarruda/didax/backend/internal/domain/privacy"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -25,8 +26,12 @@ type Export struct {
 	Interventions []ExportIntervention `json:"interventions"`
 	// Writings: produções textuais do Letramento, com os feedbacks publicados (SPEC-023 OB-04).
 	Writings []ExportWriting `json:"writings"`
-	Catalog  *CatalogResult  `json:"catalog"`
-	Notes    []string        `json:"notes"`
+	// Readings: leituras em voz alta da Fluência Leitora.
+	Readings []ExportReading `json:"readings"`
+	// Investigations: atividades de investigação do Radar, com as respostas.
+	Investigations []ExportInvestigation `json:"investigations"`
+	Catalog        *CatalogResult        `json:"catalog"`
+	Notes          []string              `json:"notes"`
 }
 
 // ExportStudent é a identificação do aluno.
@@ -137,7 +142,7 @@ type ExportResult struct {
 func buildExport(f *ports.StudentFootprint, titles map[string]string, tenantID string, now time.Time) *Export {
 	out := &Export{GeneratedAt: now.UTC(), SchoolID: tenantID, Catalog: catalog(),
 		Student: ExportStudent{ID: f.StudentID, Name: f.Name, Email: f.Email, Classes: []ExportClass{}},
-		Answers: []ExportAnswer{}, Attendance: []ExportPresence{}, ReportCards: []ExportResult{}, Observations: []ExportObservation{}, Interventions: []ExportIntervention{}, Writings: []ExportWriting{},
+		Answers: []ExportAnswer{}, Attendance: []ExportPresence{}, ReportCards: []ExportResult{}, Observations: []ExportObservation{}, Interventions: []ExportIntervention{}, Writings: []ExportWriting{}, Readings: []ExportReading{}, Investigations: []ExportInvestigation{},
 		Notes: []string{
 			"Arquivos de digitalização não vão no arquivo: a lista indica quais existem, e a escola os entrega à parte se o titular pedir.",
 			"O desempenho por habilidade é calculado das notas por questão (item_scores) e não é guardado à parte.",
@@ -187,6 +192,31 @@ func buildExport(f *ports.StudentFootprint, titles map[string]string, tenantID s
 		}
 		out.Interventions = append(out.Interventions, e)
 	}
+	for _, r := range f.Readings {
+		e := ExportReading{Title: r.MaterialTitle, ClassID: r.ClassID, State: string(r.State), CreatedAt: r.CreatedAt, HasAudio: r.AudioMeta.ObjectKey != ""}
+		// Só o resultado que o professor concluiu: o rascunho da IA não é laudo.
+		if a := r.FinalSnapshot; a != nil {
+			e.PCPM, e.AccuracyPct, e.Classification = &a.Metrics.PCPM, &a.Metrics.AccuracyPct, string(a.Classification.DecidedTier())
+		}
+		out.Readings = append(out.Readings, e)
+	}
+	for _, x := range f.Investigations {
+		e := ExportInvestigation{ClassID: x.ClassID, Subject: x.Subject, SkillCode: x.SkillCode, Status: string(x.Status), Conclusion: string(x.Conclusion),
+			PrerequisiteCode: x.PrerequisiteCode, Answers: []ExportInvestigationAnswer{}, CreatedAt: x.CreatedAt, FinishedAt: x.FinishedAt}
+		byID := map[string]investigation.Question{}
+		for _, q := range x.Questions {
+			byID[q.ID] = q
+		}
+		for _, a := range x.Answers {
+			q := byID[a.QuestionID]
+			ans := ExportInvestigationAnswer{Question: q.Prompt, SkillCode: q.SkillCode, Correct: a.Correct, At: a.At}
+			if a.Choice >= 0 && a.Choice < len(q.Choices) {
+				ans.Answer = q.Choices[a.Choice]
+			}
+			e.Answers = append(e.Answers, ans)
+		}
+		out.Investigations = append(out.Investigations, e)
+	}
 	for _, o := range f.Observations {
 		out.Observations = append(out.Observations, ExportObservation{ClassID: o.ClassID, Author: o.AuthorName, Text: o.Text,
 			SkillCode: o.SkillCode, CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt})
@@ -227,6 +257,42 @@ type ExportWritingNote struct {
 	Strengths     []string   `json:"strengths"`
 	NextSteps     []string   `json:"next_steps"`
 	PublishedAt   *time.Time `json:"published_at"`
+}
+
+// ExportReading é uma leitura da Fluência Leitora, com o resultado que o
+// professor concluiu. O áudio não vai no arquivo.
+type ExportReading struct {
+	Title          string    `json:"title"`
+	ClassID        string    `json:"class_id"`
+	State          string    `json:"state"`
+	PCPM           *float64  `json:"words_correct_per_minute"`
+	AccuracyPct    *float64  `json:"accuracy_pct"`
+	Classification string    `json:"classification,omitempty"`
+	HasAudio       bool      `json:"has_audio"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+// ExportInvestigation é uma investigação do Radar: o que o aluno respondeu e o
+// que a regra concluiu.
+type ExportInvestigation struct {
+	ClassID          string                      `json:"class_id"`
+	Subject          string                      `json:"subject"`
+	SkillCode        string                      `json:"skill_code"`
+	Status           string                      `json:"status"`
+	Conclusion       string                      `json:"conclusion,omitempty"`
+	PrerequisiteCode string                      `json:"prerequisite_code,omitempty"`
+	Answers          []ExportInvestigationAnswer `json:"answers"`
+	CreatedAt        time.Time                   `json:"created_at"`
+	FinishedAt       *time.Time                  `json:"finished_at,omitempty"`
+}
+
+// ExportInvestigationAnswer é uma resposta.
+type ExportInvestigationAnswer struct {
+	Question  string    `json:"question"`
+	SkillCode string    `json:"skill_code"`
+	Answer    string    `json:"answer"`
+	Correct   bool      `json:"correct"`
+	At        time.Time `json:"at"`
 }
 
 // LiteracyExporter devolve as produções do aluno para a exportação.

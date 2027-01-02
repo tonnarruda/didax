@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -501,11 +502,7 @@ func listFromDoc(mods []string) []school.Module {
 	if len(mods) == 0 {
 		return nil
 	}
-	out := make([]school.Module, len(mods))
-	for i, m := range mods {
-		out[i] = school.Module(m)
-	}
-	return out
+	return school.FromNames(mods)
 }
 
 // modulesFromDoc: campo ausente ou null volta nil; [] volta vazio, não nil.
@@ -639,11 +636,16 @@ func (r *Repo) BackfillSchoolModules(ctx context.Context, mods []school.Module) 
 // MigrateLegacySchoolModules regrava no formato de recursos
 // (DIDAX-COM-004) as escolas que ainda guardam o formato antigo: lista vazia
 // (só o Core) ou nomes de módulo (gestao, fluencia, engajamento, familia,
-// vida_escolar). Idempotente: depois da primeira execução o filtro não acha
+// vida_escolar), e troca os recursos que mudaram de nome (diagnostico e
+// intervencoes viraram o radar). Idempotente: depois da primeira execução o filtro não acha
 // mais nada. Não mexe na versão: a aba aberta no backoffice continua
 // salvando (os nomes antigos são aceitos).
 func (r *Repo) MigrateLegacySchoolModules(ctx context.Context) ([]ports.LegacyModulesChange, error) {
+	renamed := school.RenamedModules()
 	legacy := bson.A{"gestao", "fluencia", "engajamento", "familia", "vida_escolar"}
+	for _, m := range renamed {
+		legacy = append(legacy, m)
+	}
 	filter := bson.M{"$or": bson.A{bson.M{"modules": bson.M{"$in": legacy}}, bson.M{"modules": bson.M{"$size": 0}}}}
 	cur, err := r.schools.Find(ctx, filter,
 		options.Find().SetProjection(bson.M{"_id": 1, "modules": 1}).SetSort(bson.D{{Key: "_id", Value: 1}}))
@@ -659,7 +661,8 @@ func (r *Repo) MigrateLegacySchoolModules(ctx context.Context) ([]ports.LegacyMo
 	}
 	out := make([]ports.LegacyModulesChange, 0, len(rows))
 	for _, row := range rows {
-		if !school.IsLegacyModules(row.Modules) {
+		hasRenamed := slices.ContainsFunc(row.Modules, func(m string) bool { return slices.Contains(renamed, m) })
+		if !hasRenamed && !school.IsLegacyModules(row.Modules) {
 			continue // já mistura nomes novos: a leitura resolve
 		}
 		after := school.ModulesFromStored(row.Modules)

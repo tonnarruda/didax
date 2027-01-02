@@ -143,6 +143,8 @@ const (
 	ActionModelPrice = "ia.preco"
 	// ActionFXRate: cotação de câmbio cadastrada (§3.6).
 	ActionFXRate = "cambio.cadastrar"
+	// ActionSkillLink: pré-requisito entre habilidades criado ou revisado (Radar).
+	ActionSkillLink = "pedagogico.prerequisito"
 	// ActionAccessDenied: tentativa de rota sem permissão (§6, §9 fluxo 9).
 	ActionAccessDenied = "acesso.negado"
 )

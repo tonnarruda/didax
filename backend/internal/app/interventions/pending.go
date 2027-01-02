@@ -33,9 +33,10 @@ const (
 	PendingNoData PendingState = "insufficient_data"
 )
 
-// PendingFilter recorta a consulta. O período é sempre o ano letivo atual,
-// como no diagnóstico: pendência é sobre o que fazer agora.
+// PendingFilter recorta a consulta.
 type PendingFilter struct {
+	// Period vazio é o ano letivo atual.
+	Period  string
 	ClassID string
 	Subject string
 }
@@ -56,6 +57,8 @@ type PendingStudent struct {
 	HadIntervention bool `json:"had_intervention"`
 	// ClosedAt é quando a última intervenção foi concluída.
 	ClosedAt *time.Time `json:"intervention_closed_at,omitempty"`
+	// Severe: acerto abaixo de 25%, o mesmo corte da prioridade.
+	Severe bool `json:"severe"`
 }
 
 // PendingSkill são os alunos sem intervenção numa habilidade.
@@ -112,11 +115,18 @@ func (s *Service) Pending(ctx context.Context, actor lessonplan.Actor, f Pending
 		return nil, err
 	}
 	att, err := s.diag.Attention(ctx, actor, analytics.AttentionQuery{DiagnosisQuery: analytics.DiagnosisQuery{
-		ClassID: strings.TrimSpace(f.ClassID), Subject: strings.TrimSpace(f.Subject),
+		Period: strings.TrimSpace(f.Period), ClassID: strings.TrimSpace(f.ClassID), Subject: strings.TrimSpace(f.Subject),
 	}})
 	if err != nil {
 		return nil, err
 	}
+	return s.pendingFrom(ctx, actor, att)
+}
+
+// pendingFrom separa, numa lista de atenção já lida, quem está sem
+// intervenção.
+func (s *Service) pendingFrom(ctx context.Context, actor lessonplan.Actor, att *analytics.AttentionResult) (*PendingResult, error) {
+	var err error
 	res := &PendingResult{UpdatedAt: att.UpdatedAt, Period: att.Period, Criteria: att.Criteria,
 		Conclusive: att.Coverage.Conclusive, Enrolled: att.Coverage.Enrolled,
 		Skills: []PendingSkill{}, Classes: []PendingClass{}, AwaitingEvaluation: []PendingSkill{}, Hypotheses: []PendingSkill{}, CanCreate: s.canCreate(actor) == nil}
@@ -228,7 +238,7 @@ func flagsOf(att *analytics.AttentionResult) ([]intervention.Flag, map[flagKey]a
 func pendingStudent(st analytics.AttentionStudent, p intervention.PendingFlag) PendingStudent {
 	out := PendingStudent{StudentID: st.StudentID, StudentName: st.StudentName,
 		ClassID: st.ClassID, ClassName: st.ClassName, Subject: st.Subject, Percent: st.Percent, Questions: st.Questions,
-		Assessments: st.Assessments, Confidence: st.Confidence, HadIntervention: p.Returned || p.Waiting}
+		Assessments: st.Assessments, Confidence: st.Confidence, HadIntervention: p.Returned || p.Waiting, Severe: severe(st)}
 	if !p.ClosedAt.IsZero() {
 		t := p.ClosedAt
 		out.ClosedAt = &t

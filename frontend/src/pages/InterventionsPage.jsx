@@ -3,62 +3,54 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { listClasses } from '../api/classes.js'
 import { listInterventions } from '../api/interventions.js'
 import { literacyInterventions } from '../api/literacy.js'
-import { IconTrendUp } from '../components/icons/Icons.jsx'
+import { getOverview } from '../api/radar.js'
+import { IconPlus, IconSearch, IconTrendUp } from '../components/icons/Icons.jsx'
 import Pagination from '../components/Pagination.jsx'
-import { Tag } from '../components/planEditor/PlanEditorParts.jsx'
-import { Tabs } from '../components/Tabs.jsx'
+import { DiagCard } from '../components/radar/DiagnosisParts.jsx'
+import { DoneSummary, MaterialsPanel } from '../components/radar/InterventionAside.jsx'
+import { InterventionCard, LiteracyInterventionCard } from '../components/radar/InterventionCard.jsx'
+import RadarFilters from '../components/radar/RadarFilters.jsx'
 import { Banner, FilterSelect, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
 import { useAuth } from '../hooks/useAuth.jsx'
-import { useModules } from '../hooks/useModules.js'
 import { usePagination } from '../hooks/usePagination.js'
 import { useRole } from '../hooks/useRole.jsx'
-import { interventionDates, interventionStatus, mergeInterventions, nextStep, resultCount, resultLine, tagTone } from '../lib/interventions.js'
-import { INTERVENTION_STATUS_LABEL, studentsLabel } from '../lib/literacy.js'
-import { letramentoOn, Module } from '../lib/modules.js'
-import './ModulePages.css'
+import { boardView, countStudents, interventionRows, ORDERS, pendingAction, recoveryRate } from '../lib/interventionBoard.js'
+import { downloadCSV } from '../lib/csv.js'
+import { subjectTabs } from '../lib/diagnosis.js'
+import { mergeInterventions } from '../lib/interventions.js'
+import { letramentoOn } from '../lib/modules.js'
+import { periodWord } from '../lib/radarOverview.js'
 import './PlanEditorPage.css'
 import './PlansListPage.css'
+import './RadarOverviewPage.css'
+import './DiagnosisPage.css'
 import './InterventionsPage.css'
 
-/**
- * Intervenções pedagógicas (F2-08, PRD §7.4): o que a escola está fazendo
- * com os alunos em dificuldade. O professor vê as das turmas dele; a
- * coordenação acompanha as do recorte; a direção, a escola. Junta as duas
- * origens: as do Diagnóstico (habilidade BNCC, registradas pelo diagnóstico da
- * turma) e as do Letramento (critério de escrita, registradas no
- * perfil do aluno ou na correção). Cada cartão diz a origem e em
- * que ponto a intervenção está.
- */
-
 const TABS = [
-  { id: 'active', label: 'Em andamento' },
-  { id: 'done', label: 'Concluídas' },
-  { id: 'canceled', label: 'Canceladas' },
-  { id: 'todas', label: 'Todas' },
+  { id: 'active', label: 'Em andamento', title: 'Intervenções em andamento', one: 'intervenção ativa', many: 'intervenções ativas' },
+  { id: 'done', label: 'Concluídas', title: 'Intervenções concluídas', one: 'intervenção concluída', many: 'intervenções concluídas' },
+  { id: 'todas', label: 'Todas', title: 'Todas as intervenções', one: 'intervenção', many: 'intervenções' },
 ]
-
-const STEP_TEXT = {
-  activity: { text: 'Falta uma atividade', tone: 'warning' },
-  publish: { text: 'Falta publicar a atividade', tone: 'warning' },
-  waiting: { text: 'Aguardando a correção da atividade', tone: 'neutral' },
-  result: { text: 'Já tem resultado para avaliar', tone: 'primary' },
-}
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
+/**
+ * Intervenções do Radar: três números, a lista com a etapa e a ação de cada
+ * uma, o que já terminou e materiais. Os três papéis veem os mesmos blocos; só
+ * a ação muda. As do Letramento entram na mesma lista, com a turma e a origem.
+ */
 export default function InterventionsPage() {
-  const { href, isCoordinator, isDirector } = useRole()
-  const [params, setParams] = useSearchParams()
-  const status = TABS.some((t) => t.id === params.get('situacao')) ? params.get('situacao') : 'active'
-  const classId = params.get('turma') ?? ''
-  const origin = params.get('origem') ?? ''
-  const { hasModule } = useModules()
-  const withDiag = hasModule(Module.intervencoes)
+  const { href, isDirector } = useRole()
   const { user } = useAuth()
-  // Letramento: módulo contratado e flag da escola ligada (SPEC-023 D-07),
-  // como o menu. Só o módulo deixava o atalho e o filtro com a flag desligada.
+  const role = user?.role ?? 'professor'
   const withLit = letramentoOn(user)
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.find((t) => t.id === params.get('situacao')) ?? TABS[0]
+  const classId = params.get('turma') ?? ''
+  const subject = params.get('disciplina') ?? ''
+  const q = params.get('q') ?? ''
+  const order = ORDERS.some((o) => o.value === params.get('ordem')) ? params.get('ordem') : 'recentes'
   const set = (k, v) => {
     const next = new URLSearchParams(params)
     if (v) next.set(k, v)
@@ -66,66 +58,49 @@ export default function InterventionsPage() {
     setParams(next, { replace: true })
   }
   const classes = useAsync((signal) => listClasses(signal), { deps: [] })
-  const { data, error, loading, reload } = useAsync(
-    async (signal) => {
-      const [diag, lit] = await Promise.all([
-        withDiag ? listInterventions({}, signal) : { items: [] },
-        // A do Letramento é complementar: se falhar, a lista do Diagnóstico continua.
-        withLit ? literacyInterventions('', signal).catch((err) => (err?.name === 'AbortError' ? Promise.reject(err) : { items: [] })) : { items: [] },
-      ])
-      return { diag: diag.items ?? [], lit: lit.items ?? [] }
-    },
-    { deps: [withDiag, withLit] },
-  )
-  const items = data ? mergeInterventions(data.diag, data.lit, { status, origin, classId }) : []
-  const pager = usePagination(items, `${classId}|${status}|${origin}`)
-  const lead = isCoordinator || isDirector
-    ? 'O que os professores estão fazendo com os alunos em dificuldade, e em que ponto está cada intervenção.'
-    : 'O que você está fazendo com os alunos em dificuldade, e o próximo passo de cada intervenção.'
+  const { data, error, loading, reload } = useAsync(async (signal) => {
+    const [diag, lit] = await Promise.all([
+      listInterventions({}, signal),
+      // A do Letramento é complementar: se falhar, a lista do Radar continua.
+      withLit ? literacyInterventions('', signal).catch((err) => (err?.name === 'AbortError' ? Promise.reject(err) : { items: [] })) : { items: [] },
+    ])
+    return { diag: diag.items ?? [], lit: lit.items ?? [] }
+  }, { deps: [withLit] })
+  const overview = useAsync((signal) => getOverview({ classId, subject }, signal), { deps: [classId, subject] })
+
+  const of = (status) => (data ? mergeInterventions(data.diag, data.lit, { status, classId, subject }) : [])
+  const all = of('todas')
+  const active = of('active')
+  const listed = of(tab.id)
+  const items = boardView(listed, { q, order })
+  const pager = usePagination(items, `${classId}|${subject}|${tab.id}|${q}|${order}`)
+  const rooms = classes.data?.items ?? []
 
   return (
-    <div className="pe pl iv">
-      <div className="pl-head">
-        <div className="pl-head__text">
-          <h1 className="pl-head__title">Intervenções</h1>
-          <p className="pl-head__sub">{lead}</p>
+    <div className="pe pl ib-body">
+      <RadarFilters
+        classes={{ value: classId, options: rooms.map((c) => ({ value: c.id, label: c.name })), onChange: (v) => set('turma', v) }}
+        subject={{ value: subject, options: subjectTabs(rooms), onChange: (v) => set('disciplina', v) }}
+        exporting={{ disabled: items.length === 0, title: 'Baixar esta lista em planilha (CSV)', onExport: () => downloadCSV('intervencoes', interventionRows(items)) }} />
+
+      <div className="dg-toolbar">
+        <div className="dg-seg ib-seg" role="group" aria-label="Situação">
+          {TABS.map((t) => (
+            <button key={t.id} type="button" aria-pressed={tab.id === t.id} onClick={() => set('situacao', t.id === 'active' ? '' : t.id)}>
+              {t.label}{data && <> <span>({of(t.id).length})</span></>}
+            </button>
+          ))}
         </div>
-        {(withDiag || (withLit && !isDirector)) && (
-          <div className="iv-head-actions">
-            {withDiag && <Link className="pe-btn pe-btn--ghost" to={href('/intervencoes/sem-intervencao')}>Alunos sem intervenção</Link>}
-            {withLit && !isDirector && (
-              <Link className={`pe-btn ${withDiag ? 'pe-btn--ghost' : 'pe-btn--primary'}`} to={href('/letramento/evolucao')}>Registrar no Letramento</Link>
-            )}
-            {withDiag && !isDirector && <Link className="pe-btn pe-btn--primary" to={href('/diagnostico?visao=turma')}>Registrar pelo diagnóstico</Link>}
+        <div className="radar-tools ib-tools">
+          <div className="pl-search">
+            <IconSearch className="pl-search__icon" />
+            <input className="pe-input pl-search__input" type="search" placeholder="Buscar intervenção..." aria-label="Buscar intervenção" value={q} onChange={(e) => set('q', e.target.value)} />
           </div>
-        )}
-      </div>
-
-      <div className="pl-tools">
-        <div className="pl-filters">
-          {(classes.data?.items ?? []).length > 0 && (
-            <FilterSelect label="Turma" value={classId}
-              options={classes.data.items.map((c) => ({ value: c.id, label: c.name }))}
-              onChange={(v) => set('turma', v)} />
-          )}
-          {withDiag && withLit && (
-            <FilterSelect label="Origem" value={origin}
-              options={[{ value: 'diagnostico', label: 'Diagnóstico' }, { value: 'letramento', label: 'Letramento' }]}
-              onChange={(v) => set('origem', v)} />
-          )}
+          <div className="ov-period"><FilterSelect label="Ordenar" value={order} options={ORDERS.map((o) => ({ ...o, label: `Ordenar por: ${o.label}` }))} onChange={(v) => set('ordem', v === 'recentes' ? '' : v)} /></div>
+          {isDirector
+            ? <Link className="pe-btn pe-btn--secondary" to={href('/radar/intervencoes/sem-intervencao')}>Ver alunos sem intervenção</Link>
+            : <Link className="pe-btn pe-btn--primary" to={href('/radar/intervencoes/sem-intervencao')}><IconPlus /> Criar intervenção</Link>}
         </div>
-      </div>
-
-      <div className="pl-tabs-row">
-        <Tabs
-          tabs={TABS.map((t) => ({ id: t.id, label: t.label, count: t.id === status && !loading ? items.length : undefined }))}
-          active={status}
-          onChange={(id) => set('situacao', id === 'active' ? '' : id)}
-          idPrefix="intervencoes"
-          label="Filtrar por situação"
-          panels={false}
-          className="pe-tabs pl-tabs"
-        />
       </div>
 
       {loading && !data && <p role="status" className="pe-loading pl-loading"><Spinner /> Carregando intervenções…</p>}
@@ -136,91 +111,70 @@ export default function InterventionsPage() {
         </Banner>
       )}
 
-      {data && items.length === 0 && (
-        <div className="pl-empty">
-          <IconTrendUp className="pl-empty__icon" />
-          <div className="pl-empty__text">
-            <h2 className="pl-empty__title">{status === 'active' ? 'Nenhuma intervenção em andamento' : 'Nenhuma intervenção neste filtro'}</h2>
-            <p className="pl-empty__desc">
-              {status === 'active'
-                ? withLit && !withDiag
-                  ? 'Registre uma intervenção no perfil do aluno ou no resultado da correção.'
-                  : withLit
-                    ? 'Registre pelo Diagnóstico da turma ou, no Letramento, no perfil do aluno ou na correção.'
-                    : 'Quando uma habilidade estiver em dificuldade, registre o que vai ser feito com os alunos pelo Diagnóstico da turma.'
-                : 'Troque a situação ou a turma.'}
-            </p>
-          </div>
-          {status === 'active' && !isDirector && withDiag && (
-            <Link className="pe-btn pe-btn--primary" to={href('/diagnostico?visao=turma')}>Abrir o diagnóstico</Link>
-          )}
-        </div>
-      )}
-
-      {items.length > 0 && (
+      {data && (
         <>
-          <ul className="pl-grid" data-testid="interventions-list">
-            {pager.items.map((it) => {
-              if (it.origin === 'letramento') return <LiteracyCard key={it.id} it={it} href={href} />
-              const st = interventionStatus(it.status)
-              const step = STEP_TEXT[nextStep(it)]
-              const students = it.students?.length ?? 0
-              const acts = it.activities?.length ?? 0
-              const results = resultCount(it)
-              return (
-                <li className="plan-card" key={it.id}>
-                  <div className="plan-card__top">
-                    <h2 className="plan-card__h">
-                      <Link className="plan-card__link" to={href(`/intervencoes/${it.id}`)}>
-                        <span className="plan-card__title">{it.title}</span>
-                      </Link>
-                    </h2>
-                    <Tag tone={tagTone(st.tone)}>{st.label}</Tag>
-                  </div>
-                  <p className="plan-card__meta">
-                    {['Diagnóstico', it.class_name, it.subject, (it.skill_codes ?? []).join(', '), it.responsible_name ? `Resp.: ${it.responsible_name}` : ''].filter(Boolean).join(' · ')}
-                  </p>
-                  {step && <p className={`iv-step iv-step--${step.tone}`}>{step.text}</p>}
-                  {resultLine(it) && <p className="iv-result" data-testid="itv-result">{resultLine(it)}</p>}
-                  <div className="plan-card__foot">
-                    <p className="plan-card__date">
-                      {[plural(students, 'aluno', 'alunos'), plural(acts, 'atividade', 'atividades'), results > 0 ? `${results} com resultado` : ''].filter(Boolean).join(' · ')}
-                    </p>
-                    <p className="plan-card__date">{interventionDates(it)}</p>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-          <Pagination pager={pager} noun={['intervenção', 'intervenções']} label="Paginação das intervenções" />
+          <Cards active={active} overview={overview} />
+          <div className="dg-grid">
+            <section className="pe-card ov-panel" aria-label={tab.title}>
+              <div>
+                <h2 className="rd-title">{tab.title}</h2>
+                <p className="rd-muted" role="status">{q.trim() ? `${items.length} de ${plural(listed.length, tab.one, tab.many)}` : plural(listed.length, tab.one, tab.many)}</p>
+              </div>
+              {items.length === 0
+                ? <Empty tab={tab} q={q.trim()} total={listed.length} director={isDirector} href={href} onClear={() => set('q', '')} />
+                : (
+                  <>
+                    <ul className="ib-list" data-testid="interventions-list">
+                      {pager.items.map((it) => (it.origin === 'letramento'
+                        ? <LiteracyInterventionCard key={it.id} it={it} href={href} />
+                        : <InterventionCard key={it.id} it={it} role={role} href={href} />))}
+                    </ul>
+                    <Pagination pager={pager} noun={['intervenção', 'intervenções']} label="Paginação das intervenções" />
+                  </>
+                )}
+            </section>
+            <aside className="dg-side" aria-label="Resultados e materiais">
+              <DoneSummary items={all} href={href} onAll={() => set('situacao', 'done')} />
+              <MaterialsPanel items={all} user={user} href={href} />
+            </aside>
+          </div>
         </>
       )}
     </div>
   )
 }
 
-const LIT_TONE = { planejada: 'warn', em_andamento: 'info', concluida: 'ok', cancelada: 'neutral' }
-
-/** Intervenção do Letramento: abre a página dela, com o que fazer. */
-function LiteracyCard({ it, href }) {
-  const names = it.student_names ?? []
-  const to = href(`/intervencoes/letramento/${it.id}`)
+function Cards({ active, overview }) {
+  const next = pendingAction(active)
+  const students = countStudents(active)
+  const rate = recoveryRate(overview.data?.effect)
+  const word = overview.data ? periodWord(overview.data.period) : 'período'
   return (
-    <li className="plan-card">
-      <div className="plan-card__top">
-        <h2 className="plan-card__h">
-          <Link className="plan-card__link" to={to}>
-            <span className="plan-card__title">{it.recommendation.skill}</span>
-          </Link>
-        </h2>
-        <Tag tone={tagTone(LIT_TONE[it.status] ?? 'neutral')}>{INTERVENTION_STATUS_LABEL[it.status] ?? it.status}</Tag>
+    <div className="ov-kpis ov-kpis--school">
+      <DiagCard title="Intervenções ativas" testid="itv-active" chip={active.length > 0 ? 'Ações em progresso' : ''} tone="info"
+        value={plural(active.length, 'ativa', 'ativas')} sub={`${plural(students, 'aluno', 'alunos')} em acompanhamento`} />
+      <DiagCard title="Próxima ação pendente" testid="itv-next" chip={next?.chip} tone="info"
+        value={next?.value ?? 'Nada pendente'} sub={next?.sub ?? (active.length > 0 ? 'Aguardando os alunos entregarem' : 'Nenhuma intervenção em andamento')} />
+      <DiagCard title={`Taxa de recuperação (${word[0].toUpperCase()}${word.slice(1)})`} testid="itv-rate"
+        tip="Resultados das intervenções concluídas no período atual que melhoraram na comparação entre antes e depois. Mostra o que mudou depois, não prova o motivo."
+        value={rate ? `${rate.pct}% recuperados` : '—'}
+        sub={rate ? `${rate.text} depois da intervenção` : overview.error ? 'Não foi possível carregar este número' : overview.loading ? 'Carregando…' : `Nenhuma concluída com resultado neste ${word}`} />
+    </div>
+  )
+}
+
+function Empty({ tab, q, total, director, href, onClear }) {
+  const searching = q && total > 0
+  return (
+    <div className="pl-empty">
+      <IconTrendUp className="pl-empty__icon" />
+      <div className="pl-empty__text">
+        <h3 className="pl-empty__title">{searching ? `Nada encontrado com “${q}”` : tab.id === 'active' ? 'Nenhuma intervenção em andamento' : 'Nenhuma intervenção aqui ainda'}</h3>
+        <p className="pl-empty__desc">{searching ? 'Busque por aluno, turma, habilidade ou assunto.' : tab.id === 'active' ? 'Comece pela lista de alunos com dificuldade.' : 'Troque a situação ou a turma.'}</p>
       </div>
-      <p className="plan-card__meta">{['Letramento', it.class_name, studentsLabel(names)].filter(Boolean).join(' · ')}</p>
-      <p className="iv-step iv-step--neutral">{it.recommendation.activity}</p>
-      <div className="plan-card__foot">
-        <p className="plan-card__date">{plural(names.length, 'aluno', 'alunos')}</p>
-        <p className="plan-card__date">Criada em {new Date(it.created_at).toLocaleDateString('pt-BR')}</p>
-      </div>
-    </li>
+      {searching
+        ? <button type="button" className="pe-btn pe-btn--secondary" onClick={onClear}>Limpar busca</button>
+        : tab.id === 'active' && <Link className="pe-btn pe-btn--secondary" to={href('/radar/intervencoes/sem-intervencao')}>{director ? 'Ver alunos sem intervenção' : 'Ver quem precisa'}</Link>}
+    </div>
   )
 }

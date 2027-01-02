@@ -37,6 +37,7 @@ func (v Violation) String() string {
 // porquê.
 var globalCollections = map[string]string{
 	CollBNCC:               "catálogo da BNCC, igual para todas as escolas",
+	CollSkillLinks:         "ligações entre habilidades da BNCC, iguais para todas as escolas",
 	CollSchools:            "cadastro das escolas (o _id é o próprio tenant)",
 	CollOperators:          "operadores da Didax, não pertencem a uma escola",
 	CollAnthropicTopups:    "recargas da conta Didax na Anthropic",

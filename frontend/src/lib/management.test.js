@@ -1,14 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { attentionByClass, delta, directionInfo, levelInfo, lowEvidence, ofTotal, score, signalLabel, trendCaveats, trendSections } from './management.js'
+import { attentionByClass, classRows, levelInfo, lowEvidence, ofTotal, score } from './management.js'
 
 test('rótulos', () => {
-  assert.equal(directionInfo('queda').label, 'Queda')
-  assert.equal(directionInfo('queda').tone, 'bad')
-  assert.equal(directionInfo('xpto').label, 'Sem comparação')
-  assert.equal(signalLabel('recorrente'), 'Dificuldade recorrente')
-  assert.equal(signalLabel('novo'), 'novo')
   assert.equal(levelInfo('alto').label, 'Risco alto')
   assert.equal(levelInfo('moderado').tone, 'warn')
   assert.equal(ofTotal(1, 1, 'turma', 'turmas'), '1 de 1 turma')
@@ -19,24 +14,6 @@ test('números pt-BR', () => {
   assert.equal(score(5.4166), '5,4')
   assert.equal(score(10), '10,0')
   assert.equal(score(null), '—')
-  assert.equal(delta(-7), '−7,0')
-  assert.equal(delta(0.04), '0,0')
-  assert.equal(delta(1.25), '+1,3')
-  assert.equal(delta(undefined), '—')
-})
-
-test('tendências por seção, sem comparação no fim', () => {
-  const t = (section, label, direction) => ({ section, label, direction })
-  const out = trendSections([t('Escola', 'Todas', 'queda'), t('Turma', '8º A', 'sem_dados'), t('Turma', '7º A', 'queda'), t('Série', '7º ano', 'alta')])
-  assert.deepEqual(out.map((s) => s.section), ['Escola', 'Turma', 'Série'])
-  assert.deepEqual(out[1].items.map((i) => i.label), ['7º A', '8º A'])
-  assert.deepEqual(trendSections(), [])
-})
-
-test('cuidados de leitura', () => {
-  assert.deepEqual(trendCaveats({ unequal_assessments: true, small_sample: true }),
-    ['Quantidades diferentes de avaliações nos dois períodos', 'Amostra pequena'])
-  assert.deepEqual(trendCaveats({}), [])
 })
 
 test('attentionByClass junta alertas, habilidades e hipóteses por turma, em ordem de gravidade', () => {
@@ -64,4 +41,20 @@ test('attentionByClass junta alertas, habilidades e hipóteses por turma, em ord
 test('lowEvidence: menos avaliações que o critério no período', () => {
   assert.equal(lowEvidence({ criteria: { min_assessments: 2 }, summary: { assessments: 1 } }), true)
   assert.equal(lowEvidence({ criteria: { min_assessments: 2 }, summary: { assessments: 2 } }), false)
+})
+
+test('classRows: um motivo por turma, e quem só tem aluno esperando também entra', () => {
+  const data = {
+    risks: [{ class_id: 'a', class_name: '6º A', level: 'alto', signals: [{ kind: 'atencao', text: '2 de 6 alunos.', caveat: 'Amostra pequena.' }, { kind: 'queda', text: 'x' }] }],
+    critical_skills: [{ skill_code: 'S1', classes: [{ class_id: 'b', class_name: '7º B' }] }],
+    hypothesis_skills: [{ skill_code: 'S2', classes: [{ class_id: 'c', class_name: '8º C' }] }],
+  }
+  const rows = classRows(data, [{ class_id: 'a', class_name: '6º A', students: 1 }, { class_id: 'd', class_name: '9º D', students: 2 }])
+  assert.deepEqual(rows.map((r) => [r.className, r.reason, r.note]), [
+    ['6º A', '2 de 6 alunos.', '1 aluno sem intervenção · mais 1 alerta · amostra pequena'],
+    ['7º B', '1 habilidade em dificuldade.', ''],
+    ['8º C', '1 habilidade em hipótese: pode ser dificuldade, falta confirmar.', ''],
+    ['9º D', '2 alunos com dificuldade sem intervenção.', ''],
+  ])
+  assert.deepEqual(classRows(null), [])
 })

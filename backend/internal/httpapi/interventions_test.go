@@ -46,6 +46,9 @@ func TestInterventionRoutes(t *testing.T) {
 		t.Fatalf("lista = %v", list)
 	}
 	got := list[0].(map[string]any)
+	if sk, _ := got["skills"].([]any); len(sk) != 1 || sk[0].(map[string]any)["code"] != got["skill_codes"].([]any)[0] {
+		t.Fatalf("skills = %v", got["skills"])
+	}
 	if got["class_name"] != "7º A" || got["can_manage"] != true || got["students"].([]any)[0].(map[string]any)["name"] != "Lucas" {
 		t.Fatalf("item = %v", got)
 	}

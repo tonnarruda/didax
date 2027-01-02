@@ -186,7 +186,7 @@ func TestFeaturesListModules(t *testing.T) {
 	if len(enem) != base+1 || !strings.HasPrefix(enem[len(enem)-1], "Redação ENEM:") {
 		t.Fatalf("só ENEM: %v", enem)
 	}
-	if got := Features(school.AllModules()); len(got) != base+12 {
+	if got := Features(school.AllModules()); len(got) != base+len(school.AllModules()) {
 		t.Fatalf("tudo: %v", got)
 	}
 }

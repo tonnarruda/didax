@@ -9,6 +9,7 @@ import { financeRoutes } from '@/pages/finance/routes'
 import { aiRoutes } from '@/pages/ai/routes'
 import { monitoringRoutes } from '@/pages/monitoring/routes'
 import { organizationsRoutes } from '@/pages/organizations/routes'
+import { pedagogyRoutes } from '@/pages/pedagogy/routes'
 import { providersRoutes } from '@/pages/providers/routes'
 import { schoolsRoutes } from '@/pages/schools/routes'
 import { settingsRoutes } from '@/pages/settings/routes'
@@ -35,6 +36,7 @@ export const routes: RouteObject[] = [
       ...schoolsRoutes,
       ...usersRoutes,
       ...supportRoutes,
+      ...pedagogyRoutes,
       ...contractsRoutes,
       ...financeRoutes,
       ...analyticsRoutes,

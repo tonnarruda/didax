@@ -37,10 +37,10 @@ func TestNotificationsByModule(t *testing.T) {
 			t.Errorf("%s tem recursos %v", k, k.Modules())
 		}
 	}
-	if got := notification.KindRecurrentDifficulty.Modules(); !reflect.DeepEqual(got, []school.Module{school.ModuleDiagnostico}) {
+	if got := notification.KindRecurrentDifficulty.Modules(); !reflect.DeepEqual(got, []school.Module{school.ModuleRadar}) {
 		t.Errorf("dificuldade recorrente = %v", got)
 	}
-	if got := notification.KindInterventionDone.Modules(); !reflect.DeepEqual(got, []school.Module{school.ModuleIntervencoes}) {
+	if got := notification.KindInterventionDone.Modules(); !reflect.DeepEqual(got, []school.Module{school.ModuleRadar}) {
 		t.Errorf("intervenção concluída = %v", got)
 	}
 }

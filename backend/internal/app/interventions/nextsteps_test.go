@@ -264,7 +264,7 @@ func TestNextStepModules(t *testing.T) {
 	if r.Criteria != nil {
 		t.Error("a régua do diagnóstico saiu sem o recurso")
 	}
-	expectSteps(t, "sem correção", nextSteps(t, with(school.ModuleAvaliacoes, school.ModuleIntervencoes), f, ana), "7º A Ciências: intervene(EF07CI02:1 de 1)")
+	expectSteps(t, "sem correção", nextSteps(t, with(school.ModuleAvaliacoes, school.ModuleRadar), f, ana), "7º A Ciências: intervene(EF07CI02:1 de 1)")
 }
 
 // F03-5: adiar por sete dias, só para quem adiou.

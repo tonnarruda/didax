@@ -10,14 +10,14 @@ import (
 
 var (
 	core       = []school.Module{school.ModulePlanejamento, school.ModuleAvaliacoes, school.ModuleCorrecao, school.ModulePaineis}
-	gestao     = []school.Module{school.ModuleDiagnostico, school.ModuleIntervencoes, school.ModuleMateriais, school.ModuleQuizAoVivo, school.ModuleFamiliaBoletim}
+	gestao     = []school.Module{school.ModuleRadar, school.ModuleMateriais, school.ModuleQuizAoVivo, school.ModuleFamiliaBoletim}
 	letramento = []school.Module{school.ModuleProducaoTextual, school.ModuleRedacaoEnem}
 	fluencia   = []school.Module{school.ModuleFluenciaLeitora}
 	legacyAll  = slices.Concat(core, gestao, letramento)
 	all        = slices.Concat(legacyAll, fluencia)
 )
 
-// DIDAX-COM-004: catálogo fixo de 12 recursos, em ordem, por grupo.
+// DIDAX-COM-004: catálogo fixo de 11 recursos, em ordem, por grupo.
 func TestCatalogFixedOrderAndCopy(t *testing.T) {
 	if got := school.AllModules(); !reflect.DeepEqual(got, all) {
 		t.Fatalf("AllModules = %v", got)
@@ -74,7 +74,7 @@ func TestHasModule(t *testing.T) {
 	}
 }
 
-// Os níveis antigos viram listas: Core = 4 recursos; Gestão = Core + 5. O
+// Os níveis antigos viram listas: Core = 4 recursos; Gestão = Core + 4. O
 // Letramento fica fora e se soma com WithFluency.
 func TestPackages(t *testing.T) {
 	c, ok := school.PackageModules(school.PackageCore)
@@ -88,7 +88,7 @@ func TestPackages(t *testing.T) {
 	if got := school.WithFluency(g); !reflect.DeepEqual(got, legacyAll) {
 		t.Fatalf("Gestão + Letramento = %v", got)
 	}
-	if len(g) != 9 {
+	if len(g) != 8 {
 		t.Fatalf("WithFluency mexeu na lista do nível: %v", g)
 	}
 	if _, ok := school.PackageModules("premium"); ok {
@@ -154,8 +154,8 @@ func TestValidateSelection(t *testing.T) {
 		{school.ModuleAvaliacoes, school.ModuleCorrecao},
 		// Combinação livre (2026-12-23): sem o par também vale; a tela avisa.
 		{school.ModuleCorrecao},
-		{school.ModuleAvaliacoes, school.ModuleDiagnostico},
-		{school.ModuleIntervencoes},
+		{school.ModuleAvaliacoes, school.ModuleRadar},
+		{school.ModuleRadar},
 	}
 	for _, mods := range ok {
 		if err := school.ValidateSelection(mods, "modules"); err != nil {
@@ -172,8 +172,8 @@ func TestValidateSelection(t *testing.T) {
 			t.Fatalf("%v aceito", mods)
 		}
 	}
-	miss := school.MissingRequirements([]school.Module{school.ModuleIntervencoes})
-	if !reflect.DeepEqual(miss[school.ModuleIntervencoes], []school.Module{school.ModuleDiagnostico}) {
+	miss := school.MissingRequirements([]school.Module{school.ModuleRadar})
+	if !reflect.DeepEqual(miss[school.ModuleRadar], []school.Module{school.ModuleCorrecao}) {
 		t.Fatalf("MissingRequirements = %v", miss)
 	}
 }
@@ -221,5 +221,34 @@ func TestFluenciaLeitoraIsCatalogModule(t *testing.T) {
 	}
 	if school.ModuleFluenciaLeitora.Group() != school.GroupFluenciaLeitora {
 		t.Fatalf("grupo = %s", school.ModuleFluenciaLeitora.Group())
+	}
+}
+
+// O Radar juntou Diagnóstico e Intervenções. A lista gravada com um deles, ou
+// com os dois, vale o Radar, e não ganha o Core de carona.
+func TestRadarReplacesDiagnosisAndInterventions(t *testing.T) {
+	radar := []school.Module{school.ModuleRadar}
+	for _, in := range [][]string{{"diagnostico"}, {"intervencoes"}, {"diagnostico", "intervencoes"}, {"diagnostico", "radar"}} {
+		if school.IsLegacyModules(in) {
+			t.Fatalf("%v lido como formato antigo", in)
+		}
+		if got := school.ModulesFromStored(in); !reflect.DeepEqual(got, radar) {
+			t.Fatalf("ModulesFromStored(%v) = %v", in, got)
+		}
+		mods := make([]school.Module, len(in))
+		for i, m := range in {
+			mods[i] = school.Module(m)
+		}
+		if got, err := school.NormalizeModules(mods); err != nil || !reflect.DeepEqual(got, radar) {
+			t.Fatalf("NormalizeModules(%v) = %v, %v", in, got, err)
+		}
+		if got := school.ModulesOf(mods, school.PackageGestao, nil); !reflect.DeepEqual(got, radar) {
+			t.Fatalf("ModulesOf(%v) = %v", in, got)
+		}
+	}
+	for _, m := range school.RenamedModules() {
+		if school.Module(m).Valid() {
+			t.Fatalf("%s continua no catálogo", m)
+		}
 	}
 }

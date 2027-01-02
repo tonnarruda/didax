@@ -269,7 +269,7 @@ paths:
     get:
       tags: [Indicadores, Exportação]
       summary: Relatório executivo em PDF
-      description: F4-05. O mesmo conteúdo de `/analytics/management`, em seções. Gerar entra no histórico da escola (`gestao.relatorio_executivo`).
+      description: F4-05. O mesmo conteúdo de `/analytics/management`, em seções, e o efeito das intervenções na escola com o Radar. Gerar entra no histórico da escola (`gestao.relatorio_executivo`).
       parameters:
         - { name: period, in: query, schema: { type: string } }
       responses:
@@ -580,6 +580,7 @@ paths:
         - { name: subject, in: query, schema: { type: string } }
         - { name: skill, in: query, schema: { type: string } }
         - { name: status, in: query, schema: { type: string, enum: [difficulty] }, description: '`difficulty` deixa as hipóteses de fora.' }
+        - { name: roster, in: query, schema: { type: string, enum: ['1'] }, description: '`1` traz em `roster` todos os alunos avaliados, com e sem dificuldade.' }
       responses:
         '200':
           description: Alunos em atenção
@@ -595,6 +596,29 @@ paths:
                   criteria: { $ref: '#/components/schemas/DiagnosisCriteria' }
                   options: { type: object }
                   students_considered: { type: integer }
+                  new_this_week: { type: integer, description: 'Com dificuldade ou hipótese agora e nenhuma há sete dias.' }
+                  roster:
+                    type: array
+                    description: Só com `roster=1`. Do mais urgente para o menos.
+                    items:
+                      type: object
+                      properties:
+                        student_id: { type: string }
+                        student_name: { type: string }
+                        class_id: { type: string }
+                        class_name: { type: string }
+                        level: { type: string, enum: [critical, hypothesis, adequate, insufficient] }
+                        difficulties: { type: integer }
+                        hypotheses: { type: integer }
+                        adequate: { type: integer }
+                        skills:
+                          type: array
+                          description: As três mais graves.
+                          items:
+                            type: object
+                            properties:
+                              skill_code: { type: string }
+                              status: { type: string }
                   groups:
                     type: array
                     items:
@@ -604,6 +628,8 @@ paths:
                         description: { type: string }
                         difficulty: { type: integer }
                         hypothesis: { type: integer }
+                        evaluated: { type: integer }
+                        enrolled: { type: integer }
                         students:
                           type: array
                           items:
@@ -752,8 +778,10 @@ paths:
         F2-08. As intervenções das turmas que o ator acompanha: o professor,
         as turmas em que dá aula; a coordenação, as do recorte; a direção, a
         escola. `can_manage` diz se o ator conduz (editar, situação,
-        atividades). A lista não traz o andamento das atividades (só os IDs);
-        o detalhe traz.
+        atividades). `skills` traz o código e o texto oficial da BNCC. Cada
+        atividade traz título, situação, `recipients`, `missing` (removida)
+        e, nas em andamento, `submitted` e `to_grade` (alunos da intervenção
+        que entregaram e esperam correção).
       parameters:
         - { name: class_id, in: query, schema: { type: string } }
         - { name: status, in: query, schema: { type: string, enum: [active, done, canceled] } }
@@ -935,7 +963,7 @@ paths:
           application/json:
             schema: { type: object, required: [confirm], properties: { confirm: { type: string } } }
       responses:
-        '200': { description: '`{"mode": "anonymized", "alias", "report": {"classes", "account", "sessions", "submissions", "results", "audit_entries", "files_deleted"}, "kept", "erased"}`' }
+        '200': { description: '`{"mode": "anonymized", "alias", "report": {"classes", "account", "sessions", "submissions", "results", "writings", "readings", "audit_entries", "files_deleted"}, "kept", "erased"}`' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }

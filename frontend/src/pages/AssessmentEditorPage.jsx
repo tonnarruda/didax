@@ -66,7 +66,7 @@ export default function AssessmentEditorPage() {
   const { readOnly, href } = useRole()
   const confirm = useConfirm()
   // Intervenções são um recurso do Gestão (DIDAX-COM-004).
-  const interventionsOn = useModules().hasModule(Module.intervencoes)
+  const interventionsOn = useModules().hasModule(Module.radar)
   const [form, setForm] = useState(isNew ? { ...blank, subject: params.get('disciplina') ?? '' } : null)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
@@ -564,7 +564,7 @@ export default function AssessmentEditorPage() {
       {!form.recovery && form.intervention_id && interventionsOn && (
         <div className="pe-notice">
           <span className="pe-notice__text">
-            Esta avaliação faz parte de uma <Link to={href(`/intervencoes/${form.intervention_id}`)}>intervenção pedagógica</Link>.
+            Esta avaliação faz parte de uma <Link to={href(`/radar/intervencoes/${form.intervention_id}`)}>intervenção pedagógica</Link>.
           </span>
         </div>
       )}

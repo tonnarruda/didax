@@ -16,14 +16,15 @@ export function getDiagnosis({ period, classId, subject, studentId, skill } = {}
 
 /**
  * Alunos em atenção por habilidade (F2-04). onlyDifficulty deixa as hipóteses
- * de fora. As evidências de um aluno vêm de getDiagnosis com studentId e skill.
+ * de fora; roster traz também os alunos sem dificuldade. As evidências de um aluno vêm de getDiagnosis com studentId e skill.
  */
-export function getAttention({ period, classId, subject, skill, onlyDifficulty } = {}, signal) {
+export function getAttention({ period, classId, subject, skill, onlyDifficulty, roster } = {}, signal) {
   return request('/diagnosis/attention', {
     signal,
     query: {
       period: period || undefined, class_id: classId || undefined, subject: subject || undefined,
       skill: skill || undefined, status: onlyDifficulty ? 'difficulty' : undefined,
+      roster: roster ? '1' : undefined,
     },
   })
 }

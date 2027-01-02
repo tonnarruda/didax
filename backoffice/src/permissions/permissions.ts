@@ -9,7 +9,7 @@ const ALL: Permission[] = [
   'contratos.ler', 'contratos.editar', 'financeiro.ler', 'financeiro.editar',
   'ia_consumo.ler', 'ia_consumo.editar', 'ia_provedores.ler', 'ia_provedores.editar',
   'suporte.ler', 'suporte.editar', 'analytics.ler', 'monitoramento.ler', 'auditoria.ler',
-  'administradores', 'configuracoes.ler', 'configuracoes.tecnicas', 'configuracoes.editar',
+  'pedagogico.ler', 'pedagogico.editar', 'administradores', 'configuracoes.ler', 'configuracoes.tecnicas', 'configuracoes.editar',
 ]
 
 export const ROLE_MATRIX: Record<Role, Permission[]> = {
@@ -18,17 +18,18 @@ export const ROLE_MATRIX: Record<Role, Permission[]> = {
     'dashboard', 'organizacoes.ler', 'organizacoes.editar', 'usuarios.ler', 'usuarios.editar',
     'contratos.ler', 'financeiro.ler', 'ia_consumo.ler', 'ia_provedores.ler',
     'suporte.ler', 'suporte.editar', 'analytics.ler', 'monitoramento.ler', 'auditoria.ler',
+    'pedagogico.ler', 'pedagogico.editar',
   ],
   financeiro: [
     'dashboard', 'organizacoes.ler', 'usuarios.ler', 'contratos.ler', 'contratos.editar',
     'financeiro.ler', 'financeiro.editar', 'ia_consumo.ler', 'ia_provedores.ler',
-    'suporte.ler', 'analytics.ler', 'auditoria.ler',
+    'suporte.ler', 'analytics.ler', 'auditoria.ler', 'pedagogico.ler',
   ],
   tecnico: [
     'dashboard', 'organizacoes.ler', 'usuarios.ler', 'contratos.ler', 'financeiro.ler',
     'ia_consumo.ler', 'ia_consumo.editar', 'ia_provedores.ler', 'ia_provedores.editar',
     'suporte.ler', 'analytics.ler', 'monitoramento.ler', 'auditoria.ler',
-    'configuracoes.ler', 'configuracoes.tecnicas',
+    'pedagogico.ler', 'configuracoes.ler', 'configuracoes.tecnicas',
   ],
 }
 

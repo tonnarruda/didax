@@ -249,6 +249,12 @@ func (s *Service) record(ctx context.Context, action, schoolID, target, detail s
 	return s.recordResult(ctx, action, schoolID, target, detail, operator.ResultSuccess)
 }
 
+// RecordSkillLink audita a revisão dos pré-requisitos entre habilidades
+// (Radar 2.2), que valem para todas as escolas.
+func (s *Service) RecordSkillLink(ctx context.Context, id, detail string) error {
+	return s.record(ctx, operator.ActionSkillLink, "", id, detail)
+}
+
 func (s *Service) recordResult(ctx context.Context, action, schoolID, target, detail, result string) error {
 	if s.audit == nil {
 		return nil

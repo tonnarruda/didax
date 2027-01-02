@@ -18,14 +18,14 @@ import './PendingInterventions.css'
  */
 export default function PendingInterventions() {
   const { hasModule } = useModules()
-  if (hasModule(Module.intervencoes)) return <PendingCard detailed />
+  if (hasModule(Module.radar)) return <PendingCard detailed />
   return hasModule(Module.paineis) ? <PendingCard /> : null
 }
 
 function PendingCard({ detailed = false }) {
   const { href } = useRole()
   const { data, error, loading, reload } = useAsync((signal) => (detailed ? getPendingInterventions({}, signal) : getPendingInterventionsTotal(signal)), { deps: [detailed] })
-  const list = href('/intervencoes/sem-intervencao')
+  const list = href('/radar/intervencoes/sem-intervencao')
   const calm = data ? calmMessage(data) : ''
   const waiting = data ? waitingText(data) : ''
 

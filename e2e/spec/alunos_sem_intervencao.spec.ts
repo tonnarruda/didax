@@ -81,7 +81,7 @@ describe('Alunos com dificuldade sem intervenção (F-02)', () => {
     await api.install(page)
     await mockPending(page)
     await actor.attemptsTo(Authenticate.asCoordinatorSeeded())
-    await page.goto('/coordenador/intervencoes/sem-intervencao')
+    await page.goto('/coordenador/radar/intervencoes/sem-intervencao')
 
     const button = page.getByRole('button', { name: `Criar intervenção em ${SKILL} para 6º ano A` })
     await button.focus()
@@ -110,7 +110,7 @@ describe('Alunos com dificuldade sem intervenção (F-02)', () => {
     await expect(card.locator('.pend__number')).toHaveText('2')
     await expect(card.getByRole('link')).toHaveCount(0)
     await expect(card).not.toContainText(SKILL)
-    await page.goto('/coordenador/intervencoes/sem-intervencao')
+    await page.goto('/coordenador/radar/intervencoes/sem-intervencao')
     await expect(page.getByRole('heading', { name: 'Recurso fora do plano da escola' })).toBeVisible()
   })
 })

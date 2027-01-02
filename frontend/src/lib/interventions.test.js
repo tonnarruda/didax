@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { activeForSkill, activityProgress, baselineRows, interventionDates, interventionMeta, interventionStatus, mergeInterventions } from './interventions.js'
+import { activeForSkill, activityProgress, baselineRows, interventionDates, interventionStatus, mergeInterventions } from './interventions.js'
 
 const it1 = {
   id: 'itv_1', class_id: 'cls_7a', class_name: '7º A', subject: 'Ciências', skill_codes: ['EF07CI02'], status: 'active',
@@ -13,10 +13,6 @@ const it1 = {
     { student_id: 's2', skill_code: 'EF07CI02', status: 'difficulty', percent: 12.5 },
   ] },
 }
-
-test('interventionMeta resume turma, habilidades, alunos e responsável', () => {
-  assert.equal(interventionMeta(it1), '7º A • Ciências • EF07CI02 • 2 alunos • 1 atividade • Resp.: Prof. Ana')
-})
 
 test('baselineRows ordena por nome e descreve a situação', () => {
   assert.deepEqual(baselineRows(it1), [
@@ -44,7 +40,7 @@ test('rótulos de situação e datas', () => {
   assert.equal(interventionDates({ ...it1, status: 'done', closed_at: '2026-12-10T12:00:00Z' }), 'Aberta em 04/12/2026 · concluída em 10/12/2026')
 })
 
-import { activityEvidenceNote, comparisonRows, missingText, outcomeInfo, resultLine, skillSummaryText } from './interventions.js'
+import { activityEvidenceNote, comparisonRows, missingText, outcomeInfo, skillSummaryText } from './interventions.js'
 
 const cmp = {
   ...it1,
@@ -77,8 +73,6 @@ test('melhora isolada é dita como "ainda não conta"', () => {
 test('resumos da habilidade e da lista', () => {
   assert.equal(skillSummaryText(cmp.comparison.skills[0]), '0 de 2 atingiram o critério · média do aluno com resultado depois: 50% → 100%')
   assert.equal(skillSummaryText({ students: 3, counts: {}, compared: 0 }), '0 de 3 atingiram o critério · ninguém tem resultado depois ainda')
-  assert.equal(resultLine(cmp), 'Resultado: 0 de 2 atingiram o critério')
-  assert.equal(resultLine({ ...cmp, frozen: false }), '')
 })
 
 test('atividade corrigida antes da abertura fica fora do depois', () => {
@@ -134,4 +128,7 @@ test('mergeInterventions junta Diagnóstico e Letramento por situação, origem 
   assert.deepEqual(mergeInterventions(diag, lit, { status: 'done' }).map((i) => i.id), ['d2', 'l3'])
   assert.deepEqual(mergeInterventions(diag, lit, { status: 'todas', origin: 'letramento', classId: 'c1' }).map((i) => i.id), ['l1', 'l3'])
   assert.equal(mergeInterventions(diag, lit)[0].origin, 'letramento')
+  // Com disciplina escolhida, sem diferenciar maiúsculas; a do Letramento não tem disciplina.
+  assert.deepEqual(mergeInterventions(diag.map((d) => ({ ...d, subject: 'Matemática' })), lit, { status: 'todas', subject: 'matemática' }).map((i) => i.id), ['d1', 'd2'])
+  assert.equal(mergeInterventions(diag, lit, { status: 'todas', subject: 'Ciências' }).length, 0)
 })

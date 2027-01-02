@@ -197,7 +197,7 @@ export function FilterSelect({ label, options, value, onChange, multiple = false
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        {summary}
+        <span className="filter__value" title={summary}>{summary}</span>
         <IconChevronDown className="filter__caret" />
       </button>
       {open && (
@@ -246,7 +246,8 @@ function keepTabInside(e) {
 }
 
 /** Diálogo modal. */
-export function Modal({ title, children, onClose, footer, wide = false }) {
+/** `side` abre como painel à direita (detalhe de um item da lista). */
+export function Modal({ title, children, onClose, footer, wide = false, side = false }) {
   const titleId = useId()
   const boxRef = useRef(null)
   // Lido na primeira renderização, antes de um campo com autoFocus tomar o foco.
@@ -278,9 +279,9 @@ export function Modal({ title, children, onClose, footer, wide = false }) {
   }, [onClose])
 
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={`overlay${side ? ' overlay--side' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
-        className={`modal${wide ? ' modal--wide' : ''}`}
+        className={`modal${side ? ' modal--side' : ''}${wide ? ' modal--wide' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

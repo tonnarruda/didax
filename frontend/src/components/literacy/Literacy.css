@@ -661,12 +661,6 @@
   flex-direction: column;
   gap: 20px;
 }
-.lit-sections {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-}
 .lit-section-title {
   margin: 0;
   font-size: 18px;
@@ -674,49 +668,6 @@
   font-weight: var(--w-semibold);
   color: var(--text-strong);
 }
-.lit-sections__list {
-  list-style: none;
-  margin: 0;
-  padding: 4px;
-  display: flex;
-  gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  max-width: 100%;
-  border: 1px solid var(--border);
-  border-radius: var(--r-pill);
-  background: var(--surface);
-}
-.lit-sections__link {
-  display: block;
-  padding: 6px 14px;
-  border-radius: var(--r-pill);
-  color: var(--text);
-  font-size: 14px;
-  font-weight: var(--w-medium);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.lit-sections__link:hover {
-  background: var(--surface-soft);
-  color: var(--text-strong);
-}
-.lit-sections__link:focus-visible {
-  outline: 2px solid var(--didax-primary);
-  outline-offset: 1px;
-}
-.lit-sections__link--active,
-.lit-sections__link--active:hover {
-  background: var(--didax-active-bg);
-  color: var(--didax-active);
-}
-@media (max-width: 640px) {
-  .lit-sections {
-    flex-direction: column;
-    align-items: stretch;
-  }
-}
-
 /* Redação ENEM (PRD §7) */
 .lit-checks {
   display: flex;

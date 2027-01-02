@@ -50,8 +50,8 @@ const (
 var kindModules = map[Kind][]school.Module{
 	KindLiteracyPack: {school.ModuleProducaoTextual, school.ModuleRedacaoEnem},
 	// Levam ao diagnóstico e às intervenções.
-	KindRecurrentDifficulty: {school.ModuleDiagnostico},
-	KindInterventionDone:    {school.ModuleIntervencoes},
+	KindRecurrentDifficulty: {school.ModuleRadar},
+	KindInterventionDone:    {school.ModuleRadar},
 	// Redação (produção textual ou ENEM) do Letramento.
 	KindLiteracyActivity:  {school.ModuleProducaoTextual, school.ModuleRedacaoEnem},
 	KindLiteracyFeedback:  {school.ModuleProducaoTextual, school.ModuleRedacaoEnem},

@@ -21,6 +21,7 @@ export const NAVIGATION: NavGroup[] = [
       { label: 'Escolas e unidades', to: '/escolas', permission: 'organizacoes.ler' },
       { label: 'Usuários', to: '/usuarios', permission: 'usuarios.ler' },
       { label: 'Suporte', to: '/suporte', permission: 'suporte.ler' },
+      { label: 'Pré-requisitos BNCC', to: '/pre-requisitos', permission: 'pedagogico.ler' },
     ],
   },
   {

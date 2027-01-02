@@ -19,7 +19,9 @@ var _ ports.WeeklyAIActions = (*Repo)(nil)
 
 func weeklyID(tenantID, userID, week string) string { return tenantID + "|" + userID + "|" + week }
 
-func (r *Repo) weeklyColl() *mongo.Collection { return r.schools.Database().Collection(CollAIWeeklyActions) }
+func (r *Repo) weeklyColl() *mongo.Collection {
+	return r.schools.Database().Collection(CollAIWeeklyActions)
+}
 
 // AddWeeklyAIAction soma 1 se count < limit. Com o documento já no limite, o
 // upsert tenta inserir o mesmo _id e o Mongo recusa (chave duplicada): é o

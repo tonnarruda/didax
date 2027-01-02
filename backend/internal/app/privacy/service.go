@@ -24,6 +24,8 @@ type Service struct {
 	clock       sys.Clock
 	audit       ports.AuditRecorder
 	literacy    LiteracyExporter
+	// writings e readings guardam as fotos do Letramento e o áudio da Fluência.
+	writings, readings ports.BlobStorage
 }
 
 // New monta o serviço. scans pode ser nil (arquivo sem armazenamento
@@ -35,6 +37,13 @@ func New(store ports.PrivacyStore, assessments ports.AssessmentRepository, scans
 // WithLiteracy inclui as produções do Letramento na exportação (SPEC-023).
 func (s *Service) WithLiteracy(l LiteracyExporter) *Service {
 	s.literacy = l
+	return s
+}
+
+// WithFiles liga os armazenamentos do Letramento (fotos de manuscrito) e da
+// Fluência (áudio), para a anonimização apagar os arquivos. Aceita nil.
+func (s *Service) WithFiles(writings, readings ports.BlobStorage) *Service {
+	s.writings, s.readings = writings, readings
 	return s
 }
 
@@ -170,8 +179,8 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, studentID,
 	}
 	if f.HasHistory() {
 		return nil, lessonplan.Conflict(fmt.Sprintf(
-			"o aluno tem registro da vida escolar (%d correção(ões), %d presença(s), %d boletim(ns)): use a anonimização, que mantém as notas sob um código",
-			len(f.Submissions), len(f.Attendance), len(f.Results)))
+			"o aluno tem registro da vida escolar (%d correção(ões), %d presença(s), %d boletim(ns), %d produção(ões) de texto, %d leitura(s), %d investigação(ões)): use a anonimização, que mantém as notas sob um código",
+			len(f.Submissions), len(f.Attendance), len(f.Results), f.Writings, len(f.Readings), len(f.Investigations)))
 	}
 	rep, err := s.store.DeleteStudent(ctx, actor.TenantID, f.StudentID)
 	if err != nil {
@@ -186,12 +195,17 @@ func (s *Service) Delete(ctx context.Context, actor lessonplan.Actor, studentID,
 // anonimização: o arquivo fica sem referência e a purga periódica o apaga.
 func (s *Service) deleteFiles(ctx context.Context, rep ports.ErasureReport) int {
 	n := 0
-	if s.scans == nil {
-		return n
-	}
-	for _, k := range rep.ScanFiles {
-		if err := s.scans.Delete(ctx, k); err == nil {
-			n++
+	for _, g := range []struct {
+		store ports.BlobStorage
+		keys  []string
+	}{{s.scans, rep.ScanFiles}, {s.writings, rep.WritingFiles}, {s.readings, rep.ReadingFiles}} {
+		if g.store == nil {
+			continue
+		}
+		for _, k := range g.keys {
+			if err := g.store.Delete(ctx, k); err == nil {
+				n++
+			}
 		}
 	}
 	return n
@@ -205,6 +219,9 @@ func changes(rep ports.ErasureReport) []audit.Change {
 		{Field: "Observações", After: fmt.Sprint(rep.Observations)},
 		{Field: "Vínculos com responsáveis", After: fmt.Sprint(rep.GuardianLinks)},
 		{Field: "Folhas de resposta", After: fmt.Sprint(rep.SheetPages)},
+		{Field: "Produções de texto", After: fmt.Sprint(rep.Writings)},
+		{Field: "Leituras", After: fmt.Sprint(rep.Readings)},
+		{Field: "Investigações", After: fmt.Sprint(rep.Investigations)},
 		{Field: "Conta", After: fmt.Sprint(rep.Account)},
 		{Field: "Arquivos apagados", After: fmt.Sprint(rep.FilesDeleted)},
 	}

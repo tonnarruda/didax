@@ -5,7 +5,9 @@ import (
 	"sort"
 	"time"
 
+	"github.com/tonnarruda/didax/backend/internal/app/analytics"
 	"github.com/tonnarruda/didax/backend/internal/domain/calevent"
+	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 )
 
@@ -131,6 +133,40 @@ func (s *Service) Coverage(ctx context.Context, actor lessonplan.Actor, classID 
 	result.PlanCount = len(planIDs)
 	fillPlanned(result, annuals, byCode, bimester, from, to)
 	return result, nil
+}
+
+// WorkedSkills são as habilidades dos planos de aula publicados e já dados de
+// uma turma no intervalo (Radar 1.4). subject vazio não filtra.
+func (s *Service) WorkedSkills(ctx context.Context, actor lessonplan.Actor, classID, subject string, from, to time.Time) ([]analytics.WorkedSkill, error) {
+	if s.plans == nil {
+		return nil, nil
+	}
+	q := lessonplan.Query{Statuses: []lessonplan.Status{lessonplan.StatusPublished}, ClassID: classID, Limit: lessonplan.MaxLimit}.Normalize()
+	if err := q.Validate(); err != nil {
+		return nil, err
+	}
+	page, err := s.plans.List(ctx, actor, q)
+	if err != nil {
+		return nil, err
+	}
+	lessons, err := s.lessonDates(ctx, actor.TenantID, classID, page.Items)
+	if err != nil {
+		return nil, err
+	}
+	now, seen, out := s.now(), map[string]bool{}, []analytics.WorkedSkill{}
+	for _, p := range page.Items {
+		if p.Kind.OrLesson() != lessonplan.KindLesson || !taughtIn(p, lessons[p.ID], from, to, now) ||
+			(subject != "" && !classroom.SameSubject(subject, p.Info.Subject)) {
+			continue
+		}
+		for _, sk := range p.Content.Skills {
+			if sk.Code != "" && !seen[sk.Code] {
+				seen[sk.Code] = true
+				out = append(out, analytics.WorkedSkill{Code: sk.Code, Description: sk.Description, Subject: p.Info.Subject})
+			}
+		}
+	}
+	return out, nil
 }
 
 // fillPlanned junta as habilidades previstas para o bimestre nos planos com

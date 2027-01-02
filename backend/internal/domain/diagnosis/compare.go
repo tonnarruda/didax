@@ -3,6 +3,7 @@ package diagnosis
 import (
 	"math"
 	"sort"
+	"time"
 )
 
 // Outcome é o que aconteceu com um aluno numa habilidade, do diagnóstico de
@@ -97,8 +98,12 @@ func Compare(before, after *Snapshot) Comparison {
 		if ok {
 			a := a
 			ch.After = &a
-			d := round1(a.Percent - b.Percent)
-			ch.Delta = &d
+			// Só pela investigação não há acerto comparável: as questões dela
+			// mudam de dificuldade conforme a resposta.
+			if a.Questions > 0 {
+				d := round1(a.Percent - b.Percent)
+				ch.Delta = &d
+			}
 		}
 		ch.Outcome, ch.MissingQuestions, ch.MissingAssessments = outcome(c, b, ch.After)
 		out.Changes = append(out.Changes, ch)
@@ -111,7 +116,7 @@ func Compare(before, after *Snapshot) Comparison {
 		}
 		s.sum.Students++
 		s.sum.Counts[ch.Outcome]++
-		if ch.After != nil {
+		if ch.After != nil && ch.After.Questions > 0 {
 			s.compared++
 			s.bsum += b.Exact()
 			s.asum += ch.After.Exact()
@@ -136,6 +141,11 @@ func Compare(before, after *Snapshot) Comparison {
 }
 
 func outcome(c Criteria, before SnapshotStudent, after *SnapshotStudent) (Outcome, int, int) {
+	// A investigação conclusiva já tem a evidência dela: não pede o mínimo de
+	// questões e avaliações de prova.
+	if after != nil && after.Investigation.Conclusive() {
+		return byLevel(before, after), 0, 0
+	}
 	if after == nil || after.Questions == 0 {
 		return OutcomeNoEvidence, c.MinQuestions, c.MinAssessments
 	}
@@ -147,15 +157,38 @@ func outcome(c Criteria, before SnapshotStudent, after *SnapshotStudent) (Outcom
 		}
 		return OutcomeInsufficient, mq, ma
 	}
+	return byLevel(before, after), 0, 0
+}
+
+func byLevel(before SnapshotStudent, after *SnapshotStudent) Outcome {
 	switch b, a := level(before.Status), level(after.Status); {
 	case after.Status == StatusAdequate:
-		return OutcomeReached, 0, 0
+		return OutcomeReached
 	case a > b:
-		return OutcomeImproving, 0, 0
+		return OutcomeImproving
 	case a < b:
-		return OutcomeWorse, 0, 0
+		return OutcomeWorse
 	}
-	return OutcomeUnchanged, 0, 0
+	return OutcomeUnchanged
+}
+
+// Reassess junta a investigação feita como reavaliação ao depois de um
+// aluno. Sem prova corrigida, parte da situação de antes; com prova, da
+// situação dela. A regra é a de WithFinding.
+func Reassess(before SnapshotStudent, after *SnapshotStudent, f *Finding, lastGraded time.Time) *SnapshotStudent {
+	if !f.Conclusive() || lastGraded.After(f.At) {
+		return after
+	}
+	out := SnapshotStudent{StudentID: before.StudentID, SkillCode: before.SkillCode, Status: before.Status, Confidence: ConfidenceMedium}
+	if after != nil {
+		out = *after
+		if out.Status == StatusInsufficient {
+			out.Status = before.Status
+		}
+	}
+	cp := *f
+	out.Status, out.Investigation = settle(out.Status, f.Conclusion), &cp
+	return &out
 }
 
 // level ordena as situações com evidência: dificuldade < hipótese < adequado.

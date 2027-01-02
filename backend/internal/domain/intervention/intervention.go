@@ -57,6 +57,10 @@ type Intervention struct {
 	// Notes é o que o professor planejou ou fez fora do Didax (aula de
 	// reforço, agrupamento, conversa com a família...).
 	Notes string
+	// Plan é o plano da intervenção (Radar 4.1); nil quando não há.
+	// SuggestionID é a sugestão da IA de onde ele partiu.
+	Plan         *Plan
+	SuggestionID string
 	// ResponsibleID é quem conduz; CreatedBy, quem registrou.
 	ResponsibleID   string
 	ResponsibleName string

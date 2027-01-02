@@ -7,6 +7,7 @@ import { useAsync } from '../hooks/useAsync.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useRole } from '../hooks/useRole.jsx'
 import { scoreLabel, shortDate } from '../lib/format.js'
+import MyActivities from '../components/radar/MyActivities.jsx'
 import LetramentoShortcut from '../components/LetramentoShortcut.jsx'
 import { Module, hasModule } from '../lib/modules.js'
 import './HomePage.css'
@@ -57,6 +58,7 @@ export default function HomeStudentPage() {
   return (
     <div className="home home--student">
       <GreetingPanel actions={[]} subtitle="Pronto para aprender hoje? Veja o que você tem para hoje, avaliações e notas." />
+      <MyActivities />
       <LetramentoShortcut />
 
       <section className="stu-stats" aria-label="Indicadores">

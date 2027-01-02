@@ -19,6 +19,7 @@ type interventionJSON struct {
 	Subject         string                         `json:"subject"`
 	Title           string                         `json:"title"`
 	SkillCodes      []string                       `json:"skill_codes"`
+	Skills          []appinterventions.SkillRef    `json:"skills"`
 	Students        []appinterventions.StudentRef  `json:"students"`
 	Baseline        *diagnosis.Snapshot            `json:"baseline"`
 	Activities      []appinterventions.ActivityRef `json:"activities"`
@@ -31,6 +32,9 @@ type interventionJSON struct {
 	CreatedAt       time.Time                      `json:"created_at"`
 	UpdatedAt       time.Time                      `json:"updated_at"`
 	CanManage       bool                           `json:"can_manage"`
+	Plan            *intervention.Plan             `json:"plan,omitempty"`
+	// FromSuggestion: o plano partiu de uma sugestão da IA.
+	FromSuggestion bool `json:"from_suggestion"`
 	// Antes e depois (F2-09).
 	Comparison *diagnosis.Comparison `json:"comparison,omitempty"`
 	Frozen     bool                  `json:"frozen"`
@@ -40,27 +44,31 @@ type interventionJSON struct {
 func toInterventionJSON(d *appinterventions.Detail) interventionJSON {
 	it := d.Intervention
 	return interventionJSON{ID: it.ID, ClassID: it.ClassID, ClassName: d.ClassName, Subject: it.Subject, Title: it.Title,
-		SkillCodes: emptyStrings(it.SkillCodes), Students: d.Students, Baseline: d.Baseline, Activities: d.Activities,
+		SkillCodes: emptyStrings(it.SkillCodes), Skills: d.Skills, Students: d.Students, Baseline: d.Baseline, Activities: d.Activities,
 		Notes: it.Notes, ResponsibleID: it.ResponsibleID, ResponsibleName: it.ResponsibleName, CreatedBy: it.CreatedBy,
-		Status: it.Status, ClosedAt: it.ClosedAt, CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt, CanManage: d.CanManage,
+		Status: it.Status, ClosedAt: it.ClosedAt, CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt, CanManage: d.CanManage, Plan: it.Plan, FromSuggestion: it.SuggestionID != "",
 		Comparison: d.Comparison, Frozen: d.Frozen, ComparedAt: d.ComparedAt}
 }
 
 type interventionCreateRequest struct {
-	ClassID       string   `json:"class_id"`
-	Subject       string   `json:"subject"`
-	Period        string   `json:"period"`
-	SkillCodes    []string `json:"skill_codes"`
-	StudentIDs    []string `json:"student_ids"`
-	Title         string   `json:"title"`
-	Notes         string   `json:"notes"`
-	ResponsibleID string   `json:"responsible_id"`
+	ClassID       string             `json:"class_id"`
+	Subject       string             `json:"subject"`
+	Period        string             `json:"period"`
+	SkillCodes    []string           `json:"skill_codes"`
+	StudentIDs    []string           `json:"student_ids"`
+	Title         string             `json:"title"`
+	Notes         string             `json:"notes"`
+	ResponsibleID string             `json:"responsible_id"`
+	Plan          *intervention.Plan `json:"plan"`
+	SuggestionID  string             `json:"suggestion_id"`
 }
 
 type interventionPatchRequest struct {
-	Title  *string              `json:"title"`
-	Notes  *string              `json:"notes"`
-	Status *intervention.Status `json:"status"`
+	Title        *string              `json:"title"`
+	Notes        *string              `json:"notes"`
+	Status       *intervention.Status `json:"status"`
+	Plan         *intervention.Plan   `json:"plan"`
+	SuggestionID string               `json:"suggestion_id"`
 }
 
 type interventionActivityRequest struct {
@@ -103,7 +111,7 @@ func (s *Server) listPendingInterventions(w http.ResponseWriter, r *http.Request
 	}
 	q := r.URL.Query()
 	res, err := s.interventions.Pending(r.Context(), actorFrom(r.Context()), appinterventions.PendingFilter{
-		ClassID: q.Get("class_id"), Subject: q.Get("subject"),
+		Period: q.Get("period"), ClassID: q.Get("class_id"), Subject: q.Get("subject"),
 	})
 	if err != nil {
 		s.writeError(w, r, err)
@@ -140,7 +148,7 @@ func (s *Server) createIntervention(w http.ResponseWriter, r *http.Request) {
 	actor := actorFrom(r.Context())
 	it, err := s.interventions.Create(r.Context(), actor, appinterventions.CreateInput{
 		BaselineInput: appinterventions.BaselineInput{ClassID: req.ClassID, Subject: req.Subject, Period: req.Period, SkillCodes: req.SkillCodes},
-		StudentIDs:    req.StudentIDs, Title: req.Title, Notes: req.Notes, ResponsibleID: req.ResponsibleID,
+		StudentIDs:    req.StudentIDs, Title: req.Title, Notes: req.Notes, ResponsibleID: req.ResponsibleID, Plan: req.Plan, SuggestionID: req.SuggestionID,
 	})
 	if err != nil {
 		s.writeError(w, r, err)
@@ -177,7 +185,7 @@ func (s *Server) updateIntervention(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := s.interventions.Update(r.Context(), actorFrom(r.Context()), r.PathValue("id"),
-		appinterventions.Patch{Title: req.Title, Notes: req.Notes, Status: req.Status})
+		appinterventions.Patch{Title: req.Title, Notes: req.Notes, Status: req.Status, Plan: req.Plan, SuggestionID: req.SuggestionID})
 	if err != nil {
 		s.writeError(w, r, err)
 		return

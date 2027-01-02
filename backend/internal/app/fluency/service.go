@@ -33,8 +33,8 @@ type OperatorDirectory interface {
 
 // Deps reúne as portas do serviço.
 type Deps struct {
-	Repo     ports.FluencyRepository
-	Blobs    ports.BlobStorage
+	Repo       ports.FluencyRepository
+	Blobs      ports.BlobStorage
 	Analyzer   ports.FluencyAnalyzer
 	MaterialAI ports.FluencyMaterialAI
 	Clock      sys.Clock

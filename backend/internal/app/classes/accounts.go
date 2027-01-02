@@ -136,6 +136,20 @@ func (s *Service) StudentAccess(ctx context.Context, actor lessonplan.Actor, cla
 	}
 }
 
+// StudentsWhoEnter diz quais alunos têm conta ativa: só eles veem uma
+// atividade mandada para fazer no Didax.
+func (s *Service) StudentsWhoEnter(ctx context.Context, ids []string) (map[string]bool, error) {
+	access, err := s.StudentsAccess(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(access))
+	for id, a := range access {
+		out[id] = a == AccessActive
+	}
+	return out, nil
+}
+
 // StudentsAccess devolve a situação de acesso de cada aluno da turma. Sem
 // diretório de usuários, todos aparecem sem conta.
 func (s *Service) StudentsAccess(ctx context.Context, ids []string) (map[string]string, error) {

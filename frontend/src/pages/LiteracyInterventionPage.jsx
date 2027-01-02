@@ -6,10 +6,12 @@ import InterventionApplyDialog from '../components/literacy/InterventionApplyDia
 import { Button, SectionCard, Tag } from '../components/planEditor/PlanEditorParts.jsx'
 import { Banner, Menu, Spinner } from '../components/ui.jsx'
 import { useAsync } from '../hooks/useAsync.js'
+import { useAuth } from '../hooks/useAuth.jsx'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import { useRole } from '../hooks/useRole.jsx'
 import { tagTone } from '../lib/interventions.js'
 import { INTERVENTION_STATUS_LABEL, interventionActions, interventionApplyKind, progressLabel, studentsLabel, toConclude } from '../lib/literacy.js'
+import { canRadar } from '../lib/radar.js'
 import './ModulePages.css'
 import './PlanEditorPage.css'
 import './PlansListPage.css'
@@ -31,6 +33,9 @@ const APPLY = { redacao: 'Aplicar redação', enem: 'Aplicar simulado' }
 export default function LiteracyInterventionPage() {
   const { id } = useParams()
   const { href, readOnly } = useRole()
+  const { user } = useAuth()
+  // Com o Radar, a lista que junta as duas origens é a dele.
+  const listHref = href(canRadar(user, 'intervencoes') ? '/radar/intervencoes' : '/letramento/intervencoes')
   const { data: it, error, loading, reload } = useAsync((signal) => api.getLiteracyIntervention(id, signal), { deps: [id] })
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
@@ -53,7 +58,7 @@ export default function LiteracyInterventionPage() {
           <h1 className="pe-fail__title">Não foi possível abrir a intervenção</h1>
           <p className="pe-fail__text">{error.userMessage || 'Ela pode ter sido removida ou o link está incompleto.'}</p>
           <div className="pe-head__actions">
-            <Link className="pe-btn pe-btn--secondary" to={href('/intervencoes')}>
+            <Link className="pe-btn pe-btn--secondary" to={listHref}>
               Voltar às intervenções
             </Link>
           </div>
@@ -105,7 +110,7 @@ export default function LiteracyInterventionPage() {
   return (
     <div className="pe iv">
       <nav aria-label="Caminho" className="pe-crumbs">
-        <Link to={href('/intervencoes')}>Intervenções</Link> / <span className="pe-crumbs__here">Letramento</span>
+        <Link to={listHref}>Intervenções</Link> / <span className="pe-crumbs__here">Letramento</span>
       </nav>
 
       <header className="pe-head">

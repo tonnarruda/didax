@@ -60,17 +60,15 @@ describe('Módulos por escola · Gestão (SPEC-022 PR 5)', () => {
 
     await expect(page.getByRole('button', { name: /Criar slides/ })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Criar plano de aula/ })).toBeVisible()
-    // Diagnóstico é do Gestão (MD-03). Intervenções junta Diagnóstico e
-    // Letramento, mas o Letramento só vale com a flag da escola (SPEC-023 D-07):
-    // sem ela, o módulo contratado sozinho não mostra a tela.
-    await actor.attemptsTo(Modules.doesNotSeeMenuItem('Diagnóstico'), Modules.doesNotSeeMenuItem('Intervenções'))
+    // O Radar reúne o que era Diagnóstico, Intervenções e a Gestão.
+    await actor.attemptsTo(Modules.doesNotSeeMenuItem('Radar'))
 
     await openPlanMaterialsTab(page, plan.id)
     await expect(page.getByRole('button', { name: 'Gerar lista de materiais' }).first()).toBeVisible()
     await expect(page.getByRole('button', { name: 'Gerar slides' })).toHaveCount(0)
     await expect(page.getByText('Materiais desta aula')).toHaveCount(0)
 
-    for (const path of ['/materiais', '/materiais/mat_1', '/quizzes/quz_1', '/telao/lsn_1', '/diagnostico', '/intervencoes/itv_1']) {
+    for (const path of ['/materiais', '/materiais/mat_1', '/quizzes/quz_1', '/telao/lsn_1', '/radar', '/diagnostico', '/intervencoes/itv_1', '/radar/investigacoes']) {
       await page.goto(path)
       await expect(page.getByRole('heading', { name: 'Recurso fora do plano da escola' })).toBeVisible()
     }
@@ -85,7 +83,7 @@ describe('Módulos por escola · Gestão (SPEC-022 PR 5)', () => {
     await actor.attemptsTo(Authenticate.asProfessorSeeded())
 
     await expect(page.getByRole('button', { name: /Criar slides/ })).toBeVisible()
-    await actor.attemptsTo(Modules.seesMenuItem('Diagnóstico'), Modules.seesMenuItem('Intervenções'))
+    await actor.attemptsTo(Modules.seesMenuItem('Radar'), Modules.doesNotSeeMenuItem('Diagnóstico'), Modules.doesNotSeeMenuItem('Intervenções'))
     await openPlanMaterialsTab(page, plan.id)
     await expect(page.getByRole('button', { name: 'Gerar slides' }).first()).toBeVisible()
     await expect(page.getByText('Materiais desta aula').first()).toBeVisible()
@@ -101,15 +99,18 @@ describe('Módulos por escola · Gestão (SPEC-022 PR 5)', () => {
     await page.getByRole('button', { name: 'Entrar', exact: true }).click()
     await expect(page.getByRole('alert')).toHaveText('O quiz ao vivo não está disponível para esta escola.')
   })
-  it('sem o Gestão, com Letramento e a flag da escola ligada: Intervenções volta ao menu (controle)', async ({ actor, page }) => {
+
+  it('só com o Letramento: as intervenções são uma seção dele, e o endereço antigo leva para lá', async ({ actor, page }) => {
     const api = new DidaxApi()
     api.setModules(NO_GESTAO)
     api.setFeatures(['literacy_writing'])
     api.seedSession('ana@escola.didax')
     await api.install(page)
-    await actor.attemptsTo(Authenticate.asProfessorSeeded())
+    await actor.attemptsTo(Authenticate.asProfessorSeeded(), Modules.doesNotSeeMenuItem('Radar'))
 
-    await actor.attemptsTo(Modules.doesNotSeeMenuItem('Diagnóstico'), Modules.seesMenuItem('Intervenções'))
+    await page.goto('/intervencoes')
+    await expect(page).toHaveURL(/\/letramento\/intervencoes$/)
+    await expect(page.getByRole('navigation', { name: 'Seções do Letramento' }).getByRole('link', { name: 'Intervenções' })).toHaveAttribute('aria-current', 'page')
   })
 })
 

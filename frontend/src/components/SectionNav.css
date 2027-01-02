@@ -1,0 +1,61 @@
+/* Seções de um módulo com endereço próprio (Letramento, Radar). */
+.section-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.section-nav__list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+}
+.section-nav__link {
+  display: block;
+  padding: 6px 14px;
+  border-radius: var(--r-pill);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: var(--w-medium);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.section-nav__link:hover {
+  background: var(--surface-soft);
+  color: var(--text-strong);
+}
+.section-nav__link:focus-visible {
+  outline: 2px solid var(--didax-primary);
+  outline-offset: 1px;
+}
+.section-nav__link--active,
+.section-nav__link--active:hover {
+  background: var(--didax-active-bg);
+  color: var(--didax-active);
+}
+@media (max-width: 640px) {
+  .section-nav {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .section-nav__link {
+    padding: 10px 12px;
+  }
+  /* Sombra na borda enquanto há seção escondida daquele lado. */
+  .section-nav__list {
+    background:
+      linear-gradient(to right, var(--surface) 40%, transparent) left / 40px 100% no-repeat local,
+      linear-gradient(to left, var(--surface) 40%, transparent) right / 40px 100% no-repeat local,
+      linear-gradient(to right, var(--didax-active-bg), transparent) left / 24px 100% no-repeat scroll,
+      linear-gradient(to left, var(--didax-active-bg), transparent) right / 24px 100% no-repeat scroll,
+      var(--surface);
+  }
+}

@@ -54,6 +54,10 @@ const (
 	PermMonitoringRead Permission = "monitoramento.ler"
 	PermAuditRead      Permission = "auditoria.ler"
 
+	// Conteúdo pedagógico da Didax: pré-requisitos entre habilidades (Radar).
+	PermPedagogyRead  Permission = "pedagogico.ler"
+	PermPedagogyWrite Permission = "pedagogico.editar"
+
 	// PermAdmins: gerenciar administradores do backoffice (só Super Admin).
 	PermAdmins Permission = "administradores"
 
@@ -73,6 +77,7 @@ var rolePermissions = map[Role][]Permission{
 		PermContractsRead, PermContractsWrite, PermFinanceRead, PermFinanceWrite,
 		PermAIUsageRead, PermAIUsageWrite, PermAIProvidersRead, PermAIProvidersWrite,
 		PermSupportRead, PermSupportWrite, PermAnalyticsRead, PermMonitoringRead, PermAuditRead,
+		PermPedagogyRead, PermPedagogyWrite,
 		PermAdmins, PermSettingsRead, PermSettingsTechnical, PermSettingsWrite,
 	},
 	RoleOperations: {
@@ -81,6 +86,7 @@ var rolePermissions = map[Role][]Permission{
 		PermContractsRead, PermFinanceRead,
 		PermAIUsageRead, PermAIProvidersRead,
 		PermSupportRead, PermSupportWrite, PermAnalyticsRead, PermMonitoringRead, PermAuditRead,
+		PermPedagogyRead, PermPedagogyWrite,
 	},
 	RoleFinance: {
 		PermDashboard,
@@ -88,6 +94,7 @@ var rolePermissions = map[Role][]Permission{
 		PermContractsRead, PermContractsWrite, PermFinanceRead, PermFinanceWrite,
 		PermAIUsageRead, PermAIProvidersRead,
 		PermSupportRead, PermAnalyticsRead, PermAuditRead,
+		PermPedagogyRead,
 	},
 	RoleTechnical: {
 		PermDashboard,
@@ -95,7 +102,7 @@ var rolePermissions = map[Role][]Permission{
 		PermContractsRead, PermFinanceRead,
 		PermAIUsageRead, PermAIUsageWrite, PermAIProvidersRead, PermAIProvidersWrite,
 		PermSupportRead, PermAnalyticsRead, PermMonitoringRead, PermAuditRead,
-		PermSettingsRead, PermSettingsTechnical,
+		PermPedagogyRead, PermSettingsRead, PermSettingsTechnical,
 	},
 }
 

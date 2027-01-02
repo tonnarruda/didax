@@ -5,8 +5,10 @@ import (
 
 	"github.com/tonnarruda/didax/backend/internal/domain/classroom"
 	"github.com/tonnarruda/didax/backend/internal/domain/correction"
+	"github.com/tonnarruda/didax/backend/internal/domain/fluency"
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/intervention"
+	"github.com/tonnarruda/didax/backend/internal/domain/investigation"
 	"github.com/tonnarruda/didax/backend/internal/domain/observation"
 )
 
@@ -27,13 +29,20 @@ type StudentFootprint struct {
 	// Interventions são as intervenções de que o aluno participa (F2-08):
 	// registro da vida escolar sob o código, não apagado na anonimização.
 	Interventions []*intervention.Intervention
+	// Writings conta as produções do Letramento; Readings são as leituras da
+	// Fluência Leitora.
+	Writings int
+	Readings []*fluency.Session
+	// Investigations são as investigações do Radar: registro escolar, sob o código.
+	Investigations []*investigation.Investigation
 }
 
 // HasHistory diz se o aluno tem registro da vida escolar: correção, chamada,
-// boletim ou intervenção. Com histórico, a exclusão vira
+// boletim, intervenção, investigação, produção de texto ou leitura. Com histórico, a exclusão vira
 // anonimização.
 func (f *StudentFootprint) HasHistory() bool {
-	return len(f.Submissions) > 0 || len(f.Attendance) > 0 || len(f.Results) > 0 || len(f.Interventions) > 0
+	return len(f.Submissions) > 0 || len(f.Attendance) > 0 || len(f.Results) > 0 || len(f.Interventions) > 0 ||
+		f.Writings > 0 || len(f.Readings) > 0 || len(f.Investigations) > 0
 }
 
 // AttendanceMark é a presença do aluno numa chamada.
@@ -64,6 +73,16 @@ type ErasureReport struct {
 	// SheetPages são folhas de resposta e páginas lidas do aluno (SPEC-021),
 	// apagadas nas duas operações; as imagens entram em ScanFiles.
 	SheetPages int `json:"sheet_pages"`
+	// Writings e Readings são as produções do Letramento e as leituras da
+	// Fluência anonimizadas.
+	Writings int `json:"writings"`
+	Readings int `json:"readings"`
+	// Investigations são as investigações do aluno; as abertas são encerradas.
+	Investigations int `json:"investigations"`
+	// WritingFiles (fotos de manuscrito) e ReadingFiles (áudio) ficam em
+	// armazenamentos próprios.
+	WritingFiles []string `json:"-"`
+	ReadingFiles []string `json:"-"`
 	// ScanFiles são as chaves dos arquivos a apagar; FilesDeleted, quantos o serviço apagou.
 	ScanFiles    []string `json:"-"`
 	FilesDeleted int      `json:"files_deleted"`

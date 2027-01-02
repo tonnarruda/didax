@@ -32,6 +32,8 @@ type SnapshotStudent struct {
 	// Ausentes nas fotos anteriores à F2-09.
 	Points float64 `json:"points,omitempty"`
 	Max    float64 `json:"max,omitempty"`
+	// Investigation é a investigação que serviu de reavaliação (Radar 3.6).
+	Investigation *Finding `json:"investigation,omitempty"`
 }
 
 // Exact é o acerto sem arredondar quando há pontos; senão, o Percent.

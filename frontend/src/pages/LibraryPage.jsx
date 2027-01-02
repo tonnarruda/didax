@@ -35,7 +35,7 @@ const TYPES = [
 const CREATE = [
   { to: '/planos/novo', label: 'Novo plano' },
   { to: '/avaliacoes/novo?gerar=1', label: 'Nova avaliação' },
-  { to: '/materiais/novo', label: 'Novo material', module: 'gestao' },
+  { to: '/materiais/novo', label: 'Novo material', module: Module.materiais },
 ]
 
 function itemStatus(item) {

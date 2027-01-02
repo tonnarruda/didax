@@ -219,7 +219,7 @@ func TestManagementCriticalSkills(t *testing.T) {
 	if ev := evidenceText(c.Evidence); ev != "Acerto=46,7% (35 de 75 pontos); Questões=3; Avaliações=3; Alunos avaliados=5; Alunos em dificuldade=3; Confiança=média" {
 		t.Fatalf("evidência: %s", ev)
 	}
-	if c.Link != "/diagnostico?habilidade=EF07CI01&periodo=2026" || !strings.HasPrefix(c.Suggestion, "Sugestão:") {
+	if c.Link != "/radar/diagnostico?habilidade=EF07CI01&periodo=2026" || !strings.HasPrefix(c.Suggestion, "Sugestão:") {
 		t.Fatalf("link %s / sugestão %s", c.Link, c.Suggestion)
 	}
 	h := r.HypothesisSkills[0]
@@ -263,7 +263,7 @@ func TestManagementRisks(t *testing.T) {
 	if a.Signals[2].Text != "5 de 5 alunos (100%) com média abaixo de 6,0, a média mínima." {
 		t.Fatalf("atenção: %s", a.Signals[2].Text)
 	}
-	if a.Signals[3].Text != "2 alunos com dificuldade em 2 ou mais habilidades em 2026." || a.Signals[3].Link != "/diagnostico?visao=atencao&turma=cls_7a&mostrar=dificuldade" {
+	if a.Signals[3].Text != "2 alunos com dificuldade em 2 ou mais habilidades em 2026." || a.Signals[3].Link != "/radar/diagnostico?visao=atencao&turma=cls_7a&mostrar=dificuldade" {
 		t.Fatalf("recorrente: %+v", a.Signals[3])
 	}
 	// A 7º B tem quantidades iguais: queda sem o cuidado das avaliações.

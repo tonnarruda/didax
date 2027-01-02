@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"reflect"
+	"slices"
 	"testing"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -161,12 +162,14 @@ func TestMigrateLegacySchoolModulesMongo(t *testing.T) {
 		bson.M{"_id": "sch_tres", "name": "Três", "status": "active", "modules": bson.A{"engajamento", "familia", "vida_escolar", "fluencia"}, "modules_version": 4, "created_at": t0, "updated_at": t0},
 		bson.M{"_id": "sch_eng", "name": "Só gestão", "status": "active", "modules": bson.A{"gestao"}, "created_at": t0, "updated_at": t0},
 		bson.M{"_id": "sch_core", "name": "Core", "status": "active", "modules": bson.A{}, "created_at": t0, "updated_at": t0},
+		bson.M{"_id": "sch_radar", "name": "Só diagnóstico", "status": "active", "modules": bson.A{"diagnostico", "correcao", "intervencoes"}, "created_at": t0, "updated_at": t0},
 		bson.M{"_id": "sch_novo", "name": "Só ENEM", "status": "active", "modules": bson.A{"redacao_enem"}, "created_at": t0, "updated_at": t0},
 		bson.M{"_id": "sch_null", "name": "Nula", "status": "active", "modules": nil, "created_at": t0, "updated_at": t0},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	all := school.AllModules()
+	// A Fluência Leitora é recurso próprio: nenhum nome antigo a liga.
+	all := slices.DeleteFunc(school.AllModules(), func(m school.Module) bool { return m == school.ModuleFluenciaLeitora })
 	// Antes da migração a leitura já mostra os recursos.
 	tres, _ := repo.FindSchool(ctx, "sch_tres")
 	if !reflect.DeepEqual(tres.Modules, all) {
@@ -182,7 +185,7 @@ func TestMigrateLegacySchoolModulesMongo(t *testing.T) {
 	for _, c := range changes {
 		ids = append(ids, c.SchoolID)
 	}
-	if err != nil || !reflect.DeepEqual(ids, []string{"sch_core", "sch_eng", "sch_tres"}) {
+	if err != nil || !reflect.DeepEqual(ids, []string{"sch_core", "sch_eng", "sch_radar", "sch_tres"}) {
 		t.Fatalf("migradas = %v %v", ids, err)
 	}
 	var raw struct {
@@ -194,6 +197,9 @@ func TestMigrateLegacySchoolModulesMongo(t *testing.T) {
 	}
 	if len(raw.Modules) != len(all) || raw.Version != 4 {
 		t.Fatalf("gravado = %+v", raw)
+	}
+	if err := coll.FindOne(ctx, bson.M{"_id": "sch_radar"}).Decode(&raw); err != nil || !reflect.DeepEqual(raw.Modules, []string{"correcao", "radar"}) {
+		t.Fatalf("diagnóstico e intervenções não viraram o radar: %+v %v", raw, err)
 	}
 	if err := coll.FindOne(ctx, bson.M{"_id": "sch_novo"}).Decode(&raw); err != nil || !reflect.DeepEqual(raw.Modules, []string{"redacao_enem"}) {
 		t.Fatalf("a migração mexeu na escola nova: %+v %v", raw, err)

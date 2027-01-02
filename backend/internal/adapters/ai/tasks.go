@@ -84,6 +84,9 @@ var (
 	literacyEnemTopicTask  = mustLoadTask("letramento-enem-tema")
 	// Fluência Leitora: texto ou lista de palavras para o ano.
 	fluencyMaterialTask = mustLoadTask("fluencia-material")
+	// Radar: plano de intervenção e pré-requisitos entre habilidades.
+	interventionPlanTask = mustLoadTask("intervencao-sugestao")
+	skillLinksTask       = mustLoadTask("prerequisitos-sugestao")
 )
 
 // allTasks lista as tarefas para log de inicialização e testes.
@@ -92,7 +95,7 @@ func allTasks() []taskPrompt {
 		planGenerateTask, planTransformTask, planAnnualTask, planAnnualReview, planSequenceTask, planClarifyTask, chatTask, questionsTask,
 		openGradeTask, openGradeBatchTask, handwritingTask, materialsTask, feedbackTask, quizTask, quizEditTask,
 		literacyPromptTask, literacyTranscribeTask, literacyEvaluateTask, literacyEnemTask, literacyEnemTopicTask,
-		fluencyMaterialTask,
+		fluencyMaterialTask, interventionPlanTask, skillLinksTask,
 	}
 }
 

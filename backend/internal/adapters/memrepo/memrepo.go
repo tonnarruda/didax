@@ -32,6 +32,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/correctionpack"
 	"github.com/tonnarruda/didax/backend/internal/domain/identity"
 	"github.com/tonnarruda/didax/backend/internal/domain/intervention"
+	"github.com/tonnarruda/didax/backend/internal/domain/investigation"
 	"github.com/tonnarruda/didax/backend/internal/domain/lessonplan"
 	"github.com/tonnarruda/didax/backend/internal/domain/material"
 	"github.com/tonnarruda/didax/backend/internal/domain/observation"
@@ -39,6 +40,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/domain/question"
 	"github.com/tonnarruda/didax/backend/internal/domain/school"
 	domainsettings "github.com/tonnarruda/didax/backend/internal/domain/settings"
+	"github.com/tonnarruda/didax/backend/internal/domain/skilllink"
 	"github.com/tonnarruda/didax/backend/internal/domain/student"
 	"github.com/tonnarruda/didax/backend/internal/ports"
 )
@@ -77,6 +79,10 @@ type Repo struct {
 	observations      map[string]*observation.Observation
 	interventions     map[string]*intervention.Intervention
 	snoozes           map[string]nextstep.Snooze
+	kits              map[string]*investigation.Kit
+	investigations    map[string]*investigation.Investigation
+	suggestions       map[string]*intervention.Suggestion
+	skillLinks        map[string]*skilllink.Link
 	quizzes           *quizMem
 	live              *liveMem
 	scans             *scanMem
@@ -142,6 +148,10 @@ func New() *Repo {
 		observations:      map[string]*observation.Observation{},
 		interventions:     map[string]*intervention.Intervention{},
 		snoozes:           map[string]nextstep.Snooze{},
+		kits:              map[string]*investigation.Kit{},
+		investigations:    map[string]*investigation.Investigation{},
+		suggestions:       map[string]*intervention.Suggestion{},
+		skillLinks:        map[string]*skilllink.Link{},
 		quizzes:           newQuizMem(),
 		live:              newLiveMem(),
 		scans:             newScanMem(),

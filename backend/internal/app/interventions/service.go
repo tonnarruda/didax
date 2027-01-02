@@ -15,6 +15,7 @@ package interventions
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -36,6 +37,7 @@ import (
 type Diagnoser interface {
 	Attention(ctx context.Context, actor lessonplan.Actor, q analytics.AttentionQuery) (*analytics.AttentionResult, error)
 	Cycle(ctx context.Context, actor lessonplan.Actor, skills bool) (*analytics.Cycle, error)
+	PeriodFilter(ctx context.Context, actor lessonplan.Actor, period string) (analytics.PeriodRef, func(time.Time) bool, error)
 }
 
 // Service lê e grava intervenções.
@@ -52,6 +54,11 @@ type Service struct {
 	audit       ports.AuditRecorder
 	notifier    DoneNotifier
 	snoozes     ports.NextStepSnoozeRepository
+	// Radar: reavaliação por investigação e sugestão da IA (radar.go).
+	investigations ports.InvestigationRepository
+	suggestions    ports.InterventionSuggestionRepository
+	ai             ports.InterventionAI
+	catalog        ports.SkillCatalog
 }
 
 // New monta o serviço.
@@ -180,6 +187,9 @@ type CreateInput struct {
 	// ResponsibleID vazio é quem registra. O professor só se põe como
 	// responsável; a coordenação escolhe um professor da turma.
 	ResponsibleID string
+	// Plan é o plano (Radar 4.1); SuggestionID, a sugestão da IA de que partiu.
+	Plan         *intervention.Plan
+	SuggestionID string
 }
 
 // Create registra a intervenção a partir do diagnóstico.
@@ -192,7 +202,7 @@ func (s *Service) Create(ctx context.Context, actor lessonplan.Actor, in CreateI
 		return nil, err
 	}
 	return s.Open(ctx, actor, OpenInput{ID: s.NewID(), Baseline: snap, Class: class, StudentIDs: in.StudentIDs,
-		Title: in.Title, Notes: in.Notes, ResponsibleID: in.ResponsibleID})
+		Title: in.Title, Notes: in.Notes, ResponsibleID: in.ResponsibleID, Plan: in.Plan, SuggestionID: in.SuggestionID})
 }
 
 // OpenInput abre a intervenção com uma foto já calculada (Create, ou a
@@ -206,6 +216,8 @@ type OpenInput struct {
 	Notes         string
 	ResponsibleID string
 	ActivityID    string
+	Plan          *intervention.Plan
+	SuggestionID  string
 }
 
 // Open grava a intervenção. O chamador já recalculou a foto com o acesso do
@@ -235,9 +247,14 @@ func (s *Service) Open(ctx context.Context, actor lessonplan.Actor, in OpenInput
 			return nil, err
 		}
 	}
+	sug, err := s.applyPlan(ctx, actor, it, in.Plan, in.SuggestionID, now)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.repo.InsertIntervention(ctx, it); err != nil {
 		return nil, err
 	}
+	s.saveDecision(ctx, sug)
 	s.record(ctx, actor, audit.InterventionCreate, it, nil)
 	return it, nil
 }
@@ -324,6 +341,9 @@ type Patch struct {
 	Title  *string
 	Notes  *string
 	Status *intervention.Status
+	// Plan troca o plano; vazio apaga. SuggestionID só com Plan.
+	Plan         *intervention.Plan
+	SuggestionID string
 }
 
 // Update aplica a mudança.
@@ -358,6 +378,16 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 		}
 		defer s.record(ctx, actor, audit.InterventionEdit, it, ch)
 	}
+	var sug *intervention.Suggestion
+	if p.Plan != nil {
+		before := it.Plan.Clone()
+		if sug, err = s.applyPlan(ctx, actor, it, p.Plan, p.SuggestionID, now); err != nil {
+			return nil, err
+		}
+		if !before.Equal(it.Plan) {
+			defer s.record(ctx, actor, audit.InterventionEdit, it, []audit.Change{{Field: "Plano", Before: "plano anterior", After: "plano novo"}})
+		}
+	}
 	becameDone := false
 	if p.Status != nil {
 		before := it.Status
@@ -381,6 +411,7 @@ func (s *Service) Update(ctx context.Context, actor lessonplan.Actor, id string,
 	if err := s.repo.UpdateIntervention(ctx, it); err != nil {
 		return nil, err
 	}
+	s.saveDecision(ctx, sug)
 	if becameDone && s.notifier != nil {
 		// O aviso não desfaz a conclusão: se falhar, a intervenção segue
 		// concluída e a falha vai para o log.
@@ -573,6 +604,7 @@ type Detail struct {
 	// Students são os alunos com o nome atual (anonimizado vira o código).
 	Students   []StudentRef  `json:"students"`
 	Activities []ActivityRef `json:"activities"`
+	Skills     []SkillRef    `json:"skills"`
 	// Comparison é o antes e depois (F2-09). Concluída, vem da foto
 	// congelada (Frozen); senão, calculada agora.
 	Comparison *diagnosis.Comparison `json:"comparison,omitempty"`
@@ -592,6 +624,13 @@ type StudentRef struct {
 	Name string `json:"name"`
 }
 
+// SkillRef é uma habilidade da intervenção com o texto oficial da BNCC (vazio
+// fora do catálogo).
+type SkillRef struct {
+	Code        string `json:"code"`
+	Description string `json:"description"`
+}
+
 // ActivityRef é uma atividade da intervenção e o andamento dela.
 type ActivityRef struct {
 	ID     string            `json:"id"`
@@ -602,6 +641,9 @@ type ActivityRef struct {
 	Recipients int  `json:"recipients"`
 	Submitted  int  `json:"submitted"`
 	Missing    bool `json:"missing,omitempty"`
+	// ToGrade é quantos alunos da intervenção já entregaram e esperam a
+	// correção; os outros da turma não entram.
+	ToGrade int `json:"to_grade"`
 	// EvidenceAfter e EvidenceBefore contam os alunos da intervenção com
 	// nota nesta atividade corrigida depois e antes da abertura: só o
 	// depois entra na comparação (F2-09).
@@ -610,7 +652,16 @@ type ActivityRef struct {
 }
 
 func (s *Service) detail(ctx context.Context, actor lessonplan.Actor, it *intervention.Intervention, c *classroom.Class, withActivities bool) *Detail {
-	d := &Detail{Intervention: it, Students: []StudentRef{}, Activities: []ActivityRef{}}
+	d := &Detail{Intervention: it, Students: []StudentRef{}, Activities: []ActivityRef{}, Skills: []SkillRef{}}
+	for _, code := range it.SkillCodes {
+		ref := SkillRef{Code: code}
+		if s.catalog != nil {
+			if _, text, ok := s.catalog.SkillDescription(code); ok {
+				ref.Description = text
+			}
+		}
+		d.Skills = append(d.Skills, ref)
+	}
 	if c != nil {
 		d.ClassName = c.Name
 		d.CanManage = s.canManage(actor, it, c)
@@ -635,14 +686,15 @@ func (s *Service) detail(ctx context.Context, actor lessonplan.Actor, it *interv
 	}
 	sort.SliceStable(d.Students, func(i, j int) bool { return d.Students[i].Name < d.Students[j].Name })
 	d.Baseline = it.Baseline.Only(visible, it.SkillCodes)
-	// Antes e depois (F2-09): congelado na conclusão, ou calculado agora (só
-	// no detalhe, que já lê as atividades).
+	// Antes e depois (F2-09): congelado na conclusão, ou calculado agora. A
+	// lista calcula só as em andamento: sem isso, dizia "aguardando a correção"
+	// com o resultado pronto.
 	var final *diagnosis.Snapshot
 	var evidence map[string][2]int
 	switch {
 	case it.Final != nil:
 		final, d.Frozen = it.Final.Only(visible, it.SkillCodes), true
-	case withActivities && s.facts != nil && c != nil:
+	case (withActivities || it.IsActive()) && s.facts != nil && c != nil:
 		if f, ev, err := s.after(ctx, actor, it, c, visible); err == nil {
 			final, evidence = f, ev
 		}
@@ -655,15 +707,6 @@ func (s *Service) detail(ctx context.Context, actor lessonplan.Actor, it *interv
 	}
 	for _, aid := range it.ActivityIDs {
 		ref := ActivityRef{ID: aid}
-		if !withActivities {
-			// A lista só precisa do status: rascunho pede "publicar", não
-			// "aguardando a correção" (QA IA-PROFESSOR A-37).
-			if asm, err := s.assessments.FindAssessmentByID(ctx, actor.TenantID, aid); err == nil {
-				ref.Status = asm.Status
-			}
-			d.Activities = append(d.Activities, ref)
-			continue
-		}
 		asm, err := s.assessments.FindAssessmentByID(ctx, actor.TenantID, aid)
 		if err != nil || asm.Status == assessment.StatusTrashed {
 			ref.Missing = true
@@ -675,9 +718,18 @@ func (s *Service) detail(ctx context.Context, actor lessonplan.Actor, it *interv
 		if ref.Recipients == 0 && c != nil {
 			ref.Recipients = len(c.Students)
 		}
-		if s.submissions != nil {
+		// Na lista, só as em andamento: a concluída mostra o resultado, não
+		// as entregas.
+		if s.submissions != nil && (withActivities || it.IsActive()) {
 			if subs, err := s.submissions.ListSubmissions(ctx, actor.TenantID, "", ports.CorrectionFilter{AssessmentID: aid}); err == nil {
 				ref.Submitted = len(subs)
+				waiting := map[string]bool{}
+				for _, sub := range subs {
+					if sub.Status == correction.StatusPending && slices.Contains(visible, sub.StudentID) {
+						waiting[sub.StudentID] = true
+					}
+				}
+				ref.ToGrade = len(waiting)
 			}
 		}
 		ref.EvidenceAfter, ref.EvidenceBefore = evidence[aid][0], evidence[aid][1]
@@ -686,13 +738,15 @@ func (s *Service) detail(ctx context.Context, actor lessonplan.Actor, it *interv
 	return d
 }
 
-// after monta a foto do "depois" (F2-09): as notas por habilidade das
+// graded monta a foto do "depois" (F2-09): as notas por habilidade das
 // atividades da intervenção, só dos alunos pedidos e das habilidades dela, e
 // só as corrigidas depois da abertura. Atividade corrigida antes (a prova
 // que já estava no diagnóstico de origem) não conta duas vezes. A régua é a
 // da foto de origem. Devolve também, por atividade, quantos alunos têm nota
-// depois e antes da abertura.
-func (s *Service) after(ctx context.Context, actor lessonplan.Actor, it *intervention.Intervention, c *classroom.Class, students []string) (*diagnosis.Snapshot, map[string][2]int, error) {
+// depois e antes da abertura, e quando foi a última correção de cada aluno e
+// habilidade.
+func (s *Service) graded(ctx context.Context, actor lessonplan.Actor, it *intervention.Intervention, c *classroom.Class, students []string) (*diagnosis.Snapshot, map[string][2]int, map[string]time.Time, error) {
+	last := map[string]time.Time{}
 	snap := &diagnosis.Snapshot{ClassID: it.ClassID, Subject: it.Subject, SkillCodes: append([]string(nil), it.SkillCodes...),
 		Students: []diagnosis.SnapshotStudent{}, DiagnosedAt: s.clock.Now().UTC()}
 	if it.Baseline != nil {
@@ -700,7 +754,7 @@ func (s *Service) after(ctx context.Context, actor lessonplan.Actor, it *interve
 	}
 	evidence := map[string][2]int{}
 	if s.facts == nil || len(students) == 0 {
-		return snap, evidence, nil
+		return snap, evidence, last, nil
 	}
 	ids := []string{}
 	for _, aid := range it.ActivityIDs {
@@ -711,13 +765,13 @@ func (s *Service) after(ctx context.Context, actor lessonplan.Actor, it *interve
 		ids = append(ids, aid)
 	}
 	if len(ids) == 0 {
-		return snap, evidence, nil
+		return snap, evidence, last, nil
 	}
 	facts, err := s.facts.ListSkillFacts(ctx, actor.TenantID, ports.SkillFactFilter{
 		AssessmentIDs: ids, ClassIDs: []string{c.ID}, StudentIDs: students, SkillCodes: it.SkillCodes,
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	byStudent := map[string][]correction.SkillFact{}
 	after, before := map[string]map[string]bool{}, map[string]map[string]bool{}
@@ -733,6 +787,9 @@ func (s *Service) after(ctx context.Context, actor lessonplan.Actor, it *interve
 			continue
 		}
 		mark(after, f.AssessmentID, f.StudentID)
+		if k := f.StudentID + "|" + f.SkillCode; f.GradedAt.After(last[k]) {
+			last[k] = f.GradedAt
+		}
 		byStudent[f.StudentID] = append(byStudent[f.StudentID], f)
 	}
 	for _, aid := range ids {
@@ -748,7 +805,7 @@ func (s *Service) after(ctx context.Context, actor lessonplan.Actor, it *interve
 				Confidence: r.Confidence, Percent: r.Percent, Questions: r.Questions, Assessments: r.Assessments, Points: r.Points, Max: r.Max})
 		}
 	}
-	return snap, evidence, nil
+	return snap, evidence, last, nil
 }
 
 // StatusLabel é a situação na língua da escola (histórico).

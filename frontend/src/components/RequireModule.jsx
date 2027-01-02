@@ -15,7 +15,7 @@ import '../pages/ModulePages.css'
 export default function RequireModule({ module, when, children }) {
   const { hasModule } = useModules()
   const { user } = useAuth()
-  // `when`: regra além do módulo (ex.: interventionsOn, módulo + flag).
+  // `when`: regra além do módulo (ex.: canRadar, recurso + papel).
   if (when ? when(user) : hasModule(module)) return children
   return <ModuleUnavailablePage />
 }

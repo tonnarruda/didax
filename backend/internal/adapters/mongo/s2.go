@@ -95,6 +95,8 @@ type recoveryStudentDoc struct {
 	Assessments int                  `bson:"assessments"`
 	Points      float64              `bson:"points,omitempty"`
 	Max         float64              `bson:"max,omitempty"`
+	// A investigação que serviu de reavaliação (Radar 3.6).
+	Investigation *diagnosis.Finding `bson:"investigation,omitempty"`
 }
 
 type recoveryCriteriaDoc struct {

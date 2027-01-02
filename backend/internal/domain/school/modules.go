@@ -15,8 +15,8 @@ type Module string
 
 // Grupos do catálogo, para a tela e para os pacotes antigos.
 const (
-	GroupCore       = "core"
-	GroupGestao     = "gestao"
+	GroupCore            = "core"
+	GroupGestao          = "gestao"
 	GroupLetramento      = "letramento"
 	GroupFluenciaLeitora = "fluencia_leitora"
 )
@@ -31,8 +31,7 @@ const (
 
 // Recursos do Gestão.
 const (
-	ModuleDiagnostico    Module = "diagnostico"
-	ModuleIntervencoes   Module = "intervencoes"
+	ModuleRadar          Module = "radar"
 	ModuleMateriais      Module = "materiais"
 	ModuleQuizAoVivo     Module = "quiz_ao_vivo"
 	ModuleFamiliaBoletim Module = "familia_boletim"
@@ -41,8 +40,8 @@ const (
 // Partes do Letramento.
 const (
 	ModuleProducaoTextual Module = "producao_textual"
-	ModuleRedacaoEnem      Module = "redacao_enem"
-	ModuleFluenciaLeitora  Module = "fluencia_leitora"
+	ModuleRedacaoEnem     Module = "redacao_enem"
+	ModuleFluenciaLeitora Module = "fluencia_leitora"
 )
 
 // CatalogItem descreve um recurso para o backoffice.
@@ -59,8 +58,7 @@ var catalog = []CatalogItem{
 	{ModuleAvaliacoes, GroupCore, "Questões e avaliações", "Banco de questões e avaliações com IA.", nil},
 	{ModuleCorrecao, GroupCore, "Correção de provas", "Caderno com QR, bolhas e discursivas corrigidas pela IA.", []Module{ModuleAvaliacoes}},
 	{ModulePaineis, GroupCore, "Painéis e relatórios", "Painéis da coordenação e da direção, relatórios e cobertura BNCC.", nil},
-	{ModuleDiagnostico, GroupGestao, "Diagnóstico BNCC", "Diagnóstico por habilidade BNCC e alunos com dificuldade ou hipótese.", []Module{ModuleCorrecao}},
-	{ModuleIntervencoes, GroupGestao, "Intervenções e recuperação", "Intervenções pedagógicas e atividade de recuperação com IA.", []Module{ModuleDiagnostico}},
+	{ModuleRadar, GroupGestao, "Radar pedagógico", "Diagnóstico por habilidade BNCC, investigação de dificuldades e intervenções com atividade de recuperação.", []Module{ModuleCorrecao}},
 	{ModuleMateriais, GroupGestao, "Materiais", "Slides e fichas com IA.", nil},
 	{ModuleQuizAoVivo, GroupGestao, "Quiz ao vivo", "Quiz ao vivo com telão.", nil},
 	{ModuleFamiliaBoletim, GroupGestao, "Família e boletim", "Portal dos responsáveis, frequência e boletim.", nil},
@@ -139,6 +137,47 @@ const (
 // chave é ignorada, não recusada.
 var retiredModules = map[Module]bool{}
 
+// renamedModules são recursos que mudaram de nome um a um: o Radar juntou o
+// Diagnóstico e as Intervenções (dez/2026), e quem tinha qualquer um dos dois
+// tem o Radar. Fica fora de LegacyModule de propósito: lá, a lista só com nomes
+// antigos ganha o Core inteiro, e uma escola só com o Diagnóstico não o tem.
+var renamedModules = map[Module]Module{
+	"diagnostico":  ModuleRadar,
+	"intervencoes": ModuleRadar,
+}
+
+// RenamedModules devolve os nomes trocados, para a regravação do banco.
+func RenamedModules() []string {
+	out := make([]string, 0, len(renamedModules))
+	for old := range renamedModules {
+		out = append(out, string(old))
+	}
+	sort.Strings(out)
+	return out
+}
+
+// FromNames lê uma lista gravada com os nomes de hoje no lugar dos trocados,
+// sem repetição e sem expandir os níveis antigos (quem lê decide isso).
+func FromNames(names []string) []Module {
+	out := make([]Module, 0, len(names))
+	seen := map[Module]bool{}
+	for _, n := range names {
+		if m := Module(n).current(); !seen[m] {
+			seen[m] = true
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// current traduz o nome trocado para o de hoje.
+func (m Module) current() Module {
+	if n, ok := renamedModules[m]; ok {
+		return n
+	}
+	return m
+}
+
 // LegacyModule traduz um nome antigo para os recursos de hoje: gestao (e
 // engajamento, familia, vida_escolar, da divisão anterior) viram o Gestão;
 // fluencia vira as partes do Letramento. ok falso: não é nome antigo.
@@ -182,7 +221,7 @@ func ModulesFromStored(names []string) []Module {
 			out = append(out, legacy...)
 			continue
 		}
-		if m := Module(n); m.Valid() {
+		if m := Module(n).current(); m.Valid() {
 			out = append(out, m)
 		}
 	}
@@ -286,7 +325,7 @@ func NormalizeModules(mods []Module) ([]Module, error) {
 			}
 			continue
 		}
-		if err := push(m); err != nil {
+		if err := push(m.current()); err != nil {
 			return nil, err
 		}
 	}

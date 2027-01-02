@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { Feature, filterByModule, hasFeature, hasModule, interventionsOn, LETRAMENTO, letramentoOn, livePlayErrorMessage, Module, modulesStale, MODULES_STALE_MS } from './modules.js'
+import { Feature, filterByModule, hasFeature, hasModule, LETRAMENTO, letramentoOn, livePlayErrorMessage, Module, modulesStale, MODULES_STALE_MS } from './modules.js'
 
 const CORE = ['planejamento', 'avaliacoes', 'correcao', 'paineis']
 
@@ -19,7 +19,7 @@ test('recursos: sessão gravada antes da troca lê os módulos antigos como recu
   assert.equal(hasModule({ modules: [] }, Module.planejamento), true)
   assert.equal(hasModule({ modules: [] }, Module.materiais), false)
   for (const old of ['gestao', 'engajamento', 'familia', 'vida_escolar']) {
-    assert.equal(hasModule({ modules: [old] }, Module.diagnostico), true)
+    assert.equal(hasModule({ modules: [old] }, Module.radar), true)
     assert.equal(hasModule({ modules: [old] }, Module.correcao), true)
     assert.equal(hasModule({ modules: [old] }, Module.redacaoEnem), false)
   }
@@ -67,13 +67,9 @@ test('letramento: qualquer parte com a flag da escola liga; sem a flag, não (D-
   assert.equal(letramentoOn({ modules: CORE, features: flag }), false)
 })
 
-test('intervenções: o recurso ou o Letramento com flag', () => {
-  const flag = [Feature.literacyWriting]
-  assert.equal(interventionsOn({ modules: ['intervencoes'] }), true)
-  assert.equal(interventionsOn({ modules: ['diagnostico'] }), false)
-  assert.equal(interventionsOn({ modules: ['producao_textual'], features: flag }), true)
-  assert.equal(interventionsOn({ modules: ['producao_textual'], features: [] }), false)
-  const items = [{ id: 'turmas' }, { id: 'intervencoes', when: interventionsOn }]
-  assert.deepEqual(filterByModule(items, { modules: ['redacao_enem'], features: [] }).map((i) => i.id), ['turmas'])
-  assert.deepEqual(filterByModule(items, { modules: ['redacao_enem'], features: flag }).map((i) => i.id), ['turmas', 'intervencoes'])
+test('Radar: nome antigo vale o recurso novo, sem virar formato antigo nem dar o Core', () => {
+  assert.equal(hasModule({ modules: ['diagnostico'] }, Module.radar), true)
+  assert.equal(hasModule({ modules: ['intervencoes'] }, Module.radar), true)
+  assert.equal(hasModule({ modules: ['diagnostico'] }, Module.planejamento), false)
+  assert.equal(hasModule({ modules: ['correcao'] }, Module.radar), false)
 })

@@ -776,7 +776,7 @@ export default function ClassDetailPage() {
               <IndicatorsDashboard variant="class" classId={id} title="Desempenho da turma" embedded />
               {engagement && (
                 <p className="class-diag-link">
-                  <Link to={href(`/diagnostico?visao=turma&turma=${encodeURIComponent(id)}`)}>Ver o diagnóstico por habilidade BNCC da turma</Link>
+                  <Link to={href(`/radar/diagnostico?visao=turma&turma=${encodeURIComponent(id)}`)}>Ver o diagnóstico por habilidade BNCC da turma</Link>
                 </p>
               )}
             </>

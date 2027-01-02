@@ -2,8 +2,7 @@ import type { CatalogItem, ModuleGroup } from '@/api/modules'
 
 /**
  * Regras de tela dos recursos (DIDAX-COM-004). Marcar um recurso marca junto
- * o que ele precisa (correção → avaliações; intervenções → diagnóstico →
- * correção → avaliações). Desmarcar é livre.
+ * o que ele precisa (radar → correção → avaliações). Desmarcar é livre.
  */
 
 export const GROUP_LABELS: Record<ModuleGroup, string> = { core: 'Core', gestao: 'Gestão', letramento: 'Letramento' }

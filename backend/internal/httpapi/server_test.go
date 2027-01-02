@@ -32,6 +32,7 @@ import (
 	"github.com/tonnarruda/didax/backend/internal/app/gradebook"
 	"github.com/tonnarruda/didax/backend/internal/app/home"
 	appinterventions "github.com/tonnarruda/didax/backend/internal/app/interventions"
+	appinvestigations "github.com/tonnarruda/didax/backend/internal/app/investigations"
 	"github.com/tonnarruda/didax/backend/internal/app/library"
 	"github.com/tonnarruda/didax/backend/internal/app/materials"
 	"github.com/tonnarruda/didax/backend/internal/app/notifications"
@@ -140,7 +141,9 @@ func newAPIWithDeps(t *testing.T, catalog *bncc.Catalog, extra func(repo *memrep
 	}
 	itvSvc := appinterventions.New(repo, repo, repo, reportsSvc.Analytics(), clock, &sys.SeqIDGen{}).
 		WithSubmissions(repo).WithTeacherNames(classesSvc.TeacherNames).WithAudit(historySvc).WithFacts(repo)
-	itvSvc.WithSnoozes(repo)
+	itvSvc.WithSnoozes(repo).WithInvestigations(repo).WithSuggestions(repo, fake)
+	reportsSvc.Analytics().WithInvestigations(repo).WithSkillLinks(repo)
+	deps.Investigations = appinvestigations.New(repo, repo, deps.Questions, clock, &sys.SeqIDGen{}).WithSkillLinks(repo).WithFacts(repo).WithInterventions(itvSvc).WithAudit(historySvc)
 	deps.Interventions = itvSvc
 	deps.Recovery = apprecovery.New(itvSvc, assessmentsSvc)
 	if extra != nil {

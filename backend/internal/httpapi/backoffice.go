@@ -224,6 +224,7 @@ func (s *Server) registerBackoffice(mux *http.ServeMux) {
 	s.registerBackofficeAdmin(mux)
 	s.registerBackofficeAICatalog(mux)
 	s.registerBackofficeFX(mux)
+	s.registerBackofficeSkillLinks(mux)
 	s.registerBackofficeAIConfig(mux)
 	mux.HandleFunc("GET /v1/backoffice/dashboard", s.operatorCan(operator.PermDashboard, s.boDashboard))
 	mux.HandleFunc("GET /v1/backoffice/ai-quality", s.operatorCan(operator.PermMonitoringRead, s.boAIQuality))

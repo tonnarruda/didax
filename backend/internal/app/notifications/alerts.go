@@ -106,7 +106,7 @@ func (s *Service) computeAlerts(ctx context.Context, actor lessonplan.Actor) err
 			Title:  "Dificuldade recorrente",
 			Body:   body,
 			Reason: classReason(actor),
-			Link:   "/diagnostico?visao=atencao&turma=" + id,
+			Link:   "/radar/diagnostico?visao=atencao&turma=" + id,
 			Count:  c.n, CreatedAt: now, UpdatedAt: now,
 		}
 		created, err := s.store.AddNotification(ctx, n)
@@ -189,7 +189,7 @@ func (s *Service) InterventionDone(ctx context.Context, actor lessonplan.Actor, 
 			Title:     "Intervenção concluída",
 			Body:      fmt.Sprintf("%s · %s. Concluída por %s.", it.Title, class.Name, who),
 			Reason:    reason,
-			Link:      "/intervencoes/" + it.ID,
+			Link:      "/radar/intervencoes/" + it.ID,
 			CreatedAt: now, UpdatedAt: now,
 		}
 		if _, err := s.store.AddNotification(ctx, n); err != nil {
